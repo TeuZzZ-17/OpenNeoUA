@@ -2012,6 +2012,14 @@ void NC_STACK_ypamissile::ResetViewing()
 
 void NC_STACK_ypamissile::Impact()
 {
+    // OpenNeoUA gfx.dynamic_lights (render only): the flash of the detonation, wider with a blast.
+    if ( _world )
+    {
+        const float blast = std::isfinite(_mislBlastRadius) ? _mislBlastRadius : 0.0f;
+        _world->AddFlashLight(_position, std::max(300.0f, std::min(blast * 2.5f, 900.0f)),
+                              1.6f, 1.0f, 0.45f, 350);
+    }
+
     bact_arg83 arg83;
     arg83.energ = _energy;
     arg83.pos = _position;

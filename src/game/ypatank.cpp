@@ -9,6 +9,7 @@
 #include "game/yw.h"
 #include "game/ypatank.h"
 #include "game/yparobo.h"
+#include "game/yw_impl.h"
 #include "common/log.h"
 #include "system/inivals.h"
 
@@ -2218,6 +2219,182 @@ vec3d NC_STACK_ypatank::TankTip(vec3d v)
     return v;
 }
 
+// Lowest hull points near the front and rear ends. A centre-only ground ray
+// lets long hulls dig their nose into concave slope changes (flat -> climb,
+// descent -> flat) while the rate-limited pose is still turning.
+bool NC_STACK_ypatank::UpdateGroundSupportProfile()
+{
+    const bool fromProfile = _collisionShape && !_collisionShape->parts.empty();
+    const void *source = fromProfile ? static_cast<const void *>(_collisionShape.get())
+                                     : static_cast<const void *>(_vp_normal);
+    if ( source == _groundSupportSource )
+        return _groundSupportValid;
+
+    _groundSupportSource = source;
+    _groundSupportValid = false;
+    if ( !source )
+        return false;
+
+    std::vector<vec3d> points;
+    if ( fromProfile )
+    {
+        for (const Collision::Part &part : _collisionShape->parts)
+            points.insert(points.end(), part.vertices.begin(), part.vertices.end());
+    }
+    else
+    {
+        std::vector<yw_AttachedFXTriangle> triangles;
+        mat3x3 transform = yw_BuildVPRotationMatrix(_vp_rotation);
+        transform *= mat3x3::Scale(yw_SafeVPScale(_vp_scale));
+        yw_CollectAttachedFXTriangles(_vp_normal, transform, vec3d(0.0, 0.0, 0.0), &triangles);
+        for (const yw_AttachedFXTriangle &triangle : triangles)
+            points.insert(points.end(), triangle.begin(), triangle.end());
+    }
+    if ( points.empty() )
+        return false;
+
+    float top = points[0].y, bottom = points[0].y;
+    for (const vec3d &p : points)
+    {
+        top = std::min(top, (float)p.y);
+        bottom = std::max(bottom, (float)p.y);
+    }
+
+    // Lower half only (y points down): barrels, antennas and turret
+    // overhangs never touch the ground.
+    const float middle = (top + bottom) * 0.5f;
+    float front = -1e30f, rear = 1e30f;
+    for (const vec3d &p : points)
+    {
+        if ( p.y < middle )
+            continue;
+        front = std::max(front, (float)p.z);
+        rear = std::min(rear, (float)p.z);
+    }
+
+    const float length = front - rear;
+    if ( !std::isfinite(length) || length <= 1.0f )
+        return false;
+
+    // Lowest point of each end within its last 12% of length.
+    const float band = length * 0.12f;
+    float frontLow = middle, rearLow = middle;
+    for (const vec3d &p : points)
+    {
+        if ( p.y < middle )
+            continue;
+        if ( p.z >= front - band )
+            frontLow = std::max(frontLow, (float)p.y);
+        if ( p.z <= rear + band )
+            rearLow = std::max(rearLow, (float)p.y);
+    }
+
+    _groundSupportFrontZ = front;
+    _groundSupportRearZ = rear;
+    _groundSupportFrontRise = bottom - frontLow;
+    _groundSupportRearRise = bottom - rearLow;
+    _groundSupportValid = true;
+    return true;
+}
+
+// Ground under both hull ends. The hull bottom lies on the overeof line, so an
+// end sits `rise` above it; only walkable ground counts, walls stay with the
+// vanilla collision code. The search starts at most half a hull above the end,
+// so a nearby roof can never lift the tank.
+bool NC_STACK_ypatank::ProbeGroundSupport(float overeof, GroundSupportProbe *front, GroundSupportProbe *rear)
+{
+    *front = GroundSupportProbe();
+    *rear = GroundSupportProbe();
+
+    if ( !UpdateGroundSupportProfile() )
+        return false;
+
+    const float up = std::max(overeof, 0.5f * (_groundSupportFrontZ - _groundSupportRearZ));
+    const float down = up + overeof + 100.0f;
+
+    auto probe = [&](float z, float rise, GroundSupportProbe *out)
+    {
+        const vec3d end = _position + _rotation.AxisY() * (overeof - rise) + _rotation.AxisZ() * z;
+
+        ypaworld_arg136 arg;
+        arg.stPos = end - vec3d::OY(up);
+        arg.vect = vec3d::OY(up + down);
+        arg.flags = 0;
+
+        TraceWorldCollision(&arg);
+
+        if ( !arg.isect || !arg.skel )
+            return;
+
+        const vec3d normal = arg.skel->polygons[ arg.polyID ].Normal();
+        if ( normal.y < 0.6 )
+            return;
+
+        out->hit = true;
+        out->point = arg.isectPos;
+        out->normal = normal;
+    };
+
+    probe(_groundSupportFrontZ, _groundSupportFrontRise, front);
+    probe(_groundSupportRearZ, _groundSupportRearRise, rear);
+    return front->hit || rear->hit;
+}
+
+// Raise needed so that neither hull end is under the ground plane it was
+// probed on. Zero on flat ground and on any single plane.
+float NC_STACK_ypatank::GroundSupportLift(float overeof, const GroundSupportProbe &front, const GroundSupportProbe &rear) const
+{
+    float lift = 0.0f;
+
+    auto check = [&](const GroundSupportProbe &probe, float z, float rise)
+    {
+        if ( !probe.hit || probe.normal.y < 0.6 )
+            return;
+
+        const vec3d end = _position + _rotation.AxisY() * (overeof - rise) + _rotation.AxisZ() * z;
+        const float groundY = probe.point.y -
+                              (probe.normal.x * (end.x - probe.point.x) +
+                               probe.normal.z * (end.z - probe.point.z)) / probe.normal.y;
+
+        if ( std::isfinite(groundY) )
+            lift = std::max(lift, (float)end.y - groundY);
+    };
+
+    check(front, _groundSupportFrontZ, _groundSupportFrontRise);
+    check(rear, _groundSupportRearZ, _groundSupportRearRise);
+
+    // Never more than the centre ground ray can still find next frame.
+    const float limit = std::min(std::max(overeof, 0.5f * (_groundSupportFrontZ - _groundSupportRearZ)),
+                                 overeof + 50.0f);
+    return std::min(lift, limit);
+}
+
+// Pitch the hull along the chord between the ground under both ends, keeping
+// the roll of the centre polygon: the tank starts to tilt when its nose meets a
+// slope instead of when its centre does. Same normal on any single plane.
+vec3d NC_STACK_ypatank::GroundSupportNormal(const vec3d &normal, const GroundSupportProbe &front, const GroundSupportProbe &rear) const
+{
+    if ( !front.hit || !rear.hit )
+        return normal;
+
+    vec3d chord = front.point - rear.point;
+    const float chordLength = chord.length();
+    if ( !(chordLength > 1.0f) )
+        return normal;
+    chord /= chordLength;
+
+    vec3d support = normal - chord * normal.dot(chord);
+    const float supportLength = support.length();
+    if ( !(supportLength > 0.0001f) )
+        return normal;
+    support /= supportLength;
+
+    if ( support.y < 0.6 )
+        return normal;
+
+    return support;
+}
+
 int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
 {
     float v5;
@@ -2248,6 +2425,10 @@ int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
 
     bool fixedTickGroundPose = ypatank_UseFixedTickGroundPose();
 
+    GroundSupportProbe supportFront, supportRear;
+    ProbeGroundSupport(v5, &supportFront, &supportRear);
+    normal = GroundSupportNormal(normal, supportFront, supportRear);
+
     if ( !fixedTickGroundPose && (_tankFlags & FLAG_TANK_TIP) )
         normal = TankTip(normal);
 
@@ -2277,6 +2458,7 @@ int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
     }
 
     _position = arg136.isectPos - _rotation.AxisY() * v5;
+    _position.y -= GroundSupportLift(v5, supportFront, supportRear);
 
     return ALIGN_DONE;
 }
@@ -2664,6 +2846,12 @@ int NC_STACK_ypatank::AlignVehicleUser(float dtime, const vec3d &oldDir)
             else
                 _position.y = (arg136.isectPos.y + arg136_1.isectPos.y + arg136_2.isectPos.y) * 0.33333334 - v5;
         }
+
+        // The three probes sit inside vwr_radius: a longer hull still needs
+        // its ends kept above the ground.
+        GroundSupportProbe supportFront, supportRear;
+        if ( ProbeGroundSupport(v5, &supportFront, &supportRear) )
+            _position.y -= GroundSupportLift(v5, supportFront, supportRear);
     }
     else
     {

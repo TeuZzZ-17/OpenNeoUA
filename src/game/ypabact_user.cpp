@@ -659,6 +659,24 @@ void NC_STACK_ypabact::ReleaseHandBrake()
     _handbrakeHeld = false;
 }
 
+// Closest aim miss wins (vanilla). A module the aim line passes through beats
+// its own Host Station: the station's center is often closer to the line than
+// a module on its roof, which made such modules impossible to lock.
+static bool ypabact_IsBetterUserTarget(NC_STACK_ypabact *cand, float candMiss,
+                                       NC_STACK_ypabact *best, float bestMiss)
+{
+    if ( !best )
+        return true;
+
+    if ( cand->IsRoboGunOf(best) && candMiss < cand->_radius )
+        return true;
+
+    if ( best->IsRoboGunOf(cand) && bestMiss < best->_radius )
+        return false;
+
+    return bestMiss > candMiss;
+}
+
 size_t NC_STACK_ypabact::UserTargeting(bact_arg106 *arg)
 {
     // Release every primary lock outside the same limits used for firing.
@@ -809,7 +827,7 @@ size_t NC_STACK_ypabact::UserTargeting(bact_arg106 *arg)
                                                     if ( ((mvd_len < v59 && ((targetingWeaponFlags & 4) || usesMissileTargeting)) ||
                                                          (bct->_radius + v55 > mvd_len && !(targetingWeaponFlags & 4) && !usesMissileTargeting) )
                                                             && mv_len < lockRange
-                                                            && (v56 > mvd_len || !targeto) )
+                                                            && ypabact_IsBetterUserTarget(bct, mvd_len, targeto, v56) )
                                                     {
                                                         targeto = bct;
                                                         v56 = mvd_len;
@@ -859,7 +877,12 @@ size_t NC_STACK_ypabact::UserTargeting(bact_arg106 *arg)
         if ( manualTarget &&
              ypabact_IsHomingCycleTargetLockable(this, manualTarget, *targetingProto, arg->field_4) )
         {
-            targeto = manualTarget;
+            // Aiming straight through a module of the locked Host Station moves
+            // the lock onto the module instead of keeping the station.
+            const bool aimOnModule = targeto && targeto->IsRoboGunOf(manualTarget) &&
+                (arg->field_4 * (targeto->_position - _old_pos)).length() < targeto->_radius;
+            if ( !aimOnModule )
+                targeto = manualTarget;
         }
         else if ( _userHomingPrimaryTargetGid > 0 )
         {

@@ -546,7 +546,7 @@ bool yw_IsEnemyAttackOrderTarget(NC_STACK_ypaworld *yw,
     // remain protected until their normal reveal path clears the invisible flag.
     return target->_owner != World::OWNER_0 &&
            target->_owner != playerOwner &&
-           !target->ShouldHideFromStrategicUI() &&
+           !target->ShouldHideFromTargetUI() &&
            !target->IsInvisibleUnrevealed();
 }
 

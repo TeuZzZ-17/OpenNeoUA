@@ -9,14 +9,15 @@
 namespace GFX
 {
 
-// Same std140 block in both stages (GFXEngine::_stdParams).
+// std140 block of GFXEngine::_stdParams. The vertex stage declares and receives
+// only its first two matrices (STD_VS_UNIFORM_BYTES).
 #define STD_PARAMS(set) \
 "layout(set = " #set ", binding = 0, std140) uniform Parameters\n" \
 "{\n" \
 "    mat4 MProj;\n" \
 "    mat4 MView;\n" \
 "    vec4 Fog;              // enable, start, length, strength\n" \
-"    vec4 AlphaFog;         // mode (1 radial, 2 camera depth), start, length, strength\n" \
+"    vec4 AlphaFog;         // mode (1 radial), start, length, strength\n" \
 "    int Textured;\n" \
 "    int Flat;\n" \
 "    int ATest;\n" \
@@ -24,6 +25,9 @@ namespace GFX
 "    vec4 ColorMul;\n" \
 "    vec4 FogColor;\n" \
 "    vec4 AtmosphereColor;\n" \
+"    ivec4 LightInfo;       // x = point lights in use (gfx.dynamic_lights)\n" \
+"    vec4 LightPos[8];      // camera-space position, radius (MAX_POINT_LIGHTS)\n" \
+"    vec4 LightColor[8];\n" \
 "};\n"
 
 const std::string GFXEngine::_stdPShaderText =
@@ -39,12 +43,16 @@ STD_PARAMS(3)
 "{\n"
 "    if (lengthValue <= 0.0 || strengthValue <= 0.0) return 0.0;\n"
 "    float t = clamp((distanceValue - startValue) / lengthValue, 0.0, 1.0);\n"
-"    return (AlphaFog.x == 2.0 ? t : t * t * (3.0 - 2.0 * t)) * strengthValue;\n"
+"    return t * t * (3.0 - 2.0 * t) * strengthValue;\n"
 "}\n"
 "void main()\n"
 "{\n"
+"    // Before any discard: derivatives need every pixel of the 2x2 block.\n"
+"    vec3 viewDx = dFdx(viewPosition);\n"
+"    vec3 viewDy = dFdy(viewPosition);\n"
 "    vec4 clr = Flat != 0 ? flatColor : smoothColor;\n"
-"    vec4 sourceColor = Textured != 0 ? texture(uTexture, texCoords) * clr : clr;\n"
+"    vec4 texel = Textured != 0 ? texture(uTexture, texCoords) : vec4(1.0);\n"
+"    vec4 sourceColor = texel * clr;\n"
 "    if (Colorize != 0)\n"
 "    {\n"
 "        float intensity = max(sourceColor.r, max(sourceColor.g, sourceColor.b));\n"
@@ -55,9 +63,33 @@ STD_PARAMS(3)
 "    if (ATest != 0 && fragColor.a <= 0.0)\n"
 "        discard;\n"
 "\n"
+"    // Point lights add to the baked shading. The vertices carry no normals, so the\n"
+"    // face normal comes from the screen derivatives (flat per polygon, like UA).\n"
+"    if (LightInfo.x > 0)\n"
+"    {\n"
+"        vec3 n = cross(viewDx, viewDy);\n"
+"        float nl = length(n);\n"
+"        n = nl > 0.0 ? n / nl : vec3(0.0, 0.0, -1.0);\n"
+"        if (dot(n, viewPosition) > 0.0)\n"
+"            n = -n;\n"
+"        vec3 light = vec3(0.0);\n"
+"        for (int i = 0; i < LightInfo.x; i++)\n"
+"        {\n"
+"            vec3 toLight = LightPos[i].xyz - viewPosition;\n"
+"            float dist = length(toLight);\n"
+"            if (dist >= LightPos[i].w)\n"
+"                continue;\n"
+"            float fall = 1.0 - dist / LightPos[i].w;\n"
+"            float facing = dist > 0.001 ? dot(n, toLight / dist) : 1.0;\n"
+"            light += LightColor[i].rgb * (fall * fall) * clamp(facing * 0.75 + 0.25, 0.0, 1.0);\n"
+"        }\n"
+"        vec3 albedo = Textured != 0 ? texel.rgb : clr.rgb;\n"
+"        fragColor.rgb += albedo * ColorMul.rgb * light * fragColor.a;\n"
+"    }\n"
+"\n"
 "    if (AlphaFog.x != 0.0)\n"
 "    {\n"
-"        float fadeDistance = AlphaFog.x == 2.0 ? viewPosition.z : length(viewPosition.xz);\n"
+"        float fadeDistance = length(viewPosition.xz);\n"
 "        float atmosphere = horizonFogFactor(fadeDistance, AlphaFog.y, AlphaFog.z, AlphaFog.w);\n"
 "        fragColor.rgb = mix(fragColor.rgb, AtmosphereColor.rgb, atmosphere);\n"
 "        if (Fog.x != 0.0)\n"
@@ -78,7 +110,11 @@ STD_PARAMS(3)
 
 const std::string GFXEngine::_stdVShaderText =
 "#version 450\n"
-STD_PARAMS(1)
+"layout(set = 1, binding = 0, std140) uniform Parameters\n"
+"{\n"
+"    mat4 MProj;\n"
+"    mat4 MView;\n"
+"};\n"
 "layout(location = 0) in vec3 vPos;\n"
 "layout(location = 1) in vec4 vColor;\n"
 "layout(location = 2) in vec2 vUV;\n"

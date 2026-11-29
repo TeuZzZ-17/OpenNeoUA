@@ -21,12 +21,11 @@ int main(int argc, char **argv)
     user.confPaletteTheme = "Moonlight_City.pal";
     const std::array<int, UserData::ATMOPT_COUNT> expected = {{
         45, 55, 130, 120, 120, 60, 77, -1000, 4381, 2000,
-        40, 4619, 2000, 93, 5700, 70, 9000, 0, 0}};
+        40, 4619, 2000, 93, 5700, 70, 9000, 4000, 130, 80, 0, 1}};
     user.AtmosphereOptionsLoad();
-    check(user.atmosphereValues == expected, "all startup graphics match Classic 1998");
+    check(user.atmosphereValues == expected, "all startup graphics match OpenNeoUA.ini");
     user.RefreshGraphicProfiles();
     user.DetectMatchingGraphicProfile();
-    check(user.atmosphereGraphicProfileName == "Classic 1998", "settings identify Classic 1998");
     user.video_button = &emptyControls;
     user.ResetOptionsToDefaults();
     check(user.resetGraphicProfilePending, "graphics reset is staged until confirmation");

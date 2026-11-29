@@ -38,7 +38,8 @@ enum class Format : uint8_t
     RGBA8,      // engine surfaces in ABGR8888 (memory R, G, B, A), LUTs, movie frames
     RGBA16F,    // scene with colour effects: additive light may exceed 1 before post
     RGBA32F,    // decal rest places (alpha holds a packed 24-bit normal)
-    Depth       // 32-bit float depth, sampleable by the decal shader
+    Depth,      // 32-bit float depth, sampleable by the decal shader
+    R8          // one channel: occlusion buffer, colour of the depth-only sun shadow pass
 };
 
 enum TextureUsage : uint32_t
@@ -68,6 +69,8 @@ struct DrawState
     bool depthWrite = true;
     bool colorWrite = true;
     bool depthBias = false;     // pull toward the camera (glPolygonOffset(-1, -1))
+    bool cullBack = true;       // false = both faces (sun shadow casters)
+    bool keepAlpha = false;     // blend the colour only: the target keeps its alpha
 };
 
 // Byte offsets of each vertex stream inside one buffer (0 = this frame's
@@ -117,6 +120,7 @@ TextureId CreateTexture(int w, int h, Format format, uint32_t usage);
 void UploadTexture(TextureId texture, const void *pixels, int pitch);
 void DestroyTexture(TextureId texture);
 bool TextureSize(TextureId texture, int *w, int *h);
+bool TextureFormatOf(TextureId texture, Format *format);
 
 // indexBytes: 0 = vertex buffer, 2 or 4 = triangle-list index buffer of that size.
 BufferId CreateBuffer(uint32_t size, uint32_t indexBytes);
@@ -137,6 +141,7 @@ TextureId CurrentColorTarget();
 TextureId CurrentDepthTarget();
 void Clear(bool color, bool depth, float r = 0.0f, float g = 0.0f, float b = 0.0f, float a = 0.0f);
 void SetViewport(int x, int y, int w, int h);
+void GetViewport(int *x, int *y, int *w, int *h);
 void SetScissor(const Rect *rect);  // nullptr = whole target
 void Draw(const DrawState &state, const Streams &streams, BufferId indexBuffer, bool index16,
           uint32_t indexCount, uint32_t firstIndex,

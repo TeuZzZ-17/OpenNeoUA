@@ -137,6 +137,7 @@ SDL_GPUTextureFormat NativeFormat(Format format)
         case Format::RGBA16F: return SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
         case Format::RGBA32F: return SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT;
         case Format::Depth:   return SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+        case Format::R8:      return SDL_GPU_TEXTUREFORMAT_R8_UNORM;
     }
     return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 }
@@ -147,6 +148,7 @@ uint32_t BytesPerTexel(Format format)
     {
         case Format::RGBA16F: return 8;
         case Format::RGBA32F: return 16;
+        case Format::R8:      return 1;
         default:              return 4;
     }
 }
@@ -291,7 +293,9 @@ SDL_GPUGraphicsPipeline *FindPipeline(const DrawState &state, SDL_GPUTextureForm
                        | (uint64_t)state.colorWrite << 31
                        | (uint64_t)state.depthBias << 32
                        | (uint64_t)hasDepth << 33
-                       | (uint64_t)colorFormat << 34;
+                       | (uint64_t)colorFormat << 34
+                       | (uint64_t)!state.cullBack << 62
+                       | (uint64_t)state.keepAlpha << 63;
 
     auto it = g_pipelines.find(key);
     if ( it != g_pipelines.end() )
@@ -330,8 +334,8 @@ SDL_GPUGraphicsPipeline *FindPipeline(const DrawState &state, SDL_GPUTextureForm
     target.blend_state.dst_color_blendfactor = NativeBlend(state.dst);
     target.blend_state.color_blend_op = SDL_GPU_BLENDOP_ADD;
     // glBlendFunc applies the same factors to alpha.
-    target.blend_state.src_alpha_blendfactor = NativeBlend(state.src);
-    target.blend_state.dst_alpha_blendfactor = NativeBlend(state.dst);
+    target.blend_state.src_alpha_blendfactor = state.keepAlpha ? SDL_GPU_BLENDFACTOR_ZERO : NativeBlend(state.src);
+    target.blend_state.dst_alpha_blendfactor = state.keepAlpha ? SDL_GPU_BLENDFACTOR_ONE : NativeBlend(state.dst);
     target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
     target.blend_state.enable_color_write_mask = true;
     target.blend_state.color_write_mask = state.colorWrite
@@ -347,7 +351,7 @@ SDL_GPUGraphicsPipeline *FindPipeline(const DrawState &state, SDL_GPUTextureForm
     info.vertex_input_state.num_vertex_attributes = count;
     info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-    info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+    info.rasterizer_state.cull_mode = state.cullBack ? SDL_GPU_CULLMODE_BACK : SDL_GPU_CULLMODE_NONE;
     info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
     info.rasterizer_state.enable_depth_clip = true;
     if ( state.depthBias )
@@ -719,6 +723,16 @@ bool TextureSize(TextureId id, int *w, int *h)
     return true;
 }
 
+bool TextureFormatOf(TextureId id, Format *format)
+{
+    TextureRec *texture = FindTexture(id);
+    if ( !texture )
+        return false;
+    if ( format )
+        *format = texture->format;
+    return true;
+}
+
 BufferId CreateBuffer(uint32_t size, uint32_t indexBytes)
 {
     if ( !g_device )
@@ -852,6 +866,14 @@ void Clear(bool color, bool depth, float r, float g, float b, float a)
 void SetViewport(int x, int y, int w, int h)
 {
     g_viewport = {(float)x, (float)y, (float)w, (float)h, 0.0f, 1.0f};
+}
+
+void GetViewport(int *x, int *y, int *w, int *h)
+{
+    if ( x ) *x = (int)g_viewport.x;
+    if ( y ) *y = (int)g_viewport.y;
+    if ( w ) *w = (int)g_viewport.w;
+    if ( h ) *h = (int)g_viewport.h;
 }
 
 void SetScissor(const Rect *rect)

@@ -51,6 +51,10 @@ public:
     static Common::Ini::Key GfxSkyRender;
     static Common::Ini::Key GameBuildingVisualGenesis; // Optional animated construction plasma over plain ground; default false.
     static Common::Ini::Key GfxHideMapBorderWalls; // OpenNeoUA: visual-only map boundary wall toggle; default false
+    static Common::Ini::Key GfxDynamicLights;    // OpenNeoUA: explosion, weapon, rocket and base lights; default false
+    static Common::Ini::Key GfxShadowDistance;   // OpenNeoUA: reach of shadows from the camera (0 = off); default 0
+    static Common::Ini::Key GfxShadowAngle;      // OpenNeoUA: horizontal shadow angle in degrees (0..360); default 130
+    static Common::Ini::Key GfxBloom;            // OpenNeoUA: glow strength of the additive light (0.00..1.00); default 0.00
     static Common::Ini::Key GfxAdditionalModes;
 
     static Common::Ini::Key GfxMode;
@@ -68,7 +72,6 @@ public:
     static Common::Ini::Key GfxVhsFilterShader;
     static Common::Ini::Key GfxVhsFilterStrength;
     static Common::Ini::Key GfxVideoFilterMode;
-    static Common::Ini::Key GfxHorizonFadeMode;
     static Common::Ini::Key GfxDisplay;
     static Common::Ini::Key GfxDisplay2;
 

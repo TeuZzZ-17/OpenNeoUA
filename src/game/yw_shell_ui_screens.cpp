@@ -46,29 +46,33 @@ bool NC_STACK_ypaworld::CreateAtmosphereControls()
     int labelWidth = (int)(usableWidth * 0.36f);
     int sliderWidth = (int)(usableWidth * 0.49f);
     int valueWidth = usableWidth - labelWidth - sliderWidth;
-    int rowHeight = _fontH + vertMenuSpace;
-    const int pageHeight = _screenSize.y - scaledFontHeight;
+    // Sliders one per row, then the on/off options as checkboxes in a grid.
+    constexpr int toggleCount = UserData::ATMOPT_COUNT - UserData::ATMOPT_SLIDER_COUNT;
+    constexpr int toggleRows =
+        (toggleCount + UserData::ATMOPT_TOGGLE_COLUMNS - 1) / UserData::ATMOPT_TOGGLE_COLUMNS;
+    constexpr int optionRows = UserData::ATMOPT_SLIDER_COUNT + toggleRows;
+
+    const int desiredRowHeight = _fontH + vertMenuSpace;
+    const int neededHeight = (optionRows + 2) * desiredRowHeight + 2 * _fontH + 2 * buttonsSpace;
+    const int pageTop = std::max(_fontH, std::min(scaledFontHeight, _screenSize.y - neededHeight));
+    const int pageHeight = _screenSize.y - pageTop;
     const int maxButtonY = pageHeight - _fontH - buttonsSpace;
 
-    // This page is taller than the legacy video page. Compact row spacing only
-    // when needed, then move the action buttons just far enough down to clear
-    // the final slider while keeping the familiar legacy placement when it fits.
-    const int maxRowHeight =
-        (maxButtonY - buttonsSpace - _fontH) / (UserData::ATMOPT_COUNT + 2);
-    if (maxRowHeight >= _fontH)
-        rowHeight = std::min(rowHeight, maxRowHeight);
+    // Compact row spacing only after borrowing from the top margin, so slider
+    // borders stay separated when extra rows are present.
+    const int maxRowHeight = (maxButtonY - buttonsSpace - _fontH) / (optionRows + 2);
+    int rowHeight = std::min(desiredRowHeight, std::max(maxRowHeight, _fontH * 4 / 5));
 
-    const int lastOptionBottom =
-        (UserData::ATMOPT_COUNT + 2) * rowHeight + _fontH;
+    const int lastOptionBottom = (optionRows + 2) * rowHeight + _fontH;
     const int buttonY = std::min(
         maxButtonY,
         std::max(bottomButtonsY, lastOptionBottom + buttonsSpace));
 
     _GameShell->atmosphere_button = Nucleus::CInit<NC_STACK_button>({
         {NC_STACK_button::BTN_ATT_X, (int32_t)posLeftPaddingX},
-        {NC_STACK_button::BTN_ATT_Y, (int32_t)scaledFontHeight},
+        {NC_STACK_button::BTN_ATT_Y, (int32_t)pageTop},
         {NC_STACK_button::BTN_ATT_W, (int32_t)(_screenSize.x - posLeftPaddingX)},
-        {NC_STACK_button::BTN_ATT_H, (int32_t)(_screenSize.y - scaledFontHeight)}});
+        {NC_STACK_button::BTN_ATT_H, (int32_t)pageHeight}});
 
     if (!_GameShell->atmosphere_button)
     {
@@ -76,7 +80,7 @@ bool NC_STACK_ypaworld::CreateAtmosphereControls()
         return false;
     }
 
-    const std::array<std::string, UserData::ATMOPT_COUNT> labels =
+    const std::array<std::string, UserData::ATMOPT_SLIDER_COUNT> labels =
     {{
         Locale::Text::OpenUA(Locale::OUA_VISUAL_FILTER_STRENGTH),
         Locale::Text::OpenUA(Locale::OUA_ATMOSPHERE_STRENGTH),
@@ -95,21 +99,30 @@ bool NC_STACK_ypaworld::CreateAtmosphereControls()
         Locale::Text::OpenUA(Locale::OUA_WORLD_UI_MAX_DISTANCE),
         Locale::Text::OpenUA(Locale::OUA_VIDEO_FILTER_INTENSITY),
         Locale::Text::OpenUA(Locale::OUA_PARTICLE_LIMIT),
-        Locale::Text::OpenUA(Locale::OUA_VIDEO_FILTER_MODE),
-        Locale::Text::OpenUA(Locale::OUA_HORIZON_FADE_MODE)
+        Locale::Text::OpenUA(Locale::OUA_SHADOW_DISTANCE),
+        Locale::Text::OpenUA(Locale::OUA_SHADOW_ANGLE),
+        Locale::Text::OpenUA(Locale::OUA_BLOOM)
     }};
 
-    const std::array<int, UserData::ATMOPT_COUNT> mins =
+    const std::array<int, UserData::ATMOPT_SLIDER_COUNT> mins =
     {{0, 0, 25, 50, 0, 0,
       YW_SKY_HORIZON_DISTANCE_MIN / YW_SKY_HORIZON_DISTANCE_UI_STEP,
       YW_SKY_HEIGHT_MIN,
-      0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0}};
-    const std::array<int, UserData::ATMOPT_COUNT> maxs =
+      0, 0, 0, 0, 0, 0, 100, 0, 0,
+      YW_SHADOW_DISTANCE_MIN, YW_SHADOW_ANGLE_MIN, 0}};
+    const std::array<int, UserData::ATMOPT_SLIDER_COUNT> maxs =
     {{100, 100, 200, 200, 200, 100,
       YW_SKY_HORIZON_DISTANCE_MAX / YW_SKY_HORIZON_DISTANCE_UI_STEP,
       YW_SKY_HEIGHT_MAX,
       10000, 10000, 100, 10000, 10000, 100, 20000, 100,
-      YW_PARTICLE_LIMIT_UI_MAX, 1, 1}};
+      YW_PARTICLE_LIMIT_UI_MAX, YW_SHADOW_DISTANCE_MAX, YW_SHADOW_ANGLE_MAX, 100}};
+
+    // In ATMOPT order from ATMOPT_SLIDER_COUNT on.
+    const std::array<std::string, toggleCount> toggleLabels =
+    {{
+        Locale::Text::OpenUA(Locale::OUA_ORIGINAL_VIDEO),
+        Locale::Text::OpenUA(Locale::OUA_DYNAMIC_LIGHTS)
+    }};
 
     NC_STACK_button::button_64_arg btn;
     btn.caption2.clear();
@@ -217,7 +230,7 @@ bool NC_STACK_ypaworld::CreateAtmosphereControls()
     if (!_GameShell->atmosphere_button->Add(&btn))
         return false;
 
-    for (int i = 0; i < UserData::ATMOPT_COUNT; ++i)
+    for (int i = 0; i < UserData::ATMOPT_SLIDER_COUNT; ++i)
     {
         int y = (i + 3) * rowHeight;
 
@@ -287,6 +300,53 @@ bool NC_STACK_ypaworld::CreateAtmosphereControls()
         btn.txt_g = _iniColors[60].g;
         btn.txt_b = _iniColors[60].b;
         btn.field_34 = nullptr;
+        if (!_GameShell->atmosphere_button->Add(&btn))
+            return false;
+    }
+
+    // Checkbox grid: checked sends 1600 + option, unchecked 1700 + option.
+    const int gridWidth = labelWidth + sliderWidth + valueWidth + 2 * buttonsSpace;
+    const int cellWidth =
+        (gridWidth - (UserData::ATMOPT_TOGGLE_COLUMNS - 1) * buttonsSpace) / UserData::ATMOPT_TOGGLE_COLUMNS;
+    for (int t = 0; t < toggleCount; ++t)
+    {
+        const int option = UserData::ATMOPT_SLIDER_COUNT + t;
+        const int x = (t % UserData::ATMOPT_TOGGLE_COLUMNS) * (cellWidth + buttonsSpace);
+        const int y = (UserData::ATMOPT_SLIDER_COUNT + 3 + t / UserData::ATMOPT_TOGGLE_COLUMNS) * rowHeight;
+
+        btn.tileset_down = 19;
+        btn.tileset_up = 18;
+        btn.field_3A = 30;
+        btn.button_type = NC_STACK_button::TYPE_CHECKBX;
+        btn.xpos = x;
+        btn.ypos = y;
+        btn.width = checkBoxWidth;
+        btn.caption = "g";
+        btn.caption2 = "g";
+        btn.downCode = 1600 + option;
+        btn.upCode = 1700 + option;
+        btn.pressedCode = 0;
+        btn.button_id = 1600 + option;
+        btn.flags = 0;
+        btn.field_34 = nullptr;
+        if (!_GameShell->atmosphere_button->Add(&btn))
+            return false;
+
+        btn.tileset_down = 16;
+        btn.tileset_up = 16;
+        btn.field_3A = 16;
+        btn.button_type = NC_STACK_button::TYPE_CAPTION;
+        btn.xpos = x + checkBoxWidth + buttonsSpace;
+        btn.width = cellWidth - checkBoxWidth - buttonsSpace;
+        btn.caption = toggleLabels[t];
+        btn.caption2.clear();
+        btn.downCode = 0;
+        btn.upCode = 0;
+        btn.button_id = 1500 + option;
+        btn.flags = NC_STACK_button::FLAG_TEXT;
+        btn.txt_r = _iniColors[60].r;
+        btn.txt_g = _iniColors[60].g;
+        btn.txt_b = _iniColors[60].b;
         if (!_GameShell->atmosphere_button->Add(&btn))
             return false;
     }

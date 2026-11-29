@@ -613,7 +613,7 @@ Universal Unit Guns extend the Host Station gun system so guns and functional mo
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `unit_gun_name = FLAK` — Display/internal name assigned to this mounted gun.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `unit_gun_protect = 1` — 1 makes this gun/module absorb damage and require destruction before direct damage can reach the parent vehicle.
+- 🟢 `unit_gun_protect = 1` — 1 makes this gun/module absorb damage and require destruction before direct damage can reach the parent vehicle. On a Host Station it is also a target of its own: mouse cursor and life bar, weapon lock, Cycle Target and squad attack orders; other Host Station guns stay hidden and count as the station.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `unit_gun_no_switch = 1` — 1 prevents the player from cycling from the parent unit into this gun with F6 (or the next-unit button). 0, absent or invalid = the gun remains reachable as before. Weapons fired by a mounted gun never hit the parent unit or the other guns mounted on it.
 ------------------------------------------------------------------------------------------------------------------------
@@ -3280,6 +3280,8 @@ These values are saved per user profile rather than used as global mod settings.
 
 Graphic Profiles are editable .cfg files in Data/Scripts/Graphic_Profiles/ (legacy .txt profiles are still accepted). The file name is the preset name shown in Advanced Graphics Settings. The parameters below belong in Graphic Profile files, not in OpenNeoUA.ini; changing one of them manually in the menu switches the active preset to Custom. `gfx.render_sectors` is retired: the sector window is derived automatically from `gfx.skydistance`.
 
+In the menu the on/off keys (`gfx.video_filter_mode` and `gfx.dynamic_lights`) are checkboxes under the sliders. The lighting options change only the image, never gameplay, saves or netplay.
+
 Original Video (`gfx.video_filter_mode = 1`) reduces the final composed frame, UI included, keeping the display resolution and aspect ratio: a 4:3 frame uses 320x240 and other aspect ratios adjust the width. Menu saves go to OpenNeoUA.ini while the editable preset values stay in the .cfg files. An older preset without `video_filter_mode` selects VHS mode.
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -3301,8 +3303,6 @@ Original Video (`gfx.video_filter_mode = 1`) reduces the final composed frame, U
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `gfx.sky_height = -400` — Vertical sky-dome offset relative to the player. More negative values lower the dome; higher values raise it. Menu range: -3000..3000.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `gfx.horizon_fade_mode = 0` — Distance-fade curve: 0 = smooth radial horizon fade, 1 = classic linear camera-depth fade. Missing/invalid values use 0. Classic uses 1 with full black darkening from 1000 to 3100 units.
-------------------------------------------------------------------------------------------------------------------------
 - 🟢 `gfx.horizon_fog_start = 4000` — Distance at which transparent horizon fog begins.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `gfx.horizon_fog_length = 2000` — Length of the horizon-fog transition. Higher values produce a softer fade.
@@ -3322,6 +3322,14 @@ Original Video (`gfx.video_filter_mode = 1`) reduces the final composed frame, U
 - 🟢 `gfx.vhs_filter_strength = 0.60` — Selected video-filter strength: 0.00 bypasses it; 1.00 applies it fully. Classic uses 1.00. The legacy key name is retained for compatibility.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `gfx.particles.limit = 9000` — Maximum active-particle limit stored by the profile. The menu supports values up to 20000.
+------------------------------------------------------------------------------------------------------------------------
+- 🟢 `gfx.shadow_distance = 0` — Reach of real-time shadows from the camera in world units, `0~12000` (values outside are clamped); `0` disables shadows. The shadows fade out over the last fifth, and the shadow map keeps its size, so a longer reach gives softer edges and costs more. The heaviest lighting option: the world is drawn a second time from the light. Missing = 0.
+------------------------------------------------------------------------------------------------------------------------
+- 🟢 `gfx.shadow_angle = 130` — Horizontal angle of the shadows in degrees, `0~360` (values outside are clamped); controls which direction shadows are cast across the map. Missing = 130.
+------------------------------------------------------------------------------------------------------------------------
+- 🟢 `gfx.dynamic_lights = yes` — Point lights added on top of the normal shading of the world and the units: explosions, destroyed units, weapon fire (muzzle flashes), flying rockets (not bombs or grenades), a steady glow under host stations and a slowly pulsing one over power stations. Up to 8 lights per frame, the brightest and nearest first; fire, smoke, particles and the sky are not lit. Missing = no.
+------------------------------------------------------------------------------------------------------------------------
+- 🟢 `gfx.bloom = 0.00` — Strength of the soft glow around the light of the additive layers (explosions, lasers, engine fire, glowing parts), `0.00~1.00`; `0.00` disables bloom, higher values make the glow stronger. The rest of the image does not glow. Missing = 0.00.
 ------------------------------------------------------------------------------------------------------------------------
 
 ## Levels (LDF files)

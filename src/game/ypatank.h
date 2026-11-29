@@ -72,12 +72,35 @@ public:
 
 
     vec3d TankTip(vec3d v);
+
+    // Walkable ground under one end of the hull (world space).
+    struct GroundSupportProbe
+    {
+        bool hit = false;
+        vec3d point;
+        vec3d normal;
+    };
     //Data
 public:
     static constexpr const char * __ClassName = "ypatank.class";
 
 protected:
     void BeginUnitCollisionAvoidance(float angle, bool right, bool mustPass);
+    bool UpdateGroundSupportProfile();
+    bool ProbeGroundSupport(float overeof, GroundSupportProbe *front, GroundSupportProbe *rear);
+    float GroundSupportLift(float overeof, const GroundSupportProbe &front, const GroundSupportProbe &rear) const;
+    vec3d GroundSupportNormal(const vec3d &normal, const GroundSupportProbe &front, const GroundSupportProbe &rear) const;
+
+    // Hull ends used for ground support, actor-local (from the collision
+    // profile or the visual model): z of each end and its height above the
+    // hull bottom. Rebuilt when the source model changes.
+    const void *_groundSupportSource = nullptr;
+    bool  _groundSupportValid = false;
+    float _groundSupportFrontZ = 0.0f;
+    float _groundSupportRearZ = 0.0f;
+    float _groundSupportFrontRise = 0.0f;
+    float _groundSupportRearRise = 0.0f;
+
     uint8_t _tankFlags;
     int     _tankWaitCount;
     vec3d   _tankCollisionVector;

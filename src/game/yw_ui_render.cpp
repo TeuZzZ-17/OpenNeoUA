@@ -578,7 +578,7 @@ void sb_0x4d7c08__sub0__sub4(NC_STACK_ypaworld *yw)
 
     if ( yw->_guiActFlags & 0x20 )
     {
-        if ( !yw->_bactOnMouse->ShouldHideFromStrategicUI() )
+        if ( !yw->_bactOnMouse->ShouldHideFromTargetUI() )
         {
             yw_RenderCursorOverUnit(yw, yw->_bactOnMouse);
 
@@ -600,7 +600,7 @@ void sb_0x4d7c08__sub0__sub4(NC_STACK_ypaworld *yw)
         }
     }
 
-    if ( !yw->IsSpectatorControlled() && yw->_guiVisor.field_18 && !yw->_guiVisor.field_18->ShouldHideFromStrategicUI() )
+    if ( !yw->IsSpectatorControlled() && yw->_guiVisor.field_18 && !yw->_guiVisor.field_18->ShouldHideFromTargetUI() )
         yw_RenderUnitLifeBar(yw, &buf, yw->_guiVisor.field_18);
 
     if ( yw->IsUfoSpyUiControlContext() )
