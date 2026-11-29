@@ -526,7 +526,12 @@ NC_STACK_ypabact *ypabact_CreateSpawnAtDeathUnit(NC_STACK_ypabact *parent, const
     unit->_owner = foreign ? (uint8_t)parent->_at_death_spawn_owner : parent->_owner;
     unit->_carrier_spawn_root_gid = 0;
     unit->_carrier_spawn_root_vehicle = 0;
-    if ( !foreign )
+    // A recycled bact keeps the aggression of its previous life (Renew() does not reset it):
+    // below 50 TargetAssess cancels every secondary target and the unit idles next to enemies.
+    // A foreign spawn gets the vanilla aggression of a freshly built unit (yparobo_player).
+    if ( foreign )
+        unit->setBACT_aggression(unit->_bact_type == BACT_TYPES_UFO ? 25 : 60);
+    else
         unit->_aggr = parent->_aggr;
     ypabact_EnableSpawnAtDeathProtection(unit, parent->_at_death_spawn.immunity_time);
 

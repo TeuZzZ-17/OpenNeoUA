@@ -18,6 +18,7 @@
 #include "common/cachestor.h"
 #include "common/line.h"
 #include "decalshader.h"
+#include "screenfx.h"
 #include "gpu.h"
 
 
@@ -341,6 +342,29 @@ struct TDecalDraw
     ResBitmap *Tex = nullptr;
     TColorF Tint = TColorF(1.0, 1.0, 1.0, 1.0);
     bool Colorize = false;
+};
+
+// Point lights of the standard shader (gfx.dynamic_lights). Same count as LightPos /
+// LightColor in stdshdr.cpp.
+constexpr int MAX_POINT_LIGHTS = 8;
+
+// One point light of the current frame, in camera space (the space of viewPosition).
+struct TPointLight
+{
+    vec3f ViewPos;
+    float Radius = 0.0f;
+    TColorF Color;   // rgb already multiplied by the intensity
+};
+
+// World screen effects of the current frame (see screenfx.h). Shadows need
+// the camera too: its rotation and position give the shadow map its place.
+struct TFrameEffects
+{
+    float ShadowDistance = 0.0f;     // gfx.shadow_distance: reach from the camera (0 = off)
+    float BloomStrength = 0.0f;      // gfx.bloom: glow strength 0.0..1.0 (0 = off)
+    vec3d ShadowDirection;           // world: the way the shadow-casting light travels (y grows downwards)
+    mat3x3 WorldToView;              // camera rotation (CalcSclRot of the view point)
+    vec3d ViewPos;                   // camera position in the world
 };
 
 // Render states of the next draws (see SetRenderStates and RenderingMesh).
@@ -776,6 +800,10 @@ public:
     void SetDecalView(const mat3x3 &worldToView, uint32_t renderFlags,
                       float fogStart, float fogLength);
     void QueueRenderDecal(const TDecalDraw &decal);
+    // World-only lighting and effects of this frame: set before Rasterize(), forgotten
+    // by EndScene(). At most MAX_POINT_LIGHTS lights.
+    void SetFrameLights(const std::vector<TPointLight> &lights);
+    void SetFrameEffects(const TFrameEffects &effects) { _frameEffects = effects; };
     TRenderNode &AllocRenderNode() { return _renderNodesCache.GetNext(); };
 
     float GetAlpha() const { return _alpha / 255.0; };
@@ -825,6 +853,16 @@ protected:
     bool EnsureDecalDepthTexture(const Common::Point &scrSz);
     bool DrawDecalRest(const Common::Point &scrSz, const float *viewToWorldColumns);
     void DrawDecalPass();
+    // Screen effects (screenfx.h), see Rasterize().
+    bool EnsureEffectTexture(GPU::TextureId *texture, Common::Point *size, const Common::Point &want,
+                             GPU::Format format, uint32_t usage);
+    bool CopyCurrentDepth(GPU::TextureId *texture, Common::Point *size);
+    void DrawScreenQuad(GPU::ProgramId program, bool blend, GPU::Blend src, GPU::Blend dst,
+                        const GPU::Sampler *samplers, uint32_t numSamplers,
+                        const void *params, uint32_t paramsSize);
+    void DrawSunShadowCasters();
+    void DrawSunShadowPass();
+    void DrawBloomPass();
 
 
 public:
@@ -975,7 +1013,42 @@ protected:
         float   ColorMul[4] = {1.0, 1.0, 1.0, 1.0};
         float   FogColor[4] = {0.0, 0.0, 0.0, 1.0};
         float   AtmosphereColor[4] = {0.588235f, 0.607843f, 0.627451f, 1.0f};
+        int32_t LightCount = 0;     // 0 for everything but lit world meshes
+        int32_t LightPad[3] = {0, 0, 0};
+        float   LightPos[MAX_POINT_LIGHTS * 4] = {};    // camera-space xyz, radius
+        float   LightColor[MAX_POINT_LIGHTS * 4] = {};  // rgb, unused
     } _stdParams;
+
+    // The vertex stage reads only the two matrices at the start of _stdParams.
+    static constexpr uint32_t STD_VS_UNIFORM_BYTES = 2 * sizeof(mat4x4f);
+
+    // This frame's world lighting and effects (see SetFrameLights, SetFrameEffects).
+    int32_t _frameLightCount = 0;
+    TFrameEffects _frameEffects;
+
+    // Screen effects (screenfx.h).
+    GPU::ProgramId _sunShadowProg = 0;
+    GPU::ProgramId _bloomPrefilterProg = 0;
+    GPU::ProgramId _bloomDownProg = 0;
+    GPU::ProgramId _bloomBlurProg = 0;
+    GPU::ProgramId _bloomComposeProg = 0;
+    GPU::TextureId _skyDepthTex = 0;          // depth after the sky: where the sky is
+    Common::Point _skyDepthTexSize;
+    GPU::TextureId _shadowMapTex = 0;         // depth of the casters seen from the light
+    GPU::TextureId _shadowColorTex = 0;       // colour target of that pass, never written
+    Common::Point _shadowColorSize;
+    Common::Point _shadowMapSize;
+    mat4x4f _shadowMatrix;                    // camera space -> shadow map clip space
+    float _shadowTexel = 0.0f;                // world size of a shadow map texel
+    float _shadowDepthRange = 1.0f;
+    bool _shadowMapReady = false;
+    bool _shadowCasterPass = false;           // RenderingMesh draws depth for the shadow map
+    GPU::TextureId _bloomBeforeTex = 0;       // the image before the additive layers
+    Common::Point _bloomBeforeSize;
+    GPU::TextureId _bloomHalfTex = 0;
+    Common::Point _bloomHalfSize;
+    GPU::TextureId _bloomQuarterTex[2] = {0, 0};
+    Common::Point _bloomQuarterSize[2];
 
     GfxStates _states;
     GfxStates _lastStates;

@@ -68,27 +68,6 @@ int NormalizeVideoFilterMode(int value)
     return NormalizeGraphicsMode(value);
 }
 
-std::string VideoFilterModeDisplayName(int value)
-{
-    return Locale::Text::OpenUA(
-        NormalizeVideoFilterMode(value) == 1
-            ? Locale::OUA_VIDEO_FILTER_ORIGINAL
-            : Locale::OUA_VIDEO_FILTER_VHS);
-}
-
-int NormalizeHorizonFadeMode(int value)
-{
-    return NormalizeGraphicsMode(value);
-}
-
-std::string HorizonFadeModeDisplayName(int value)
-{
-    return Locale::Text::OpenUA(
-        NormalizeHorizonFadeMode(value) == 1
-            ? Locale::OUA_HORIZON_FADE_CLASSIC
-            : Locale::OUA_HORIZON_FADE_SMOOTH);
-}
-
 // OpenNeoUA: the "Atmosphere" dropdown now selects a modern fullscreen visual filter from
 // Data/Filters/*.pal (see GFXEngine::SetVisualFilter), NOT the legacy SET palette-theme.
 // The existing paletteTheme* members/functions are reused as the filter selector to keep
@@ -566,6 +545,60 @@ void UserData::ResetOptionsToDefaults()
     UpdateGenesisListOrderText();
 }
 
+namespace
+{
+
+// Ini key of every Advanced Graphics Settings option, in ATMOPT order.
+const std::array<const char *, UserData::ATMOPT_COUNT> &AtmosphereOptionKeys()
+{
+    static const std::array<const char *, UserData::ATMOPT_COUNT> keys = {{
+        "gfx.palette_filter_strength", "gfx.atmosphere_strength",
+        "gfx.atmosphere_exposure", "gfx.atmosphere_contrast", "gfx.atmosphere_saturation",
+        "gfx.atmosphere_vignette", "gfx.skydistance", "gfx.sky_height",
+        "gfx.horizon_fog_start", "gfx.horizon_fog_length", "gfx.horizon_fog_strength",
+        "gfx.horizon_dark_start", "gfx.horizon_dark_length", "gfx.horizon_dark_strength",
+        "game.world_ui_max_distance", "gfx.vhs_filter_strength", "gfx.particles.limit",
+        "gfx.shadow_distance", "gfx.shadow_angle", "gfx.bloom",
+        "gfx.video_filter_mode", "gfx.dynamic_lights"
+    }};
+    return keys;
+}
+
+// Text written to OpenNeoUA.ini and to Graphic Profiles for one option.
+std::string AtmosphereOptionStorageValue(int option, int value)
+{
+    switch (option)
+    {
+    case UserData::ATMOPT_VISUAL_FILTER_STRENGTH: case UserData::ATMOPT_ATMOSPHERE_STRENGTH:
+    case UserData::ATMOPT_VIGNETTE: case UserData::ATMOPT_FOG_STRENGTH:
+    case UserData::ATMOPT_DARK_STRENGTH: case UserData::ATMOPT_VHS_STRENGTH:
+    case UserData::ATMOPT_BLOOM:
+        return VisualFilterStrengthStorageValue(value);
+    case UserData::ATMOPT_EXPOSURE: case UserData::ATMOPT_CONTRAST: case UserData::ATMOPT_SATURATION:
+        return HundredStorageValue(value);
+    case UserData::ATMOPT_SKY_HORIZON_DISTANCE:
+        return std::to_string(SkyHorizonSliderToDistance(value));
+    case UserData::ATMOPT_VIDEO_FILTER_MODE:
+        return std::to_string(NormalizeGraphicsMode(value));
+    case UserData::ATMOPT_DYNAMIC_LIGHTS:
+        return value ? "yes" : "no";
+    default:
+        return std::to_string(value);
+    }
+}
+
+int ShadowDistanceFromConfig(int32_t distance)
+{
+    return std::max(YW_SHADOW_DISTANCE_MIN, std::min(YW_SHADOW_DISTANCE_MAX, distance));
+}
+
+int ShadowAngleFromConfig(int32_t angle)
+{
+    return std::max(YW_SHADOW_ANGLE_MIN, std::min(YW_SHADOW_ANGLE_MAX, angle));
+}
+
+}
+
 void UserData::AtmosphereOptionsLoad(bool saveSnapshot)
 {
     atmosphereValues[ATMOPT_VISUAL_FILTER_STRENGTH] =
@@ -614,10 +647,16 @@ void UserData::AtmosphereOptionsLoad(bool saveSnapshot)
     atmosphereValues[ATMOPT_PARTICLE_LIMIT] =
         std::max<int32_t>(0, std::min<int32_t>(YW_PARTICLE_LIMIT_UI_MAX, System::IniConf::GfxParticlesLimit.Get<int32_t>()));
 
+    atmosphereValues[ATMOPT_SHADOW_DISTANCE] =
+        ShadowDistanceFromConfig(System::IniConf::GfxShadowDistance.Get<int32_t>());
+    atmosphereValues[ATMOPT_SHADOW_ANGLE] =
+        ShadowAngleFromConfig(System::IniConf::GfxShadowAngle.Get<int32_t>());
+    atmosphereValues[ATMOPT_BLOOM] =
+        VisualFilterStrengthPercentFromString(System::IniConf::GfxBloom.Get<std::string>(), 0);
+
     atmosphereValues[ATMOPT_VIDEO_FILTER_MODE] =
         NormalizeVideoFilterMode(System::IniConf::GfxVideoFilterMode.Get<int32_t>());
-    atmosphereValues[ATMOPT_HORIZON_FADE_MODE] =
-        NormalizeHorizonFadeMode(System::IniConf::GfxHorizonFadeMode.Get<int32_t>());
+    atmosphereValues[ATMOPT_DYNAMIC_LIGHTS] = System::IniConf::GfxDynamicLights.Get<bool>() ? 1 : 0;
 
     if (p_YW)
         p_YW->UpdateSkyHorizonRenderSectors();
@@ -625,7 +664,15 @@ void UserData::AtmosphereOptionsLoad(bool saveSnapshot)
     if (saveSnapshot)
         atmosphereSavedValues = atmosphereValues;
 
-    for (int i = 0; i < ATMOPT_COUNT; ++i)
+    RefreshAtmosphereControls();
+}
+
+void UserData::RefreshAtmosphereControls()
+{
+    if (!atmosphere_button)
+        return;
+
+    for (int i = 0; i < ATMOPT_SLIDER_COUNT; ++i)
     {
         NC_STACK_button::Slider *slider = atmosphere_button->GetSliderData(1400 + i);
         if (slider)
@@ -634,6 +681,15 @@ void UserData::AtmosphereOptionsLoad(bool saveSnapshot)
             atmosphere_button->Refresh(1400 + i);
         }
     }
+
+    NC_STACK_button::button_66arg state;
+    for (int i = ATMOPT_SLIDER_COUNT; i < ATMOPT_COUNT; ++i)
+    {
+        state.butID = 1600 + i;
+        state.field_4 = atmosphereValues[i] ? 1 : 2;
+        atmosphere_button->SetState(&state);
+    }
+
     UpdateAtmosphereOptionTexts();
 }
 
@@ -642,7 +698,7 @@ void UserData::UpdateAtmosphereOptionTexts()
     if (!atmosphere_button)
         return;
 
-    for (int i = 0; i < ATMOPT_COUNT; ++i)
+    for (int i = 0; i < ATMOPT_SLIDER_COUNT; ++i)
     {
         std::string text;
         switch (i)
@@ -653,13 +709,8 @@ void UserData::UpdateAtmosphereOptionTexts()
             case ATMOPT_FOG_STRENGTH:
             case ATMOPT_DARK_STRENGTH:
             case ATMOPT_VHS_STRENGTH:
+            case ATMOPT_BLOOM:
                 text = std::to_string(atmosphereValues[i]) + "%";
-                break;
-            case ATMOPT_VIDEO_FILTER_MODE:
-                text = VideoFilterModeDisplayName(atmosphereValues[i]);
-                break;
-            case ATMOPT_HORIZON_FADE_MODE:
-                text = HorizonFadeModeDisplayName(atmosphereValues[i]);
                 break;
             case ATMOPT_EXPOSURE:
             case ATMOPT_CONTRAST:
@@ -677,13 +728,22 @@ void UserData::UpdateAtmosphereOptionTexts()
     }
 }
 
-void UserData::AtmosphereOptionsApplyLive()
+void UserData::SetAtmosphereToggle(int option, bool on)
+{
+    if (option < ATMOPT_SLIDER_COUNT || option >= ATMOPT_COUNT)
+        return;
+
+    atmosphereValues[option] = on ? 1 : 0;
+    AtmosphereOptionsApplyLive(true);
+}
+
+void UserData::AtmosphereOptionsApplyLive(bool force)
 {
     if (!atmosphere_button)
         return;
 
-    bool changed = false;
-    for (int i = 0; i < ATMOPT_COUNT; ++i)
+    bool changed = force;
+    for (int i = 0; i < ATMOPT_SLIDER_COUNT; ++i)
     {
         NC_STACK_button::Slider *slider = atmosphere_button->GetSliderData(1400 + i);
         if (slider && atmosphereValues[i] != slider->value)
@@ -697,64 +757,61 @@ void UserData::AtmosphereOptionsApplyLive()
         return;
 
     UpdateAtmosphereOptionTexts();
+    AtmosphereOptionsToConfig();
+    DetectMatchingGraphicProfile();
+}
+
+// Puts the page values into the running configuration. Every key here is read
+// live by the renderer, so the change shows at once.
+void UserData::AtmosphereOptionsToConfig()
+{
+    const std::array<int, ATMOPT_COUNT> &v = atmosphereValues;
+    const auto text = [&v](int option) { return AtmosphereOptionStorageValue(option, v[option]); };
 
     // Keep the framebuffer and world-only atmosphere path active internally.
     System::IniConf::GfxAtmosphereFx.Value = true;
-    System::IniConf::GfxVisualFilterStrength.Value =
-        VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_VISUAL_FILTER_STRENGTH]);
-    System::IniConf::GfxAtmosphereStrength.Value =
-        VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_ATMOSPHERE_STRENGTH]);
-    System::IniConf::GfxAtmosphereExposure.Value = HundredStorageValue(atmosphereValues[ATMOPT_EXPOSURE]);
-    System::IniConf::GfxAtmosphereContrast.Value = HundredStorageValue(atmosphereValues[ATMOPT_CONTRAST]);
-    System::IniConf::GfxAtmosphereSaturation.Value = HundredStorageValue(atmosphereValues[ATMOPT_SATURATION]);
-    System::IniConf::GfxAtmosphereVignette.Value =
-        VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_VIGNETTE]);
+    System::IniConf::GfxVisualFilterStrength.Value = text(ATMOPT_VISUAL_FILTER_STRENGTH);
+    System::IniConf::GfxAtmosphereStrength.Value = text(ATMOPT_ATMOSPHERE_STRENGTH);
+    System::IniConf::GfxAtmosphereExposure.Value = text(ATMOPT_EXPOSURE);
+    System::IniConf::GfxAtmosphereContrast.Value = text(ATMOPT_CONTRAST);
+    System::IniConf::GfxAtmosphereSaturation.Value = text(ATMOPT_SATURATION);
+    System::IniConf::GfxAtmosphereVignette.Value = text(ATMOPT_VIGNETTE);
 
     // The legacy gfx.skydistance key is now the live radius of the
     // player-centered sky horizon. The renderer reads it every frame.
-    System::IniConf::GfxSkyDistance.Value =
-        SkyHorizonSliderToDistance(atmosphereValues[ATMOPT_SKY_HORIZON_DISTANCE]);
-    System::IniConf::GfxSkyHeight.Value =
-        std::to_string(atmosphereValues[ATMOPT_SKY_HEIGHT]);
+    System::IniConf::GfxSkyDistance.Value = SkyHorizonSliderToDistance(v[ATMOPT_SKY_HORIZON_DISTANCE]);
+    System::IniConf::GfxSkyHeight.Value = text(ATMOPT_SKY_HEIGHT);
     if (p_YW)
     {
         p_YW->UpdateSkyHorizonRenderSectors();
-        p_YW->setYW_skyHeight(atmosphereValues[ATMOPT_SKY_HEIGHT]);
+        p_YW->setYW_skyHeight(v[ATMOPT_SKY_HEIGHT]);
     }
 
     System::IniConf::GfxHorizonFogEnable.Value = true;
-    System::IniConf::GfxHorizonFogStart.Value = std::to_string(atmosphereValues[ATMOPT_FOG_START]);
-    System::IniConf::GfxHorizonFogLength.Value = std::to_string(atmosphereValues[ATMOPT_FOG_LENGTH]);
-    System::IniConf::GfxHorizonFogStrength.Value =
-        VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_FOG_STRENGTH]);
+    System::IniConf::GfxHorizonFogStart.Value = text(ATMOPT_FOG_START);
+    System::IniConf::GfxHorizonFogLength.Value = text(ATMOPT_FOG_LENGTH);
+    System::IniConf::GfxHorizonFogStrength.Value = text(ATMOPT_FOG_STRENGTH);
 
     System::IniConf::GfxHorizonDarkEnable.Value = true;
-    System::IniConf::GfxHorizonDarkStart.Value = std::to_string(atmosphereValues[ATMOPT_DARK_START]);
-    System::IniConf::GfxHorizonDarkLength.Value = std::to_string(atmosphereValues[ATMOPT_DARK_LENGTH]);
-    System::IniConf::GfxHorizonDarkStrength.Value =
-        VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_DARK_STRENGTH]);
+    System::IniConf::GfxHorizonDarkStart.Value = text(ATMOPT_DARK_START);
+    System::IniConf::GfxHorizonDarkLength.Value = text(ATMOPT_DARK_LENGTH);
+    System::IniConf::GfxHorizonDarkStrength.Value = text(ATMOPT_DARK_STRENGTH);
 
-    System::IniConf::GameWorldUiMaxDistance.Value =
-        std::to_string(atmosphereValues[ATMOPT_WORLD_UI_MAX_DISTANCE]);
-
-    System::IniConf::GfxVhsFilterStrength.Value =
-        VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_VHS_STRENGTH]);
+    System::IniConf::GameWorldUiMaxDistance.Value = text(ATMOPT_WORLD_UI_MAX_DISTANCE);
+    System::IniConf::GfxVhsFilterStrength.Value = text(ATMOPT_VHS_STRENGTH);
 
     // Particle spawns read this key directly, so the new limit applies live.
-    System::IniConf::GfxParticlesLimit.Value =
-        (int32_t)atmosphereValues[ATMOPT_PARTICLE_LIMIT];
-    System::IniConf::GfxVideoFilterMode.Value =
-        (int32_t)NormalizeVideoFilterMode(atmosphereValues[ATMOPT_VIDEO_FILTER_MODE]);
-    System::IniConf::GfxHorizonFadeMode.Value =
-        (int32_t)NormalizeHorizonFadeMode(atmosphereValues[ATMOPT_HORIZON_FADE_MODE]);
+    System::IniConf::GfxParticlesLimit.Value = (int32_t)v[ATMOPT_PARTICLE_LIMIT];
+    System::IniConf::GfxShadowDistance.Value = (int32_t)ShadowDistanceFromConfig(v[ATMOPT_SHADOW_DISTANCE]);
+    System::IniConf::GfxShadowAngle.Value = (int32_t)ShadowAngleFromConfig(v[ATMOPT_SHADOW_ANGLE]);
+    System::IniConf::GfxBloom.Value = text(ATMOPT_BLOOM);
+    System::IniConf::GfxVideoFilterMode.Value = (int32_t)NormalizeVideoFilterMode(v[ATMOPT_VIDEO_FILTER_MODE]);
+    System::IniConf::GfxDynamicLights.Value = v[ATMOPT_DYNAMIC_LIGHTS] != 0;
 
-
-    GFX::Engine.SetVisualFilterStrength(atmosphereValues[ATMOPT_VISUAL_FILTER_STRENGTH] / 100.0f);
+    GFX::Engine.SetVisualFilterStrength(v[ATMOPT_VISUAL_FILTER_STRENGTH] / 100.0f);
     GFX::Engine.ApplyAtmosphereFromConfig();
     GFX::Engine.ReloadHorizonConfig();
     GFX::Engine.SetVhsFilterEnabled(true);
-
-    DetectMatchingGraphicProfile();
 }
 
 void UserData::AtmosphereOptionsSave()
@@ -768,33 +825,11 @@ void UserData::AtmosphereOptionsSave()
     if (!SaveKeyToOpenNeoUAIni("gfx.palette_filter", PaletteThemeStorageValue(paletteTheme)))
         ypa_log_out("WARNING: Could not save gfx.palette_filter to OpenNeoUA.ini\n");
 
-    const std::array<std::pair<const char *, std::string>, 19> values =
-    {{
-        {"gfx.palette_filter_strength", VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_VISUAL_FILTER_STRENGTH])},
-        {"gfx.atmosphere_strength", VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_ATMOSPHERE_STRENGTH])},
-        {"gfx.atmosphere_exposure", HundredStorageValue(atmosphereValues[ATMOPT_EXPOSURE])},
-        {"gfx.atmosphere_contrast", HundredStorageValue(atmosphereValues[ATMOPT_CONTRAST])},
-        {"gfx.atmosphere_saturation", HundredStorageValue(atmosphereValues[ATMOPT_SATURATION])},
-        {"gfx.atmosphere_vignette", VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_VIGNETTE])},
-        {"gfx.skydistance", std::to_string(SkyHorizonSliderToDistance(atmosphereValues[ATMOPT_SKY_HORIZON_DISTANCE]))},
-        {"gfx.sky_height", std::to_string(atmosphereValues[ATMOPT_SKY_HEIGHT])},
-        {"gfx.horizon_fog_start", std::to_string(atmosphereValues[ATMOPT_FOG_START])},
-        {"gfx.horizon_fog_length", std::to_string(atmosphereValues[ATMOPT_FOG_LENGTH])},
-        {"gfx.horizon_fog_strength", VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_FOG_STRENGTH])},
-        {"gfx.horizon_dark_start", std::to_string(atmosphereValues[ATMOPT_DARK_START])},
-        {"gfx.horizon_dark_length", std::to_string(atmosphereValues[ATMOPT_DARK_LENGTH])},
-        {"gfx.horizon_dark_strength", VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_DARK_STRENGTH])},
-        {"game.world_ui_max_distance", std::to_string(atmosphereValues[ATMOPT_WORLD_UI_MAX_DISTANCE])},
-        {"gfx.vhs_filter_strength", VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_VHS_STRENGTH])},
-        {"gfx.particles.limit", std::to_string(atmosphereValues[ATMOPT_PARTICLE_LIMIT])},
-        {"gfx.video_filter_mode", std::to_string(NormalizeVideoFilterMode(atmosphereValues[ATMOPT_VIDEO_FILTER_MODE]))},
-        {"gfx.horizon_fade_mode", std::to_string(NormalizeHorizonFadeMode(atmosphereValues[ATMOPT_HORIZON_FADE_MODE]))}
-    }};
-
-    for (const auto &entry : values)
+    for (int i = 0; i < ATMOPT_COUNT; ++i)
     {
-        if (!SaveKeyToOpenNeoUAIni(entry.first, entry.second))
-            ypa_log_out("WARNING: Could not save %s to OpenNeoUA.ini\n", entry.first);
+        const char *key = AtmosphereOptionKeys()[i];
+        if (!SaveKeyToOpenNeoUAIni(key, AtmosphereOptionStorageValue(i, atmosphereValues[i])))
+            ypa_log_out("WARNING: Could not save %s to OpenNeoUA.ini\n", key);
     }
 
     // These are infrastructure switches now enabled by safe internal defaults.
@@ -805,34 +840,12 @@ void UserData::AtmosphereOptionsSave()
     // Retired: sector count is now derived automatically from gfx.skydistance.
     RemoveKeyFromOpenNeoUAIni("gfx.render_sectors");
 
-    System::IniConf::GfxAtmosphereFx.Value = true;
-    System::IniConf::GfxHorizonFogEnable.Value = true;
-    System::IniConf::GfxHorizonDarkEnable.Value = true;
     SaveKeyToOpenNeoUAIni("gfx.horizon_fog_enable", "yes");
     SaveKeyToOpenNeoUAIni("gfx.horizon_dark_enable", "yes");
 
     // Force the final saved state into the current session even when the user
     // opened the page and pressed Save without moving a slider.
-    System::IniConf::GfxParticlesLimit.Value =
-        (int32_t)atmosphereValues[ATMOPT_PARTICLE_LIMIT];
-    System::IniConf::GfxVideoFilterMode.Value =
-        (int32_t)NormalizeVideoFilterMode(atmosphereValues[ATMOPT_VIDEO_FILTER_MODE]);
-    System::IniConf::GfxHorizonFadeMode.Value =
-        (int32_t)NormalizeHorizonFadeMode(atmosphereValues[ATMOPT_HORIZON_FADE_MODE]);
-    System::IniConf::GfxSkyDistance.Value =
-        SkyHorizonSliderToDistance(atmosphereValues[ATMOPT_SKY_HORIZON_DISTANCE]);
-    System::IniConf::GfxSkyHeight.Value =
-        std::to_string(atmosphereValues[ATMOPT_SKY_HEIGHT]);
-    if (p_YW)
-    {
-        p_YW->UpdateSkyHorizonRenderSectors();
-        p_YW->setYW_skyHeight(atmosphereValues[ATMOPT_SKY_HEIGHT]);
-    }
-
-    GFX::Engine.SetVisualFilterStrength(atmosphereValues[ATMOPT_VISUAL_FILTER_STRENGTH] / 100.0f);
-    GFX::Engine.ApplyAtmosphereFromConfig();
-    GFX::Engine.ReloadHorizonConfig();
-    GFX::Engine.SetVhsFilterEnabled(true);
+    AtmosphereOptionsToConfig();
 
     atmosphereSavedValues = atmosphereValues;
     atmosphereSavedGraphicProfileName = atmosphereGraphicProfileName;
@@ -845,68 +858,8 @@ void UserData::AtmosphereOptionsSave()
 void UserData::AtmosphereOptionsCancel()
 {
     atmosphereValues = atmosphereSavedValues;
-
-    for (int i = 0; i < ATMOPT_COUNT; ++i)
-    {
-        NC_STACK_button::Slider *slider = atmosphere_button->GetSliderData(1400 + i);
-        if (slider)
-        {
-            slider->value = (int16_t)atmosphereValues[i];
-            atmosphere_button->Refresh(1400 + i);
-        }
-    }
-
-    // Force one live re-apply of the saved snapshot.
-    if (ATMOPT_COUNT > 0)
-    {
-        NC_STACK_button::Slider *slider = atmosphere_button->GetSliderData(1400);
-        if (slider)
-            slider->value = (int16_t)atmosphereValues[0];
-    }
-    UpdateAtmosphereOptionTexts();
-
-    // Apply snapshot directly.
-    System::IniConf::GfxVisualFilterStrength.Value =
-        VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_VISUAL_FILTER_STRENGTH]);
-    System::IniConf::GfxAtmosphereStrength.Value =
-        VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_ATMOSPHERE_STRENGTH]);
-    System::IniConf::GfxAtmosphereExposure.Value = HundredStorageValue(atmosphereValues[ATMOPT_EXPOSURE]);
-    System::IniConf::GfxAtmosphereContrast.Value = HundredStorageValue(atmosphereValues[ATMOPT_CONTRAST]);
-    System::IniConf::GfxAtmosphereSaturation.Value = HundredStorageValue(atmosphereValues[ATMOPT_SATURATION]);
-    System::IniConf::GfxAtmosphereVignette.Value =
-        VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_VIGNETTE]);
-    System::IniConf::GfxSkyDistance.Value =
-        SkyHorizonSliderToDistance(atmosphereValues[ATMOPT_SKY_HORIZON_DISTANCE]);
-    System::IniConf::GfxSkyHeight.Value =
-        std::to_string(atmosphereValues[ATMOPT_SKY_HEIGHT]);
-    if (p_YW)
-    {
-        p_YW->UpdateSkyHorizonRenderSectors();
-        p_YW->setYW_skyHeight(atmosphereValues[ATMOPT_SKY_HEIGHT]);
-    }
-    System::IniConf::GfxHorizonFogStart.Value = std::to_string(atmosphereValues[ATMOPT_FOG_START]);
-    System::IniConf::GfxHorizonFogLength.Value = std::to_string(atmosphereValues[ATMOPT_FOG_LENGTH]);
-    System::IniConf::GfxHorizonFogStrength.Value =
-        VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_FOG_STRENGTH]);
-    System::IniConf::GfxHorizonDarkStart.Value = std::to_string(atmosphereValues[ATMOPT_DARK_START]);
-    System::IniConf::GfxHorizonDarkLength.Value = std::to_string(atmosphereValues[ATMOPT_DARK_LENGTH]);
-    System::IniConf::GfxHorizonDarkStrength.Value =
-        VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_DARK_STRENGTH]);
-    System::IniConf::GameWorldUiMaxDistance.Value =
-        std::to_string(atmosphereValues[ATMOPT_WORLD_UI_MAX_DISTANCE]);
-    System::IniConf::GfxVhsFilterStrength.Value =
-        VisualFilterStrengthStorageValue(atmosphereValues[ATMOPT_VHS_STRENGTH]);
-    System::IniConf::GfxParticlesLimit.Value =
-        (int32_t)atmosphereValues[ATMOPT_PARTICLE_LIMIT];
-    System::IniConf::GfxVideoFilterMode.Value =
-        (int32_t)NormalizeVideoFilterMode(atmosphereValues[ATMOPT_VIDEO_FILTER_MODE]);
-    System::IniConf::GfxHorizonFadeMode.Value =
-        (int32_t)NormalizeHorizonFadeMode(atmosphereValues[ATMOPT_HORIZON_FADE_MODE]);
-
-    GFX::Engine.SetVisualFilterStrength(atmosphereValues[ATMOPT_VISUAL_FILTER_STRENGTH] / 100.0f);
-    GFX::Engine.ApplyAtmosphereFromConfig();
-    GFX::Engine.ReloadHorizonConfig();
-    GFX::Engine.SetVhsFilterEnabled(true);
+    RefreshAtmosphereControls();
+    AtmosphereOptionsToConfig();
 
     confPaletteTheme = paletteTheme;
     System::IniConf::GfxVisualFilter.Value = PaletteThemeStorageValue(confPaletteTheme);
@@ -995,38 +948,10 @@ bool UserData::SaveGraphicProfile(const std::string &name, std::string *error)
             return fail(Locale::OUA_PRESET_EXISTS);
 
     // Serialize the values shown in the menu, including edits not yet saved to INI.
-    const std::array<const char *, ATMOPT_COUNT> keys = {{
-        "gfx.palette_filter_strength", "gfx.atmosphere_strength",
-        "gfx.atmosphere_exposure", "gfx.atmosphere_contrast", "gfx.atmosphere_saturation",
-        "gfx.atmosphere_vignette", "gfx.skydistance", "gfx.sky_height",
-        "gfx.horizon_fog_start", "gfx.horizon_fog_length", "gfx.horizon_fog_strength",
-        "gfx.horizon_dark_start", "gfx.horizon_dark_length", "gfx.horizon_dark_strength",
-        "game.world_ui_max_distance", "gfx.vhs_filter_strength", "gfx.particles.limit",
-        "gfx.video_filter_mode", "gfx.horizon_fade_mode"
-    }};
     std::string text = "gfx.palette_filter = " + PaletteThemeStorageValue(confPaletteTheme) + "\n";
     for (int i = 0; i < ATMOPT_COUNT; ++i)
-    {
-        std::string value;
-        switch (i)
-        {
-        case ATMOPT_VISUAL_FILTER_STRENGTH: case ATMOPT_ATMOSPHERE_STRENGTH:
-        case ATMOPT_VIGNETTE: case ATMOPT_FOG_STRENGTH: case ATMOPT_DARK_STRENGTH:
-        case ATMOPT_VHS_STRENGTH:
-            value = VisualFilterStrengthStorageValue(atmosphereValues[i]);
-            break;
-        case ATMOPT_EXPOSURE: case ATMOPT_CONTRAST: case ATMOPT_SATURATION:
-            value = HundredStorageValue(atmosphereValues[i]);
-            break;
-        case ATMOPT_SKY_HORIZON_DISTANCE:
-            value = std::to_string(SkyHorizonSliderToDistance(atmosphereValues[i]));
-            break;
-        default:
-            value = std::to_string(atmosphereValues[i]);
-            break;
-        }
-        text += std::string(keys[i]) + " = " + value + "\n";
-    }
+        text += std::string(AtmosphereOptionKeys()[i]) + " = " +
+                AtmosphereOptionStorageValue(i, atmosphereValues[i]) + "\n";
 
     const std::string folder = "data:Scripts/Graphic_Profiles";
     if (!uaOpenDir(folder) && !uaCreateDir(folder))
@@ -1188,8 +1113,11 @@ void UserData::DetectMatchingGraphicProfile()
         Common::Ini::Key worldUiMaxDistance("game.world_ui_max_distance", Common::Ini::KT_WORD, std::string());
         Common::Ini::Key vhsStrength("gfx.vhs_filter_strength", Common::Ini::KT_WORD, std::string());
         Common::Ini::Key particleLimit("gfx.particles.limit", Common::Ini::KT_DIGIT, (int32_t)0);
+        Common::Ini::Key shadowDistance("gfx.shadow_distance", Common::Ini::KT_DIGIT, (int32_t)0);
+        Common::Ini::Key shadowAngle("gfx.shadow_angle", Common::Ini::KT_DIGIT, (int32_t)YW_SHADOW_ANGLE_DEFAULT);
+        Common::Ini::Key bloom("gfx.bloom", Common::Ini::KT_WORD, std::string());
         Common::Ini::Key videoFilterMode("gfx.video_filter_mode", Common::Ini::KT_DIGIT, (int32_t)0);
-        Common::Ini::Key horizonFadeMode("gfx.horizon_fade_mode", Common::Ini::KT_DIGIT, (int32_t)0);
+        Common::Ini::Key dynamicLights("gfx.dynamic_lights", Common::Ini::KT_BOOL, false);
 
         Common::Ini::PKeyList keys =
         {
@@ -1197,7 +1125,9 @@ void UserData::DetectMatchingGraphicProfile()
             &exposure, &contrast, &saturation, &vignette, &skyDistance, &skyHeight,
             &fogStart, &fogLength, &fogStrength,
             &darkStart, &darkLength, &darkStrength,
-            &worldUiMaxDistance, &vhsStrength, &particleLimit, &videoFilterMode, &horizonFadeMode
+            &worldUiMaxDistance, &vhsStrength, &particleLimit,
+            &shadowDistance, &shadowAngle, &bloom,
+            &videoFilterMode, &dynamicLights
         };
 
         if (!Common::Ini::ParseIniFileOverlay(profile.Path, &keys))
@@ -1238,8 +1168,11 @@ void UserData::DetectMatchingGraphicProfile()
             IntFromString(worldUiMaxDistance.Get<std::string>(), -1, 100, 20000),
             VisualFilterStrengthPercentFromString(vhsStrength.Get<std::string>(), -1),
             std::max<int32_t>(0, std::min<int32_t>(YW_PARTICLE_LIMIT_UI_MAX, particleLimit.Get<int32_t>())),
+            ShadowDistanceFromConfig(shadowDistance.Get<int32_t>()),
+            ShadowAngleFromConfig(shadowAngle.Get<int32_t>()),
+            VisualFilterStrengthPercentFromString(bloom.Get<std::string>(), 0),
             NormalizeVideoFilterMode(videoFilterMode.Get<int32_t>()),
-            NormalizeHorizonFadeMode(horizonFadeMode.Get<int32_t>())
+            dynamicLights.Get<bool>() ? 1 : 0
         }};
 
         if (profileValues == atmosphereValues)
@@ -1293,13 +1226,16 @@ bool UserData::ApplyGraphicProfile(const TGraphicProfile &profile)
         &System::IniConf::GfxHorizonDarkStrength,
         &System::IniConf::GameWorldUiMaxDistance,
         &System::IniConf::GfxVhsFilterStrength,
-        &System::IniConf::GfxParticlesLimit
+        &System::IniConf::GfxParticlesLimit,
+        // Lighting: an older profile without these keys keeps the current choice.
+        &System::IniConf::GfxShadowDistance,
+        &System::IniConf::GfxShadowAngle,
+        &System::IniConf::GfxDynamicLights,
+        &System::IniConf::GfxBloom
     };
 
     Common::Ini::Key videoFilterMode("gfx.video_filter_mode", Common::Ini::KT_DIGIT, (int32_t)0);
-    Common::Ini::Key horizonFadeMode("gfx.horizon_fade_mode", Common::Ini::KT_DIGIT, (int32_t)0);
     keys.push_back(&videoFilterMode);
-    keys.push_back(&horizonFadeMode);
 
     // Profiles written before these mode keys existed must start in their
     // safe defaults instead of inheriting the previous profile selection.
@@ -1311,8 +1247,6 @@ bool UserData::ApplyGraphicProfile(const TGraphicProfile &profile)
 
     System::IniConf::GfxVideoFilterMode.Value =
         (int32_t)NormalizeVideoFilterMode(videoFilterMode.Get<int32_t>());
-    System::IniConf::GfxHorizonFadeMode.Value =
-        (int32_t)NormalizeHorizonFadeMode(horizonFadeMode.Get<int32_t>());
 
     // gfx.palette_filter is the only non-slider value on this page. If a profile
     // references a missing PAL, fall back to Standard without blocking the rest.

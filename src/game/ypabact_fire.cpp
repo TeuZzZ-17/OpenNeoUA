@@ -671,8 +671,13 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
         // A launch flash belongs to the vehicle fire event, not each projectile.
         // The first successful projectile supplies the final muzzle transform.
         if ( i == 0 )
+        {
             StartChainFXByTrigger(World::TChainFXConfig::TRIGGER_LAUNCH, nullptr,
                                   &wproto.chain_fx, &wobj->_position, &wobj->_rotation);
+            // OpenNeoUA gfx.dynamic_lights (render only): the muzzle flash.
+            if ( _world )
+                _world->AddFlashLight(wobj->_position, 240.0f, 1.4f, 1.0f, 0.6f, 90);
+        }
 
         /** Missiles will be stored in another list
          *  so kidref will be not attached to anything.
@@ -1252,6 +1257,9 @@ size_t NC_STACK_ypabact::FireMinigun(bact_arg105 *arg)
     // all happen only when a shot is due.
     if ( !shotDue )
         return 1;
+
+    // OpenNeoUA gfx.dynamic_lights (render only): a short flash for each shot.
+    _world->AddFlashLight(GetBodyPosition(), 180.0f, 1.2f, 0.95f, 0.6f, 60);
 
     if ( shotEnergyMode && !_mgun_fire_energy_cost_defined && _bact_type != BACT_TYPES_GUN )
         _energy -= mgunDamage / 300.0f;

@@ -438,6 +438,12 @@ void NC_STACK_ypabact::Die()
     if ( _isUnitGunChild )
         ypabact_SafeDetachControlFrom(this, _parent);
 
+    // OpenNeoUA gfx.dynamic_lights (render only): the flash of the destroyed unit.
+    // Projectiles flash in NC_STACK_ypamissile::Impact().
+    if ( _world && _bact_type != BACT_TYPES_MISSLE && !_isDummy && std::isfinite(_radius) )
+        _world->AddFlashLight(_position, std::max(450.0f, std::min(_radius * 6.0f, 1400.0f)),
+                              2.0f, 1.1f, 0.45f, 700);
+
     // Before the Debuffs are cleared: the newest one with death_spawn_* decides what spawns.
     ypabact_ApplyDebuffDeathSpawn(this);
     ClearActiveDebuff();

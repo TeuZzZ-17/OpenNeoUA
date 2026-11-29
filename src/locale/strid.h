@@ -259,16 +259,17 @@ enum OPENUA_STRING
     // Player-centered sky-dome radius / world horizon control.
     OUA_SKY_HORIZON_DISTANCE,
 
-    // Video post-process controls. Appended to preserve existing IDs.
-    OUA_VIDEO_FILTER_MODE,
+    // Video post-process controls. Appended to preserve existing IDs; the
+    // reserved slots held the names of the former mode sliders.
+    OUA_ORIGINAL_VIDEO,
     OUA_VIDEO_FILTER_INTENSITY,
-    OUA_VIDEO_FILTER_VHS,
-    OUA_VIDEO_FILTER_ORIGINAL,
+    OUA_RESERVED_VIDEO_FILTER_VHS,
+    OUA_RESERVED_VIDEO_FILTER_ORIGINAL,
 
     // Horizon distance fade mode. Appended to preserve existing IDs.
-    OUA_HORIZON_FADE_MODE,
-    OUA_HORIZON_FADE_SMOOTH,
-    OUA_HORIZON_FADE_CLASSIC,
+    OUA_RESERVED_CLASSIC_FADE,
+    OUA_RESERVED_HORIZON_FADE_SMOOTH,
+    OUA_RESERVED_HORIZON_FADE_CLASSIC,
 
     // Input Settings label for the cockpit camera vehicle silhouette toggle.
     // Appended so existing IDs stay stable.
@@ -332,6 +333,12 @@ enum OPENUA_STRING
     OUA_ABOUT_BUILD,
     OUA_ABOUT_CREDITS,
     OUA_ABOUT_THANKS,
+
+    // Advanced Graphics Settings: world lighting options.
+    OUA_SHADOW_DISTANCE,
+    OUA_SHADOW_ANGLE,
+    OUA_DYNAMIC_LIGHTS,
+    OUA_BLOOM,
     OUA_STRING_MAX
 };
 

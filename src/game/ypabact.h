@@ -774,6 +774,10 @@ public:
     virtual bool IsHidden() const;
     virtual bool IsHiddenFor(uint8_t owner) const;
     bool ShouldHideFromStrategicUI() const;
+    // Host Station module with unit_gun_protect: a destroyable extension the
+    // player must see and target (cursor, life bar, attack orders, TAB).
+    bool IsExposedHostModule() const;
+    bool ShouldHideFromTargetUI() const { return ShouldHideFromStrategicUI() && !IsExposedHostModule(); }
 
     // OpenNeoUA Buff invisibility: stealth-until-first-attack.
     // IsInvisibleUnrevealed()  -> true while the unit is still cloaked (no render,
@@ -1015,6 +1019,8 @@ public:
     void CleanupUnitGuns(bool releaseGuns, bool parentDying = false);
     void ClearUnitGunPointer(NC_STACK_ypabact *gun);
     NC_STACK_ypabact *SelectProtectiveUnitGun(NC_STACK_ypabact *attacker);
+    // True for a gun/module mounted on the Host Station `host`.
+    bool IsRoboGunOf(const NC_STACK_ypabact *host) const;
 
     void DeleteAttacker(NC_STACK_ypabact *bact, int tgtType);
     void AddAttacker(NC_STACK_ypabact *bact, int tgtType);

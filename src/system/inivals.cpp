@@ -46,6 +46,10 @@ Common::Ini::Key IniConf::GfxSkyHeight("gfx.sky_height", Common::Ini::KT_WORD, s
 Common::Ini::Key IniConf::GfxSkyRender("gfx.sky_render", Common::Ini::KT_WORD, std::string());
 Common::Ini::Key IniConf::GameBuildingVisualGenesis("game.building_visual_genesis", Common::Ini::KT_BOOL, false);
 Common::Ini::Key IniConf::GfxHideMapBorderWalls("gfx.hide_map_border_walls", Common::Ini::KT_BOOL, false);
+Common::Ini::Key IniConf::GfxDynamicLights("gfx.dynamic_lights", Common::Ini::KT_BOOL, false);
+Common::Ini::Key IniConf::GfxShadowDistance("gfx.shadow_distance", Common::Ini::KT_DIGIT, (int32_t)0);
+Common::Ini::Key IniConf::GfxShadowAngle("gfx.shadow_angle", Common::Ini::KT_DIGIT, (int32_t)130);
+Common::Ini::Key IniConf::GfxBloom("gfx.bloom", Common::Ini::KT_WORD, std::string("0.00"));
 Common::Ini::Key IniConf::GfxAdditionalModes("gfx.custommodes", Common::Ini::KT_STRING);
 
 // Gfx Engine
@@ -65,7 +69,6 @@ Common::Ini::Key IniConf::GfxAtmosphereVignette("gfx.atmosphere_vignette", Commo
 Common::Ini::Key IniConf::GfxVhsFilterShader("gfx.vhs_filter_shader", Common::Ini::KT_STRING, std::string("res/ua_cinematic_1998_vhs.ps"));
 Common::Ini::Key IniConf::GfxVhsFilterStrength("gfx.vhs_filter_strength", Common::Ini::KT_WORD, std::string("0.60"));
 Common::Ini::Key IniConf::GfxVideoFilterMode("gfx.video_filter_mode", Common::Ini::KT_DIGIT, (int32_t)0);
-Common::Ini::Key IniConf::GfxHorizonFadeMode("gfx.horizon_fade_mode", Common::Ini::KT_DIGIT, (int32_t)0);
 Common::Ini::Key IniConf::GfxDisplay("gfx.display", Common::Ini::KT_WORD);
 Common::Ini::Key IniConf::GfxDisplay2("gfx.display2", Common::Ini::KT_WORD);
 
@@ -533,6 +536,10 @@ void IniConf::Init()
         , &GfxSkyRender
         , &GameBuildingVisualGenesis
         , &GfxHideMapBorderWalls
+        , &GfxDynamicLights
+        , &GfxShadowDistance
+        , &GfxShadowAngle
+        , &GfxBloom
         , &GfxMode
         , &GfxXRes
         , &GfxYRes
@@ -835,7 +842,6 @@ void IniConf::Init()
         , &GfxVhsFilterShader
         , &GfxVhsFilterStrength
         , &GfxVideoFilterMode
-        , &GfxHorizonFadeMode
 
         , &UiMenuFont
         , &UiRetroCursors

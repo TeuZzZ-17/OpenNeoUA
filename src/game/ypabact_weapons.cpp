@@ -726,7 +726,13 @@ NC_STACK_ypabact *ypabact_GetHomingCycleLogicalTarget(NC_STACK_ypabact *target)
         NC_STACK_ypagun *gun = dynamic_cast<NC_STACK_ypagun *>(target);
         if ( gun && gun->IsRoboGun() && target->_host_station &&
              target->_host_station != target )
+        {
+            // Protective modules are destroyable extensions: own TAB targets.
+            if ( target->IsExposedHostModule() )
+                return target;
+
             return target->_host_station;
+        }
     }
 
     return target;

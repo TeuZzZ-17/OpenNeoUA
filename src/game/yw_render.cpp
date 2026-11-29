@@ -700,6 +700,8 @@ void NC_STACK_ypaworld::RenderGame(base_64arg *bs64, int a2)
     if ( _skyRender )
         yw_renderSky(&rndrs);
 
+    PrepareFrameLighting();
+
     GFX::Engine.Rasterize();
 
     GFX::Engine.EndScene();

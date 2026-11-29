@@ -144,6 +144,7 @@ set(SOURCES
     game/yw_fx.cpp
     game/yw_external_sector.cpp
     game/yw_render.cpp
+    game/yw_lighting.cpp
     game/yw_recorder.cpp
     game/yw_debug.cpp
     game/yw_artillery_markers.cpp

@@ -2329,6 +2329,12 @@ void UserData::GameShellUiHandleInput()
                 }
                 else if (atmosphereResult.code == 1136)
                     CyclePaletteTheme();
+                else if (atmosphereResult.code >= 1600 + ATMOPT_SLIDER_COUNT &&
+                         atmosphereResult.code < 1600 + ATMOPT_COUNT)
+                    SetAtmosphereToggle(atmosphereResult.code - 1600, true);
+                else if (atmosphereResult.code >= 1700 + ATMOPT_SLIDER_COUNT &&
+                         atmosphereResult.code < 1700 + ATMOPT_COUNT)
+                    SetAtmosphereToggle(atmosphereResult.code - 1700, false);
             }
 
             if (atmospherePageActive)

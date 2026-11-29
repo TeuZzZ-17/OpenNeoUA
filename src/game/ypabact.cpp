@@ -281,6 +281,18 @@ bool NC_STACK_ypabact::ShouldHideFromStrategicUI() const
     return gun && (gun->_gunFlags & NC_STACK_ypagun::GUN_FLAGS_ROBO);
 }
 
+bool NC_STACK_ypabact::IsExposedHostModule() const
+{
+    if ( _bact_type != BACT_TYPES_GUN || !_host_station || !IsRoboGunOf(_host_station) )
+        return false;
+
+    for (const World::TRoboGun &roboGun : _host_station->GetGuns())
+        if ( roboGun.gun_obj == this )
+            return roboGun.protect != 0;
+
+    return false;
+}
+
 bool ypabact_CanUseGameplayStatusMechanics(NC_STACK_ypabact *bact, bool allowCreate)
 {
     // Gameplay status mechanics must not depend on strategic/UI visibility.
@@ -1141,6 +1153,15 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
                 gunObj->_viewer_rotation = gunObj->_rotation;
         }
     }
+}
+
+bool NC_STACK_ypabact::IsRoboGunOf(const NC_STACK_ypabact *host) const
+{
+    if ( !host || _bact_type != BACT_TYPES_GUN || host->_bact_type != BACT_TYPES_ROBO || _parent != host )
+        return false;
+
+    const NC_STACK_ypagun *gun = dynamic_cast<const NC_STACK_ypagun *>(this);
+    return gun && const_cast<NC_STACK_ypagun *>(gun)->IsRoboGun();
 }
 
 // Pick the active protective mounted Gun/module to absorb an incoming hit.

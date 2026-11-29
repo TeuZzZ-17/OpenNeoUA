@@ -77,7 +77,6 @@ std::vector<TGFXDeviceInfo> GFXEngine::_devices
 
 struct HorizonFogConfig
 {
-    bool ClassicFade = false;
     bool FogEnable = true;
     bool FogStartOverride = false;
     bool FogLengthOverride = false;
@@ -213,7 +212,6 @@ static bool ParseColorEffectRgb(std::string s, vec3d *out)
 static void HorizonLoadConfigFromIni()
 {
     HorizonFogConfig cfg;
-    cfg.ClassicFade = System::IniConf::GfxHorizonFadeMode.Get<int32_t>() == 1;
 
     cfg.FogEnable = System::IniConf::GfxHorizonFogEnable.Get<bool>();
     cfg.FogStartOverride = HorizonParseFloat(System::IniConf::GfxHorizonFogStart.Get<std::string>(), &cfg.FogStart);
@@ -315,10 +313,6 @@ static float HorizonFogFactor(const vec3d &viewPos, float start, float length)
     if (length <= 0.0f)
         return 0.0f;
 
-    // Classic restores the original linear camera-depth fade. Smooth mode
-    // retains the radial horizon blend used by existing OpenNeoUA profiles.
-    if (gHorizonFogConfig.ClassicFade)
-        return HorizonClamp01(((float)viewPos.z - start) / length);
     const float radialDistance = (float)sqrt(viewPos.x * viewPos.x +
                                              viewPos.z * viewPos.z);
     float t = HorizonClamp01((radialDistance - start) / length);
@@ -1114,8 +1108,7 @@ void GFXEngine::ApplyFogStates(uint32_t flags, float fogStart, float fogLength)
         const bool darkFog = HorizonDarkFogEnabled(fogLength);
 
         _states.Fog = false;
-        _states.AFog = (atmosphereFog || darkFog)
-                     ? (gHorizonFogConfig.ClassicFade ? 2 : 1) : 0;
+        _states.AFog = (atmosphereFog || darkFog) ? 1 : 0;
 
         if (_states.AFog)
         {
@@ -1266,6 +1259,12 @@ void GFXEngine::RenderingMesh(TRenderNode *nod)
     _stdParams.ColorMul[2] = effectiveColorMul.b;
     _stdParams.ColorMul[3] = effectiveColorMul.a;
 
+    // Point lights only on opaque and cut-out world surfaces: never on the sky, on the
+    // transparent and additive layers (fire, smoke, particles) or on the 2D screen.
+    const bool lit = _frameLightCount > 0 && nod->Type == TRenderNode::TYPE_MESH && !_shadowCasterPass &&
+                     !(flags & (RFLAGS_SKY | RFLAGS_ALPHABLEND | RFLAGS_LUMTRACY));
+    _stdParams.LightCount = lit ? _frameLightCount : 0;
+
     GPU::Streams streams;
     streams.buffer = mesh->gpuVertexBuf;
     streams.pos = offsetof(TVertex, Pos);
@@ -1279,10 +1278,21 @@ void GFXEngine::RenderingMesh(TRenderNode *nod)
         streams.uv = mesh->CoordsCache.at( nod->coordsID ).BufferPos;
     }
 
+    GPU::DrawState state = StdDrawState(layout);
+    if (_shadowCasterPass)
+    {
+        // Depth only, both faces: the sun sees the meshes from any side.
+        state.blend = false;
+        state.depthTest = true;
+        state.depthWrite = true;
+        state.colorWrite = false;
+        state.cullBack = false;
+    }
+
     const GPU::Sampler sampler = {_states.Tex, _states.LinearFilter};
-    GPU::Draw(StdDrawState(layout), streams, mesh->gpuIndexBuf, sizeof(IndexType) == 2,
+    GPU::Draw(state, streams, mesh->gpuIndexBuf, sizeof(IndexType) == 2,
               (uint32_t)mesh->Indixes.size(), 0, &sampler, 1,
-              &_stdParams, sizeof(_stdParams), &_stdParams, sizeof(_stdParams));
+              &_stdParams, STD_VS_UNIFORM_BYTES, &_stdParams, sizeof(_stdParams));
 }
 
 void GFXEngine::RenderNode(TRenderNode *node)
@@ -1328,28 +1338,38 @@ void GFXEngine::QueueRenderDecal(const TDecalDraw &decal)
     _renderDecalList.push_back(decal);
 }
 
-// Copies the depth drawn so far (world surfaces only) for the decal shader.
+void GFXEngine::SetFrameLights(const std::vector<TPointLight> &lights)
+{
+    _frameLightCount = 0;
+    for (const TPointLight &light : lights)
+    {
+        if (_frameLightCount >= MAX_POINT_LIGHTS)
+            break;
+        if (!std::isfinite(light.Radius) || light.Radius <= 0.0f)
+            continue;
+
+        float *pos = &_stdParams.LightPos[_frameLightCount * 4];
+        float *color = &_stdParams.LightColor[_frameLightCount * 4];
+        pos[0] = light.ViewPos.x;
+        pos[1] = light.ViewPos.y;
+        pos[2] = light.ViewPos.z;
+        pos[3] = light.Radius;
+        color[0] = light.Color.r;
+        color[1] = light.Color.g;
+        color[2] = light.Color.b;
+        color[3] = 0.0f;
+        _frameLightCount++;
+    }
+}
+
+// Copies the depth drawn so far for the decal shader (world surfaces only) and,
+// later in the frame, for the screen effects (with the units).
 bool GFXEngine::EnsureDecalDepthTexture(const Common::Point &scrSz)
 {
     if (scrSz.x <= 0 || scrSz.y <= 0)
         return false;
 
-    const GPU::TextureId depth = GPU::CurrentDepthTarget();
-    int w = 0, h = 0;
-    if (!GPU::TextureSize(depth, &w, &h))
-        return false;
-
-    if (!_decalDepthTex || _decalDepthTexSize != Common::Point(w, h))
-    {
-        GPU::DestroyTexture(_decalDepthTex);
-        _decalDepthTex = GPU::CreateTexture(w, h, GPU::Format::Depth, GPU::USAGE_SAMPLED | GPU::USAGE_TARGET);
-        _decalDepthTexSize = Common::Point(w, h);
-    }
-    if (!_decalDepthTex)
-        return false;
-
-    GPU::CopyTexture(depth, _decalDepthTex);
-    return true;
+    return CopyCurrentDepth(&_decalDepthTex, &_decalDepthTexSize);
 }
 
 // Screen rectangle of the box around a decal. False when the box is off screen.
@@ -1637,6 +1657,290 @@ void GFXEngine::DrawDecalPass()
     SetRenderStates(0);
 }
 
+// Screen effects of the world (screenfx.h): sizes and strengths, tuned by eye.
+namespace
+{
+constexpr int SUN_SHADOW_MAP_SIZE = 4096;
+constexpr float SUN_SHADOW_FADE_SHARE = 0.2f;      // last part of the reach over which the shadows fade out
+constexpr float SUN_SHADOW_DEPTH_RANGE = 6000.0f;  // casters this far toward or away from the light
+constexpr float SUN_SHADOW_STRENGTH = 0.42f;
+
+constexpr float BLOOM_BLUR_STEP = 1.5f;            // quarter-size texels between blur taps
+}
+
+// A texture of the given size and format, made again when either changes.
+bool GFXEngine::EnsureEffectTexture(GPU::TextureId *texture, Common::Point *size, const Common::Point &want,
+                                    GPU::Format format, uint32_t usage)
+{
+    if (want.x <= 0 || want.y <= 0)
+        return false;
+
+    GPU::Format current = format;
+    if (!*texture || *size != want || !GPU::TextureFormatOf(*texture, &current) || current != format)
+    {
+        GPU::DestroyTexture(*texture);
+        *texture = GPU::CreateTexture(want.x, want.y, format, usage);
+        *size = want;
+    }
+    return *texture != 0;
+}
+
+// Copies the depth drawn so far into *texture, made at the size of the depth target.
+bool GFXEngine::CopyCurrentDepth(GPU::TextureId *texture, Common::Point *size)
+{
+    const GPU::TextureId depth = GPU::CurrentDepthTarget();
+    int w = 0, h = 0;
+    if (!GPU::TextureSize(depth, &w, &h) ||
+        !EnsureEffectTexture(texture, size, Common::Point(w, h), GPU::Format::Depth,
+                             GPU::USAGE_SAMPLED | GPU::USAGE_TARGET))
+        return false;
+
+    GPU::CopyTexture(depth, *texture);
+    return true;
+}
+
+// One quad over the whole current target. The target keeps its alpha.
+void GFXEngine::DrawScreenQuad(GPU::ProgramId program, bool blend, GPU::Blend src, GPU::Blend dst,
+                               const GPU::Sampler *samplers, uint32_t numSamplers,
+                               const void *params, uint32_t paramsSize)
+{
+    static const std::array<TVertex, 4> quad = {
+        GFX::TVertex( vec3f(-1.0,  1.0, 0.0), tUtV(0.0, 0.0) ),
+        GFX::TVertex( vec3f(-1.0, -1.0, 0.0), tUtV(0.0, 0.0) ),
+        GFX::TVertex( vec3f( 1.0, -1.0, 0.0), tUtV(0.0, 0.0) ),
+        GFX::TVertex( vec3f( 1.0,  1.0, 0.0), tUtV(0.0, 0.0) )
+    };
+    const uint32_t base = GPU::PushTransient(quad.data(), sizeof(TVertex) * quad.size());
+    GPU::Streams streams;
+    streams.pos = base + offsetof(TVertex, Pos);
+    streams.color = base + offsetof(TVertex, Color);
+    streams.uv = base + offsetof(TVertex, TexCoord);
+
+    GPU::DrawState state;
+    state.program = program;
+    state.blend = blend;
+    state.src = src;
+    state.dst = dst;
+    state.depthTest = false;
+    state.depthWrite = false;
+    state.keepAlpha = true;
+
+    GPU::Draw(state, streams, GPU::QuadIndexBuffer(), true, 6, 0, samplers, numSamplers,
+              nullptr, 0, params, paramsSize);
+}
+
+// Depth of the opaque world and units seen from the sun, in a square map that
+// follows the camera. The casters are the meshes of this frame's opaque lists.
+void GFXEngine::DrawSunShadowCasters()
+{
+    _shadowMapReady = false;
+
+    const vec3d sun = vec3d::Normalise(_frameEffects.ShadowDirection);
+    if (!sun.IsFinite() || sun.length() < 0.5)
+        return;
+
+    // The map covers what lies within the shadow reach of the camera inside its
+    // view: a circle a little ahead of the camera, as wide as the view needs.
+    const double tanX = 1.0 / std::max(std::fabs((double)_frustum.m00), 0.01);
+    const double tanY = 1.0 / std::max(std::fabs((double)_frustum.m11), 0.01);
+    const double cosCorner = 1.0 / std::sqrt(1.0 + tanX * tanX + tanY * tanY);
+    const double reachDistance = _frameEffects.ShadowDistance;
+    if (!std::isfinite(reachDistance) || reachDistance <= 0.0)
+        return;
+    const double ahead = std::max(reachDistance * 0.5, std::min(reachDistance, reachDistance / (2.0 * cosCorner)));
+    const double radius = std::max(ahead, std::sqrt(std::max(0.0, reachDistance * reachDistance + ahead * ahead -
+                                                                  2.0 * ahead * reachDistance * cosCorner)));
+
+    // Light axes fixed in the world, map centre moved in whole texels: the shadow
+    // edges do not crawl while the camera moves or turns.
+    const vec3d helper = std::fabs(sun.z) < 0.9 ? vec3d(0.0, 0.0, 1.0) : vec3d(1.0, 0.0, 0.0);
+    const vec3d axisX = vec3d::Normalise(helper * sun);
+    const vec3d axisY = sun * axisX;
+
+    const mat3x3 viewToWorld = DecalInverse(_frameEffects.WorldToView);
+    const mat3x3 worldToViewT = viewToWorld.Transpose();
+    const vec3d viewPos = _frameEffects.ViewPos;
+    const vec3d centre = viewPos + viewToWorld.Transform(vec3d(0.0, 0.0, ahead));
+
+    const double texel = 2.0 * radius / SUN_SHADOW_MAP_SIZE;
+    const double centreX = std::floor(axisX.dot(centre) / texel) * texel;
+    const double centreY = std::floor(axisY.dot(centre) / texel) * texel;
+    const double centreZ = sun.dot(centre);
+
+    // Light coordinate of a camera-space point p: axis . (viewPos + viewToWorld p) - centre.
+    const vec3d rowX = worldToViewT.Transform(axisX);
+    const vec3d rowY = worldToViewT.Transform(axisY);
+    const vec3d rowZ = worldToViewT.Transform(sun);
+    const double offX = axisX.dot(viewPos) - centreX;
+    const double offY = axisY.dot(viewPos) - centreY;
+    const double offZ = sun.dot(viewPos) - centreZ;
+    if (!rowX.IsFinite() || !rowY.IsFinite() || !rowZ.IsFinite() || !std::isfinite(offX + offY + offZ))
+        return;
+
+    const double scaleXY = 1.0 / radius;
+    const double scaleZ = 1.0 / SUN_SHADOW_DEPTH_RANGE;
+    _shadowMatrix = mat4x4f(rowX.x * scaleXY, rowX.y * scaleXY, rowX.z * scaleXY, offX * scaleXY,
+                            rowY.x * scaleXY, rowY.y * scaleXY, rowY.z * scaleXY, offY * scaleXY,
+                            rowZ.x * scaleZ, rowZ.y * scaleZ, rowZ.z * scaleZ, offZ * scaleZ,
+                            0.0, 0.0, 0.0, 1.0);
+
+    const Common::Point mapSize(SUN_SHADOW_MAP_SIZE, SUN_SHADOW_MAP_SIZE);
+    if (!EnsureEffectTexture(&_shadowMapTex, &_shadowMapSize, mapSize, GPU::Format::Depth,
+                             GPU::USAGE_SAMPLED | GPU::USAGE_TARGET) ||
+        !EnsureEffectTexture(&_shadowColorTex, &_shadowColorSize, mapSize, GPU::Format::R8, GPU::USAGE_TARGET))
+        return;
+
+    const GPU::TextureId sceneColor = GPU::CurrentColorTarget();
+    const GPU::TextureId sceneDepth = GPU::CurrentDepthTarget();
+    int vx = 0, vy = 0, vw = 0, vh = 0;
+    GPU::GetViewport(&vx, &vy, &vw, &vh);
+    const GfxStates saved = _states;
+
+    GPU::SetTarget(_shadowColorTex, _shadowMapTex);
+    GPU::SetViewport(0, 0, mapSize.x, mapSize.y);
+    GPU::Clear(true, true);
+    SetProjectionMatrix(_shadowMatrix);
+    _shadowCasterPass = true;
+
+    const auto cast = [&](TRenderNode *node)
+    {
+        if (!node || node->Type != TRenderNode::TYPE_MESH || !node->Mesh ||
+            (node->Flags & (RFLAGS_SKY | RFLAGS_DISABLE_ZWRITE)))
+            return;
+
+        // Skip what cannot reach the map.
+        const TBoundBox &box = node->Mesh->BoundBox;
+        if (box.Inited)
+        {
+            const mat4x4 &tf = node->TForm;
+            const vec3d middle = tf.Transform((box.Min + box.Max) * 0.5);
+            const double scale = std::max(vec3d(tf.m00, tf.m10, tf.m20).length(),
+                                 std::max(vec3d(tf.m01, tf.m11, tf.m21).length(),
+                                          vec3d(tf.m02, tf.m12, tf.m22).length()));
+            const double reach = (box.Max - box.Min).length() * 0.5 * scale;
+            if (std::fabs(rowX.dot(middle) + offX) > radius + reach ||
+                std::fabs(rowY.dot(middle) + offY) > radius + reach)
+                return;
+        }
+        RenderNode(node);
+    };
+    for (TRenderNode *node : _renderSolidList)
+        cast(node);
+    for (TRenderNode *node : _renderZeroTracyList)
+        cast(node);
+
+    _shadowCasterPass = false;
+    SetProjectionMatrix(_frustum);
+    GPU::SetTarget(sceneColor, sceneDepth);
+    GPU::SetViewport(vx, vy, vw, vh);
+    _states = saved;
+    SetRenderStates(0);
+
+    _shadowTexel = (float)texel;
+    _shadowDepthRange = SUN_SHADOW_DEPTH_RANGE;
+    _shadowMapReady = true;
+}
+
+// Darkens what the sun cannot see (needs the depth copies of Rasterize()).
+void GFXEngine::DrawSunShadowPass()
+{
+    if (!_shadowMapReady || !_sunShadowProg || !_decalDepthTex || !_skyDepthTex)
+        return;
+
+    vec3d sun = _frameEffects.WorldToView.Transform(vec3d::Normalise(_frameEffects.ShadowDirection));
+    if (sun.normalise() <= 0.0 || !sun.IsFinite())
+        return;
+
+    TSunShadowParams params = {};
+    params.Screen[0] = 1.0f / (float)_decalDepthTexSize.x;
+    params.Screen[1] = 1.0f / (float)_decalDepthTexSize.y;
+    params.Screen[2] = SUN_SHADOW_STRENGTH;
+    params.Screen[3] = (float)_shadowMapSize.x;
+    params.Project[0] = 1.0f / _frustum.m00;
+    params.Project[1] = 1.0f / _frustum.m11;
+    params.Project[2] = _frustum.m22;
+    params.Project[3] = _frustum.m23;
+    const float fade = _frameEffects.ShadowDistance * SUN_SHADOW_FADE_SHARE;
+    params.Fade[0] = _frameEffects.ShadowDistance - fade;
+    params.Fade[1] = fade;
+    params.Fade[2] = _shadowTexel;
+    params.Fade[3] = 0.5f / _shadowDepthRange;
+    params.Sun[0] = (float)sun.x;
+    params.Sun[1] = (float)sun.y;
+    params.Sun[2] = (float)sun.z;
+    // Same upload as the projection matrix (SetProjectionMatrix): column-major for GLSL.
+    const mat4x4f columns = _shadowMatrix.Transpose();
+    static_assert(sizeof(columns) == sizeof(params.Shadow), "mat4x4f must be 16 floats");
+    std::memcpy(params.Shadow, &columns, sizeof(params.Shadow));
+
+    const GPU::Sampler samplers[3] = {{_decalDepthTex, false}, {_skyDepthTex, false}, {_shadowMapTex, false}};
+    DrawScreenQuad(_sunShadowProg, true, GPU::Blend::SrcAlpha, GPU::Blend::OneMinusSrcAlpha,
+                   samplers, 3, &params, sizeof(params));
+}
+
+// Glow of the light the additive layers added (_bloomBeforeTex holds the image
+// before them): half size, quarter size, blurred, added back to the image.
+void GFXEngine::DrawBloomPass()
+{
+    const Common::Point full = _bloomBeforeSize;
+    const Common::Point half(std::max(1, full.x / 2), std::max(1, full.y / 2));
+    const Common::Point quarter(std::max(1, half.x / 2), std::max(1, half.y / 2));
+    const uint32_t usage = GPU::USAGE_SAMPLED | GPU::USAGE_TARGET;
+    if (!_bloomBeforeTex ||
+        !EnsureEffectTexture(&_bloomHalfTex, &_bloomHalfSize, half, GPU::Format::RGBA16F, usage) ||
+        !EnsureEffectTexture(&_bloomQuarterTex[0], &_bloomQuarterSize[0], quarter, GPU::Format::RGBA16F, usage) ||
+        !EnsureEffectTexture(&_bloomQuarterTex[1], &_bloomQuarterSize[1], quarter, GPU::Format::RGBA16F, usage))
+        return;
+
+    const GPU::TextureId sceneColor = GPU::CurrentColorTarget();
+    const GPU::TextureId sceneDepth = GPU::CurrentDepthTarget();
+    int vx = 0, vy = 0, vw = 0, vh = 0;
+    GPU::GetViewport(&vx, &vy, &vw, &vh);
+
+    TBloomParams params = {};
+    const auto setParams = [this, &params](const Common::Point &target, const Common::Point &source,
+                                     float stepX, float stepY)
+    {
+        params.Target[0] = 1.0f / (float)target.x;
+        params.Target[1] = 1.0f / (float)target.y;
+        params.Target[2] = _frameEffects.BloomStrength;
+        params.Source[0] = 1.0f / (float)source.x;
+        params.Source[1] = 1.0f / (float)source.y;
+        params.Source[2] = stepX / (float)source.x;
+        params.Source[3] = stepY / (float)source.y;
+    };
+    const auto pass = [&](GPU::TextureId target, const Common::Point &size, GPU::ProgramId program,
+                          const GPU::Sampler *samplers, uint32_t numSamplers)
+    {
+        GPU::SetTarget(target, 0);
+        GPU::SetViewport(0, 0, size.x, size.y);
+        DrawScreenQuad(program, false, GPU::Blend::One, GPU::Blend::Zero, samplers, numSamplers,
+                       &params, sizeof(params));
+    };
+
+    const GPU::Sampler prefilter[2] = {{sceneColor, true}, {_bloomBeforeTex, true}};
+    setParams(half, full, 0.0f, 0.0f);
+    pass(_bloomHalfTex, half, _bloomPrefilterProg, prefilter, 2);
+
+    const GPU::Sampler down = {_bloomHalfTex, true};
+    setParams(quarter, half, 0.0f, 0.0f);
+    pass(_bloomQuarterTex[0], quarter, _bloomDownProg, &down, 1);
+
+    const GPU::Sampler blurX = {_bloomQuarterTex[0], true};
+    setParams(quarter, quarter, BLOOM_BLUR_STEP, 0.0f);
+    pass(_bloomQuarterTex[1], quarter, _bloomBlurProg, &blurX, 1);
+
+    const GPU::Sampler blurY = {_bloomQuarterTex[1], true};
+    setParams(quarter, quarter, 0.0f, BLOOM_BLUR_STEP);
+    pass(_bloomQuarterTex[0], quarter, _bloomBlurProg, &blurY, 1);
+
+    GPU::SetTarget(sceneColor, sceneDepth);
+    GPU::SetViewport(vx, vy, vw, vh);
+    setParams(full, quarter, 0.0f, 0.0f);
+    const GPU::Sampler compose[2] = {{_bloomQuarterTex[0], true}, {_bloomHalfTex, true}};
+    DrawScreenQuad(_bloomComposeProg, true, GPU::Blend::One, GPU::Blend::One, compose, 2, &params, sizeof(params));
+}
+
 void GFXEngine::Rasterize(uint32_t RasterEtapes)
 {
     if (RasterEtapes & RASTER_SKY)
@@ -1680,6 +1984,16 @@ void GFXEngine::Rasterize(uint32_t RasterEtapes)
         SetProjectionMatrix(_frustum);
     }
 
+    // Screen effects of the world frame (SetFrameEffects); other scenes have none.
+    const bool worldPass = (RasterEtapes & RASTER_SOLID) && (RasterEtapes & RASTER_ZEROTR);
+    const bool shadows = worldPass && _frameEffects.ShadowDistance > 0.0f && _sunShadowProg;
+    const bool layersToo = worldPass && (RasterEtapes & RASTER_LUMATR);
+    const bool bloom = layersToo && _frameEffects.BloomStrength > 0.0f && _bloomPrefilterProg && _bloomDownProg &&
+                       _bloomBlurProg && _bloomComposeProg;
+
+    // Where the sky is: the depth it left, before the world covers it.
+    const bool skyMask = shadows && CopyCurrentDepth(&_skyDepthTex, &_skyDepthTexSize);
+
     if (RasterEtapes & RASTER_SOLID)
         std::stable_sort(_renderSolidList.begin(), _renderSolidList.end(),
                          TRenderNode::CompareSolid);
@@ -1687,6 +2001,10 @@ void GFXEngine::Rasterize(uint32_t RasterEtapes)
     if (RasterEtapes & RASTER_ZEROTR)
         std::stable_sort(_renderZeroTracyList.begin(), _renderZeroTracyList.end(),
                          TRenderNode::CompareSolid);
+
+    _shadowMapReady = false;
+    if (shadows && skyMask)
+        DrawSunShadowCasters();
 
     // With decals in the frame the world goes first, then the decals, then
     // everything else: the depth buffer they read holds world surfaces only.
@@ -1737,14 +2055,44 @@ void GFXEngine::Rasterize(uint32_t RasterEtapes)
         _renderZeroTracyList.clear();
     }
 
+    // The opaque world with its units is complete: one depth copy for the effects
+    // below (the decals read their own copy, taken before the units).
+    const bool worldDepth = shadows && EnsureDecalDepthTexture(System::GetResolution());
+    if (worldDepth && skyMask)
+    {
+        // Under the transparent layers.
+        if (_shadowMapReady)
+            DrawSunShadowPass();
+    }
+    _shadowMapReady = false;
+
     if (RasterEtapes & RASTER_LUMATR)
     {
         std::stable_sort(_renderLumaTracyList.begin(), _renderLumaTracyList.end(),
                          TRenderNode::CompareTransparent);
 
+        // The image before the additive layers: the bloom glows from what they add.
+        bool bloomReady = false;
+        if (bloom && !_renderLumaTracyList.empty())
+        {
+            const GPU::TextureId scene = GPU::CurrentColorTarget();
+            int w = 0, h = 0;
+            GPU::Format format = GPU::Format::BGRA8;
+            if (GPU::TextureSize(scene, &w, &h) && GPU::TextureFormatOf(scene, &format) &&
+                EnsureEffectTexture(&_bloomBeforeTex, &_bloomBeforeSize, Common::Point(w, h), format,
+                                    GPU::USAGE_SAMPLED))
+            {
+                GPU::CopyTexture(scene, _bloomBeforeTex);
+                bloomReady = true;
+            }
+        }
+
         for (size_t nodeIndex = 0; nodeIndex < _renderLumaTracyList.size(); nodeIndex++)
             RenderNode(_renderLumaTracyList[nodeIndex]);
         _renderLumaTracyList.clear();
+
+        if (bloomReady)
+            DrawBloomPass();
     }
 }
 
@@ -2352,6 +2700,8 @@ void GFXEngine::EndScene()
     _renderZeroTracyList.clear();
     _renderLumaTracyList.clear();
     _renderDecalList.clear();
+    _frameLightCount = 0;
+    _frameEffects = TFrameEffects();
 
     _renderNodesCache.Rewind();
 }
@@ -3540,6 +3890,26 @@ void GFXEngine::Init()
             log_d3dlog("Decal rest shader failed to compile: decals do not follow craters\n%s\n", error.c_str());
     }
 
+    // Screen effects (screenfx.h): a program that does not compile only turns its option off.
+    const auto effectProgram = [&error](const std::string &vertex, const std::string &fragment,
+                                        uint32_t samplers, const char *name, const char *option)
+    {
+        const GPU::ProgramId program = GPU::CreateProgram(vertex, fragment, samplers, name, &error);
+        if (!program)
+            log_d3dlog("%s shader failed to compile: %s is ignored\n%s\n", name, option, error.c_str());
+        return program;
+    };
+    _sunShadowProg = effectProgram(DecalVertexShaderText(), SunShadowFragmentShaderText(), 3,
+                                   "shadows", "gfx.shadow_distance");
+    _bloomPrefilterProg = effectProgram(DecalVertexShaderText(), BloomPrefilterFragmentShaderText(), 2,
+                                        "bloom_prefilter", "gfx.bloom");
+    _bloomDownProg = effectProgram(DecalVertexShaderText(), BloomDownFragmentShaderText(), 1,
+                                   "bloom_down", "gfx.bloom");
+    _bloomBlurProg = effectProgram(DecalVertexShaderText(), BloomBlurFragmentShaderText(), 1,
+                                   "bloom_blur", "gfx.bloom");
+    _bloomComposeProg = effectProgram(DecalVertexShaderText(), BloomComposeFragmentShaderText(), 2,
+                                      "bloom_compose", "gfx.bloom");
+
     if (_colorEffects > 0)
     {
         CreateSceneTargets(System::GetResolution());
@@ -3599,6 +3969,21 @@ void GFXEngine::Deinit()
     _stdShaderProg = _decalProg = _decalRestProg = 0;
     _decalDepthTex = _decalRestTex = 0;
     _decalDepthTexSize = _decalRestTexSize = Common::Point();
+
+    for (GPU::ProgramId *program : {&_sunShadowProg, &_bloomPrefilterProg,
+                                    &_bloomDownProg, &_bloomBlurProg, &_bloomComposeProg})
+    {
+        GPU::DestroyProgram(*program);
+        *program = 0;
+    }
+    for (GPU::TextureId *texture : {&_skyDepthTex, &_shadowMapTex, &_shadowColorTex, &_bloomBeforeTex,
+                                    &_bloomHalfTex, &_bloomQuarterTex[0], &_bloomQuarterTex[1]})
+    {
+        GPU::DestroyTexture(*texture);
+        *texture = 0;
+    }
+    _skyDepthTexSize = _shadowMapSize = _shadowColorSize = Common::Point();
+    _bloomBeforeSize = _bloomHalfSize = _bloomQuarterSize[0] = _bloomQuarterSize[1] = Common::Point();
 
     FreeAtmosphereShader();
     _atmosphereEnabled = false;
@@ -5148,6 +5533,7 @@ void GFXEngine::DrawVtxQuad(const std::array<GFX::TVertex, 4> &vtx)
     _stdParams.ColorMul[2] = 1.0;
     _stdParams.ColorMul[3] = 1.0;
     _stdParams.Colorize = 0;
+    _stdParams.LightCount = 0;
 
     const uint32_t base = GPU::PushTransient(vtx.data(), sizeof(TVertex) * vtx.size());
     GPU::Streams streams;
@@ -5157,7 +5543,7 @@ void GFXEngine::DrawVtxQuad(const std::array<GFX::TVertex, 4> &vtx)
 
     const GPU::Sampler sampler = {_states.Tex, _states.LinearFilter};
     GPU::Draw(StdDrawState(GPU::Layout::Mesh), streams, GPU::QuadIndexBuffer(), true, 6, 0, &sampler, 1,
-              &_stdParams, sizeof(_stdParams), &_stdParams, sizeof(_stdParams));
+              &_stdParams, STD_VS_UNIFORM_BYTES, &_stdParams, sizeof(_stdParams));
 }
 
 // Full-screen pass of a post program (see _postPrelude).

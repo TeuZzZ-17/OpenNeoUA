@@ -79,6 +79,13 @@ constexpr int32_t YW_SKY_HEIGHT_MIN = -3000;
 constexpr int32_t YW_SKY_HEIGHT_MAX = 3000;
 constexpr int32_t YW_SKY_HEIGHT_DEFAULT = -550;
 
+// Reach and horizontal direction of shadows from the camera (world units, 0 = off).
+constexpr int32_t YW_SHADOW_DISTANCE_MIN = 0;
+constexpr int32_t YW_SHADOW_DISTANCE_MAX = 12000;
+constexpr int32_t YW_SHADOW_ANGLE_MIN = 0;
+constexpr int32_t YW_SHADOW_ANGLE_MAX = 360;
+constexpr int32_t YW_SHADOW_ANGLE_DEFAULT = 130;
+
 class NC_STACK_ypaworld;
 class NC_STACK_button;
 class NC_STACK_windp;
@@ -704,10 +711,17 @@ public:
         ATMOPT_WORLD_UI_MAX_DISTANCE,
         ATMOPT_VHS_STRENGTH,
         ATMOPT_PARTICLE_LIMIT,
-        ATMOPT_VIDEO_FILTER_MODE,
-        ATMOPT_HORIZON_FADE_MODE,
+        ATMOPT_SHADOW_DISTANCE,
+        ATMOPT_SHADOW_ANGLE,
+        ATMOPT_BLOOM,
+        ATMOPT_SLIDER_COUNT,
+
+        // On/off options: checkboxes in a grid under the sliders (value 0 or 1).
+        ATMOPT_VIDEO_FILTER_MODE = ATMOPT_SLIDER_COUNT,
+        ATMOPT_DYNAMIC_LIGHTS,
         ATMOPT_COUNT
     };
+    static constexpr int ATMOPT_TOGGLE_COLUMNS = 2;
 
     struct TGraphicProfile
     {
@@ -1085,9 +1099,12 @@ public:
     void ResetOptionsToDefaults();
     void ShowAtmosphereOptionsMenu();
     void AtmosphereOptionsLoad(bool saveSnapshot = true);
-    void AtmosphereOptionsApplyLive();
+    void AtmosphereOptionsApplyLive(bool force = false);
+    void AtmosphereOptionsToConfig();
     void AtmosphereOptionsSave();
     void AtmosphereOptionsCancel();
+    void SetAtmosphereToggle(int option, bool on);
+    void RefreshAtmosphereControls();
     void UpdateAtmosphereOptionTexts();
     void RefreshGraphicProfiles();
     void DetectMatchingGraphicProfile();
@@ -2941,6 +2958,10 @@ public:
     bool SpawnGroundDecalInSphere(const World::TChainFXConfig &config, const vec3d &center, float radius);
     bool FindWorldSurfaceInSphere(const vec3d &center, float radius, ypaworld_arg136 &hit);
     void RenderGroundDecals(baseRender_msg *arg);
+    // OpenNeoUA world lighting (render only): gfx.dynamic_lights,
+    // gfx.shadow_distance, gfx.shadow_angle, gfx.bloom. See yw_lighting.cpp.
+    void AddFlashLight(const vec3d &pos, float radius, float r, float g, float b, int32_t duration);
+    void PrepareFrameLighting();
     void ClearGroundDecals();
     void ClearBuildingImpactFX(const Common::Point &cellId, int slot = -1);
     bool SpawnGroundDecalSmoke(const World::TGroundDecalSmoke &smoke, const vec3d &pos, float radius,
@@ -3298,6 +3319,17 @@ public:
     int32_t _nextTransientVPId = 1;
 
     std::list<TGroundDecal> _groundDecals;
+
+    // Short light flashes of explosions (gfx.dynamic_lights), oldest first.
+    struct TFlashLight
+    {
+        vec3d pos;
+        float radius = 0.0f;
+        float r = 0.0f, g = 0.0f, b = 0.0f;
+        int32_t start = 0;
+        int32_t duration = 0;
+    };
+    std::deque<TFlashLight> _flashLights;
     World::Crater::State _terrainCraters;
     std::map<std::string, NC_STACK_bitmap *> _groundDecalTextures;
     std::vector<World::GroundDecalSmoke::Emitter> _groundDecalSmoke;

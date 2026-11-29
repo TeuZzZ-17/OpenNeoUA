@@ -3547,7 +3547,16 @@ void NC_STACK_ypaworld::ypaworld_func150(yw_arg150 *arg)
 
                             if ( v41.dot(v36) / v30 > 0.0 )
                             {
-                                if ( arg->field_28 > v30 - sect_bacts->_radius )
+                                // Nearest sphere surface wins (vanilla), except that a module hit
+                                // by the ray beats its own Host Station, whose sphere encloses it.
+                                NC_STACK_ypabact *best = arg->field_24;
+                                bool take = arg->field_28 > v30 - sect_bacts->_radius;
+                                if ( best && sect_bacts->IsRoboGunOf(best) )
+                                    take = true;
+                                else if ( best && best->IsRoboGunOf(sect_bacts) )
+                                    take = false;
+
+                                if ( take )
                                 {
                                     arg->field_24 = sect_bacts;
                                     arg->field_28 = v30 - sect_bacts->_radius;
@@ -3843,7 +3852,7 @@ void NC_STACK_ypaworld::NoteUserDamageHover(NC_STACK_ypabact *attacker, NC_STACK
          target->_status == BACT_STATUS_DEAD ||
          target->_status == BACT_STATUS_CREATE ||
          target->_status == BACT_STATUS_BEAM ||
-         target->ShouldHideFromStrategicUI() )
+         target->ShouldHideFromTargetUI() )
         return;
 
     int32_t hoverUntil = _timeStamp + 800;
@@ -3874,7 +3883,7 @@ std::vector<NC_STACK_ypabact *> NC_STACK_ypaworld::GetUserDamageHoverTargets()
              target->_status == BACT_STATUS_DEAD ||
              target->_status == BACT_STATUS_CREATE ||
              target->_status == BACT_STATUS_BEAM ||
-             target->ShouldHideFromStrategicUI() )
+             target->ShouldHideFromTargetUI() )
         {
             it = _damageHoverTargets.erase(it);
             continue;
