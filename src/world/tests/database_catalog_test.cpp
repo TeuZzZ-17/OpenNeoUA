@@ -105,8 +105,6 @@ void TestScoreAndClassNames() {
     Check(strong.score==10&&weak.score>=1&&weak.score<strong.score,"normalized score rewards stronger displayed attributes");
     Check(catalog.Describe(w,0,3).score==1,"zero strength still has the requested minimum one block");
     Check(catalog.Describe(w,2,1).score>=1&&catalog.Describe(w,2,1).score<=10,"buildings use the shared score scale");
-    low.purchase_cost=999999;low.production_cost=999999;
-    Check(catalog.Describe(w,0,1).score==weak.score,"costs do not alter strength score");
     Check(catalog.Describe(w,0,7).score==0,"invalid cards have no score");
     for(const auto &item:std::vector<std::pair<std::string,std::string>>{{"kraftwerk","Power Station"},{"defcenter","Flak Station"},{"radar","Radar Station"},{"building","building"}})
     {b.script_class=item.first;Check(catalog.Describe(w,2,1).className==item.second&&b.script_class==item.first,"building class uses display alias without changing its model");}
@@ -218,6 +216,11 @@ void TestDuelMechanics() {
     Check(q(4)[0]<q(1)[0],"kill_after_shot strikes once");
     Check(q(5)[0]>q(1)[0],"a shield debuff raises the damage dealt");
     Check(q(6)[1]>q(1)[1],"an invulnerable buff outlasts every attacker");
+    const int before=catalog.Describe(w,0,1).score;
+    w._vhclProtos[1].purchase_cost=999999;catalog.Build(w);
+    Check(catalog.Describe(w,0,1).score==before,"Workshop purchase cost never alters the score");
+    unit(7,1).get().production_cost=99999;catalog.Build(w);
+    Check(catalog.Describe(w,0,7).score==catalog.Describe(w,0,1).score,"production cost never alters the score");
 }
 void TestClusterDisplayEnergy() {
     WorldProbe w;
