@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <functional>
 
 #undef main
 namespace {
@@ -145,7 +146,10 @@ void TestSustainedQuality() {
     fast.mgun_set=false;fast.mgun_shot_time=0;catalog.Build(w);
     Check(catalog.Describe(w,0,2).quality[0]==withoutMgun,"disabled MGUN does not gain phantom firepower");
     fast.mgun_shot_time=100;fast.mgun_energy_set=false;catalog.Build(w);
-    Check(std::abs(catalog.Describe(w,0,2).quality[0]-withoutMgun-fast.gun_power)<.01,
+    const auto legacy=catalog.Describe(w,0,2).quality[0];
+    // Same damage per second written as energy per shot at the same cadence.
+    fast.mgun_energy_set=true;fast.mgun_energy=fast.gun_power*fast.mgun_shot_time/1000.0f;catalog.Build(w);
+    Check(legacy>withoutMgun&&std::abs(catalog.Describe(w,0,2).quality[0]/legacy-1)<1e-4,
           "legacy continuous MGUN uses damage per second without multiplying it by cadence");
     fast.model_id=BACT_TYPES_GUN;fast.force=10000;fast.airconst=100;fast.mass=100;
     catalog.Build(w);
@@ -192,6 +196,29 @@ void TestDisplayEnergy() {
     weapon.blast_energy = 300; weapon.blast_radius = std::nanf("");
     Check(weapon.GetDisplayEnergy() == 100, "invalid blast_radius is not shown");
 }
+// Duel mechanics that would otherwise change the score silently.
+void TestDuelMechanics() {
+    WorldProbe w;
+    w._weaponProtos[1].energy=1000;w._weaponProtos[1].shot_time=1000;
+    w._weaponProtos[2]=w._weaponProtos[1];w._weaponProtos[2]._weaponFlags=World::TWeapProto::WEAPON_FLAGS_BOMB;
+    w._weaponProtos[3]=w._weaponProtos[1];
+    auto &weak=w._weaponProtos[3].debuff;weak.valid=true;weak.duration=60000;weak.shield_malus=0.5f;
+    auto unit=[&](int id,int weapon) {
+        auto &v=w._vhclProtos[id];v.Index=id;v.type_icon='A';v.type_icon_defined=true;
+        v.energy=1000;v.shield=50;v.weapon=weapon;v.combat_class=World::VEHICLE_COMBAT_CLASS_TANK;
+        return std::ref(v);
+    };
+    unit(1,1);unit(2,1).get().combat_class=World::VEHICLE_COMBAT_CLASS_PLANE;
+    unit(3,2);unit(4,1).get().kill_after_shot=1;unit(5,3);
+    World::TVehicleBuffConfig shield;shield.valid=true;shield.invulnerable=true;
+    unit(6,1).get().buffs.push_back(shield);
+    World::Database::Catalog catalog;catalog.Build(w);
+    const auto q=[&](int id){return catalog.Describe(w,0,id).quality;};
+    Check(q(3)[0]<q(1)[0],"bombs never reach air units");
+    Check(q(4)[0]<q(1)[0],"kill_after_shot strikes once");
+    Check(q(5)[0]>q(1)[0],"a shield debuff raises the damage dealt");
+    Check(q(6)[1]>q(1)[1],"an invulnerable buff outlasts every attacker");
+}
 void TestClusterDisplayEnergy() {
     WorldProbe w;
     auto &vehicle = w._vhclProtos[1];
@@ -227,6 +254,7 @@ int main() {
     TestCatalogEligibilityAndRatings();
     TestScoreAndClassNames();
     TestSustainedQuality();
+    TestDuelMechanics();
     std::printf("database_catalog_test: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

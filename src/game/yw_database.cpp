@@ -2,6 +2,8 @@
 #include "game/database_session.h"
 #include "game/yw_game_ui_internal.h"
 #include "locale/locale.h"
+#include "system/gpu.h"
+#include "system/system.h"
 #include <algorithm>
 #include <sstream>
 
@@ -255,8 +257,7 @@ void UserData::PopulateDetailPane()
         }
         add("Weapon",weapons);
     }
-    const int infoWidth=card.description.empty()?l.width:l.width*62/100;
-    db_session->text=wrapCaption(*db_session,body,infoWidth-12,1024);
+    db_session->text=wrapCaption(*db_session,body,l.width-12,1024);
     db_text_scroll=0;
 }
 void UserData::HandleDatabaseInput()
@@ -308,7 +309,11 @@ void UserData::RenderDatabaseEntryMedia()
     SDL_Rect oldClip;SDL_GetSurfaceClipRect(surface,&oldClip);SDL_SetSurfaceClipRect(surface,nullptr);
     const auto body=SDL_MapSurfaceRGB(surface,5,12,16),edge=SDL_MapSurfaceRGB(surface,48,91,103);
     const auto &card=db_session->card;
-    const int modelHeight=l.previewHeight-(card.weapons.empty()?0:2*l.detailLine);
+    // The weapon strip appears only when at least one weapon has a wireframe.
+    std::vector<NC_STACK_skeleton *> wires;
+    for(int wid:card.weapons)
+        if(auto *wire=db_session->definitions->GetWeaponsProtos()[wid].wireframe)wires.push_back(wire);
+    const int modelHeight=l.previewHeight-(wires.empty()?0:2*l.detailLine);
     // Opaque reading panels keep text legible over either authored background.
     const int panelTop=(db_workshop?2:1)*l.line;
     fill(surface,l.right-4,panelTop,l.width+4,l.bottom-panelTop,body);
@@ -330,7 +335,11 @@ void UserData::RenderDatabaseEntryMedia()
         const auto position=db_session->preview.FitPosition(vec3d(x,y,distance),
             vec2d((double)l.previewWidth/p_YW->_screenSize.x,(double)modelHeight/p_YW->_screenSize.y),db_session->angle,-18);
         db_session->preview.Render(arg,position,db_session->angle,-18,true,true,true);
-        GFX::Engine.Rasterize();GFX::Engine.EndScene();GFX::Engine.SetFBOBlending(0);TF::Engine.SetViewPoint(previous);
+        // Keep ground plates and wide mounts inside the preview frame.
+        const auto target=System::GetResolution();
+        const GPU::Rect clip{(l.right+1)*target.x/p_YW->_screenSize.x,(l.previewTop+1)*target.y/p_YW->_screenSize.y,
+                             (l.previewWidth-2)*target.x/p_YW->_screenSize.x,(modelHeight-2)*target.y/p_YW->_screenSize.y};
+        GPU::SetScissor(&clip);GFX::Engine.Rasterize();GPU::SetScissor(nullptr);GFX::Engine.EndScene();GFX::Engine.SetFBOBlending(0);TF::Engine.SetViewPoint(previous);
     }
     else caption(p_YW,text(Locale::OUA_DB_PREVIEW_UNAVAILABLE),l.right+8,l.previewTop+l.previewHeight/2,l.previewWidth-16);
     caption(p_YW,card.valid?card.name:text(Locale::OUA_DB_NO_ENTRY),l.right,2*l.line,l.previewWidth);
@@ -362,49 +371,54 @@ void UserData::RenderDatabaseEntryMedia()
         blocks(surface,l.statsLeft,top+l.detailLine+2,l.statsWidth,l.detailLine,card.score);
     }
     fill(surface,l.right,l.textTop-3,l.width,1,edge);
-    const int infoWidth=card.description.empty()?l.width:l.width*62/100;
-    const int vsColumns=3,vsRows=((int)card.versus.size()+vsColumns-1)/vsColumns;
-    const int vsStep=l.detailLine+10;
-    const int vsTop=l.bottom-4-vsRows*vsStep;
-    const int infoLines=std::max(0,(vsTop-l.textTop-4)/l.detailLine);
-    for(int i=0;i<infoLines&&i<(int)db_session->text.size();++i)
+    // Facts and matchups span the full width; the description follows under
+    // its own rule, so a long text never squeezes the numbers.
+    int y=l.textTop;
+    for(const auto &line:db_session->text)
     {
-        const auto &line=db_session->text[i];
-        smallCaption(*db_session,line,l.right+4,l.textTop+i*l.detailLine,infoWidth-8);
+        if(y+l.detailLine>l.bottom)break;
+        smallCaption(*db_session,line,l.right+4,y,l.width-8);
         if(line.find("Purchase Cost:")==0)
         {
             const int size=l.detailLine-2;
             if(auto *icon=StatusIconLoad(StatusIconPlasmaPath(p_YW),size,size))
-                StatusIconRenderBitmap(p_YW,icon,l.right+8+smallWidth(*db_session,line),l.textTop+i*l.detailLine,size);
+                StatusIconRenderBitmap(p_YW,icon,l.right+8+smallWidth(*db_session,line),y,size);
         }
+        y+=l.detailLine;
     }
-    for(size_t i=0;i<card.versus.size();++i)
+    if(!card.versus.empty())
     {
-        const int width=infoWidth/vsColumns;
-        const int x=l.right+4+(i%vsColumns)*width,y=vsTop+(i/vsColumns)*vsStep;
-        const std::string label="VS "+(card.versus[i].first=="robo"?std::string("Host Station"):card.versus[i].first);
-        smallCaption(*db_session,label,x,y,width-4,true);
-        blocks(surface,x,y+l.detailLine,width-8,10,card.versus[i].second);
+        const int vsColumns=4,vsStep=l.detailLine+10,width=(l.width-8)/vsColumns;
+        y+=l.detailLine/2;
+        for(size_t i=0;i<card.versus.size();++i)
+        {
+            const int x=l.right+4+(i%vsColumns)*width,top=y+(i/vsColumns)*vsStep;
+            if(top+vsStep>l.bottom)break;
+            const std::string label="VS "+(card.versus[i].first=="robo"?std::string("Host Station"):card.versus[i].first);
+            smallCaption(*db_session,label,x,top,width-6,true);
+            blocks(surface,x,top+l.detailLine,width-10,10,card.versus[i].second);
+        }
+        y+=((int)card.versus.size()+vsColumns-1)/vsColumns*vsStep;
     }
-    if(!card.description.empty())
+    if(!card.description.empty()&&y+3*l.detailLine<=l.bottom)
     {
-        const int x=l.right+infoWidth+8,width=l.width-infoWidth-12;
-        const auto lines=wrapCaption(*db_session,"Description\n"+card.description,width,l.textLines);
+        y+=l.detailLine/2;
+        fill(surface,l.right,y-3,l.width,1,edge);
+        const auto lines=wrapCaption(*db_session,"Description\n"+card.description,l.width-8,(l.bottom-y)/l.detailLine);
         for(size_t i=0;i<lines.size();++i)
-            smallCaption(*db_session,lines[i],x,l.textTop+i*l.detailLine,width);
+            smallCaption(*db_session,lines[i],l.right+4,y+(int)i*l.detailLine,l.width-8);
     }
-    if(!card.weapons.empty())
+    if(!wires.empty())
     {
         const int top=l.previewTop+modelHeight;
         fill(surface,l.right+1,top,l.previewWidth-2,2*l.detailLine-1,body);
         sklt_wis wire{};
-        const int width=l.previewWidth/card.weapons.size();
-        for(size_t i=0;i<card.weapons.size();++i)
+        const int width=l.previewWidth/wires.size();
+        for(size_t i=0;i<wires.size();++i)
         {
-            const auto &weapon=db_session->definitions->GetWeaponsProtos()[card.weapons[i]];
             const float x=2.0f*(l.right+(i+0.5f)*width)/p_YW->_screenSize.x-1;
-            const float y=2.0f*(top+l.detailLine)/p_YW->_screenSize.y-1;
-            yw_RenderInfoWeaponLikeWire(p_YW,&wire,weapon.wireframe,nullptr,x,y);
+            const float wy=2.0f*(top+l.detailLine)/p_YW->_screenSize.y-1;
+            yw_RenderInfoWeaponLikeWire(p_YW,&wire,wires[i],nullptr,x,wy);
         }
     }
     if(db_workshop)

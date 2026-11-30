@@ -57,6 +57,12 @@ private:
     vec3d center_;
     std::vector<vec3d> framePoints_;
     bool fitToView_ = false;
+    bool frameAboveGround_ = false;
+    // One framing for the whole turn: computed once, reused every frame.
+    mutable bool fitCached_ = false;
+    mutable vec3d fitInput_, fitResult_;
+    mutable vec2d fitHalf_;
+    mutable int fitTilt_ = 0;
     vec3d visualRotation_;
     struct Effects;
     std::unique_ptr<Effects> effects_;
