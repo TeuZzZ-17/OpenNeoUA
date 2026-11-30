@@ -7,6 +7,7 @@
 #include <vector>
 #include <utility>
 #include <memory>
+#include <map>
 
 class NC_STACK_ypaworld;
 
@@ -51,7 +52,7 @@ struct Card
     int guardians = 0;
     int radarPower = 0;
     int score = 0;
-    // Sustained offense, effective durability, mobility and active support.
+    // Duel kill rate, duel survival time, mobility and active support.
     std::array<double,4> quality{};
     std::vector<std::pair<std::string, int>> versus;
     std::vector<Rating> ratings;
@@ -66,9 +67,10 @@ public:
     Card Describe(const NC_STACK_ypaworld &world, int category, int id) const;
 
 private:
+    // blocks: Attack, Energy, Speed ranked within the page; -1 = not ranked.
+    struct Result { std::array<double,4> quality{}; int score = 1; std::array<int,3> blocks{{-1,-1,-1}}; };
     std::vector<int> entries_[3];
-    std::array<double,4> scoreMaxima_{};
-    double scorePeak_ = 0;
+    std::map<int, Result> results_[3];
 };
 }
 }

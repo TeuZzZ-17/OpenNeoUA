@@ -48,7 +48,7 @@ struct DatabaseLayout
 {
     enum { ListButton=2200, ListEvent=2300, MaxRows=64, WorkshopButton=2007, WorkshopEvent=2107 };
     int line, rows, listTop, listWidth, right, width, previewTop, previewWidth,
-        previewHeight, statsLeft, statsWidth, textTop, textLines, bottom, detailLine;
+        previewHeight, statsLeft, statsWidth, textTop, bottom, detailLine;
     static DatabaseLayout For(const NC_STACK_ypaworld &world, bool workshop=false);
 };
 

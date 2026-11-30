@@ -201,11 +201,17 @@ bool DatabaseSession::LoadDefinitions(const NC_STACK_ypaworld &source)
             return World::Parsers::WeaponProtoParser::IsScope(parser,word,opt);
         }
     };
+    // Status and decal profiles resolve exactly as in LoadProtosScript, so the
+    // score sees every Buff and Debuff the units really carry.
     ScriptParser::HandlersList handlers{
+        new World::Parsers::BuffProfileParser(&definitions->_buffProfiles),
+        new World::Parsers::DebuffProfileParser(&definitions->_debuffProfiles),
+        new World::Parsers::DecalProfileParser(&definitions->_decalProfiles),
         new CatalogVehicleParser(definitions.get(),definitions->GetVhclProtos().size()),
         new CatalogWeaponParser(definitions.get()),
         new World::Parsers::BuildProtoParser(definitions.get())};
     const bool ok=ScriptParser::ParseStringList(lines,handlers,ScriptParser::FLAG_NO_INCLUDE);
+    definitions->ResolveStatusProfileLinks();
     Common::Env.SetPrefix("rsrc",previous);
     catalog.Build(*definitions);
     return ok;
@@ -241,6 +247,5 @@ DatabaseLayout DatabaseLayout::For(const NC_STACK_ypaworld &world, bool workshop
     r.previewHeight=std::max(5*r.detailLine,h*28/100);
     r.statsLeft=r.right+r.previewWidth+8;r.statsWidth=w-r.statsLeft-8;
     r.textTop=r.previewTop+r.previewHeight+8;
-    r.textLines=std::max(1,(r.bottom-r.textTop-4)/r.detailLine);
     return r;
 }
