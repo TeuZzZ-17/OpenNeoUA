@@ -1,5 +1,7 @@
 # OpenNeoUA
 
+<img width="1280" height="800" alt="Screenshot 2026-11-30 162648" src="https://github.com/user-attachments/assets/f83a7729-026d-4fe6-8456-3c6e540f03ef" />
+
 <img width="1278" height="799" alt="Screenshot 2026-11-11 010949" src="https://github.com/user-attachments/assets/2cbed7e8-d7ee-445f-8f03-46ddc658985d" />
 
 OpenNeoUA is an independent, open-source and non-commercial evolution of the `UA_source`/OpenUA engine for **Urban Assault**. It modernizes real engine limitations while preserving vanilla data, levels, scripts, saves and the original game feeling. A legitimate copy of the original game data is still required to play.
