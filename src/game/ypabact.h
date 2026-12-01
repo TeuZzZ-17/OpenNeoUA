@@ -540,6 +540,22 @@ class NC_STACK_ypabact: public NC_STACK_nucleus
 public:
     static constexpr double GenesisScaleBase = 0.1;
     static constexpr double GenesisScaleCurve = 0.9;
+    // Genesis starts at 10% of the normal size and the scale below which the Genesis
+    // spin stops speeding up (about where the vanilla curve began).
+    static constexpr double GenesisMinScale = 0.1;
+    static constexpr double GenesisSpinMinScale = 0.2;
+    // Genesis scale-in: the vanilla curve stretched from GenesisMinScale when Genesis
+    // starts (`total` ms) to its 1.1 peak, which collision placement expects.
+    static double GenesisScale(int remaining, int total)
+    {
+        auto curve = [](double ms) { return GenesisScaleCurve / (ms / 1000.0 + GenesisScaleCurve) + GenesisScaleBase; };
+        const double peak = curve(0.0);
+        const double start = curve(total > remaining ? total : remaining);
+        if ( peak - start < 1e-9 )
+            return peak;
+        const double scale = GenesisMinScale + (peak - GenesisMinScale) * (curve(remaining) - start) / (peak - start);
+        return scale < GenesisMinScale ? GenesisMinScale : (scale > peak ? peak : scale);
+    }
     enum TA
     {
         TA_CANCEL,
@@ -614,7 +630,8 @@ public:
     // Default state of the per-unit OpenNeoUA feature fields (constructor, Init and Renew share it).
     void ResetFeatureRuntimeState();
     void UpdateDamageFX(update_msg *arg);
-    void UpdateDecorationFX(update_msg *arg);
+    const World::TParticleFXConfig *GetParticleFXConfig() const;
+    void UpdateParticleFX(update_msg *arg);
     void UpdateEnergyStatusFX(update_msg *arg);
     float GetPushResistanceMultiplier() const;
     bool CanReceiveConfiguredPush() const;
@@ -1210,9 +1227,9 @@ public:
     void UpdateSpawnStateParticles();
     World::TDamagedFXConfig _damaged_fx;
     int32_t _damaged_fx_next_time;
-    World::TDecorationFXConfig _decoration_fx;
-    int32_t _decoration_fx_next_time = 0;
-    int32_t _decoration_fx_persistent_id = 0;
+    int32_t _particle_fx_next_time = 0;
+    int32_t _particle_fx_persistent_id = 0;
+    int32_t _particle_fx_emitter_id = 0;
     int32_t _regen_fx_next_time = 0;
     int32_t _drain_fx_next_time = 0;
     int32_t _energy_visual_state_time = -1;
@@ -1263,6 +1280,7 @@ public:
     int _search_time1;
     int _search_time2;
     int _scale_time;
+    int _genesis_total_time = 0; // whole length of the running Genesis, where the scale-in starts from 0
     int _brkfr_time;
     int _brkfr_time2;
     int _newtarget_time;

@@ -21,6 +21,7 @@ struct TextureRec
     int w = 0, h = 0;
     Format format = Format::RGBA8;
     uint32_t usage = 0;
+    uint32_t levels = 1;        // mipmap levels (USAGE_MIPMAPS)
     uint64_t usedFrame = 0;     // frame that recorded a draw or copy with it
     int pendingUpload = -1;     // index in g_uploads of this frame's upload
     bool live = false;
@@ -50,6 +51,7 @@ struct Upload
     uint32_t w = 0, h = 0;
     uint32_t stagingOffset = 0;
     uint32_t size = 0;
+    bool mipmaps = false;               // smaller copies remade after the copy pass
     bool skip = false;                  // replaced by a later upload of the same frame
 };
 
@@ -102,6 +104,7 @@ TextureRec g_lastShown;
 TextureId g_white = 0;
 BufferId g_quadIndex = 0;
 SDL_GPUSampler *g_linear = nullptr;
+SDL_GPUSampler *g_linearMip = nullptr;   // trilinear + anisotropic, for USAGE_MIPMAPS textures
 SDL_GPUSampler *g_nearest = nullptr;
 
 std::map<uint64_t, SDL_GPUGraphicsPipeline *> g_pipelines;
@@ -153,6 +156,18 @@ uint32_t BytesPerTexel(Format format)
     }
 }
 
+// Mipmap levels down to 16 texels: smaller copies would mix neighbouring parts
+// of the texture atlases at a distance.
+uint32_t MipLevels(int w, int h, Format format, uint32_t usage)
+{
+    if ( !(usage & USAGE_MIPMAPS) || format == Format::Depth )
+        return 1;
+    uint32_t levels = 1;
+    for (int size = std::max(w, h); size > 16; size /= 2)
+        ++levels;
+    return levels;
+}
+
 SDL_GPUTexture *MakeTexture(int w, int h, Format format, uint32_t usage)
 {
     SDL_GPUTextureCreateInfo info = {};
@@ -163,10 +178,12 @@ SDL_GPUTexture *MakeTexture(int w, int h, Format format, uint32_t usage)
     if ( usage & USAGE_TARGET )
         info.usage |= format == Format::Depth ? SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET
                                               : SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    info.num_levels = MipLevels(w, h, format, usage);
+    if ( info.num_levels > 1 )   // SDL makes the levels with blits into the texture
+        info.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
     info.width = (uint32_t)std::max(1, w);
     info.height = (uint32_t)std::max(1, h);
     info.layer_count_or_depth = 1;
-    info.num_levels = 1;
     info.sample_count = SDL_GPU_SAMPLECOUNT_1;
     return SDL_CreateGPUTexture(g_device, &info);
 }
@@ -489,6 +506,19 @@ bool Init(SDL_Window *window, int vsync, uint32_t vertexPitch)
     sampler.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
     sampler.min_filter = sampler.mag_filter = SDL_GPU_FILTER_LINEAR;
     g_linear = SDL_CreateGPUSampler(g_device, &sampler);
+
+    SDL_GPUSamplerCreateInfo mip = sampler;
+    mip.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+    mip.max_lod = 1000.0f;
+    mip.enable_anisotropy = true;
+    mip.max_anisotropy = 16.0f;
+    g_linearMip = SDL_CreateGPUSampler(g_device, &mip);
+    if ( !g_linearMip )   // a device without anisotropic filtering keeps the mipmaps
+    {
+        mip.enable_anisotropy = false;
+        g_linearMip = SDL_CreateGPUSampler(g_device, &mip);
+    }
+
     sampler.min_filter = sampler.mag_filter = SDL_GPU_FILTER_NEAREST;
     g_nearest = SDL_CreateGPUSampler(g_device, &sampler);
 
@@ -549,6 +579,9 @@ void Shutdown()
     g_transfer = nullptr;
     g_transientGpuSize = g_transferSize = 0;
     SDL_ReleaseGPUSampler(g_device, g_linear);
+    if ( g_linearMip )
+        SDL_ReleaseGPUSampler(g_device, g_linearMip);
+    g_linearMip = nullptr;
     SDL_ReleaseGPUSampler(g_device, g_nearest);
     if ( g_compiler )
         shaderc_compiler_release(g_compiler);
@@ -650,6 +683,7 @@ TextureId CreateTexture(int w, int h, Format format, uint32_t usage)
     rec.h = std::max(1, h);
     rec.format = format;
     rec.usage = usage;
+    rec.levels = MipLevels(w, h, format, usage);
     rec.live = true;
 
     if ( !g_freeTextures.empty() )
@@ -692,6 +726,7 @@ void UploadTexture(TextureId id, const void *pixels, int pitch)
     upload.h = (uint32_t)texture->h;
     upload.stagingOffset = offset;
     upload.size = size;
+    upload.mipmaps = texture->levels > 1;
     texture->pendingUpload = (int)g_uploads.size();
     g_uploads.push_back(upload);
 }
@@ -932,7 +967,11 @@ void Draw(const DrawState &state, const Streams &streams, BufferId indexBuffer, 
             texture = FindTexture(g_white);
         texture->usedFrame = g_frame;
         draw.samplers[i].texture = texture->gpu;
-        draw.samplers[i].sampler = samplers[i].linear ? g_linear : g_nearest;
+        if ( !samplers[i].linear )
+            draw.samplers[i].sampler = g_nearest;
+        else
+            draw.samplers[i].sampler = samplers[i].mipmaps && texture->levels > 1 && g_linearMip ? g_linearMip
+                                                                                                : g_linear;
     }
 
     draw.vsUniform = StoreUniforms(vsUniforms, vsSize);
@@ -1041,6 +1080,10 @@ void Present()
                 SDL_UploadToGPUBuffer(copy, &source, &region, false);
             }
             SDL_EndGPUCopyPass(copy);
+
+            for (const Upload &upload : g_uploads)
+                if ( !upload.skip && upload.texture && upload.mipmaps )
+                    SDL_GenerateMipmapsForGPUTexture(cmd, upload.texture);
         }
     }
 

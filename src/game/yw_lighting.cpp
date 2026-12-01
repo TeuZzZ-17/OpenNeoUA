@@ -101,6 +101,8 @@ void NC_STACK_ypaworld::PrepareFrameLighting()
 
     GFX::TFrameEffects effects;
     effects.BloomStrength = ParseBloomStrength(System::IniConf::GfxBloom.Get<std::string>());
+    effects.Mipmaps = System::IniConf::GfxMipmaps.Get<bool>();
+    effects.Antialias = System::IniConf::GfxAntialias.Get<bool>();
     if ( view )
     {
         const int32_t dist = std::max(YW_SHADOW_DISTANCE_MIN,

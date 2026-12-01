@@ -38,6 +38,18 @@
 #include "game/database_session.h"
 
 //Controls creation methods
+// Renderer in use, shown read-only in Options and in Advanced Graphics Settings.
+std::string RendererNotice()
+{
+    std::string api = GFX::Engine.GpuApi();
+    if ( !api.empty() )
+        api[0] = (char)toupper((unsigned char)api[0]);
+    std::string notice = "Renderer: " + api + " (SDL_GPU)  -  " + GFX::Engine.GpuRenderer();
+    if ( GFX::Engine.GpuIsIntegrated() )
+        notice += "  (integrated)";
+    return notice;
+}
+
 bool NC_STACK_ypaworld::CreateTitleControls()
 {
     auto *panel=Nucleus::CInit<NC_STACK_button>({
@@ -710,13 +722,6 @@ bool NC_STACK_ypaworld::CreateVideoControls()
     // OpenNeoUA: read-only notice of the renderer in use, in the empty row above
     // Interface Resolution (the legacy title rows are hidden).
     {
-        std::string api = GFX::Engine.GpuApi();
-        if ( !api.empty() )
-            api[0] = (char)toupper((unsigned char)api[0]);
-        std::string notice = "Renderer: " + api + " (SDL_GPU)  -  " + GFX::Engine.GpuRenderer();
-        if ( GFX::Engine.GpuIsIntegrated() )
-            notice += "  (integrated)";
-
         btn_64arg.tileset_down = 16;
         btn_64arg.tileset_up = 16;
         btn_64arg.field_3A = 16;
@@ -724,7 +729,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         btn_64arg.xpos = 0;
         btn_64arg.ypos = vertMenuSpace + _fontH;
         btn_64arg.width = menuWidth;
-        btn_64arg.caption = notice;
+        btn_64arg.caption = RendererNotice();
         btn_64arg.caption2.clear();
         btn_64arg.downCode = 0;
         btn_64arg.upCode = 0;
@@ -1602,7 +1607,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
     btn_64arg.xpos = 3 * optionsActionButtonStep;
     btn_64arg.ypos = bottomButtonsY;
     btn_64arg.width = optionsActionButtonWidth;
-    btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_MORE_OPTIONS);
+    btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_GRAPHIC_OPTIONS);
     btn_64arg.caption2.clear();
     btn_64arg.downCode = 0;
     btn_64arg.upCode = 1320;
@@ -1615,7 +1620,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
 
     if ( !_GameShell->video_button->Add(&btn_64arg) )
     {
-        ypa_log_out("Unable to add More Options button\n");
+        ypa_log_out("Unable to add Graphic Options button\n");
         return false;
     }
 

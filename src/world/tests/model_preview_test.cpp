@@ -14,8 +14,8 @@
 #undef main
 
 // Invalid parser fixtures must not wait for a modal error dialog in this probe.
-extern "C" int SDLCALL SDL_ShowSimpleMessageBox(Uint32,const char *,const char *,SDL_Window *)
-{return 0;}
+extern "C" bool SDLCALL SDL_ShowSimpleMessageBox(SDL_MessageBoxFlags,const char *,const char *,SDL_Window *)
+{return true;}
 
 extern void DrawBriefingObject(NC_STACK_ypaworld *,TBriefengScreen *,TInputState *,int);
 
@@ -125,12 +125,13 @@ int main()
     }
     PreviewCaptureBase decoration;
     world._vhclModels.push_back(&decoration);
-    weapon.decoration_fx.mode=World::DECORATION_FX_PERSISTENT;
-    weapon.decoration_fx.vp=1;weapon.decoration_fx.tint.a=0.0f;
-    weapon.decoration_fx.vp_trail_tint.r=0.4f;
-    weapon.decoration_fx.vp_trail_scale=vec3d(4,5,0.6);
-    weapon.decoration_fx.scale=vec3d(2,2,2);
-    weapon.decoration_fx.offset=vec3d(0,0,-20);
+    weapon.particle_fx.enabled=true;
+    weapon.particle_fx.mode=World::TParticleFXConfig::MODE_PERSISTENT;
+    weapon.particle_fx.vp=1;weapon.particle_fx.tint.a=0.0f;
+    weapon.particle_fx.vp_trail_tint.r=0.4f;
+    weapon.particle_fx.vp_trail_scale=vec3d(4,5,0.6);
+    weapon.particle_fx.scale=vec3d(2,2,2);
+    weapon.particle_fx.offset=vec3d(0,0,-20);
     preview.Select(world,world,1,1);preview.Render(arg,vec3d(0,0,500),0,0);
     check(decoration.captured.tint.a==0.0f&&decoration.captured.particleTint.r==0.4f&&
           decoration.captured.particleTintAlphaAffectsAdditive,"decoration body and additive particles use independent controls");

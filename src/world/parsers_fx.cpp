@@ -736,150 +736,6 @@ bool ParseMimicEnergyCostRange(const std::string &value,
     return true;
 }
 
-bool ParseDecorationFXParam(ScriptParser::Parser &parser,
-                            const std::string &p1,
-                            const std::string &p2,
-                            World::TDecorationFXConfig &config)
-{
-    if ( !StriCmp(p1, "decoration_fx_vp") )
-    {
-        int vp = parser.stol(p2, nullptr, 0);
-        config.vp = vp > 0 ? vp : 0;
-        return true;
-    }
-
-    if ( !StriCmp(p1, "decoration_fx_3ds") )
-    {
-        config.mesh3ds = p2;
-        return true;
-    }
-
-    if ( !StriCmp(p1, "decoration_fx_base") )
-    {
-        config.basePath = p2;
-        return true;
-    }
-
-    if ( !StriCmp(p1, "decoration_fx_mode") )
-    {
-        if ( !StriCmp(p2, "persistent") )
-            config.mode = World::DECORATION_FX_PERSISTENT;
-        else
-            config.mode = World::DECORATION_FX_PERIODIC;
-
-        return true;
-    }
-
-    if ( !StriCmp(p1, "decoration_fx_interval") )
-    {
-        int intervalMin = 0;
-        int intervalMax = 0;
-        if ( ParseScriptIntRange(p2, intervalMin, intervalMax) )
-        {
-            config.interval_min = intervalMin;
-            config.interval_max = intervalMax;
-        }
-        else
-        {
-            config.interval_min = 0;
-            config.interval_max = 0;
-        }
-        return true;
-    }
-
-    if ( !StriCmp(p1, "decoration_fx_count") )
-    {
-        int countMin = 0;
-        int countMax = 0;
-        if ( ParseScriptIntRange(p2, countMin, countMax) )
-        {
-            config.count_min = std::max(0, std::min(countMin, 32));
-            config.count_max = std::max(0, std::min(countMax, 32));
-        }
-        else
-        {
-            config.count_min = 0;
-            config.count_max = 0;
-        }
-        return true;
-    }
-
-    if ( !StriCmp(p1, "decoration_fx_duration") )
-    {
-        int duration = parser.stol(p2, nullptr, 0);
-        config.duration = duration > 0 ? duration : 1000;
-        return true;
-    }
-
-    if ( !StriCmp(p1, "decoration_fx_fade_inout") )
-    {
-        std::string fade[2];
-        if ( ReadTuple(p1, p2, 2, fade) )
-        {
-            config.fade_in = std::max(0, (int)parser.stol(fade[0], nullptr, 0));
-            config.fade_out = std::max(0, (int)parser.stol(fade[1], nullptr, 0));
-        }
-        return true;
-    }
-
-    if ( !StriCmp(p1, "decoration_fx_vp_trail_fade_inout") )
-    {
-        std::string fade[2];
-        if ( ReadTuple(p1, p2, 2, fade) )
-        {
-            config.vp_trail_fade_in = std::max(0, (int)parser.stol(fade[0], nullptr, 0));
-            config.vp_trail_fade_out = std::max(0, (int)parser.stol(fade[1], nullptr, 0));
-        }
-        return true;
-    }
-
-    if ( !StriCmp(p1, "decoration_fx_random_pos") )
-    {
-        float radius = parser.stof(p2, 0);
-        config.random_pos = radius > 0.0 ? radius : 0.0;
-        return true;
-    }
-
-    if ( !StriCmp(p1, "decoration_fx_offset_xyz") )
-    {
-        std::string axis[3];
-        if ( ReadTuple(p1, p2, 3, axis) )
-        {
-            config.offset.x = parser.stof(axis[0], 0);
-            config.offset.y = parser.stof(axis[1], 0);
-            config.offset.z = parser.stof(axis[2], 0);
-        }
-        return true;
-    }
-
-    if ( ParseVPScaleParam(parser, "decoration_fx", p1, p2, config.scale) )
-    {
-        return true;
-    }
-
-    if ( ParseVPScaleParam(parser, "decoration_fx_vp_trail", p1, p2, config.vp_trail_scale) )
-    {
-        return true;
-    }
-
-    if ( ParseVPSpinParam(parser, "decoration_fx", p1, p2, config.spin) )
-    {
-        return true;
-    }
-
-    if ( ParseTintParam(parser, "decoration_fx_tint", p1, p2, config.tint) )
-    {
-        return true;
-    }
-
-    if ( ParseTintParam(parser, "decoration_fx_vp_trail_tint", p1, p2, config.vp_trail_tint) )
-    {
-        return true;
-    }
-
-    return false;
-}
-
 // OpenNeoUA custom: parse "*_tint = R_G_B_A" (each component 0..255).
 // Alpha is optional and defaults to 255. Out-of-range values are clamped.
 // RGB is stored as a normalized target hue; alpha remains multiplicative.
@@ -1496,6 +1352,179 @@ static bool ParseGroundDecalSmokeParam(ScriptParser::Parser &parser,
     }
 
     smoke.enabled = true;
+    return true;
+}
+
+// Unified particle_fx_* keys for Vehicles, Weapons and Buildings.
+// Parses directly into config without per-line struct copies and tracks keys_seen.
+bool ParseParticleFXParam(ScriptParser::Parser &parser,
+                          const std::string &p1,
+                          const std::string &p2,
+                          World::TParticleFXConfig &config)
+{
+    static const std::string prefix = "particle_fx_";
+    if ( p1.size() <= prefix.size() || StriCmp(p1.substr(0, prefix.size()), prefix) )
+        return false;
+
+    const std::string suffix = p1.substr(prefix.size());
+
+    static const char *const kParticleFXSuffixes[] = {
+        "mode", "3ds", "base", "vp",
+        "tint", "fade_inout", "offset_xyz", "random_max_offset",
+        "count", "duration", "interval",
+        "scale_xyz", "spin_xyz",
+        "vp_trail_tint", "vp_trail_scale_xyz", "vp_trail_fade_inout",
+        "chance", "active_time", "retrigger_interval",
+        "size", "growth", "rise_speed", "drift", "intensity"
+    };
+    constexpr int kParticleFXSuffixCount = (int)(sizeof(kParticleFXSuffixes) / sizeof(kParticleFXSuffixes[0]));
+
+    const auto readIntRange = [&](int lo, int hi, int defMin, int defMax, int &outMin, int &outMax)
+    {
+        int first = 0;
+        int second = 0;
+        if ( !World::ParseIntRangeValue(p2, first, second) )
+        {
+            ypa_log_out("WARNING: invalid %s '%s', using %d~%d\n",
+                        p1.c_str(), p2.c_str(), defMin, defMax);
+            outMin = defMin;
+            outMax = defMax;
+            return;
+        }
+        outMin = std::max(lo, std::min(first, hi));
+        outMax = std::max(lo, std::min(second, hi));
+    };
+
+    const auto readFloat = [&](float lo, float hi, float def, float &out)
+    {
+        size_t parsed = 0;
+        const float value = parser.stof(p2, &parsed);
+        if ( parsed != p2.size() || !std::isfinite(value) )
+        {
+            ypa_log_out("WARNING: invalid %s '%s', using %.3f\n", p1.c_str(), p2.c_str(), def);
+            out = def;
+            return;
+        }
+        out = std::max(lo, std::min(value, hi));
+    };
+
+    if ( !StriCmp(suffix, "mode") )
+    {
+        if ( !StriCmp(p2, "persistent") )
+            config.mode = World::TParticleFXConfig::MODE_PERSISTENT;
+        else if ( !StriCmp(p2, "periodic") )
+            config.mode = World::TParticleFXConfig::MODE_PERIODIC;
+        else if ( !StriCmp(p2, "rise") )
+            config.mode = World::TParticleFXConfig::MODE_RISE;
+        else
+        {
+            config.mode = World::TParticleFXConfig::MODE_NONE;
+            ypa_log_out("WARNING: invalid particle_fx_mode '%s' (use persistent, periodic or rise); particle_fx disabled\n",
+                        p2.c_str());
+        }
+    }
+    else if ( !StriCmp(suffix, "3ds") )
+        config.mesh3ds = (p2 == "0") ? std::string() : p2;
+    else if ( !StriCmp(suffix, "base") )
+        config.basePath = (p2 == "0") ? std::string() : p2;
+    else if ( !StriCmp(suffix, "vp") )
+    {
+        int vp = 0;
+        ParseBoundedIntegerParam("particle_fx_vp", p1, p2, 0, 32767, 0, vp);
+        config.vp = (int16_t)vp;
+    }
+    else if ( ParseTintParam(parser, "particle_fx_tint", p1, p2, config.tint, true) )
+        config.has_tint = true;
+    else if ( !StriCmp(suffix, "fade_inout") )
+    {
+        std::string fade[2];
+        if ( ReadTuple(p1, p2, 2, fade) )
+        {
+            config.fade_in = std::max(0, (int)parser.stol(fade[0], nullptr, 0));
+            config.fade_out = std::max(0, (int)parser.stol(fade[1], nullptr, 0));
+            config.has_fade_inout = true;
+        }
+    }
+    else if ( !StriCmp(suffix, "offset_xyz") )
+    {
+        std::string axis[3];
+        if ( ReadTuple(p1, p2, 3, axis) )
+        {
+            config.offset.x = parser.stof(axis[0], 0);
+            config.offset.y = parser.stof(axis[1], 0);
+            config.offset.z = parser.stof(axis[2], 0);
+        }
+    }
+    else if ( !StriCmp(suffix, "random_max_offset") )
+        ParseAbsoluteOrPercent(p2, config.random_max_offset, 100.0f);
+    else if ( !StriCmp(suffix, "count") )
+    {
+        readIntRange(0, 50, 0, 0, config.count_min, config.count_max);
+        config.has_count = true;
+    }
+    else if ( !StriCmp(suffix, "duration") )
+    {
+        readIntRange(1, 60000, 1000, 1000, config.duration_min, config.duration_max);
+        config.has_duration = true;
+    }
+    else if ( !StriCmp(suffix, "interval") )
+        readIntRange(0, 3600000, 0, 0, config.interval_min, config.interval_max);
+    else if ( ParseVPScaleParam(parser, "particle_fx", p1, p2, config.scale) )
+    {
+    }
+    else if ( ParseVPSpinParam(parser, "particle_fx", p1, p2, config.spin) )
+    {
+    }
+    else if ( ParseTintParam(parser, "particle_fx_vp_trail_tint", p1, p2, config.vp_trail_tint) )
+    {
+    }
+    else if ( ParseVPScaleParam(parser, "particle_fx_vp_trail", p1, p2, config.vp_trail_scale) )
+    {
+    }
+    else if ( !StriCmp(suffix, "vp_trail_fade_inout") )
+        ParseFadeInOut(parser, p1, p2, config.vp_trail_fade_in, config.vp_trail_fade_out);
+    else if ( ParseBoundedIntegerParam("particle_fx_chance", p1, p2, 0, 100, 100, config.chance) )
+    {
+    }
+    else if ( !StriCmp(suffix, "active_time") )
+        readIntRange(0, 3600000, 0, 0, config.active_time_min, config.active_time_max);
+    else if ( !StriCmp(suffix, "retrigger_interval") )
+        readIntRange(0, 3600000, 0, 0, config.retrigger_min, config.retrigger_max);
+    else if ( !StriCmp(suffix, "size") )
+    {
+        float first = 0.0f;
+        float second = 0.0f;
+        if ( World::ParseFloatRangeValue(p2, first, second) &&
+             std::isfinite(first) && std::isfinite(second) && first > 0.0f && second > 0.0f )
+        {
+            config.size_min = std::max(0.5f, std::min(first, 200.0f));
+            config.size_max = std::max(0.5f, std::min(second, 200.0f));
+        }
+        else
+        {
+            ypa_log_out("WARNING: invalid particle_fx_size '%s', using 35.0~50.0\n", p2.c_str());
+            config.size_min = 35.0f;
+            config.size_max = 50.0f;
+        }
+    }
+    else if ( !StriCmp(suffix, "growth") )
+        readFloat(1.0f, 10.0f, 3.3f, config.growth);
+    else if ( !StriCmp(suffix, "rise_speed") )
+        readFloat(0.0f, 200.0f, 25.0f, config.rise_speed);
+    else if ( !StriCmp(suffix, "drift") )
+        readFloat(0.0f, 300.0f, 35.0f, config.drift);
+    else if ( !StriCmp(suffix, "intensity") )
+        readFloat(0.0f, 300.0f, 120.0f, config.intensity);
+    else
+        return false;
+
+    for (int i = 0; i < kParticleFXSuffixCount; ++i)
+    {
+        if ( !StriCmp(suffix, kParticleFXSuffixes[i]) )
+            config.keys_seen |= 1u << i;
+    }
+
+    config.enabled = true;
     return true;
 }
 
@@ -2367,6 +2396,7 @@ bool IsMimicVehicleShellParam(const std::string &p1)
            !StriCmp(p1, "type_icon") ||
            !StriCmp(p1, "mimic_energy_cost") ||
            !StriCmp(p1, "mimic_tint") ||
+           !StriCmp(p1.substr(0, 12), "particle_fx_") ||
            !StriCmp(p1, "snd_mimic_sample") ||
            !StriCmp(p1, "snd_mimic_pitch") ||
            !StriCmp(p1, "snd_mimic_volume") ||

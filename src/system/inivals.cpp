@@ -50,6 +50,7 @@ Common::Ini::Key IniConf::GfxDynamicLights("gfx.dynamic_lights", Common::Ini::KT
 Common::Ini::Key IniConf::GfxShadowDistance("gfx.shadow_distance", Common::Ini::KT_DIGIT, (int32_t)0);
 Common::Ini::Key IniConf::GfxShadowAngle("gfx.shadow_angle", Common::Ini::KT_DIGIT, (int32_t)130);
 Common::Ini::Key IniConf::GfxBloom("gfx.bloom", Common::Ini::KT_WORD, std::string("0.00"));
+Common::Ini::Key IniConf::GfxMipmaps("gfx.mipmaps", Common::Ini::KT_BOOL, false);
 Common::Ini::Key IniConf::GfxAdditionalModes("gfx.custommodes", Common::Ini::KT_STRING);
 
 // Gfx Engine
@@ -540,6 +541,7 @@ void IniConf::Init()
         , &GfxShadowDistance
         , &GfxShadowAngle
         , &GfxBloom
+        , &GfxMipmaps
         , &GfxMode
         , &GfxXRes
         , &GfxYRes

@@ -178,7 +178,7 @@ enum OPENUA_STRING
     OUA_VISUAL_FILTER,
     OUA_SAVE_SETTINGS,
     OUA_WORLD_UI_MAX_DISTANCE,
-    OUA_MORE_OPTIONS,
+    OUA_GRAPHIC_OPTIONS,
 
     // Manual weapon selection binding. Appended to preserve existing IDs.
     OUA_SWITCH_WEAPON,
@@ -294,6 +294,7 @@ enum OPENUA_STRING
     OUA_PRESET_INVALID_NAME,
     OUA_PRESET_EXISTS,
     OUA_PRESET_WRITE_FAILED,
+    OUA_PRESET_OVERWRITE,
 
     // Database and workshop share these player-facing labels.
     OUA_WORKSHOP = 3300,
@@ -339,6 +340,14 @@ enum OPENUA_STRING
     OUA_SHADOW_ANGLE,
     OUA_DYNAMIC_LIGHTS,
     OUA_BLOOM,
+    OUA_MIPMAPS,
+    OUA_ANTIALIASING,
+
+    // Advanced Graphics Settings: section titles.
+    OUA_SECTION_COLOR,
+    OUA_SECTION_LIGHTING,
+    OUA_SECTION_SKY_FOG,
+    OUA_SECTION_PERFORMANCE,
     OUA_STRING_MAX
 };
 

@@ -118,6 +118,19 @@ bool ypabact_HasActiveAILaserSectorFocus(const NC_STACK_ypabact *bact)
     return false;
 }
 
+// A laser only pays off while it stays on one unit (the tick ramp resets on any
+// break), so the AI treats a connected beam as a commitment: no target swaps and
+// no fly-away retreat while this returns true.
+bool ypabact_IsAILaserHoldingUnit(const NC_STACK_ypabact *bact, const NC_STACK_ypabact *target)
+{
+    if ( !bact || !target || (bact->_oflags & BACT_OFLAG_USERINPT) ||
+         !bact->_laser_active || bact->_laser_beams.empty() )
+        return false;
+
+    const NC_STACK_ypabact::TLaserBeamRuntime &beam = bact->_laser_beams[0];
+    return beam.has_contact && beam.target_gid > 0 && beam.target_gid == target->_gid;
+}
+
 // ============================ OpenNeoUA custom: model = laser ============================
 // A laser is a targeted-class weapon that, instead of spawning a projectile, fires a
 // continuous aimed hitscan beam. The beam is always visible while firing (even into
@@ -1255,8 +1268,12 @@ static bool ypabact_LaserBurnOwnsDecal(const World::TWeapProto &wproto, const Wo
 void ypabact_LaserBurnTrail(NC_STACK_ypabact *shooter, const World::TWeapProto &wproto,
                             NC_STACK_ypabact::TLaserBeamRuntime &beam, bool worldContact)
 {
-    // Not touching the world (or burn off): the strip ends here, the next contact starts a new one.
-    if ( !shooter || !worldContact || wproto.laser_burn_decal_frequency <= 0.0f )
+    const World::TCraterConfig &craterBase = wproto.crater;
+    const bool crater = craterBase.defined && !craterBase.invalid;
+    const bool burnDecals = wproto.laser_burn_decal_frequency > 0.0f;
+
+    // Not touching the world (or neither burn decals nor craters are configured): the strip ends here.
+    if ( !shooter || !worldContact || (!burnDecals && !crater) )
     {
         beam.burn_active = false;
         return;
@@ -1266,31 +1283,35 @@ void ypabact_LaserBurnTrail(NC_STACK_ypabact *shooter, const World::TWeapProto &
         return;
 
     std::vector<World::TChainFXConfig> decals;
-    for (const World::TChainFXConfig &fx : wproto.chain_fx)
+    if ( burnDecals )
     {
-        if ( !ypabact_LaserBurnOwnsDecal(wproto, fx) )
-            continue;
-        decals.push_back(fx);
-        // A strip has one constant width: no random size between stamps.
-        decals.back().ground_decal_size_max = decals.back().ground_decal_size_min;
-        decals.back().ground_decal_stretch_z_max = decals.back().ground_decal_stretch_z_min;
+        for (const World::TChainFXConfig &fx : wproto.chain_fx)
+        {
+            if ( !ypabact_LaserBurnOwnsDecal(wproto, fx) )
+                continue;
+            decals.push_back(fx);
+            // A strip has one constant width: no random size between stamps.
+            decals.back().ground_decal_size_max = decals.back().ground_decal_size_min;
+            decals.back().ground_decal_stretch_z_max = decals.back().ground_decal_stretch_z_min;
+        }
     }
-    const World::TCraterConfig &craterBase = wproto.crater;
-    const bool crater = craterBase.defined && !craterBase.invalid;
     if ( decals.empty() && !crater )
     {
         beam.burn_active = false;
         return;
     }
 
-    // Frequency is decals per 100 world units: the distance between two stamps.
-    const float step = 100.0f / wproto.laser_burn_decal_frequency;
+    const float radius = crater ? 0.5f * (craterBase.radius_min + craterBase.radius_max) : 0.0f;
+    // Frequency is decals per 100 world units; without it, space craters by half the radius
+    // (minimum 20 units) so a laser with crater_* digs along its path even with no decal.
+    const float step = burnDecals
+        ? 100.0f / wproto.laser_burn_decal_frequency
+        : std::max(20.0f, radius * 0.5f);
     // Overlapping craters add up (about 1.07 * radius / step at the centre): scale the
     // depth of each stamp so the trench ends up as deep as crater_depth says.
     World::TCraterConfig stampCrater = craterBase;
     if ( crater )
     {
-        const float radius = 0.5f * (craterBase.radius_min + craterBase.radius_max);
         const float scale = radius > 0.0f
                           ? std::max(0.05f, std::min(step / (1.07f * radius), 1.0f)) : 1.0f;
         stampCrater.depth_min *= scale;
@@ -1503,18 +1524,21 @@ static void ypabact_SpawnLaserBeamVisualsImpl(NC_STACK_ypabact *bact, const Worl
         if ( hasContact && wproto.laser_fade_out > 0.0f )
             alpha = std::min(alpha, ((1.0f - t) * len) / wproto.laser_fade_out);
         alpha = std::max(0.0f, std::min(alpha, 1.0f));
+        // Overlapping additive tube segments saturate linearly near the tip;
+        // a quadratic curve keeps the spatial fade visible.
+        const float fade = alpha * alpha;
         World::TVisualTint tint = wproto.visual_tint;
-        tint.a *= alpha;
+        tint.a *= fade;
         if ( tint.a <= 0.0f )
             continue;
         // OpenNeoUA custom: the laser beam body uses vp_normal, so honour the weapon's
         // main VP controls here. Impact/launch FX below deliberately stay neutral.
         const int32_t id = world->SpawnTransientVisual(wproto.vp_normal, wproto.visual_3ds.normal,
-                                    wproto.visual_base.normal, pos, rot, 45, 1.0,
+                                    wproto.visual_base.normal, pos, rot, 1, 1.0,
                                     tint, axisScale, wproto.visual_spin);
         // Additive beam surfaces ignore alpha: also dim their brightness with the same fade.
         if ( id != 0 && !world->_transientVPs.empty() && world->_transientVPs.back().id == id )
-            world->_transientVPs.back().intensity = alpha;
+            world->_transientVPs.back().intensity = fade;
     }
 }
 
@@ -1685,6 +1709,7 @@ void NC_STACK_ypabact::UpdateLaser(update_msg *arg)
     std::vector<vec3d> chainFXPoints;
 
     bool spawnBeamVPs = (_laser_next_beam_vp_time <= 0 || _clock >= _laser_next_beam_vp_time);
+    const int fxInterval = ypabact_LaserDamageInterval(wproto, playerControlled);
 
     for (size_t i = 0; i < requests.size(); i++)
     {
@@ -1734,9 +1759,31 @@ void NC_STACK_ypabact::UpdateLaser(update_msg *arg)
         const bool compound = !wproto.coll.roboColls.empty();
         bool worldHit = false;
         if ( !wproto.disable_collision && compound )
+        {
+            // Discrete small coll_radius spheres (e.g. radius 1 with spacing 20) can skip
+            // thin building walls without an axis raycast fallback, causing missed contacts
+            // and missing/shifted fade-out.
+            vec3d rayHitPoint;
+            float rayAlong = range + 1.0f;
+            bool rayHit = ypabact_LaserWorldHit(this, request.start, dir, range, &rayHitPoint);
+            if ( rayHit )
+            {
+                rayAlong = (rayHitPoint - request.start).dot(dir);
+                if ( rayAlong < 0.0f )
+                    rayHit = false;
+            }
+            float compoundLimit = hasUnitHit ? unitHit.along : range;
+            if ( rayHit )
+                compoundLimit = std::min(compoundLimit, rayAlong);
             worldHit = ypabact_LaserCompoundWorldHit(this, wproto, request.start, dir, range,
-                                                      hasUnitHit ? unitHit.along : range,
-                                                      &worldHitPoint, &worldAlong);
+                                                     compoundLimit, &worldHitPoint, &worldAlong);
+            if ( !worldHit && rayHit )
+            {
+                worldHit = true;
+                worldHitPoint = rayHitPoint;
+                worldAlong = rayAlong;
+            }
+        }
         else if ( !wproto.disable_collision )
         {
             worldHit = ypabact_LaserWorldHit(this, request.start, dir, range, &worldHitPoint);
@@ -1829,7 +1876,7 @@ void NC_STACK_ypabact::UpdateLaser(update_msg *arg)
                                                 false, chainFXPoints);
                 ypabact_SpawnWeaponImpactVisual(_world, wproto, false, impactBeam.end,
                                                    ypabact_LaserRotationFromDir(dir, _rotation), 90);
-                beam.next_fx_time = _clock + 160;
+                beam.next_fx_time = _clock + fxInterval;
             }
         }
         else
@@ -1886,7 +1933,7 @@ void NC_STACK_ypabact::UpdateLaser(update_msg *arg)
                                                 true, chainFXPoints);
                 ypabact_SpawnWeaponImpactVisual(_world, wproto, true, impactBeam.end,
                                                    ypabact_LaserRotationFromDir(dir, _rotation), 90);
-                beam.next_fx_time = _clock + 160;
+                beam.next_fx_time = _clock + fxInterval;
             }
 
             // Continuous burn strip (laser_burn_decal_frequency): every frame, not on the FX throttle.
@@ -1969,7 +2016,7 @@ void NC_STACK_ypabact::UpdateLaser(update_msg *arg)
                                                     false, chainFXPoints);
                     ypabact_SpawnWeaponImpactVisual(_world, wproto, false, beam.end,
                                                        ypabact_LaserRotationFromDir(dir, _rotation), 90);
-                    beam.next_fx_time = _clock + 160;
+                    beam.next_fx_time = _clock + fxInterval;
                 }
 
                 chainHits.push_back(target);

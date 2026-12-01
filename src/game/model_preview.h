@@ -47,7 +47,7 @@ private:
     void AddMounts(NC_STACK_ypaworld &resources, const NC_STACK_ypaworld &source,
                    const std::vector<World::TRoboGun> &guns);
     bool AddSector(NC_STACK_ypaworld &resources, int sector);
-    void AddDecoration(const World::TDecorationFXConfig &config,const vec3d &offset,
+    void AddParticleFX(const World::TParticleFXConfig &config,const vec3d &offset,
                        const mat3x3 &rotation);
     void FitBounds();
     static mat3x3 ViewOrientation(const vec3d &position,int yaw,int tilt,bool faceCamera);

@@ -244,24 +244,47 @@ int32_t NC_STACK_ypaworld::SpawnRandomizedTransientVP(int32_t modelId, const vec
                                 axisScale, spin, particleControls, fadeIn, fadeOut);
 }
 
-void NC_STACK_ypaworld::UpdateDecorationFX(const World::TDecorationFXConfig &config, int32_t &nextTime, const vec3d &ownerPos, int32_t *persistentId)
+void NC_STACK_ypaworld::UpdateBuildingParticleFX(const World::TParticleFXConfig &config,
+                                                 int32_t &nextTime,
+                                                 const vec3d &ownerPos,
+                                                 uint32_t ownerSeed,
+                                                 int32_t *persistentId,
+                                                 int32_t *emitterId)
 {
-    const World::TVisualTint tint = config.tint;
-
-    if ( config.mode == World::DECORATION_FX_PERSISTENT )
+    if ( !config.enabled || config.mode == World::TParticleFXConfig::MODE_NONE || !config.HasVisual() )
     {
         nextTime = 0;
+        if ( persistentId && *persistentId > 0 )
+        {
+            RemoveTransientVP(*persistentId, config.fade_out, config.vp_trail_fade_out);
+            *persistentId = 0;
+        }
+        if ( emitterId && *emitterId > 0 )
+        {
+            StopEntityParticleFX(*emitterId);
+            *emitterId = 0;
+        }
+        return;
+    }
 
-        if ( !persistentId || (config.vp <= 0 && config.mesh3ds.empty() && config.basePath.empty()) )
+    if ( config.mode == World::TParticleFXConfig::MODE_PERSISTENT )
+    {
+        nextTime = 0;
+        if ( emitterId && *emitterId > 0 )
+        {
+            StopEntityParticleFX(*emitterId);
+            *emitterId = 0;
+        }
+
+        if ( !persistentId )
             return;
 
         if ( !HasTransientVP(*persistentId) )
             *persistentId = SpawnTransientVisual(config.vp, config.mesh3ds, config.basePath,
-                                                 ownerPos + config.offset, mat3x3::Ident(), 0, 1.0, tint,
+                                                 ownerPos + config.offset, mat3x3::Ident(), 0, 1.0, config.tint,
                                                  config.scale, config.spin,
                                                  TTransientVPParticleControls(config),
                                                  config.fade_in, config.fade_out);
-
         return;
     }
 
@@ -271,11 +294,26 @@ void NC_STACK_ypaworld::UpdateDecorationFX(const World::TDecorationFXConfig &con
         *persistentId = 0;
     }
 
+    if ( config.mode == World::TParticleFXConfig::MODE_RISE )
+    {
+        nextTime = 0;
+        if ( !emitterId )
+            return;
+        if ( !FindEntityParticleFX(*emitterId) )
+            *emitterId = StartBuildingParticleFX(ownerPos, 150.0f, ownerSeed, config);
+        return;
+    }
+
+    if ( emitterId && *emitterId > 0 )
+    {
+        StopEntityParticleFX(*emitterId);
+        *emitterId = 0;
+    }
+
     int countMin = std::max(0, std::min(config.count_min, 32));
     int countMax = std::max(0, std::min(config.count_max, 32));
 
-    if ( (config.vp <= 0 && config.mesh3ds.empty() && config.basePath.empty()) ||
-         countMin <= 0 || countMax <= 0 )
+    if ( countMin <= 0 || countMax <= 0 )
     {
         nextTime = 0;
         return;
@@ -287,11 +325,19 @@ void NC_STACK_ypaworld::UpdateDecorationFX(const World::TDecorationFXConfig &con
     if ( !UpdateRandomFXTimer(config.interval_min, config.interval_max, nextTime) )
         return;
 
+    const int minDur = config.has_duration && config.duration_min > 0 ? config.duration_min : 1000;
+    const int maxDur = config.has_duration && config.duration_max > 0 ? std::max(minDur, config.duration_max) : minDur;
+    const float randomPos = config.random_max_offset.defined && config.random_max_offset.value > 0.0f
+        ? (config.random_max_offset.percent ? 150.0f * config.random_max_offset.value * 0.01f : config.random_max_offset.value)
+        : 0.0f;
+
     int spawnCount = yw_RandomInRange(countMin, countMax);
     for (int i = 0; i < spawnCount; i++)
-        SpawnRandomizedTransientVP(config.vp, ownerPos, config.random_pos,
-                                   tint,
-                                   config.duration > 0 ? config.duration : 1000,
+    {
+        const int lifeTime = yw_RandomInRange(minDur, maxDur);
+        SpawnRandomizedTransientVP(config.vp, ownerPos, randomPos,
+                                   config.tint,
+                                   lifeTime,
                                    1.0,
                                    config.offset,
                                    config.scale,
@@ -301,6 +347,7 @@ void NC_STACK_ypaworld::UpdateDecorationFX(const World::TDecorationFXConfig &con
                                    config.fade_out,
                                    config.mesh3ds,
                                    config.basePath);
+    }
 }
 
 float yw_RandomFloatSigned(float magnitude)
@@ -840,22 +887,43 @@ void yw_RenderTransientVPs(NC_STACK_ypaworld *world, std::list<NC_STACK_ypaworld
     }
 }
 
-void NC_STACK_ypaworld::BuildingDecorationFXUpdate()
+void NC_STACK_ypaworld::BuildingParticleFXUpdate()
 {
     for (cellArea &cell : _cells)
     {
-        if ( (cell.PurposeType != cellArea::PT_BUILDINGS &&
-              cell.PurposeType != cellArea::PT_POWERSTATION) || cell.GetEnergy() <= 0 )
+        const bool validProto = cell.ParticleFXProtoId >= 0 &&
+                                (size_t)cell.ParticleFXProtoId < _buildProtos.size();
+        const bool alive = validProto &&
+                           (cell.PurposeType == cellArea::PT_BUILDINGS ||
+                            cell.PurposeType == cellArea::PT_POWERSTATION) &&
+                           cell.GetEnergy() > 0;
+        if ( !alive )
         {
-            RemoveTransientVP(cell.DecorationFXPersistentId,
-                              cell.DecorationFX.fade_out,
-                              cell.DecorationFX.vp_trail_fade_out);
-            cell.DecorationFXPersistentId = 0;
-            cell.DecorationFXNextTime = 0;
+            if ( cell.ParticleFXPersistentId > 0 )
+            {
+                const int32_t fadeOut = validProto ? _buildProtos[cell.ParticleFXProtoId].ParticleFX.fade_out : 0;
+                const int32_t trailFadeOut = validProto ? _buildProtos[cell.ParticleFXProtoId].ParticleFX.vp_trail_fade_out : 0;
+                RemoveTransientVP(cell.ParticleFXPersistentId, fadeOut, trailFadeOut);
+                cell.ParticleFXPersistentId = 0;
+            }
+            if ( cell.ParticleFXEmitterId > 0 )
+            {
+                StopEntityParticleFX(cell.ParticleFXEmitterId);
+                cell.ParticleFXEmitterId = 0;
+            }
+            cell.ParticleFXNextTime = 0;
             continue;
         }
 
-        UpdateDecorationFX(cell.DecorationFX, cell.DecorationFXNextTime, cell.CenterPos, &cell.DecorationFXPersistentId);
+        const uint32_t cellSeed = World::GroundDecalSmoke::Hash((uint32_t)cell.CellId.x,
+                                                                (uint32_t)cell.CellId.y,
+                                                                0x424c4450u);
+        UpdateBuildingParticleFX(_buildProtos[cell.ParticleFXProtoId].ParticleFX,
+                                 cell.ParticleFXNextTime,
+                                 cell.CenterPos,
+                                 cellSeed,
+                                 &cell.ParticleFXPersistentId,
+                                 &cell.ParticleFXEmitterId);
     }
 }
 

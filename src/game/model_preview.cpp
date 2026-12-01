@@ -14,7 +14,7 @@ struct ModelPreview::Effects
 {
     struct Source
     {
-        World::TDecorationFXConfig config;
+        World::TParticleFXConfig config;
         NC_STACK_base *base;
         vec3d offset;
         mat3x3 rotation;
@@ -94,15 +94,16 @@ void ModelPreview::AddMounts(NC_STACK_ypaworld &resources, const NC_STACK_ypawor
             gun.pos, rotation, p.visual_scale, p.visual_tint, false);
         if(parts_.size()>before)
         {parts_.back().spin=p.visual_spin;parts_.back().visualRotation=p.visual_rotation;}
-        AddDecoration(p.decoration_fx,gun.pos,World::InitialGunRotation(gun.dir).Transpose());
+        AddParticleFX(p.particle_fx,gun.pos,World::InitialGunRotation(gun.dir).Transpose());
     }
 }
 
-void ModelPreview::AddDecoration(const World::TDecorationFXConfig &config,const vec3d &offset,
-                                  const mat3x3 &rotation)
+void ModelPreview::AddParticleFX(const World::TParticleFXConfig &config,const vec3d &offset,
+                                 const mat3x3 &rotation)
 {
-    if(!resources_||(config.vp<=0&&config.mesh3ds.empty()&&config.basePath.empty()))return;
-    if(config.mode!=World::DECORATION_FX_PERSISTENT&&
+    if(!resources_||!config.enabled||config.mode==World::TParticleFXConfig::MODE_NONE||
+       !config.HasVisual()||config.mode==World::TParticleFXConfig::MODE_RISE)return;
+    if(config.mode!=World::TParticleFXConfig::MODE_PERSISTENT&&
        (config.count_min<=0||config.count_max<=0||config.interval_min<=0||config.interval_max<=0))return;
     if(auto *base=Resolve(*resources_,config.vp,config.mesh3ds,config.basePath))
         effects_->sources.push_back({config,base,offset,rotation,0});
@@ -149,7 +150,7 @@ bool ModelPreview::Select(NC_STACK_ypaworld &resources, const NC_STACK_ypaworld 
         Add(Resolve(resources,p.vp_normal,p.visual_3ds.normal,p.visual_base.normal),
             vec3d(),mat3x3::Ident(),p.visual_scale,p.visual_tint,true);
         if(!parts_.empty())parts_.back().spin=p.visual_spin;
-        AddDecoration(p.decoration_fx,vec3d(),mat3x3::Ident());
+        AddParticleFX(p.particle_fx,vec3d(),mat3x3::Ident());
         if (p.model_id == BACT_TYPES_ROBO && p.RoboProto) AddMounts(resources,source,p.RoboProto->guns);
         AddMounts(resources,source,p.unit_guns);
     }
@@ -182,7 +183,7 @@ bool ModelPreview::Select(NC_STACK_ypaworld &resources, const NC_STACK_ypaworld 
                 }
             }
         }
-        AddDecoration(p.decoration_fx,vec3d(),mat3x3::Ident());
+        AddParticleFX(p.particle_fx,vec3d(),mat3x3::Ident());
     }
     else if (category == 2 && id < (int)source.GetBuildProtos().size())
     {
@@ -192,7 +193,7 @@ bool ModelPreview::Select(NC_STACK_ypaworld &resources, const NC_STACK_ypaworld 
         // External sectors get their slot from the preview world's own SET.
         const int external = p.sector_file.empty() ? -1 : resources.ResolveExternalSector(p.sector_file);
         AddSector(resources, external >= 0 ? external : (p.sector_file.empty() ? p.SecType : p.sector_fallback));
-        AddDecoration(p.DecorationFX,vec3d(),mat3x3::Ident());
+        AddParticleFX(p.ParticleFX,vec3d(),mat3x3::Ident());
         for (auto &part : parts_) part.tint = p.tint;
         for (const auto &gun : p.Guns)
         {
@@ -205,7 +206,7 @@ bool ModelPreview::Select(NC_STACK_ypaworld &resources, const NC_STACK_ypaworld 
                 gun.Pos,rotation,g.visual_scale,g.visual_tint,false);
             if(parts_.size()>before)
             {parts_.back().spin=g.visual_spin;parts_.back().visualRotation=g.visual_rotation;}
-            AddDecoration(g.decoration_fx,gun.Pos,World::InitialGunRotation(gun.Dir).Transpose());
+            AddParticleFX(g.particle_fx,gun.Pos,World::InitialGunRotation(gun.Dir).Transpose());
         }
     }
     FitBounds();
@@ -430,21 +431,26 @@ void ModelPreview::Render(baseRender_msg &arg, const vec3d &position, int yaw, i
         {
             auto &source=effects_->sources[index];const auto &config=source.config;
             auto roll=[&](int a,int b){return std::uniform_int_distribution<int>(std::min(a,b),std::max(a,b))(effects_->random);};
-            const bool persistent=config.mode==World::DECORATION_FX_PERSISTENT;
+            const bool persistent=config.mode==World::TParticleFXConfig::MODE_PERSISTENT;
             if(!persistent&&source.next<=0)
                 source.next=age_+roll(config.interval_min,config.interval_max);
             if(age_>=source.next)
             {
                 const int count=persistent?1:roll(std::max(0,std::min(32,config.count_min)),std::max(0,std::min(32,config.count_max)));
+                const int minDur=config.has_duration&&config.duration_min>0?config.duration_min:1000;
+                const int maxDur=config.has_duration&&config.duration_max>0?std::max(minDur,config.duration_max):minDur;
                 for(int i=0;i<count;++i)
                 {
-                    NC_STACK_ypaworld::TTransientVP fx(source.base,vec3d(),mat3x3::Ident(),persistent?0:(config.duration>0?config.duration:1000));
+                    const int life=persistent?0:roll(minDur,maxDur);
+                    NC_STACK_ypaworld::TTransientVP fx(source.base,vec3d(),mat3x3::Ident(),life);
                     fx.id=(int)index;
                     fx.axisScale=vec3d(config.scale.x>0?config.scale.x:1,config.scale.y>0?config.scale.y:1,config.scale.z>0?config.scale.z:1);
                     fx.spin=config.spin;fx.tint=config.tint;
                     fx.particleControls=NC_STACK_ypaworld::TTransientVPParticleControls(config);
                     fx.fadeIn=config.fade_in;fx.fadeOut=config.fade_out;
-                    const double spread=std::max(0.0f,config.random_pos);
+                    const double spread=config.random_max_offset.defined&&config.random_max_offset.value>0.0f
+                        ?(config.random_max_offset.percent?(double)radius_*config.random_max_offset.value*0.01:(double)config.random_max_offset.value)
+                        :0.0;
                     auto jitter=[&](){return std::uniform_real_distribution<double>(-spread,spread)(effects_->random);};
                     fx.followLocalOffset=config.offset+vec3d(jitter(),jitter(),jitter());
                     effects_->active.push_back(std::move(fx));

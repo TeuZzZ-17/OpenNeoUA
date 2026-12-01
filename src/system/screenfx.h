@@ -1,6 +1,7 @@
 // Full-screen world effects of OpenNeoUA (render only, every one off by default):
 //  - shadows (gfx.shadow_distance, gfx.shadow_angle): shadows from a shadow map;
-//  - bloom (gfx.bloom): glow around the light added by the additive layers.
+//  - bloom (gfx.bloom): glow around the light added by the additive layers;
+//  - antialiasing (gfx.antialias): FXAA over the finished world image.
 //
 // Each pass draws one quad over the screen (vertex stage DecalVertexShaderText()).
 // The shadows rebuild the camera-space point of each pixel from a copy of the
@@ -29,6 +30,12 @@ struct TBloomParams
 {
     float Target[4];      // xy = 1 / target size, z = strength
     float Source[4];      // xy = 1 / source size, zw = blur step in source uv
+};
+
+// FXAA (std140, fragment set 3).
+struct TAntialiasParams
+{
+    float Target[4];      // xy = 1 / image size
 };
 
 // Depth to camera space. Needs uSceneDepth, uScreen.xy = 1 / screen size and uProject.
@@ -73,7 +80,10 @@ bool isSky(vec2 frag, float raw)
 }
 
 // Sun shadows: the point of each pixel is looked up in the shadow map (depth of the
-// casters seen from the sun). Faces turned away from the sun are in their own shadow.
+// casters seen from the sun). The world has no sun shading of its own, so a shadow
+// only takes away the sunlight a surface gets: it fades out as the surface turns
+// away from the sun. Faces turned away keep their normal look, and neighbouring
+// facets of the terrain never jump from lit to fully dark.
 inline std::string SunShadowFragmentShaderText()
 {
     return std::string(R"GLSL(#version 450
@@ -107,46 +117,47 @@ void main()
         discard;
 
     float facing = dot(n, -uSun.xyz);
-    float shadow = 1.0 - smoothstep(0.0, 0.2, facing);
-    if (shadow < 1.0)
+    float sunlit = smoothstep(0.0, 0.35, facing);
+    if (sunlit <= 0.0)
+        discard;
+
+    // No self-shadow stripes (acne): the point moves off its surface along the
+    // normal (toward the sun) and toward the light in depth, more where the sun
+    // grazes the surface (the filter reads 1.5 texels around it) and far from the
+    // camera, where the depth buffer places the point less precisely.
+    float texel = uFade.z;
+    float slopeSin = sqrt(max(0.0, 1.0 - facing * facing));
+    float slopeTan = min(slopeSin / max(facing, 0.05), 5.0);
+    vec3 q = p + n * texel * (1.0 + 1.5 * slopeSin);
+    vec4 c = uShadow * vec4(q, 1.0);
+    float edge = max(abs(c.x), abs(c.y));
+    if (edge >= 1.0 || abs(c.z) >= 1.0)
+        discard;
+
+    float placement = p.z * p.z * 1.5e-7;
+    float depth = (c.z + 1.0) * 0.5 - (texel * (1.0 + 1.5 * slopeTan) + placement) * uFade.w;
+    float size = uScreen.w;
+    vec2 st = vec2(c.x * 0.5 + 0.5, 0.5 - c.y * 0.5) * size - 0.5;
+    // 3x3 tent filter: a soft edge one texel wide.
+    vec2 centre = floor(st + 0.5);
+    vec2 g = st + 0.5 - centre;
+    vec3 wx = vec3(1.0 - g.x, 1.0, g.x) * 0.5;
+    vec3 wy = vec3(1.0 - g.y, 1.0, g.y) * 0.5;
+    ivec2 last = ivec2(int(size) - 1);
+    float covered = 0.0;
+    for (int y = 0; y < 3; y++)
     {
-        // No self-shadow stripes (acne): the point moves off its surface along the
-        // normal and toward the sun, more where the sun grazes the surface (the
-        // filter reads 1.5 texels around it).
-        float texel = uFade.z;
-        float slopeSin = sqrt(max(0.0, 1.0 - facing * facing));
-        float slopeTan = min(slopeSin / max(facing, 0.05), 5.0);
-        vec3 q = p + n * texel * (1.0 + 1.5 * slopeSin);
-        vec4 c = uShadow * vec4(q, 1.0);
-        float edge = max(abs(c.x), abs(c.y));
-        if (edge < 1.0 && abs(c.z) < 1.0)
+        for (int x = 0; x < 3; x++)
         {
-            float depth = (c.z + 1.0) * 0.5 - texel * (1.0 + 1.5 * slopeTan) * uFade.w;
-            float size = uScreen.w;
-            vec2 st = vec2(c.x * 0.5 + 0.5, 0.5 - c.y * 0.5) * size - 0.5;
-            // 3x3 tent filter: a soft edge one texel wide.
-            vec2 centre = floor(st + 0.5);
-            vec2 g = st + 0.5 - centre;
-            vec3 wx = vec3(1.0 - g.x, 1.0, g.x) * 0.5;
-            vec3 wy = vec3(1.0 - g.y, 1.0, g.y) * 0.5;
-            ivec2 last = ivec2(int(size) - 1);
-            float covered = 0.0;
-            for (int y = 0; y < 3; y++)
-            {
-                for (int x = 0; x < 3; x++)
-                {
-                    ivec2 texelPos = clamp(ivec2(centre) + ivec2(x - 1, y - 1), ivec2(0), last);
-                    float blocker = texelFetch(uShadowMap, texelPos, 0).r;
-                    covered += (depth > blocker ? 1.0 : 0.0) * wx[x] * wy[y];
-                }
-            }
-            // The map ends softly instead of cutting the shadows on a line.
-            covered *= 1.0 - smoothstep(0.85, 1.0, edge);
-            shadow = max(shadow, covered);
+            ivec2 texelPos = clamp(ivec2(centre) + ivec2(x - 1, y - 1), ivec2(0), last);
+            float blocker = texelFetch(uShadowMap, texelPos, 0).r;
+            covered += (depth > blocker ? 1.0 : 0.0) * wx[x] * wy[y];
         }
     }
+    // The map ends softly instead of cutting the shadows on a line.
+    covered *= 1.0 - smoothstep(0.85, 1.0, edge);
 
-    float alpha = shadow * uScreen.z * fade;
+    float alpha = covered * sunlit * uScreen.z * fade;
     if (alpha <= 0.002)
         discard;
     fragColor = vec4(0.0, 0.0, 0.0, alpha);
@@ -247,6 +258,59 @@ void main()
     vec2 uv = gl_FragCoord.xy * uTarget.xy;
     vec3 light = texture(uWide, uv).rgb + texture(uTight, uv).rgb * 0.5;
     fragColor = vec4(light * uTarget.z, 0.0);
+}
+)GLSL";
+}
+
+// FXAA: smooths the stair steps of polygon edges by blending along the edge
+// direction found from the brightness of the four diagonal neighbours. Flat areas
+// and texture detail below the edge threshold stay untouched.
+inline std::string AntialiasFragmentShaderText()
+{
+    return R"GLSL(#version 450
+layout(set = 2, binding = 0) uniform sampler2D uScene;
+layout(set = 3, binding = 0, std140) uniform AntialiasParams
+{
+    vec4 uTarget;    // xy = 1 / image size
+};
+layout(location = 0) out vec4 fragColor;
+
+const float EDGE_MIN = 1.0 / 24.0;
+const float EDGE_SHARE = 1.0 / 8.0;
+const float REDUCE_MUL = 1.0 / 8.0;
+const float REDUCE_MIN = 1.0 / 128.0;
+const float SPAN_MAX = 8.0;
+
+vec3 colorAt(vec2 uv) { return texture(uScene, uv).rgb; }
+float lumaOf(vec3 c) { return sqrt(dot(clamp(c, 0.0, 1.0), vec3(0.299, 0.587, 0.114))); }
+
+void main()
+{
+    vec2 px = uTarget.xy;
+    vec2 uv = gl_FragCoord.xy * px;
+    vec3 rgbM = colorAt(uv);
+    float lumaNW = lumaOf(colorAt(uv + vec2(-0.5, -0.5) * px));
+    float lumaNE = lumaOf(colorAt(uv + vec2(0.5, -0.5) * px));
+    float lumaSW = lumaOf(colorAt(uv + vec2(-0.5, 0.5) * px));
+    float lumaSE = lumaOf(colorAt(uv + vec2(0.5, 0.5) * px));
+    float lumaM = lumaOf(rgbM);
+    float lumaMin = min(lumaM, min(min(lumaNW, lumaNE), min(lumaSW, lumaSE)));
+    float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
+    if (lumaMax - lumaMin < max(EDGE_MIN, lumaMax * EDGE_SHARE))
+    {
+        fragColor = vec4(rgbM, 1.0);
+        return;
+    }
+
+    vec2 dir = vec2(-((lumaNW + lumaNE) - (lumaSW + lumaSE)), (lumaNW + lumaSW) - (lumaNE + lumaSE));
+    float reduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * 0.25 * REDUCE_MUL, REDUCE_MIN);
+    float scale = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);
+    dir = clamp(dir * scale, vec2(-SPAN_MAX), vec2(SPAN_MAX)) * px;
+
+    vec3 rgbA = 0.5 * (colorAt(uv + dir * (1.0 / 3.0 - 0.5)) + colorAt(uv + dir * (2.0 / 3.0 - 0.5)));
+    vec3 rgbB = rgbA * 0.5 + 0.25 * (colorAt(uv - dir * 0.5) + colorAt(uv + dir * 0.5));
+    float lumaB = lumaOf(rgbB);
+    fragColor = vec4((lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB, 1.0);
 }
 )GLSL";
 }

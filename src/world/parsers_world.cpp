@@ -183,7 +183,7 @@ int BuildProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1
     else if ( ParseTintParam(parser, "tint", p1, p2, _bld->tint, true) )
     {
     }
-    else if ( ParseDecorationFXParam(parser, p1, p2, _bld->DecorationFX) )
+    else if ( ParseParticleFXParam(parser, p1, p2, _bld->ParticleFX) )
     {
     }
     else if ( !StriCmp(p1, "sec_type") )

@@ -45,7 +45,8 @@ enum class Format : uint8_t
 enum TextureUsage : uint32_t
 {
     USAGE_SAMPLED = 1u << 0,
-    USAGE_TARGET  = 1u << 1
+    USAGE_TARGET  = 1u << 1,
+    USAGE_MIPMAPS = 1u << 2     // colour texture with smaller copies, remade after every upload
 };
 
 enum class Blend : uint8_t { Zero, One, SrcAlpha, OneMinusSrcAlpha };
@@ -88,6 +89,7 @@ struct Sampler
 {
     TextureId texture = 0;      // 0 = a 1x1 white texture
     bool linear = true;
+    bool mipmaps = false;       // linear only: smaller copies and 16x anisotropic filtering
 };
 
 struct Rect

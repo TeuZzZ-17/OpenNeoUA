@@ -80,6 +80,11 @@ set(SOURCES
     system/framepacer.cpp
     system/gametime.cpp
     system/gfx.cpp
+    system/gfx_postfx.cpp
+    system/gfx_raster.cpp
+    system/gfx_scene.cpp
+    system/gfx_screen.cpp
+    system/gfx_ui_accent.cpp
     system/gpu.cpp
     system/inivals.cpp
     system/inpt.cpp
@@ -130,7 +135,10 @@ set(SOURCES
     game/yw_attached_fx.cpp
     game/yw_brif.cpp
     game/yw_funcs.cpp
+    game/yw_load_fonts.cpp
+    game/yw_load_set.cpp
     game/yw_func2.cpp
+    game/yw_shell_input.cpp
     game/yw_database.cpp
     game/model_preview.cpp
     game/database_session.cpp
@@ -138,6 +146,8 @@ set(SOURCES
     game/yw_options.cpp
     game/yw_input_config.cpp
     game/yw_game.cpp
+    game/yw_game_building.cpp
+    game/yw_game_level.cpp
     game/yw_spectator.cpp
     game/yw_superitem.cpp
     game/yw_mobile_power.cpp
@@ -149,6 +159,7 @@ set(SOURCES
     game/yw_debug.cpp
     game/yw_artillery_markers.cpp
     game/yw_game_ui.cpp
+    game/yw_game_ui_input.cpp
     game/yw_ui_status_icons.cpp
     game/yw_ui_map_draw.cpp
     game/yw_ui_panels.cpp
@@ -161,6 +172,8 @@ set(SOURCES
     game/yw_ui_voice.cpp
     game/yw_ui_windows.cpp
     game/yw_net.cpp
+    game/yw_net_normmsg.cpp
+    game/yw_net_session.cpp
     game/yw_save.cpp
     game/ypabact.cpp
     game/ypabact_ai.cpp

@@ -297,6 +297,42 @@ int main() {
     groundShooter.UpdateLaser(&update);
     Check(groundShooter._laser_beams[0].has_contact,
           "laser weapon sphere contacts real terrain collision geometry");
+    struct ThinWallProbe : WorldProbe {
+        float wallZ = 0.0f;
+        void ypaworld_func136(ypaworld_arg136 *arg) override {
+            arg->isect = false;
+            const float z0 = (float)arg->stPos.z;
+            const float z1 = (float)(arg->stPos.z + arg->vect.z);
+            if (z0 <= wallZ && z1 >= wallZ) {
+                arg->isect = true;
+                arg->isectPos = vec3d(arg->stPos.x, arg->stPos.y, wallZ);
+            }
+        }
+    };
+    auto wallWorld = std::unique_ptr<ThinWallProbe>(new ThinWallProbe());
+    wallWorld->wallZ = 210.0f;
+    Unit wallShooter;
+    wallShooter.Bind(*wallWorld, 1, 204, vec3d(0, 0, 0));
+    World::TWeapProto wallLaser;
+    wallLaser.vp_normal = 1;
+    wallLaser.life_time = 600;
+    wallLaser.laser_spacing = 20;
+    wallLaser.coll.roboColls.resize(3);
+    for (int k = 0; k < 3; ++k) {
+        wallLaser.coll.roboColls[k].coll_pos = vec3d(0, 0, 29.0 - k * 29.0);
+        wallLaser.coll.roboColls[k].robo_coll_radius = 1.0f;
+    }
+    wallWorld->_weaponProtos[1] = wallLaser;
+    wallWorld->_weaponProtos[1]._weaponFlags = World::TWeapProto::WEAPON_FLAGS_LASER;
+    wallShooter._laser_weapon = 1;
+    wallShooter._laser_fire_request = true;
+    wallShooter._laser_requests.resize(1);
+    wallShooter._laser_requests[0].start = wallShooter._position;
+    wallShooter._laser_requests[0].dir = vec3d(0, 0, 1);
+    wallShooter.UpdateLaser(&update);
+    Check(!wallShooter._laser_beams.empty() && wallShooter._laser_beams[0].has_contact &&
+          Near(wallShooter._laser_beams[0].end, vec3d(0, 0, 210)),
+          "compound laser with small coll_radius hits thin wall via axis raycast");
     std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
     return failures ? 1 : 0;
 }

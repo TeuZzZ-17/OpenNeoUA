@@ -126,6 +126,29 @@ void SavePaletteThemeCache(const std::string &theme)
     delete fil;
 }
 
+void SaveGraphicProfileCache(const std::string &name)
+{
+    FSMgr::FileHandle *fil = uaOpenFileAlloc("env:graphic_profile.txt", "w");
+    if (!fil)
+        return;
+
+    if (!name.empty())
+        fil->puts(name + "\n");
+    delete fil;
+}
+
+std::string LoadGraphicProfileCache()
+{
+    FSMgr::FileHandle *fil = uaOpenFileAlloc("env:graphic_profile.txt", "r");
+    if (!fil)
+        return std::string();
+
+    std::string line;
+    const bool ok = fil->ReadLine(&line);
+    delete fil;
+    return ok ? StrTrim(line) : std::string();
+}
+
 std::string VisualFilterStrengthStorageValue(int value)
 {
     if (value < 0) value = 0;
@@ -559,7 +582,7 @@ const std::array<const char *, UserData::ATMOPT_COUNT> &AtmosphereOptionKeys()
         "gfx.horizon_dark_start", "gfx.horizon_dark_length", "gfx.horizon_dark_strength",
         "game.world_ui_max_distance", "gfx.vhs_filter_strength", "gfx.particles.limit",
         "gfx.shadow_distance", "gfx.shadow_angle", "gfx.bloom",
-        "gfx.video_filter_mode", "gfx.dynamic_lights"
+        "gfx.video_filter_mode", "gfx.dynamic_lights", "gfx.mipmaps", "gfx.antialias"
     }};
     return keys;
 }
@@ -580,7 +603,7 @@ std::string AtmosphereOptionStorageValue(int option, int value)
         return std::to_string(SkyHorizonSliderToDistance(value));
     case UserData::ATMOPT_VIDEO_FILTER_MODE:
         return std::to_string(NormalizeGraphicsMode(value));
-    case UserData::ATMOPT_DYNAMIC_LIGHTS:
+    case UserData::ATMOPT_DYNAMIC_LIGHTS: case UserData::ATMOPT_MIPMAPS: case UserData::ATMOPT_ANTIALIAS:
         return value ? "yes" : "no";
     default:
         return std::to_string(value);
@@ -657,6 +680,8 @@ void UserData::AtmosphereOptionsLoad(bool saveSnapshot)
     atmosphereValues[ATMOPT_VIDEO_FILTER_MODE] =
         NormalizeVideoFilterMode(System::IniConf::GfxVideoFilterMode.Get<int32_t>());
     atmosphereValues[ATMOPT_DYNAMIC_LIGHTS] = System::IniConf::GfxDynamicLights.Get<bool>() ? 1 : 0;
+    atmosphereValues[ATMOPT_MIPMAPS] = System::IniConf::GfxMipmaps.Get<bool>() ? 1 : 0;
+    atmosphereValues[ATMOPT_ANTIALIAS] = System::IniConf::GfxAntialias.Get<bool>() ? 1 : 0;
 
     if (p_YW)
         p_YW->UpdateSkyHorizonRenderSectors();
@@ -807,6 +832,8 @@ void UserData::AtmosphereOptionsToConfig()
     System::IniConf::GfxBloom.Value = text(ATMOPT_BLOOM);
     System::IniConf::GfxVideoFilterMode.Value = (int32_t)NormalizeVideoFilterMode(v[ATMOPT_VIDEO_FILTER_MODE]);
     System::IniConf::GfxDynamicLights.Value = v[ATMOPT_DYNAMIC_LIGHTS] != 0;
+    System::IniConf::GfxMipmaps.Value = v[ATMOPT_MIPMAPS] != 0;
+    System::IniConf::GfxAntialias.Value = v[ATMOPT_ANTIALIAS] != 0;
 
     GFX::Engine.SetVisualFilterStrength(v[ATMOPT_VISUAL_FILTER_STRENGTH] / 100.0f);
     GFX::Engine.ApplyAtmosphereFromConfig();
@@ -828,7 +855,14 @@ void UserData::AtmosphereOptionsSave()
     for (int i = 0; i < ATMOPT_COUNT; ++i)
     {
         const char *key = AtmosphereOptionKeys()[i];
-        if (!SaveKeyToOpenNeoUAIni(key, AtmosphereOptionStorageValue(i, atmosphereValues[i])))
+        const std::string value = AtmosphereOptionStorageValue(i, atmosphereValues[i]);
+        // gfx.antialias is a vanilla key: it stays in Nucleus.ini.
+        if (i == ATMOPT_ANTIALIAS)
+        {
+            if (!SaveKeyToNucleusIni(key, value))
+                ypa_log_out("WARNING: Could not save %s to Nucleus.ini\n", key);
+        }
+        else if (!SaveKeyToOpenNeoUAIni(key, value))
             ypa_log_out("WARNING: Could not save %s to OpenNeoUA.ini\n", key);
     }
 
@@ -849,6 +883,7 @@ void UserData::AtmosphereOptionsSave()
 
     atmosphereSavedValues = atmosphereValues;
     atmosphereSavedGraphicProfileName = atmosphereGraphicProfileName;
+    SaveGraphicProfileCache(atmosphereGraphicProfileName);
     _settingsChangeOptions &= ~SETTINGS_CHANGE_PALETTE_THEME;
     atmospherePageActive = false;
     atmosphere_button->HideScreen();
@@ -885,6 +920,7 @@ void UserData::ShowAtmosphereOptionsMenu()
     confPaletteTheme = paletteTheme;
     AtmosphereOptionsLoad();
     UpdatePaletteThemeText();
+    atmosphereGraphicProfileName = LoadGraphicProfileCache();
     DetectMatchingGraphicProfile();
     atmosphereSavedGraphicProfileName = atmosphereGraphicProfileName;
     atmospherePageActive = true;
@@ -922,7 +958,16 @@ void  UserData::UpdateSelected3DDevFromList()
     video_button->SetText(1172, name);
 }
 
-bool UserData::SaveGraphicProfile(const std::string &name, std::string *error)
+bool UserData::GraphicProfileExists(const std::string &name)
+{
+    RefreshGraphicProfiles();
+    for (const TGraphicProfile &profile : atmosphereGraphicProfiles)
+        if (!StriCmp(profile.Name, name))
+            return true;
+    return false;
+}
+
+bool UserData::SaveGraphicProfile(const std::string &name, std::string *error, bool overwrite)
 {
     auto fail = [&](Locale::OPENUA_STRING id) {
         if (error) *error = Locale::Text::OpenUA(id);
@@ -942,10 +987,8 @@ bool UserData::SaveGraphicProfile(const std::string &name, std::string *error)
          (!StriCmp(stem.substr(0, 3), "COM") || !StriCmp(stem.substr(0, 3), "LPT"))))
         return fail(Locale::OUA_PRESET_INVALID_NAME);
 
-    RefreshGraphicProfiles();
-    for (const TGraphicProfile &profile : atmosphereGraphicProfiles)
-        if (!StriCmp(profile.Name, name))
-            return fail(Locale::OUA_PRESET_EXISTS);
+    if (!overwrite && GraphicProfileExists(name))
+        return fail(Locale::OUA_PRESET_EXISTS);
 
     // Serialize the values shown in the menu, including edits not yet saved to INI.
     std::string text = "gfx.palette_filter = " + PaletteThemeStorageValue(confPaletteTheme) + "\n";
@@ -957,6 +1000,18 @@ bool UserData::SaveGraphicProfile(const std::string &name, std::string *error)
     if (!uaOpenDir(folder) && !uaCreateDir(folder))
         return fail(Locale::OUA_PRESET_WRITE_FAILED);
     const std::string path = folder + "/" + name + ".cfg";
+    // Overwrite: keep the old bytes so a failed write restores the profile instead of deleting it.
+    std::string previous;
+    const bool hadPrevious = overwrite && uaFileExist(path);
+    if (hadPrevious)
+    {
+        auto old = uaOpenFile(path, "rb");
+        char chunk[4096];
+        size_t got;
+        while ((got = old.read(chunk, sizeof(chunk))) > 0)
+            previous.append(chunk, got);
+        old.close();
+    }
     auto file = uaOpenFile(path, "wb");
     if (!file.OK())
         return fail(Locale::OUA_PRESET_WRITE_FAILED);
@@ -970,7 +1025,17 @@ bool UserData::SaveGraphicProfile(const std::string &name, std::string *error)
     actual.resize(count);
     if (!written || actual != text)
     {
-        uaDeleteFile(path);
+        if (hadPrevious)
+        {
+            auto restore = uaOpenFile(path, "wb");
+            if (restore.OK())
+            {
+                restore.write(previous.data(), previous.size());
+                restore.close();
+            }
+        }
+        else
+            uaDeleteFile(path);
         return fail(Locale::OUA_PRESET_WRITE_FAILED);
     }
     RefreshGraphicProfiles();
@@ -985,17 +1050,26 @@ void UserData::HandleGraphicPresetDialog(TInputState *input)
     const auto result = confirm_button->ProcessWidgetsEvents(input);
     if (result.code == 1351 || input->KbdLastHit == Input::KC_ESCAPE)
     {
+        const bool backToName = confirmMode == 9;
         sub_46D960();
-        graphicPresetInput.clear();
+        if (backToName) // refused overwrite: back to the name prompt, text kept
+            ShowConfirmDialog(7, Locale::Text::OpenUA(Locale::OUA_PRESET_NAME), graphicPresetInput + "_", 0);
+        else
+            graphicPresetInput.clear();
     }
     else if (result.code == 1350 || input->KbdLastHit == Input::KC_RETURN)
     {
         if (confirmMode == 8)
             sub_46D960();
+        else if (confirmMode == 7 && GraphicProfileExists(graphicPresetInput))
+        {
+            sub_46D960();
+            ShowConfirmDialog(9, Locale::Text::OpenUA(Locale::OUA_PRESET_OVERWRITE), graphicPresetInput, 0);
+        }
         else
         {
             std::string error;
-            if (SaveGraphicProfile(graphicPresetInput, &error))
+            if (SaveGraphicProfile(graphicPresetInput, &error, confirmMode == 9))
             {
                 sub_46D960();
                 ShowConfirmDialog(8, Locale::Text::OpenUA(Locale::OUA_PRESET_SAVED), "", 1);
@@ -1087,12 +1161,10 @@ void UserData::RefreshGraphicProfiles()
 
 void UserData::DetectMatchingGraphicProfile()
 {
+    const std::string preferredName = atmosphereGraphicProfileName;
     atmosphereGraphicProfileName.clear();
 
-    // Auto-identification is intentionally strict: a profile is named only when
-    // it defines every control currently exposed by this page and all values
-    // match. Partial or hand-edited configurations therefore remain Custom.
-    for (const TGraphicProfile &profile : atmosphereGraphicProfiles)
+    auto matches = [&](const TGraphicProfile &profile) -> bool
     {
         Common::Ini::Key visualFilter("gfx.palette_filter", Common::Ini::KT_WORD, std::string("Standard"));
         Common::Ini::Key visualFilterStrength("gfx.palette_filter_strength", Common::Ini::KT_WORD, std::string());
@@ -1118,6 +1190,8 @@ void UserData::DetectMatchingGraphicProfile()
         Common::Ini::Key bloom("gfx.bloom", Common::Ini::KT_WORD, std::string());
         Common::Ini::Key videoFilterMode("gfx.video_filter_mode", Common::Ini::KT_DIGIT, (int32_t)0);
         Common::Ini::Key dynamicLights("gfx.dynamic_lights", Common::Ini::KT_BOOL, false);
+        Common::Ini::Key mipmaps("gfx.mipmaps", Common::Ini::KT_BOOL, false);
+        Common::Ini::Key antialias("gfx.antialias", Common::Ini::KT_BOOL, false);
 
         Common::Ini::PKeyList keys =
         {
@@ -1127,26 +1201,20 @@ void UserData::DetectMatchingGraphicProfile()
             &darkStart, &darkLength, &darkStrength,
             &worldUiMaxDistance, &vhsStrength, &particleLimit,
             &shadowDistance, &shadowAngle, &bloom,
-            &videoFilterMode, &dynamicLights
+            &videoFilterMode, &dynamicLights, &mipmaps, &antialias
         };
 
         if (!Common::Ini::ParseIniFileOverlay(profile.Path, &keys))
-            continue;
+            return false;
 
-        bool complete = true;
         for (Common::Ini::Key *key : keys)
         {
             if (!key->WasSet)
-            {
-                complete = false;
-                break;
-            }
+                return false;
         }
-        if (!complete)
-            continue;
 
         if (StriCmp(NormalizePaletteThemeName(visualFilter.Get<std::string>()), confPaletteTheme))
-            continue;
+            return false;
 
         std::array<int, ATMOPT_COUNT> profileValues =
         {{
@@ -1172,10 +1240,34 @@ void UserData::DetectMatchingGraphicProfile()
             ShadowAngleFromConfig(shadowAngle.Get<int32_t>()),
             VisualFilterStrengthPercentFromString(bloom.Get<std::string>(), 0),
             NormalizeVideoFilterMode(videoFilterMode.Get<int32_t>()),
-            dynamicLights.Get<bool>() ? 1 : 0
+            dynamicLights.Get<bool>() ? 1 : 0,
+            mipmaps.Get<bool>() ? 1 : 0,
+            antialias.Get<bool>() ? 1 : 0
         }};
 
-        if (profileValues == atmosphereValues)
+        return profileValues == atmosphereValues;
+    };
+
+    // Keep the currently chosen preset when multiple profiles share identical values.
+    if (!preferredName.empty())
+    {
+        for (const TGraphicProfile &profile : atmosphereGraphicProfiles)
+        {
+            if (!StriCmp(profile.Name, preferredName) && matches(profile))
+            {
+                atmosphereGraphicProfileName = profile.Name;
+                UpdateGraphicProfileText();
+                return;
+            }
+        }
+    }
+
+    // Auto-identification is intentionally strict: a profile is named only when
+    // it defines every control currently exposed by this page and all values
+    // match. Partial or hand-edited configurations therefore remain Custom.
+    for (const TGraphicProfile &profile : atmosphereGraphicProfiles)
+    {
+        if (matches(profile))
         {
             atmosphereGraphicProfileName = profile.Name;
             break;
@@ -1231,7 +1323,9 @@ bool UserData::ApplyGraphicProfile(const TGraphicProfile &profile)
         &System::IniConf::GfxShadowDistance,
         &System::IniConf::GfxShadowAngle,
         &System::IniConf::GfxDynamicLights,
-        &System::IniConf::GfxBloom
+        &System::IniConf::GfxBloom,
+        &System::IniConf::GfxMipmaps,
+        &System::IniConf::GfxAntialias
     };
 
     Common::Ini::Key videoFilterMode("gfx.video_filter_mode", Common::Ini::KT_DIGIT, (int32_t)0);

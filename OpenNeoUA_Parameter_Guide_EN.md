@@ -208,7 +208,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `model = mimic` — Mimic vehicle type. Creates a copy of itself using another eligible unit already present on the map as the visual/template source; excludes itself, robo and gun classes. Add at_death_spawn_vehicle to generate units when it dies.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `mimic_tint = 60|255|90|255` — RGBA multiplier applied to the visual copied by the Mimic, for both VP and 3DS visuals.
+- 🟢 `mimic_tint = 60|255|90|255` — RGBA multiplier applied to the visual copied by the Mimic, for both VP and 3DS visuals. Mounted unit guns and modules get the same tint.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `mimic_energy_cost = 20000~30000` — Energy required to create the mimic. Single value = fixed cost; `min~max` = random cost.
 ------------------------------------------------------------------------------------------------------------------------
@@ -236,7 +236,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `production_cost = 150` — Displayed Genesis price for this vehicle. Overrides the vanilla energy-derived price (energy x 2 / 100) without changing hit points. The Genesis list is sorted by this final price. 0 or absent = vanilla behavior.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `building_time = 4.4` — Construction time in real seconds, 0-100, decimals with a dot. 0 completes on the first simulation update; absent, negative, above 100 or invalid = vanilla timing. Vehicles use it for Genesis and the production wait, and their Genesis sound pitch follows it (4.4 = pitch of cost 440, 10 = cost 1000; above 10 only the duration grows). Buildings use it to emerge from the terrain and become operational, with no pitch. `disable_genesis = 1` still creates instantly; preplaced scripted buildings stay instant. Cost, hit points and death plasma are unchanged.
+- 🟢 `building_time = 4.4` — Construction time in real seconds, 0-100, decimals with a dot. 0 completes on the first simulation update; absent, negative, above 100 or invalid = vanilla timing. Vehicles use it for Genesis and the production wait, and their Genesis sound pitch follows it (4.4 = pitch of cost 440, 10 = cost 1000; above 10 only the duration grows). With or without it, a vehicle's Genesis grows from 10% to full size over the whole Genesis time. Buildings use it to emerge from the terrain and become operational, with no pitch. `disable_genesis = 1` still creates instantly; preplaced scripted buildings stay instant. Cost, hit points and death plasma are unchanged.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `vehicle_description = Heavy assault unit` — Optional vehicle description shown in the Database. If absent, the Description row is not shown.
 ------------------------------------------------------------------------------------------------------------------------
@@ -688,42 +688,24 @@ Each lifecycle state can have its own external visual. External assets extend, n
 - 🟢 `tint = 40|120|255|255` — RGBA tint applied to the active main VP/BASE/3DS visual. It never tints the Genesis plasma: the Genesis uses the faction colour, and the Resistance keeps the original cyan.
 ------------------------------------------------------------------------------------------------------------------------
 
-Vehicle and Weapon decorations use the same periodic/persistent system as building decorations, with positions relative to the parent object.
+Vehicle, Weapon and Building particles share one unified `particle_fx_*` system with three modes (`periodic`, `persistent`, `rise`) and `3ds` -> `base` -> `vp` visual priority. `rise` puffs stay where born (leaving trails on moving units/missiles), stop on cloaked/dying/dead entities, and use an entity emitter pool independent of `gfx.ground_decal_effect_limit`.
 
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_mode = periodic` — Periodic mode: generates decorations intermittently using the parameters below.
+- 🟢 `particle_fx_mode = periodic` — Required mode: `periodic` (intermittent attached visuals), `persistent` (active while alive), or `rise` (climbing puffs/trails). Missing or invalid mode disables the effect.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_vp = 99` — Legacy VP decoration visual; final fallback.
+- 🟢 `particle_fx_3ds = Data/Models/3ds/FX/decoration.3ds` / `particle_fx_base = Data/Models/Base/FX/DECORATION.BASE` / `particle_fx_vp = 99` — Visual source in all modes (priority: `3ds` -> `base` -> `vp`; `0` clears).
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_base = Data/Models/Base/FX/DECORATION.BASE` — BASE decoration family, relative to Data; falls back to decoration_fx_vp.
+- 🟢 `particle_fx_tint = 255|95|70|200` / `particle_fx_fade_inout = 500|500` — RGBA tint and `in|out` fade in ms. Absent in `rise` defaults to dark-gray `70|70|70|150` and `3000|20000`.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_3ds = Data/Models/3ds/FX/decoration.3ds` — 3DS decoration model; takes priority over BASE and VP.
+- 🟢 `particle_fx_offset_xyz = 0|0|-40` / `particle_fx_random_max_offset = 100%` — `X|Y|Z` center offset plus random spread (`%` of unit silhouette or fixed distance; `0` = exact offset; absent in `rise` = `100%`).
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_scale_xyz = 1.0|1.0|1.0` — `X|Y|Z` scale of the active decoration visual. Format: `x|y|z`.
+- 🟢 `particle_fx_duration = 1000` / `particle_fx_count = 2~7` / `particle_fx_interval = 500~1500` — Instance/puff lifetime (single ms or `min~max`; defaults: `1000` in `periodic`, `4000~7500` in `rise`), spawn count (`0~50`, `rise` default `10~30`), and `periodic` spawn interval (`ms` or `min~max`).
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_spin_xyz = 0|0|0` — `X|Y|Z` spin intensity of the decoration VP/3DS visual: 0-10, decimals allowed; 0 = no spin. Format: `x|y|z`.
+- 🟢 `particle_fx_scale_xyz = 1.0|1.0|1.0` / `particle_fx_spin_xyz = 0|0|0` / `particle_fx_vp_trail_<tint|scale_xyz|fade_inout>` — `periodic`/`persistent` visual scale, spin (`0-10`) and VP trail tint/scale/fade controls.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_tint = 255|95|70|200` — RGBA tint applied to the main decoration visual.
+- 🟢 `particle_fx_active_time = 0` — `rise` emission window in ms (`0` or absent = whole entity life; positive `ms` or `min~max` enables `particle_fx_retrigger_interval`).
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_fade_inout = 500|500` — Main VP/3DS decoration fade-in and fade-out in milliseconds (format `in|out`). 0 or absent = immediate appearance/disappearance.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_vp_trail_tint = 255|255|255|255` — RGBA tint of VP decoration particles/trails. Alpha 0 = invisible.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_vp_trail_scale_xyz = 1.0|1.0|1.0` — `X|Y` scale of VP decoration particles/trails, plus a Z multiplier for particle/trail duration and therefore apparent trail length (format `x|y|z`).
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_vp_trail_fade_inout = 500|500` — Time in milliseconds (format `in|out`) for VP decoration particles/trails to fade in to their configured opacity (in) and to fade out to invisible (out). 0 or absent = immediate.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_duration = 1000` — Total duration in milliseconds of each periodic decoration.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_interval = 500~1500` — Random interval in milliseconds between decoration spawns. A single value gives a fixed interval.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_count = 2~7` — Random number of decorations generated per spawn. A single value gives a fixed count.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_random_pos = 90` — XYZ position randomization around the parent Vehicle/Weapon center.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_offset_xyz = 0|0|-40` — `X|Y|Z` offset from the parent Vehicle/Weapon center. Format: `x|y|z`.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_mode = persistent` — Persistent mode: the decoration stays active while the parent Vehicle or Weapon is active. It uses `decoration_fx_vp`, `base`, `3ds`, `scale_xyz`, `spin_xyz`, `tint`, `fade_inout`, `vp_trail_*` and `offset_xyz`; `duration`, `interval`, `count` and `random_pos` are not used.
+- 🟢 `particle_fx_<key> = <value>` — Additional `rise` keys with the same values, limits and defaults as `new_decal` `effect_<key>` (percentages refer to entity radius): `size`, `growth`, `rise_speed`, `drift`, `intensity`, `chance`, `retrigger_interval`.
 ------------------------------------------------------------------------------------------------------------------------
 
 Damaged-state visuals are coupled to optional gameplay penalties. This means the damaged state can be purely cosmetic, or it can also reduce movement, turning and weapon cadence once the configured HP threshold is crossed.
@@ -1005,14 +987,14 @@ Artillery Shell supports both a real ballistic trajectory and an emulated vertic
 - 🟢 `artillery_shell_marker_path = Data/Graphics/Map/Markers/artillery_ring_classic.svg` — SVG or PNG attack-area marker for the map and minimap. Use `Data/` followed by the file path inside Data. Bare filenames still resolve in `Data/Graphics/Map/Markers`. Empty/missing/invalid falls back to artillery_ring_classic.svg.
 ------------------------------------------------------------------------------------------------------------------------
 
-Continuous beam instead of a physical projectile. Damage is tick-based, can ramp against the same target and can chain to nearby units. The beam is built from the normal-state visual (`vp_normal`, `base_normal` or `3ds_normal`) repeated every `laser_spacing`. A laser needs exactly one valid AI fire volume (`ai_fire_trigger_box_forward_xyz`, `ai_fire_trigger_cone_forward_xyz`, `ai_fire_trigger_box_below_xyz` or `ai_fire_trigger_cone_below_xyz`): a missing, invalid or duplicate volume is a script error at startup. Forward volumes use normal vehicle combat; downward volumes give aircraft bomber behavior and world-down firing.
+Continuous beam instead of a physical projectile. Damage is tick-based, can ramp against the same target and can chain to nearby units. The beam is built from the normal-state visual (`vp_normal`, `base_normal` or `3ds_normal`) repeated every `laser_spacing`. A laser needs exactly one valid AI fire volume (`ai_fire_trigger_box_forward_xyz`, `ai_fire_trigger_cone_forward_xyz`, `ai_fire_trigger_box_below_xyz` or `ai_fire_trigger_cone_below_xyz`): a missing, invalid or duplicate volume is a script error at startup. Forward volumes use normal vehicle combat; downward volumes give aircraft bomber behavior and world-down firing. While an AI beam is on the unit it is fighting, the AI keeps it there: it does not switch targets, ground units stop and burn, and the fly-away retreat waits until the unit is right on top of the target.
 
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `model = laser` — Continuous laser Weapon instead of a physical projectile.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `laser_energy_tick_time = 150` — Damage-tick interval in milliseconds when the Laser is used by AI.
+- 🟢 `laser_energy_tick_time = 150` — Damage-tick and impact-FX (`vp_dead`, `vp_megadeth`, throttled impact effects) interval in milliseconds when the Laser is used by AI (default 250 if missing or `<= 0`).
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `laser_energy_tick_time_user = 150` — Damage-tick interval in milliseconds when the Laser is used by the player.
+- 🟢 `laser_energy_tick_time_user = 150` — Damage-tick and impact-FX (`vp_dead`, `vp_megadeth`, throttled impact effects) interval in milliseconds when the Laser is used by the player (falls back to `laser_energy_tick_time`, default 250 if `<= 0`).
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `laser_energy_increment_rate = 500` — Amount by which Laser damage increases on each successive tick against the same target.
 ------------------------------------------------------------------------------------------------------------------------
@@ -1028,7 +1010,7 @@ Continuous beam instead of a physical projectile. Damage is tick-based, can ramp
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `laser_fade_inout = 90|90` — Spatial fades in world units: fade-in distance from the muzzle `|` fade-out distance toward a real impact. 0 disables that side. A missing or malformed group, or a negative or non-finite part, disables both; values are capped at 50000. The fade dims both the opacity and the brightness of additive (glowing) beam surfaces, so it is visible on glowing tubes too. Appearance only: damage, collision and impact position are unchanged.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `laser_burn_decal_frequency = 5` — Continuous burn: how many decals are laid per 100 world units of path while the beam's ground contact point moves (5 = one every 20 units; fractions such as 0.5 are allowed). With it, the weapon's `ground_decal_id` / `ground_decal_size` (impact_world decal) is painted as a strip instead of one decal every 160 ms: each decal is laid along the travel direction, with a smooth edge, the profile's width and a length that overlaps the next one. The classic `crater_radius` / `crater_depth` / `crater_rim` keys are unchanged: with the burn on they dig along the same path, each crater scaled so the trench is as deep as `crater_depth`. Missing, zero, negative or invalid = off: a laser without it never digs and keeps its old single decals. Positive values are kept between 0.05 and 10. A unit hit or no contact ends the strip. Strip decals have a constant width (the minimum of `ground_decal_size` and of the profile's `stretch_xz` Z range) and no smoke. Ready-made profile: `new_decal 5` (`laser_burn`, `Laser_Burn.png`: charred soot with a glowing seam, long side along the beam). Every decal / crater counts against `gfx.ground_decal_limit` and `game.deformation_max_craters`: raise them for long burns.
+- 🟢 `laser_burn_decal_frequency = 5` — Continuous burn: how many decals are laid per 100 world units of path while the beam's ground contact point moves (5 = one every 20 units; fractions such as 0.5 are allowed). With it, the weapon's `ground_decal_id` / `ground_decal_size` (impact_world decal) is painted as a strip instead of one decal per `laser_energy_tick_time` (`laser_energy_tick_time_user` for the player, default 250 ms): each decal is laid along the travel direction, with a smooth edge, the profile's width and a length that overlaps the next one. Missing, zero, negative or invalid = off for the burn strip (single impact decals stay unchanged). The classic `crater_radius` / `crater_depth` / `crater_rim` keys work either way: with the burn on they dig at the same step, and without it a laser with `crater_radius` and `crater_depth` still digs along its contact path (spaced by half the radius, minimum 20 units), each crater scaled so the trench is as deep as `crater_depth`. Positive values are kept between 0.05 and 10. A unit hit or no contact ends the strip. Strip decals have a constant width (the minimum of `ground_decal_size` and of the profile's `stretch_xz` Z range) and no smoke. Ready-made profile: `new_decal 5` (`laser_burn`, `Laser_Burn.png`: charred soot with a glowing seam, long side along the beam). Every decal / crater counts against `gfx.ground_decal_limit` and `game.deformation_max_craters`: raise them for long burns.
 ------------------------------------------------------------------------------------------------------------------------
 
 Laser rules:
@@ -1400,42 +1382,10 @@ VP trail controls affect only embedded VP trails, particles and children; they n
 - 🟢 `vp_trail_tint = 255|255|255|255` — RGBA tint applied only to VP trails, particles and embedded children; does not modify a 3DS model.
 ------------------------------------------------------------------------------------------------------------------------
 
-Weapon decorations use the same periodic/persistent system as Vehicles, with offsets relative to the parent Weapon.
+Weapon particles use the same unified `particle_fx_*` system as Vehicles, with offsets relative to the projectile.
 
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_mode = periodic` — Periodic decoration mode.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_vp = 99` — Legacy VP decoration visual; final fallback.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_base = Data/Models/Base/FX/DECORATION.BASE` — Data-relative BASE family; falls back to decoration_fx_vp.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_3ds = Data/Models/3ds/FX/decoration.3ds` — 3DS decoration model; takes priority over BASE and VP.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_scale_xyz = 1.0|1.0|1.0` — `X|Y|Z` scale of active decoration. Format: `x|y|z`.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_spin_xyz = 0|0|0` — `X|Y|Z` spin intensity: 0-10, decimals allowed; 0 = no spin. Format: `x|y|z`.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_tint = 255|95|70|200` — RGBA tint applied to the main decoration visual.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_fade_inout = 500|500` — Main VP/3DS decoration fade-in and fade-out in milliseconds (format `in|out`). 0 or absent = immediate appearance/disappearance.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_vp_trail_tint = 255|255|255|255` — RGBA tint of VP decoration particles/trails. Alpha 0 = invisible.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_vp_trail_scale_xyz = 1.0|1.0|1.0` — `X|Y` scale of VP decoration particles/trails, plus a Z multiplier for particle/trail duration and therefore apparent trail length (format `x|y|z`).
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_vp_trail_fade_inout = 500|500` — Time in milliseconds (format `in|out`) for VP decoration particles/trails to fade in to their configured opacity (in) and to fade out to invisible (out). 0 or absent = immediate.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_duration = 1000` — Total periodic-decoration duration in milliseconds.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_interval = 500~1500` — Random interval in milliseconds between spawns. A single value gives a fixed interval.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_count = 2~7` — Random decoration count per spawn. A single value gives a fixed count.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_random_pos = 90` — XYZ position randomization around the parent Vehicle/Weapon.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_offset_xyz = 0|0|-40` — `X|Y|Z` offset from the parent Vehicle/Weapon center. Format: `x|y|z`.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_mode = persistent` — Persistent mode: the decoration stays active while the parent Weapon is active. It uses `decoration_fx_vp`, `base`, `3ds`, `scale_xyz`, `spin_xyz`, `tint`, `fade_inout`, `vp_trail_*` and `offset_xyz`; `duration`, `interval`, `count` and `random_pos` are not used.
+- 🟢 `particle_fx_<key> = <value>` — Same modes (`periodic`, `persistent`, `rise`), visual sources (`3ds`, `base`, `vp`), keys, limits and defaults as Vehicle `particle_fx_*`.
 ------------------------------------------------------------------------------------------------------------------------
 
 ### Impact effects
@@ -1702,42 +1652,10 @@ Cluster Weapons split into child Weapons after a timer or on impact. Child count
 
 ### Appearance
 
-Building decorations can be periodic (spawned at intervals) or persistent (active while the building is active and alive). Positions are relative to the center of the building sector.
+Building particles use the same unified `particle_fx_*` system as Vehicles while the building is active and alive, with positions relative to the center of the building sector.
 
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_mode = periodic` — Periodic decoration mode: decorations appear intermittently using the timing/count parameters below.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_vp = 99` — Legacy VP decoration visual; final fallback.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_base = Data/Models/Base/FX/DECORATION.BASE` — BASE decoration family, relative to Data; falls back to decoration_fx_vp.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_3ds = Data/Models/3ds/FX/decoration.3ds` — 3DS decoration model; takes priority over BASE and VP.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_scale_xyz = 1.0|1.0|1.0` — `X|Y|Z` scale of the active decoration visual. Format: `x|y|z`.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_spin_xyz = 0|0|0` — `X|Y|Z` spin intensity for the decoration VP/3DS visual: 0-10, decimals allowed; 0 = no spin. Format: `x|y|z`.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_tint = 255|95|70|200` — RGBA tint applied to the main decoration visual.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_fade_inout = 500|500` — Main VP/3DS decoration fade-in and fade-out in milliseconds (format `in|out`). 0 or absent = immediate appearance/disappearance.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_vp_trail_tint = 255|255|255|255` — RGBA tint of VP decoration particles/trails. Under additive blending, fading also attenuates visual intensity correctly.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_vp_trail_scale_xyz = 1.0|1.0|1.0` — `X|Y` scale of VP decoration particles/trails, plus a Z multiplier for particle/trail duration and therefore apparent trail length (format `x|y|z`).
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_vp_trail_fade_inout = 500|500` — Time in milliseconds (format `in|out`) for VP decoration particles/trails to fade in to their configured opacity (in) and to fade out to invisible (out). 0 or absent = immediate.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_duration = 1000` — Total duration in milliseconds of each periodic decoration instance.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_interval = 500~1500` — Random interval in milliseconds between decoration spawns. A single value gives a fixed interval.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_count = 2~7` — Random number of decorations generated per spawn. A single value gives a fixed count.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_random_pos = 90` — XYZ position randomization around the center of the building sector.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_offset_xyz = 0|0|-40` — `X|Y|Z` offset from the center of the building sector. Format: `x|y|z`.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `decoration_fx_mode = persistent` — Persistent mode: the decoration stays active while the building is active and alive. It uses `decoration_fx_vp`, `base`, `3ds`, `scale_xyz`, `spin_xyz`, `tint`, `fade_inout`, `vp_trail_*` and `offset_xyz`; `duration`, `interval`, `count` and `random_pos` are not used.
+- 🟢 `particle_fx_<key> = <value>` — Same modes (`periodic`, `persistent`, `rise`), visual sources (`3ds`, `base`, `vp`), keys, limits and defaults as Vehicle `particle_fx_*`.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `tint = 60|255|60|255` — RGBA tint applied to the building's main visual.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2706,7 +2624,7 @@ Regen and Drain feedback can use external VP/BASE/3DS visuals; without one, Open
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `ui.genesis_list_opacity = 220` — Genesis/Creation list background opacity. 0 = fully transparent, 255 = fully opaque. Icons, text and numbers are unaffected. Absent/invalid = 220.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `ui.genesis_list_order = energy` — Genesis/Creation list sort order: classic = vanilla type groups followed by final cost, energy = sort only by final Genesis Energy cost. The Options menu exposes Classic/Energy and saves this value in OpenNeoUA.ini. price is not supported; missing/unknown = classic.
+- 🟢 `ui.genesis_list_order = energy` — Genesis/Creation list sort order: classic = vanilla type groups followed by final cost, energy = sort only by final Genesis Energy cost (a Mimic uses the minimum of its `mimic_energy_cost` range, equal costs keep the ID order, so the list never shifts after a build). The Options menu exposes Classic/Energy and saves this value in OpenNeoUA.ini. price is not supported; missing/unknown = classic.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `ui.map_opacity = 70` — Map background opacity. 0 = fully transparent, 255 = fully opaque. The top bar, icons, grid and markers are unaffected. Absent/invalid = 70.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2726,7 +2644,7 @@ Base configuration file of the engine. OpenNeoUA.ini is loaded after it and wins
 ------------------------------------------------------------------------------------------------------------------------
 - 🔵 `gfx.filter = on` — Linear texture filtering (smooth).
 ------------------------------------------------------------------------------------------------------------------------
-- 🔵 `gfx.antialias = on` — Antialiasing.
+- 🔵🟢 `gfx.antialias = on` — FXAA over the finished 3D world image: smooths the stair steps of polygon edges, the 2D interface stays sharp. The Advanced Graphics Settings checkbox saves it here. Missing = off.
 ------------------------------------------------------------------------------------------------------------------------
 - 🔵 `gfx.zbuf_when_tracy = no` — Also use the depth buffer for transparent objects.
 ------------------------------------------------------------------------------------------------------------------------
@@ -3280,7 +3198,7 @@ These values are saved per user profile rather than used as global mod settings.
 
 Graphic Profiles are editable .cfg files in Data/Scripts/Graphic_Profiles/ (legacy .txt profiles are still accepted). The file name is the preset name shown in Advanced Graphics Settings. The parameters below belong in Graphic Profile files, not in OpenNeoUA.ini; changing one of them manually in the menu switches the active preset to Custom. `gfx.render_sectors` is retired: the sector window is derived automatically from `gfx.skydistance`.
 
-In the menu the on/off keys (`gfx.video_filter_mode` and `gfx.dynamic_lights`) are checkboxes under the sliders. The lighting options change only the image, never gameplay, saves or netplay.
+In the menu the on/off keys (`gfx.video_filter_mode`, `gfx.dynamic_lights`, `gfx.mipmaps` and `gfx.antialias`) are checkboxes under the sliders. Profiles also store `gfx.antialias`, which the menu saves in Nucleus.ini (see Nucleus.ini, Graphics). The lighting and filtering options change only the image, never gameplay, saves or netplay.
 
 Original Video (`gfx.video_filter_mode = 1`) reduces the final composed frame, UI included, keeping the display resolution and aspect ratio: a 4:3 frame uses 320x240 and other aspect ratios adjust the width. Menu saves go to OpenNeoUA.ini while the editable preset values stay in the .cfg files. An older preset without `video_filter_mode` selects VHS mode.
 
@@ -3323,13 +3241,15 @@ Original Video (`gfx.video_filter_mode = 1`) reduces the final composed frame, U
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `gfx.particles.limit = 9000` — Maximum active-particle limit stored by the profile. The menu supports values up to 20000.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `gfx.shadow_distance = 0` — Reach of real-time shadows from the camera in world units, `0~12000` (values outside are clamped); `0` disables shadows. The shadows fade out over the last fifth, and the shadow map keeps its size, so a longer reach gives softer edges and costs more. The heaviest lighting option: the world is drawn a second time from the light. Missing = 0.
+- 🟢 `gfx.shadow_distance = 0` — Reach of real-time shadows from the camera in world units, `0~12000` (values outside are clamped); `0` disables shadows. The shadows fade out over the last fifth, and the shadow map keeps its size, so a longer reach gives softer edges and costs more. The heaviest lighting option: the world is drawn a second time from the light. A shadow fades out as a surface turns away from the sun, so surfaces facing away keep their normal look. Missing = 0.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `gfx.shadow_angle = 130` — Horizontal angle of the shadows in degrees, `0~360` (values outside are clamped); controls which direction shadows are cast across the map. Missing = 130.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `gfx.dynamic_lights = yes` — Point lights added on top of the normal shading of the world and the units: explosions, destroyed units, weapon fire (muzzle flashes), flying rockets (not bombs or grenades), a steady glow under host stations and a slowly pulsing one over power stations. Up to 8 lights per frame, the brightest and nearest first; fire, smoke, particles and the sky are not lit. Missing = no.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `gfx.bloom = 0.00` — Strength of the soft glow around the light of the additive layers (explosions, lasers, engine fire, glowing parts), `0.00~1.00`; `0.00` disables bloom, higher values make the glow stronger. The rest of the image does not glow. Missing = 0.00.
+------------------------------------------------------------------------------------------------------------------------
+- 🟢 `gfx.mipmaps = yes` — Smoother world textures at a distance and at grazing angles: mipmaps (down to 16 texels) with 16x anisotropic filtering (mipmaps only on devices without it) on opaque terrain, buildings, units and the sky. Cut-out and transparent layers and the 2D interface are unchanged; needs `gfx.filter = on`. Missing = no.
 ------------------------------------------------------------------------------------------------------------------------
 
 ## Levels (LDF files)
@@ -3737,6 +3657,7 @@ OpenNeoUA Studio resolves Bruch IDs for entity and sector effect previews using 
 - **Kamikaze payload:** Visuals & FX opens Payload effects to edit the charge effects in place; the menu switches to the carrier model and its destruction sequence.
 - **Wireframe Editor:** previews components from other entities or files and saves them as separate files linked to the vehicle or weapon. Right-click a file and choose Copy Path to copy its path.
 - **Fire volumes:** for a downward cone, opposite handles adjust the same symmetric angles.
+- **MCP collision shapes:** `studio_generate_collision` runs the Entity Designer's own Generate (same geometry parts, all components selected, chosen quality) on a `new_vehicle` or `new_weapon` and writes `Data/Collisions/<name>.collision`; the result is the same file the Generate button produces.
 - **Icon Selector:** the Page list switches between the original H_FINDER page and the OpenNeoUA page (`Graphics/UnitIcons`). New `type_icon` keys are written only to the OpenNeoUA page; the original page and TYPE_NS.FON are never changed. Clicking a cell with no symbol gives it a random free one; Random or the Symbol field change it. The Font Page box shows the path of the page on show. On Original it is the H_FINDER found in the game, fixed. On OpenNeoUA it is the datasheet (`Graphics/UnitIcons/H_FINDER_OpenNeoUA.PNG` and `.FON`, the only files the game reads): Browse checks that a PNG has the same grid as the original icons and copies it there; Create makes an empty one. The OpenNeoUA page can be opened even when the datasheet is missing. A `.FON` next to the chosen PNG is copied too, otherwise the current keys stay. Replaced files keep a `.bak` copy. Cockpit View: with the camera offset disabled, the preview shows no unit.
 
 ### Sectors

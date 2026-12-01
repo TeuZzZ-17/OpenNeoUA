@@ -678,7 +678,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     {
         _vhcl->damaged_fx.trail_only = StrGetBool(p2);
     }
-    else if ( ParseDecorationFXParam(parser, p1, p2, _vhcl->decoration_fx) )
+    else if ( ParseParticleFXParam(parser, p1, p2, _vhcl->particle_fx) )
     {
     }
     else if ( !StriCmp(p1, "regen_icon") ||
@@ -1929,6 +1929,7 @@ bool VhclProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &w
         _vhcl->visual_spin = vec3d(0.0, 0.0, 0.0);
         _vhcl->visual_tint = TVisualTint();
         _vhcl->damaged_fx = TDamagedFXConfig();
+        _vhcl->particle_fx = TParticleFXConfig();
         _vhcl->unit_gun_icon.clear();
         _vhcl->power = 0;
         _vhcl->power_radius = 0.0;

@@ -308,6 +308,7 @@ void NC_STACK_ypagun::AI_layer3(update_msg *arg)
 
             if ( _scale_time <= 0 )
             {
+                _status_flg &= ~BACT_STFLAG_SCALE; // set while it followed a carrier's Genesis
                 setState_msg arg78;
                 arg78.newStatus = BACT_STATUS_NORMAL;
                 arg78.setFlags = 0;
@@ -548,6 +549,7 @@ void NC_STACK_ypagun::AI_layer3(update_msg *arg)
 
         if ( _scale_time <= 0 )
         {
+            _status_flg &= ~BACT_STFLAG_SCALE; // set while it followed a carrier's Genesis
             setState_msg arg78;
             arg78.newStatus = BACT_STATUS_NORMAL;
             arg78.setFlags = 0;

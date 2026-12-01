@@ -41,12 +41,6 @@ enum VehicleCombatClass : uint8_t
     VEHICLE_COMBAT_CLASS_COUNT
 };
 
-enum DecorationFXMode
-{
-    DECORATION_FX_PERIODIC = 0,
-    DECORATION_FX_PERSISTENT = 1
-};
-
 // OpenNeoUA custom: RGBA visual tint for models, FX and global owner wireframes.
 // RGB is a target hue: when it differs from white, renderers replace the source hue
 // while preserving source intensity. Alpha remains multiplicative. Neutral default = no change.
@@ -79,6 +73,22 @@ struct TVisualTint
         g = cl(g);
         b = cl(b);
         a = cl(a);
+    }
+
+    // Target-hue composition shared by mimic/debuff tints: RGB replaces the
+    // current hue (no contamination from authored colors), alpha multiplies.
+    void ApplyTarget(const TVisualTint &target)
+    {
+        if ( target.IsNeutral() )
+            return;
+        if ( target.ColorizesRGB() )
+        {
+            r = target.r;
+            g = target.g;
+            b = target.b;
+        }
+        a *= target.a;
+        Clamp();
     }
 };
 
@@ -186,30 +196,6 @@ struct TWeaponTracerConfig
     }
 };
 
-struct TDecorationFXConfig
-{
-    uint8_t mode = DECORATION_FX_PERIODIC;
-    int16_t vp = 0;
-    std::string mesh3ds;
-    std::string basePath;
-    int interval_min = 0;
-    int interval_max = 0;
-    int count_min = 0;
-    int count_max = 0;
-    int duration = 1000;
-    float random_pos = 0.0;
-    vec3d scale = vec3d(1.0, 1.0, 1.0);
-    vec3d spin = vec3d(0.0, 0.0, 0.0);
-    int fade_in = 0;
-    int fade_out = 0;
-    vec3d offset;
-    TVisualTint tint;
-    vec3d vp_trail_scale = vec3d(1.0, 1.0, 1.0);
-    int vp_trail_fade_in = 0;
-    int vp_trail_fade_out = 0;
-    TVisualTint vp_trail_tint;
-};
-
 struct TChainFXVisual
 {
     int16_t vp = 0;
@@ -311,6 +297,113 @@ struct TGroundDecalSmoke
     {
         tint.r = tint.g = tint.b = 70.0f / 255.0f;
         tint.a = 150.0f / 255.0f;
+    }
+};
+
+// Unified particle_fx_* configuration for Vehicles, Weapons and Buildings.
+// Supports persistent, periodic and rise modes with 3DS -> BASE -> VP visual priority.
+struct TParticleFXConfig
+{
+    enum Mode : uint8_t
+    {
+        MODE_NONE = 0,
+        MODE_PERIODIC,
+        MODE_PERSISTENT,
+        MODE_RISE
+    };
+
+    Mode mode = MODE_NONE;
+    bool enabled = false;
+    uint32_t keys_seen = 0;
+
+    // Visual source (priority: 3ds -> base -> vp)
+    int16_t vp = 0;
+    std::string mesh3ds;
+    std::string basePath;
+
+    // Common appearance & placement
+    TVisualTint tint;
+    bool has_tint = false;
+    int fade_in = 0;
+    int fade_out = 0;
+    bool has_fade_inout = false;
+    vec3d offset;
+    TAbsoluteOrPercent random_max_offset;
+
+    // Shared timing/count (periodic + rise)
+    int count_min = 0;
+    int count_max = 0;
+    bool has_count = false;
+    int duration_min = 0;
+    int duration_max = 0;
+    bool has_duration = false;
+
+    // Periodic / Persistent transforms & VP trail controls
+    int interval_min = 0;
+    int interval_max = 0;
+    vec3d scale = vec3d(1.0, 1.0, 1.0);
+    vec3d spin = vec3d(0.0, 0.0, 0.0);
+    vec3d vp_trail_scale = vec3d(1.0, 1.0, 1.0);
+    int vp_trail_fade_in = 0;
+    int vp_trail_fade_out = 0;
+    TVisualTint vp_trail_tint;
+
+    // Rise-specific controls
+    int chance = 100;
+    int active_time_min = 0; // 0 = whole entity life
+    int active_time_max = 0;
+    int retrigger_min = 0;
+    int retrigger_max = 0;
+    float size_min = 35.0f;
+    float size_max = 50.0f;
+    float growth = 3.3f;
+    float rise_speed = 25.0f;
+    float drift = 35.0f;
+    float intensity = 120.0f;
+
+    bool HasVisual() const
+    {
+        return vp > 0 || !mesh3ds.empty() || !basePath.empty();
+    }
+
+    TGroundDecalSmoke ToRiseSmokeParams() const
+    {
+        TGroundDecalSmoke smoke;
+        smoke.enabled = enabled && mode == MODE_RISE;
+        smoke.mode = mode == MODE_RISE ? TGroundDecalSmoke::MODE_RISE : TGroundDecalSmoke::MODE_NONE;
+        smoke.mesh3ds = mesh3ds;
+        smoke.base_model = basePath;
+        smoke.pulse_vp = vp;
+        smoke.chance = chance;
+        smoke.active_time_min = active_time_min;
+        smoke.active_time_max = active_time_max;
+        smoke.retrigger_min = retrigger_min;
+        smoke.retrigger_max = retrigger_max;
+        if ( has_fade_inout )
+        {
+            smoke.fade_in = fade_in;
+            smoke.fade_out = fade_out;
+        }
+        if ( has_count )
+        {
+            smoke.count_min = count_min;
+            smoke.count_max = count_max;
+        }
+        if ( has_duration )
+        {
+            smoke.puff_time_min = std::max(200, duration_min);
+            smoke.puff_time_max = std::max(smoke.puff_time_min, duration_max);
+        }
+        smoke.size_min = size_min;
+        smoke.size_max = size_max;
+        smoke.growth = growth;
+        smoke.rise_speed = rise_speed;
+        smoke.drift = drift;
+        smoke.spread = 0.0f;
+        smoke.intensity = intensity;
+        if ( has_tint )
+            smoke.tint = tint;
+        return smoke;
     }
 };
 
@@ -980,7 +1073,7 @@ struct TVhclProto
     vec3d visual_spin = vec3d(0.0, 0.0, 0.0);
     TVisualTint visual_tint; // OpenNeoUA custom: main model visual-only RGBA target hue/alpha
     TDamagedFXConfig damaged_fx;
-    TDecorationFXConfig decoration_fx;
+    TParticleFXConfig particle_fx;
     std::string unit_gun_icon;
     int power = 0;
     float power_radius = 0.0;
@@ -1438,7 +1531,7 @@ struct TWeapProto
     int GetDisplayEnergy(const std::vector<TWeapProto> *weapons = nullptr) const;
     TWeaponChainConfig chain;
     TWeaponOrbiterConfig orbiter;
-    TDecorationFXConfig decoration_fx;
+    TParticleFXConfig particle_fx;
     int energy = 0;
     int blast_energy = 0;
     int blast_falloff = 0;
@@ -1739,7 +1832,7 @@ struct TBuildingProto
     // OpenNeoUA custom: render-only target hue/alpha for this building prototype.
     // Neutral by default, so missing tint keeps exact vanilla rendering.
     TVisualTint tint;
-    TDecorationFXConfig DecorationFX;
+    TParticleFXConfig ParticleFX;
     TVhclSound SndFX;
     TVhclSound GenesisFX;
     bool genesis_sound_defined = false;

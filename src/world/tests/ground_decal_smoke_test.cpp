@@ -163,6 +163,76 @@ int main()
                       late.size > early.size && late.pos.y < early.pos.y;
     Check(grew, "smoke grows and rises within one cycle");
 
+    // Vehicle particle_fx: a puff starts where the unit was at its birth, so a
+    // unit that moved away leaves the puff behind (trail, not a glued aura).
+    GDS::Emitter unit;
+    unit.unitGid = 7;
+    unit.trailStep = 100;
+    for (int t = 0; t <= 6000; t += 16)
+    {
+        GDS::TrailSample s;
+        s.time = t;
+        s.pos = vec3d(t * 0.1, 0.0, 0.0); // 100 units per second along X.
+        GDS::PushTrailSample(unit, s);
+    }
+    GDS::Puff born;
+    born.birthAge = 1000;
+    Check(std::fabs(GDS::UnitPuffOrigin(unit, born).x - 100.0) < 1e-3,
+          "trail puff starts at the unit position of its birth");
+    born.birthAge = 6000;
+    Check(std::fabs(GDS::UnitPuffOrigin(unit, born).x - 600.0) < 1e-3,
+          "newest puff starts at the live unit position");
+
+    // The silhouette point turns with the unit rotation of the birth sample.
+    GDS::Emitter turned;
+    turned.startPoints.push_back(vec3d(10.0, 0.0, 0.0));
+    GDS::TrailSample yaw;
+    yaw.rot = mat3x3::RotateY(1.5707963267948966);
+    GDS::PushTrailSample(turned, yaw);
+    born.seed = 0;
+    born.birthAge = 0;
+    const vec3d expect = yaw.rot.Transpose().Transform(vec3d(10.0, 0.0, 0.0));
+    Check((GDS::UnitPuffOrigin(turned, born) - expect).length() < 1e-6,
+          "silhouette start point follows the unit rotation");
+
+    // Stopping (death, cloak) never restarts and ends within fade_out.
+    unit.duration = GDS::kWholeLife;
+    unit.retrigger = 5000;
+    unit.params.fade_out = 2000;
+    GDS::StopEmitter(unit, 6000);
+    Check(!GDS::EmitterExpired(unit, 7500) && GDS::EmitterExpired(unit, 8001),
+          "stopped vehicle emitter fades out within fade_out");
+
+    // Unified TParticleFXConfig -> rise smoke conversion preserves 3DS/BASE/VP and duration.
+    World::TParticleFXConfig pfx;
+    pfx.enabled = true;
+    pfx.mode = World::TParticleFXConfig::MODE_RISE;
+    pfx.vp = 42;
+    pfx.basePath = "Data/Models/Base/Test.BASE";
+    pfx.has_duration = true;
+    pfx.duration_min = 3000;
+    pfx.duration_max = 6000;
+    const World::TGroundDecalSmoke rise = pfx.ToRiseSmokeParams();
+    Check(rise.enabled && rise.mode == World::TGroundDecalSmoke::MODE_RISE &&
+          rise.pulse_vp == 42 && rise.base_model == "Data/Models/Base/Test.BASE" &&
+          rise.puff_time_min == 3000 && rise.puff_time_max == 6000,
+          "unified TParticleFXConfig converts to rise smoke with VP/BASE and duration");
+
+    // Moving trail increases effective puff count while stationary stays unchanged.
+    GDS::Emitter moving;
+    moving.unitGid = 77;
+    moving.radius = 50.0f;
+    moving.count = 12;
+    GDS::TrailSample s0{0, vec3d(0.0, 0.0, 0.0), mat3x3::Ident()};
+    GDS::TrailSample s1{100, vec3d(100.0, 0.0, 0.0), mat3x3::Ident()};
+    GDS::PushTrailSample(moving, s0);
+    GDS::PushTrailSample(moving, s1);
+    Check(GDS::EffectivePuffCount(moving) == 12, "stationary or short trail keeps base puff count");
+    GDS::TrailSample s2{200, vec3d(1000.0, 0.0, 0.0), mat3x3::Ident()};
+    GDS::PushTrailSample(moving, s2);
+    Check(GDS::EffectivePuffCount(moving) > 12 && GDS::EffectivePuffCount(moving) <= GDS::kMaxPuffs,
+          "fast moving trail scales up active puffs within kMaxPuffs");
+
     std::printf("CHECKS %d FAILURES %d\n", checks, failures);
     return failures ? 1 : 0;
 }

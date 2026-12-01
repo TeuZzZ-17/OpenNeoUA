@@ -40,33 +40,54 @@
 
 bool NC_STACK_ypaworld::CreateAtmosphereControls()
 {
-    int menuWidth = _screenSize.x * 0.7;
-    int posLeftPaddingX = (_screenSize.x - menuWidth) / 2;
-    int usableWidth = menuWidth - 3 * buttonsSpace - _fontVBScrollW;
-    int labelWidth = (int)(usableWidth * 0.36f);
-    int sliderWidth = (int)(usableWidth * 0.49f);
-    int valueWidth = usableWidth - labelWidth - sliderWidth;
-    // Sliders one per row, then the on/off options as checkboxes in a grid.
+    // Layout: title, renderer notice, preset and atmosphere selectors side by side,
+    // then the sliders in two columns of themed sections, the on/off options on
+    // one row and the actions. Button ids stay those of the input handler.
+    enum { SECTION_COLOR = -1, SECTION_LIGHTING = -2, SECTION_SKY_FOG = -3, SECTION_PERFORMANCE = -4 };
+    constexpr int columnRows = 12;
+    const std::array<std::array<int, columnRows>, 2> columns =
+    {{
+        {{SECTION_COLOR,
+          UserData::ATMOPT_VISUAL_FILTER_STRENGTH, UserData::ATMOPT_ATMOSPHERE_STRENGTH,
+          UserData::ATMOPT_EXPOSURE, UserData::ATMOPT_CONTRAST, UserData::ATMOPT_SATURATION,
+          UserData::ATMOPT_VIGNETTE, UserData::ATMOPT_VHS_STRENGTH,
+          SECTION_LIGHTING,
+          UserData::ATMOPT_SHADOW_DISTANCE, UserData::ATMOPT_SHADOW_ANGLE, UserData::ATMOPT_BLOOM}},
+        {{SECTION_SKY_FOG,
+          UserData::ATMOPT_SKY_HORIZON_DISTANCE, UserData::ATMOPT_SKY_HEIGHT,
+          UserData::ATMOPT_FOG_START, UserData::ATMOPT_FOG_LENGTH, UserData::ATMOPT_FOG_STRENGTH,
+          UserData::ATMOPT_DARK_START, UserData::ATMOPT_DARK_LENGTH, UserData::ATMOPT_DARK_STRENGTH,
+          SECTION_PERFORMANCE,
+          UserData::ATMOPT_PARTICLE_LIMIT, UserData::ATMOPT_WORLD_UI_MAX_DISTANCE}}
+    }};
+    static_assert(2 * columnRows - 4 == UserData::ATMOPT_SLIDER_COUNT, "every slider has one place in the columns");
+
     constexpr int toggleCount = UserData::ATMOPT_COUNT - UserData::ATMOPT_SLIDER_COUNT;
     constexpr int toggleRows =
         (toggleCount + UserData::ATMOPT_TOGGLE_COLUMNS - 1) / UserData::ATMOPT_TOGGLE_COLUMNS;
-    constexpr int optionRows = UserData::ATMOPT_SLIDER_COUNT + toggleRows;
+    // Title, renderer, selectors, gap, columns, gap, toggles.
+    constexpr int firstColumnRow = 4;
+    constexpr int firstToggleRow = firstColumnRow + columnRows + 1;
+    constexpr int optionRows = firstToggleRow + toggleRows;
+
+    const int menuWidth = _screenSize.x * 0.9;
+    const int posLeftPaddingX = (_screenSize.x - menuWidth) / 2;
+    const int columnGap = 4 * buttonsSpace;
+    const int columnWidth = (menuWidth - columnGap) / 2;
+    const int labelWidth = (int)(columnWidth * 0.40f);
+    const int valueWidth = (int)(columnWidth * 0.17f);
+    const int sliderWidth = columnWidth - labelWidth - valueWidth - 2 * buttonsSpace;
 
     const int desiredRowHeight = _fontH + vertMenuSpace;
-    const int neededHeight = (optionRows + 2) * desiredRowHeight + 2 * _fontH + 2 * buttonsSpace;
+    const int neededHeight = (optionRows + 1) * desiredRowHeight + 2 * _fontH + 2 * buttonsSpace;
     const int pageTop = std::max(_fontH, std::min(scaledFontHeight, _screenSize.y - neededHeight));
     const int pageHeight = _screenSize.y - pageTop;
     const int maxButtonY = pageHeight - _fontH - buttonsSpace;
 
-    // Compact row spacing only after borrowing from the top margin, so slider
-    // borders stay separated when extra rows are present.
-    const int maxRowHeight = (maxButtonY - buttonsSpace - _fontH) / (optionRows + 2);
-    int rowHeight = std::min(desiredRowHeight, std::max(maxRowHeight, _fontH * 4 / 5));
-
-    const int lastOptionBottom = (optionRows + 2) * rowHeight + _fontH;
-    const int buttonY = std::min(
-        maxButtonY,
-        std::max(bottomButtonsY, lastOptionBottom + buttonsSpace));
+    // Rows shrink only when the screen is too short for the normal spacing.
+    const int maxRowHeight = (maxButtonY - buttonsSpace) / (optionRows + 1);
+    const int rowHeight = std::min(desiredRowHeight, std::max(maxRowHeight, _fontH * 4 / 5));
+    const int buttonY = std::min(maxButtonY, std::max(bottomButtonsY, optionRows * rowHeight + buttonsSpace));
 
     _GameShell->atmosphere_button = Nucleus::CInit<NC_STACK_button>({
         {NC_STACK_button::BTN_ATT_X, (int32_t)posLeftPaddingX},
@@ -80,29 +101,27 @@ bool NC_STACK_ypaworld::CreateAtmosphereControls()
         return false;
     }
 
-    const std::array<std::string, UserData::ATMOPT_SLIDER_COUNT> labels =
-    {{
-        Locale::Text::OpenUA(Locale::OUA_VISUAL_FILTER_STRENGTH),
-        Locale::Text::OpenUA(Locale::OUA_ATMOSPHERE_STRENGTH),
-        Locale::Text::OpenUA(Locale::OUA_EXPOSURE),
-        Locale::Text::OpenUA(Locale::OUA_CONTRAST),
-        Locale::Text::OpenUA(Locale::OUA_SATURATION),
-        Locale::Text::OpenUA(Locale::OUA_VIGNETTE),
-        Locale::Text::OpenUA(Locale::OUA_SKY_HORIZON_DISTANCE),
-        Locale::Text::OpenUA(Locale::OUA_SKY_HEIGHT),
-        Locale::Text::OpenUA(Locale::OUA_FOG_START),
-        Locale::Text::OpenUA(Locale::OUA_FOG_LENGTH),
-        Locale::Text::OpenUA(Locale::OUA_FOG_STRENGTH),
-        Locale::Text::OpenUA(Locale::OUA_DARK_START),
-        Locale::Text::OpenUA(Locale::OUA_DARK_LENGTH),
-        Locale::Text::OpenUA(Locale::OUA_DARK_STRENGTH),
-        Locale::Text::OpenUA(Locale::OUA_WORLD_UI_MAX_DISTANCE),
-        Locale::Text::OpenUA(Locale::OUA_VIDEO_FILTER_INTENSITY),
-        Locale::Text::OpenUA(Locale::OUA_PARTICLE_LIMIT),
-        Locale::Text::OpenUA(Locale::OUA_SHADOW_DISTANCE),
-        Locale::Text::OpenUA(Locale::OUA_SHADOW_ANGLE),
-        Locale::Text::OpenUA(Locale::OUA_BLOOM)
-    }};
+    std::array<std::string, UserData::ATMOPT_SLIDER_COUNT> labels;
+    labels[UserData::ATMOPT_VISUAL_FILTER_STRENGTH] = Locale::Text::OpenUA(Locale::OUA_VISUAL_FILTER_STRENGTH);
+    labels[UserData::ATMOPT_ATMOSPHERE_STRENGTH] = Locale::Text::OpenUA(Locale::OUA_ATMOSPHERE_STRENGTH);
+    labels[UserData::ATMOPT_EXPOSURE] = Locale::Text::OpenUA(Locale::OUA_EXPOSURE);
+    labels[UserData::ATMOPT_CONTRAST] = Locale::Text::OpenUA(Locale::OUA_CONTRAST);
+    labels[UserData::ATMOPT_SATURATION] = Locale::Text::OpenUA(Locale::OUA_SATURATION);
+    labels[UserData::ATMOPT_VIGNETTE] = Locale::Text::OpenUA(Locale::OUA_VIGNETTE);
+    labels[UserData::ATMOPT_SKY_HORIZON_DISTANCE] = Locale::Text::OpenUA(Locale::OUA_SKY_HORIZON_DISTANCE);
+    labels[UserData::ATMOPT_SKY_HEIGHT] = Locale::Text::OpenUA(Locale::OUA_SKY_HEIGHT);
+    labels[UserData::ATMOPT_FOG_START] = Locale::Text::OpenUA(Locale::OUA_FOG_START);
+    labels[UserData::ATMOPT_FOG_LENGTH] = Locale::Text::OpenUA(Locale::OUA_FOG_LENGTH);
+    labels[UserData::ATMOPT_FOG_STRENGTH] = Locale::Text::OpenUA(Locale::OUA_FOG_STRENGTH);
+    labels[UserData::ATMOPT_DARK_START] = Locale::Text::OpenUA(Locale::OUA_DARK_START);
+    labels[UserData::ATMOPT_DARK_LENGTH] = Locale::Text::OpenUA(Locale::OUA_DARK_LENGTH);
+    labels[UserData::ATMOPT_DARK_STRENGTH] = Locale::Text::OpenUA(Locale::OUA_DARK_STRENGTH);
+    labels[UserData::ATMOPT_WORLD_UI_MAX_DISTANCE] = Locale::Text::OpenUA(Locale::OUA_WORLD_UI_MAX_DISTANCE);
+    labels[UserData::ATMOPT_VHS_STRENGTH] = Locale::Text::OpenUA(Locale::OUA_VIDEO_FILTER_INTENSITY);
+    labels[UserData::ATMOPT_PARTICLE_LIMIT] = Locale::Text::OpenUA(Locale::OUA_PARTICLE_LIMIT);
+    labels[UserData::ATMOPT_SHADOW_DISTANCE] = Locale::Text::OpenUA(Locale::OUA_SHADOW_DISTANCE);
+    labels[UserData::ATMOPT_SHADOW_ANGLE] = Locale::Text::OpenUA(Locale::OUA_SHADOW_ANGLE);
+    labels[UserData::ATMOPT_BLOOM] = Locale::Text::OpenUA(Locale::OUA_BLOOM);
 
     const std::array<int, UserData::ATMOPT_SLIDER_COUNT> mins =
     {{0, 0, 25, 50, 0, 0,
@@ -121,198 +140,142 @@ bool NC_STACK_ypaworld::CreateAtmosphereControls()
     const std::array<std::string, toggleCount> toggleLabels =
     {{
         Locale::Text::OpenUA(Locale::OUA_ORIGINAL_VIDEO),
-        Locale::Text::OpenUA(Locale::OUA_DYNAMIC_LIGHTS)
+        Locale::Text::OpenUA(Locale::OUA_DYNAMIC_LIGHTS),
+        Locale::Text::OpenUA(Locale::OUA_MIPMAPS),
+        Locale::Text::OpenUA(Locale::OUA_ANTIALIASING)
     }};
 
     NC_STACK_button::button_64_arg btn;
-    btn.caption2.clear();
-    btn.pressedCode = 0;
-    btn.txt_r = _iniColors[60].r;
-    btn.txt_g = _iniColors[60].g;
-    btn.txt_b = _iniColors[60].b;
-
-    // Page title.
-    btn.tileset_down = 16;
-    btn.tileset_up = 16;
-    btn.field_3A = 16;
-    btn.button_type = NC_STACK_button::TYPE_CAPTION;
-    btn.xpos = 0;
-    btn.ypos = 0;
-    btn.width = usableWidth;
-    btn.caption = Locale::Text::OpenUA(Locale::OUA_ADVANCED_GRAPHICS_SETTINGS);
-    btn.downCode = 0;
-    btn.upCode = 0;
-    btn.button_id = 1390;
-    btn.flags = NC_STACK_button::FLAG_CENTER | NC_STACK_button::FLAG_TEXT;
-    if (!_GameShell->atmosphere_button->Add(&btn))
-        return false;
-
-    // Data-driven graphics preset selector. Profile names come from
-    // Data/Scripts/Graphic_Profiles/*.cfg; .txt remains a compatibility fallback; Custom is an in-memory UI state.
-    btn.tileset_down = 16;
-    btn.tileset_up = 16;
-    btn.field_3A = 16;
-    btn.button_type = NC_STACK_button::TYPE_CAPTION;
-    btn.xpos = 0;
-    btn.ypos = rowHeight;
-    btn.width = labelWidth;
-    btn.caption = Locale::Text::OpenUA(Locale::OUA_GRAPHIC_PRESET);
-    btn.caption2.clear();
-    btn.downCode = 0;
-    btn.upCode = 0;
-    btn.pressedCode = 0;
-    btn.button_id = 1388;
-    btn.flags = NC_STACK_button::FLAG_TEXT;
-    btn.txt_r = _iniColors[60].r;
-    btn.txt_g = _iniColors[60].g;
-    btn.txt_b = _iniColors[60].b;
-    if (!_GameShell->atmosphere_button->Add(&btn))
-        return false;
-
-    btn.tileset_down = 19;
-    btn.tileset_up = 18;
-    btn.field_3A = 30;
-    btn.button_type = NC_STACK_button::TYPE_BUTTON;
-    btn.xpos = labelWidth + buttonsSpace;
-    btn.ypos = rowHeight;
-    btn.width = sliderWidth + valueWidth + buttonsSpace;
-    btn.caption = Locale::Text::OpenUA(Locale::OUA_CUSTOM);
-    btn.caption2.clear();
-    btn.downCode = 0;
-    btn.upCode = 1449;
-    btn.pressedCode = 0;
-    btn.button_id = 1389;
-    btn.flags = NC_STACK_button::FLAG_BORDER | NC_STACK_button::FLAG_CENTER | NC_STACK_button::FLAG_TEXT;
-    btn.txt_r = _iniColors[68].r;
-    btn.txt_g = _iniColors[68].g;
-    btn.txt_b = _iniColors[68].b;
-    if (!_GameShell->atmosphere_button->Add(&btn))
-        return false;
-
-    // Global visual-filter selector, persisted with the sliders in OpenNeoUA.ini.
-    btn.tileset_down = 16;
-    btn.tileset_up = 16;
-    btn.field_3A = 16;
-    btn.button_type = NC_STACK_button::TYPE_CAPTION;
-    btn.xpos = 0;
-    btn.ypos = 2 * rowHeight;
-    btn.width = labelWidth;
-    btn.caption = Locale::Text::OpenUA(Locale::OUA_VISUAL_FILTER);
-    btn.caption2.clear();
-    btn.downCode = 0;
-    btn.upCode = 0;
-    btn.pressedCode = 0;
-    btn.button_id = 1391;
-    btn.flags = NC_STACK_button::FLAG_TEXT;
-    btn.txt_r = _iniColors[60].r;
-    btn.txt_g = _iniColors[60].g;
-    btn.txt_b = _iniColors[60].b;
-    if (!_GameShell->atmosphere_button->Add(&btn))
-        return false;
-
-    btn.tileset_down = 19;
-    btn.tileset_up = 18;
-    btn.field_3A = 30;
-    btn.button_type = NC_STACK_button::TYPE_BUTTON;
-    btn.xpos = labelWidth + buttonsSpace;
-    btn.ypos = 2 * rowHeight;
-    btn.width = sliderWidth + valueWidth + buttonsSpace;
-    btn.caption = Locale::Text::OpenUA(Locale::OUA_STANDARD);
-    btn.caption2.clear();
-    btn.downCode = 0;
-    btn.upCode = 1136;
-    btn.pressedCode = 0;
-    btn.button_id = 1392;
-    btn.flags = NC_STACK_button::FLAG_BORDER | NC_STACK_button::FLAG_CENTER | NC_STACK_button::FLAG_TEXT;
-    btn.txt_r = _iniColors[68].r;
-    btn.txt_g = _iniColors[68].g;
-    btn.txt_b = _iniColors[68].b;
-    if (!_GameShell->atmosphere_button->Add(&btn))
-        return false;
-
-    for (int i = 0; i < UserData::ATMOPT_SLIDER_COUNT; ++i)
+    const auto addCaption = [&](int id, int x, int y, int width, const std::string &text, uint32_t flags,
+                                int color) -> bool
     {
-        int y = (i + 3) * rowHeight;
-
         btn.tileset_down = 16;
         btn.tileset_up = 16;
         btn.field_3A = 16;
         btn.button_type = NC_STACK_button::TYPE_CAPTION;
-        btn.xpos = 0;
+        btn.xpos = x;
         btn.ypos = y;
-        btn.width = labelWidth;
-        btn.caption = labels[i];
+        btn.width = width;
+        btn.caption = text;
         btn.caption2.clear();
         btn.downCode = 0;
         btn.upCode = 0;
         btn.pressedCode = 0;
-        btn.button_id = 1500 + i;
-        btn.flags = NC_STACK_button::FLAG_TEXT;
-        btn.txt_r = _iniColors[60].r;
-        btn.txt_g = _iniColors[60].g;
-        btn.txt_b = _iniColors[60].b;
-        if (!_GameShell->atmosphere_button->Add(&btn))
-            return false;
-
-        NC_STACK_button::Slider slider;
-        slider.value = mins[i];
-        slider.min = mins[i];
-        slider.max = maxs[i];
-        slider.field_6_ = 0;
-        slider.field_8_ = 0;
-        slider.pressPart = 0;
-        slider.oldValue = slider.value;
-        slider.scrDownX = 0;
-
-        btn.tileset_down = 18;
+        btn.button_id = id;
+        btn.flags = flags;
+        btn.txt_r = _iniColors[color].r;
+        btn.txt_g = _iniColors[color].g;
+        btn.txt_b = _iniColors[color].b;
+        btn.field_34 = nullptr;
+        return _GameShell->atmosphere_button->Add(&btn) != 0;
+    };
+    const auto addButton = [&](int id, int x, int y, int width, const std::string &text, int upCode) -> bool
+    {
+        btn.tileset_down = 19;
         btn.tileset_up = 18;
         btn.field_3A = 30;
-        btn.button_type = NC_STACK_button::TYPE_SLIDER;
-        btn.xpos = labelWidth + buttonsSpace;
+        btn.button_type = NC_STACK_button::TYPE_BUTTON;
+        btn.xpos = x;
         btn.ypos = y;
-        btn.width = sliderWidth;
-        btn.caption = " ";
+        btn.width = width;
+        btn.caption = text;
         btn.caption2.clear();
         btn.downCode = 0;
-        btn.upCode = 0;
+        btn.upCode = upCode;
         btn.pressedCode = 0;
-        btn.button_id = 1400 + i;
-        btn.flags = 0;
-        btn.field_34 = &slider;
-        if (!_GameShell->atmosphere_button->Add(&btn))
-            return false;
-
-        btn.tileset_down = 16;
-        btn.tileset_up = 16;
-        btn.field_3A = 16;
-        btn.button_type = NC_STACK_button::TYPE_CAPTION;
-        btn.xpos = labelWidth + sliderWidth + 2 * buttonsSpace;
-        btn.ypos = y;
-        btn.width = valueWidth;
-        btn.caption = "0";
-        btn.caption2.clear();
-        btn.downCode = 0;
-        btn.upCode = 0;
-        btn.pressedCode = 0;
-        btn.button_id = 1420 + i;
+        btn.button_id = id;
         btn.flags = NC_STACK_button::FLAG_BORDER | NC_STACK_button::FLAG_CENTER | NC_STACK_button::FLAG_TEXT;
-        btn.txt_r = _iniColors[60].r;
-        btn.txt_g = _iniColors[60].g;
-        btn.txt_b = _iniColors[60].b;
+        btn.txt_r = _iniColors[68].r;
+        btn.txt_g = _iniColors[68].g;
+        btn.txt_b = _iniColors[68].b;
         btn.field_34 = nullptr;
-        if (!_GameShell->atmosphere_button->Add(&btn))
-            return false;
+        return _GameShell->atmosphere_button->Add(&btn) != 0;
+    };
+
+    const uint32_t centred = NC_STACK_button::FLAG_CENTER | NC_STACK_button::FLAG_TEXT;
+    const uint32_t boxed = NC_STACK_button::FLAG_BORDER | centred;
+    const int columnX[2] = {0, columnWidth + columnGap};
+    const int selectorWidth = columnWidth - labelWidth - buttonsSpace;
+
+    if (!addCaption(1390, 0, 0, menuWidth, Locale::Text::OpenUA(Locale::OUA_ADVANCED_GRAPHICS_SETTINGS), centred, 60) ||
+        !addCaption(1397, 0, rowHeight, menuWidth, RendererNotice(), centred, 68))
+        return false;
+
+    // Graphics preset (Data/Scripts/Graphic_Profiles/*.cfg, Custom in memory) and the
+    // palette filter, saved with the sliders in OpenNeoUA.ini.
+    if (!addCaption(1388, columnX[0], 2 * rowHeight, labelWidth, Locale::Text::OpenUA(Locale::OUA_GRAPHIC_PRESET),
+                    NC_STACK_button::FLAG_TEXT, 60) ||
+        !addButton(1389, columnX[0] + labelWidth + buttonsSpace, 2 * rowHeight, selectorWidth,
+                   Locale::Text::OpenUA(Locale::OUA_CUSTOM), 1449) ||
+        !addCaption(1391, columnX[1], 2 * rowHeight, labelWidth, Locale::Text::OpenUA(Locale::OUA_VISUAL_FILTER),
+                    NC_STACK_button::FLAG_TEXT, 60) ||
+        !addButton(1392, columnX[1] + labelWidth + buttonsSpace, 2 * rowHeight, selectorWidth,
+                   Locale::Text::OpenUA(Locale::OUA_STANDARD), 1136))
+        return false;
+
+    for (int c = 0; c < 2; ++c)
+    {
+        for (int r = 0; r < columnRows; ++r)
+        {
+            const int option = columns[c][r];
+            const int x = columnX[c];
+            const int y = (firstColumnRow + r) * rowHeight;
+
+            if (option < 0)
+            {
+                static const uint32_t sections[4] = {Locale::OUA_SECTION_COLOR, Locale::OUA_SECTION_LIGHTING,
+                                                        Locale::OUA_SECTION_SKY_FOG, Locale::OUA_SECTION_PERFORMANCE};
+                if (!addCaption(1393 - option - 1, x, y, columnWidth, Locale::Text::OpenUA(sections[-option - 1]),
+                                boxed, 68))
+                    return false;
+                continue;
+            }
+
+            if (!addCaption(1500 + option, x, y, labelWidth, labels[option], NC_STACK_button::FLAG_TEXT, 60))
+                return false;
+
+            NC_STACK_button::Slider slider;
+            slider.value = mins[option];
+            slider.min = mins[option];
+            slider.max = maxs[option];
+            slider.field_6_ = 0;
+            slider.field_8_ = 0;
+            slider.pressPart = 0;
+            slider.oldValue = slider.value;
+            slider.scrDownX = 0;
+
+            btn.tileset_down = 18;
+            btn.tileset_up = 18;
+            btn.field_3A = 30;
+            btn.button_type = NC_STACK_button::TYPE_SLIDER;
+            btn.xpos = x + labelWidth + buttonsSpace;
+            btn.ypos = y;
+            btn.width = sliderWidth;
+            btn.caption = " ";
+            btn.caption2.clear();
+            btn.downCode = 0;
+            btn.upCode = 0;
+            btn.pressedCode = 0;
+            btn.button_id = 1400 + option;
+            btn.flags = 0;
+            btn.field_34 = &slider;
+            if (!_GameShell->atmosphere_button->Add(&btn))
+                return false;
+
+            if (!addCaption(1420 + option, x + labelWidth + sliderWidth + 2 * buttonsSpace, y, valueWidth, "0",
+                            boxed, 60))
+                return false;
+        }
     }
 
     // Checkbox grid: checked sends 1600 + option, unchecked 1700 + option.
-    const int gridWidth = labelWidth + sliderWidth + valueWidth + 2 * buttonsSpace;
     const int cellWidth =
-        (gridWidth - (UserData::ATMOPT_TOGGLE_COLUMNS - 1) * buttonsSpace) / UserData::ATMOPT_TOGGLE_COLUMNS;
+        (menuWidth - (UserData::ATMOPT_TOGGLE_COLUMNS - 1) * buttonsSpace) / UserData::ATMOPT_TOGGLE_COLUMNS;
     for (int t = 0; t < toggleCount; ++t)
     {
         const int option = UserData::ATMOPT_SLIDER_COUNT + t;
         const int x = (t % UserData::ATMOPT_TOGGLE_COLUMNS) * (cellWidth + buttonsSpace);
-        const int y = (UserData::ATMOPT_SLIDER_COUNT + 3 + t / UserData::ATMOPT_TOGGLE_COLUMNS) * rowHeight;
+        const int y = (firstToggleRow + t / UserData::ATMOPT_TOGGLE_COLUMNS) * rowHeight;
 
         btn.tileset_down = 19;
         btn.tileset_up = 18;
@@ -332,56 +295,17 @@ bool NC_STACK_ypaworld::CreateAtmosphereControls()
         if (!_GameShell->atmosphere_button->Add(&btn))
             return false;
 
-        btn.tileset_down = 16;
-        btn.tileset_up = 16;
-        btn.field_3A = 16;
-        btn.button_type = NC_STACK_button::TYPE_CAPTION;
-        btn.xpos = x + checkBoxWidth + buttonsSpace;
-        btn.width = cellWidth - checkBoxWidth - buttonsSpace;
-        btn.caption = toggleLabels[t];
-        btn.caption2.clear();
-        btn.downCode = 0;
-        btn.upCode = 0;
-        btn.button_id = 1500 + option;
-        btn.flags = NC_STACK_button::FLAG_TEXT;
-        btn.txt_r = _iniColors[60].r;
-        btn.txt_g = _iniColors[60].g;
-        btn.txt_b = _iniColors[60].b;
-        if (!_GameShell->atmosphere_button->Add(&btn))
+        if (!addCaption(1500 + option, x + checkBoxWidth + buttonsSpace, y, cellWidth - checkBoxWidth - buttonsSpace,
+                        toggleLabels[t], NC_STACK_button::FLAG_TEXT, 60))
             return false;
     }
 
-    int buttonWidth = (menuWidth - 2 * buttonsSpace) / 3;
-    btn.tileset_down = 19;
-    btn.tileset_up = 18;
-    btn.field_3A = 30;
-    btn.button_type = NC_STACK_button::TYPE_BUTTON;
-    btn.ypos = buttonY;
-    btn.width = buttonWidth;
-    btn.flags = NC_STACK_button::FLAG_BORDER | NC_STACK_button::FLAG_CENTER | NC_STACK_button::FLAG_TEXT;
-    btn.txt_r = _iniColors[68].r;
-    btn.txt_g = _iniColors[68].g;
-    btn.txt_b = _iniColors[68].b;
-
-    btn.xpos = 0;
-    btn.caption = Locale::Text::OpenUA(Locale::OUA_SAVE_SETTINGS);
-    btn.upCode = 1450;
-    btn.button_id = 1450;
-    if (!_GameShell->atmosphere_button->Add(&btn))
-        return false;
-
-    btn.xpos = buttonWidth + buttonsSpace;
-    btn.caption = Locale::Text::OpenUA(Locale::OUA_SAVE_PRESET);
-    btn.upCode = 1453;
-    btn.button_id = 1453;
-    if (!_GameShell->atmosphere_button->Add(&btn))
-        return false;
-
-    btn.xpos = 2 * (buttonWidth + buttonsSpace);
-    btn.caption = Locale::Text::Common(Locale::CMN_CANCEL);
-    btn.upCode = 1452;
-    btn.button_id = 1452;
-    if (!_GameShell->atmosphere_button->Add(&btn))
+    const int buttonWidth = (menuWidth - 2 * buttonsSpace) / 3;
+    if (!addButton(1450, 0, buttonY, buttonWidth, Locale::Text::OpenUA(Locale::OUA_SAVE_SETTINGS), 1450) ||
+        !addButton(1453, buttonWidth + buttonsSpace, buttonY, buttonWidth,
+                   Locale::Text::OpenUA(Locale::OUA_SAVE_PRESET), 1453) ||
+        !addButton(1452, 2 * (buttonWidth + buttonsSpace), buttonY, buttonWidth,
+                   Locale::Text::Common(Locale::CMN_CANCEL), 1452))
         return false;
 
     _GameShell->atmosphere_button->HideScreen();
