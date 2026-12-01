@@ -1296,7 +1296,7 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     else if ( ParseTracerParam(parser, p1, p2, _wpn->tracer, "tracer_") )
     {
     }
-    else if ( ParseDecorationFXParam(parser, p1, p2, _wpn->decoration_fx) )
+    else if ( ParseParticleFXParam(parser, p1, p2, _wpn->particle_fx) )
     {
     }
     else if ( !StriCmp(p1, "type_icon") )

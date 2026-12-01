@@ -2,6 +2,7 @@
 #ifndef  YWINT_H_INCLUDED
 #define YWINT_H_INCLUDED
 
+#include <string>
 #include <vector>
 
 namespace World { struct TVisualTint; }
@@ -52,6 +53,7 @@ int yw_loadSky(NC_STACK_ypaworld *yw, const std::string &skyname);
 
 
 void listLocaleDir(UserData *usr, const char *dirname);
+std::string RendererNotice();
 
 
 

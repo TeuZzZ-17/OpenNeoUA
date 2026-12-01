@@ -13,9 +13,9 @@ bool ypabact_IsDamagedFXSystemDisabled(const NC_STACK_ypabact *bact)
            bact->_damaged_fx.threshold.value <= 0.0f;
 }
 
-bool ypabact_CanSpawnDecorationFX(NC_STACK_ypabact *bact)
+bool ypabact_CanSpawnParticleFX(NC_STACK_ypabact *bact)
 {
-    // OpenNeoUA invisible: cloaked stealth units spawn no visible/audible decoration FX.
+    // OpenNeoUA invisible: cloaked stealth units spawn no visible/audible particle FX.
     return bact &&
            !bact->IsInvisibleUnrevealed() &&
            bact->getBACT_pWorld() &&
@@ -915,28 +915,32 @@ void ypabact_SpawnDamagedFXEvent(NC_STACK_ypabact *bact)
     }
 }
 
-vec3d ypabact_BuildRandomLocalDecorationFXOffset(float radius)
+static vec3d ypabact_BuildRandomParticleFXOffset(NC_STACK_ypabact *bact,
+                                               const World::TAbsoluteOrPercent &randomMaxOffset)
 {
-    if ( radius <= 0.0 )
+    if ( !randomMaxOffset.defined || randomMaxOffset.value <= 0.0f )
         return vec3d(0.0, 0.0, 0.0);
 
+    if ( randomMaxOffset.percent )
+    {
+        vec3d sampled;
+        if ( ypabact_BuildAttachedFXOffset(bact, randomMaxOffset, &sampled) )
+            return sampled;
+        return vec3d(0.0, 0.0, 0.0);
+    }
+
+    const float radius = randomMaxOffset.value;
     vec3d localOffset;
-    localOffset.x = (((float)rand() / (float)RAND_MAX) * 2.0 - 1.0) * radius;
-    localOffset.y = (((float)rand() / (float)RAND_MAX) * 2.0 - 1.0) * radius;
-    localOffset.z = (((float)rand() / (float)RAND_MAX) * 2.0 - 1.0) * radius;
+    localOffset.x = (((float)rand() / (float)RAND_MAX) * 2.0f - 1.0f) * radius;
+    localOffset.y = (((float)rand() / (float)RAND_MAX) * 2.0f - 1.0f) * radius;
+    localOffset.z = (((float)rand() / (float)RAND_MAX) * 2.0f - 1.0f) * radius;
     return localOffset;
 }
 
-bool ypabact_GetDecorationFXSpawnCount(const World::TDecorationFXConfig &config, int &spawnCount)
+static void ypabact_SpawnPeriodicParticleFXEvent(NC_STACK_ypabact *bact,
+                                                 const World::TParticleFXConfig &config)
 {
-    return ypabact_GetRandomFXSpawnCount(config.count_min, config.count_max, spawnCount);
-}
-
-void ypabact_SpawnDecorationFXEvent(NC_STACK_ypabact *bact)
-{
-    if ( !bact || (bact->_decoration_fx.vp <= 0 &&
-                    bact->_decoration_fx.mesh3ds.empty() &&
-                    bact->_decoration_fx.basePath.empty()) )
+    if ( !bact || !config.HasVisual() )
         return;
 
     NC_STACK_ypaworld *world = bact->getBACT_pWorld();
@@ -944,37 +948,34 @@ void ypabact_SpawnDecorationFXEvent(NC_STACK_ypabact *bact)
         return;
 
     int spawnCount = 0;
-    if ( !ypabact_GetDecorationFXSpawnCount(bact->_decoration_fx, spawnCount) )
+    if ( !ypabact_GetRandomFXSpawnCount(config.count_min, config.count_max, spawnCount) )
         return;
+
+    const int minDur = config.has_duration && config.duration_min > 0 ? config.duration_min : 1000;
+    const int maxDur = config.has_duration && config.duration_max > 0 ? std::max(minDur, config.duration_max) : minDur;
 
     for (int i = 0; i < spawnCount; i++)
     {
-        // Vehicle decoration FX visually belong to the moving owner.
-        // Spawn them through the attached transient VP path so smoke/spores/glitches
-        // follow mobile vehicles instead of being left behind in world-space.
-        //
-        // This render path also avoids clamping to the coarse sector height, so it
-        // preserves the old slope fix used by damaged/debuff FX and prevents random
-        // decoration VPs from popping above the unit on hills.
-        vec3d localOffset = bact->_decoration_fx.offset + ypabact_BuildRandomLocalDecorationFXOffset(bact->_decoration_fx.random_pos);
-        world->SpawnAttachedTransientVP(bact->_decoration_fx.vp,
+        const int lifeTime = maxDur > minDur ? World::RandomIntRangeInclusive(minDur, maxDur) : minDur;
+        const vec3d localOffset = config.offset + ypabact_BuildRandomParticleFXOffset(bact, config.random_max_offset);
+        world->SpawnAttachedTransientVP(config.vp,
                                         bact,
                                         localOffset,
-                                        bact->_decoration_fx.duration > 0 ? bact->_decoration_fx.duration : 1000,
+                                        lifeTime,
                                         1.0,
                                         true,
-                                        bact->_decoration_fx.tint,
-                                        bact->_decoration_fx.scale,
-                                        bact->_decoration_fx.spin,
+                                        config.tint,
+                                        config.scale,
+                                        config.spin,
                                         false,
                                         vec3d(0.0, 0.0, 0.0),
                                         true,
-                                        NC_STACK_ypaworld::TTransientVPParticleControls(bact->_decoration_fx),
+                                        NC_STACK_ypaworld::TTransientVPParticleControls(config),
                                         true,
-                                        bact->_decoration_fx.fade_in,
-                                        bact->_decoration_fx.fade_out,
-                                        bact->_decoration_fx.mesh3ds,
-                                        bact->_decoration_fx.basePath);
+                                        config.fade_in,
+                                        config.fade_out,
+                                        config.mesh3ds,
+                                        config.basePath);
     }
 }
 
@@ -1073,7 +1074,7 @@ void ypabact_UpdateEnergyStatusFXProfile(NC_STACK_ypabact *bact,
                                                 bool plusSymbol,
                                                 int32_t &nextTime)
 {
-    if ( !active || !config.IsEnabled() || !ypabact_CanSpawnDecorationFX(bact) )
+    if ( !active || !config.IsEnabled() || !ypabact_CanSpawnParticleFX(bact) )
     {
         nextTime = 0;
         return;
@@ -1114,60 +1115,115 @@ void NC_STACK_ypabact::UpdateEnergyStatusFX(update_msg *)
                                         _drain_fx_next_time);
 }
 
-void NC_STACK_ypabact::UpdateDecorationFX(update_msg *)
+const World::TParticleFXConfig *NC_STACK_ypabact::GetParticleFXConfig() const
 {
-    if ( !ypabact_CanSpawnDecorationFX(this) ||
-         (_decoration_fx.vp <= 0 && _decoration_fx.mesh3ds.empty() &&
-          _decoration_fx.basePath.empty()) )
+    if ( !_world || !_vehicleID )
+        return nullptr;
+
+    if ( _bact_type == BACT_TYPES_MISSLE )
     {
-        _decoration_fx_next_time = 0;
+        if ( (size_t)_vehicleID < _world->_weaponProtos.size() )
+            return &_world->_weaponProtos[_vehicleID].particle_fx;
+        return nullptr;
+    }
+
+    if ( (size_t)_vehicleID < _world->_vhclProtos.size() )
+        return &_world->_vhclProtos[_vehicleID].particle_fx;
+    return nullptr;
+}
+
+void NC_STACK_ypabact::UpdateParticleFX(update_msg *)
+{
+    const World::TParticleFXConfig *cfg = GetParticleFXConfig();
+    if ( !cfg || !cfg->enabled || cfg->mode == World::TParticleFXConfig::MODE_NONE ||
+         !cfg->HasVisual() || !ypabact_CanSpawnParticleFX(this) )
+    {
+        _particle_fx_next_time = 0;
         if ( _world )
-            _world->RemoveTransientVP(_decoration_fx_persistent_id,
-                                      _decoration_fx.fade_out,
-                                      _decoration_fx.vp_trail_fade_out);
-        _decoration_fx_persistent_id = 0;
+        {
+            if ( _particle_fx_persistent_id > 0 )
+                _world->RemoveTransientVP(_particle_fx_persistent_id,
+                                          cfg ? cfg->fade_out : 0,
+                                          cfg ? cfg->vp_trail_fade_out : 0);
+            if ( _particle_fx_emitter_id > 0 )
+                _world->StopEntityParticleFX(_particle_fx_emitter_id);
+        }
+        _particle_fx_persistent_id = 0;
+        _particle_fx_emitter_id = 0;
         return;
     }
 
-    if ( _decoration_fx.mode == World::DECORATION_FX_PERSISTENT )
+    if ( cfg->mode == World::TParticleFXConfig::MODE_PERSISTENT )
     {
-        _decoration_fx_next_time = 0;
-
-        if ( !_world->HasTransientVP(_decoration_fx_persistent_id) )
+        _particle_fx_next_time = 0;
+        if ( _particle_fx_emitter_id > 0 )
         {
-            _decoration_fx_persistent_id =
-                _world->SpawnAttachedTransientVP(_decoration_fx.vp,
+            _world->StopEntityParticleFX(_particle_fx_emitter_id);
+            _particle_fx_emitter_id = 0;
+        }
+
+        if ( !_world->HasTransientVP(_particle_fx_persistent_id) )
+        {
+            _particle_fx_persistent_id =
+                _world->SpawnAttachedTransientVP(cfg->vp,
                                                  this,
-                                                 _decoration_fx.offset,
+                                                 cfg->offset,
                                                  0,
                                                  1.0,
                                                  true,
-                                                 _decoration_fx.tint,
-                                                 _decoration_fx.scale,
-                                                 _decoration_fx.spin,
+                                                 cfg->tint,
+                                                 cfg->scale,
+                                                 cfg->spin,
                                                  false,
                                                  vec3d(0.0, 0.0, 0.0),
                                                  true,
-                                                 NC_STACK_ypaworld::TTransientVPParticleControls(_decoration_fx),
+                                                 NC_STACK_ypaworld::TTransientVPParticleControls(*cfg),
                                                  true,
-                                                 _decoration_fx.fade_in,
-                                                 _decoration_fx.fade_out,
-                                                 _decoration_fx.mesh3ds,
-                                                 _decoration_fx.basePath);
+                                                 cfg->fade_in,
+                                                 cfg->fade_out,
+                                                 cfg->mesh3ds,
+                                                 cfg->basePath);
         }
-
         return;
     }
 
-    _world->RemoveTransientVP(_decoration_fx_persistent_id,
-                              _decoration_fx.fade_out,
-                              _decoration_fx.vp_trail_fade_out);
-    _decoration_fx_persistent_id = 0;
+    if ( _particle_fx_persistent_id > 0 )
+    {
+        _world->RemoveTransientVP(_particle_fx_persistent_id,
+                                  cfg->fade_out,
+                                  cfg->vp_trail_fade_out);
+        _particle_fx_persistent_id = 0;
+    }
 
-    if ( !_world->UpdateRandomFXTimer(_decoration_fx.interval_min, _decoration_fx.interval_max, _decoration_fx_next_time) )
+    if ( cfg->mode == World::TParticleFXConfig::MODE_RISE )
+    {
+        _particle_fx_next_time = 0;
+        World::GroundDecalSmoke::Emitter *emitter = _world->FindEntityParticleFX(_particle_fx_emitter_id);
+        if ( !emitter )
+        {
+            _particle_fx_emitter_id = _world->StartUnitParticleFX(this, *cfg);
+            return;
+        }
+
+        World::GroundDecalSmoke::TrailSample sample;
+        sample.time = _world->_timeStamp;
+        sample.pos = _position;
+        sample.rot = _rotation;
+        World::GroundDecalSmoke::PushTrailSample(*emitter, sample);
+        return;
+    }
+
+    // MODE_PERIODIC
+    if ( _particle_fx_emitter_id > 0 )
+    {
+        _world->StopEntityParticleFX(_particle_fx_emitter_id);
+        _particle_fx_emitter_id = 0;
+    }
+
+    if ( !_world->UpdateRandomFXTimer(cfg->interval_min, cfg->interval_max, _particle_fx_next_time) )
         return;
 
-    ypabact_SpawnDecorationFXEvent(this);
+    ypabact_SpawnPeriodicParticleFXEvent(this, *cfg);
 }
 
 bool ypabact_GetPlasmaFactionTint(NC_STACK_ypabact *bact,

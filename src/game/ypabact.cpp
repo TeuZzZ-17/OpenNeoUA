@@ -491,9 +491,9 @@ NC_STACK_ypabact::NC_STACK_ypabact()
     _vp_trail_tint = World::TVisualTint();
     _vp_trail_spin_strength = vec3d(0.0, 0.0, 0.0);
     ypabact_ResetDamagedFX(this);
-    _decoration_fx = World::TDecorationFXConfig();
-    _decoration_fx_next_time = 0;
-    _decoration_fx_persistent_id = 0;
+    _particle_fx_next_time = 0;
+    _particle_fx_persistent_id = 0;
+    _particle_fx_emitter_id = 0;
     _damaged_force_malus = 0.0;
     _damaged_maxrot_malus = 0.0;
     _damaged_mgun_shot_time_malus = 0.0;
@@ -712,9 +712,9 @@ size_t NC_STACK_ypabact::Init(IDVList &stak)
     _vp_trail_scale = vec3d(1.0, 1.0, 1.0);
     _vp_trail_tint = World::TVisualTint();
     _vp_trail_spin_strength = vec3d(0.0, 0.0, 0.0);
-    _decoration_fx = World::TDecorationFXConfig();
-    _decoration_fx_next_time = 0;
-    _decoration_fx_persistent_id = 0;
+    _particle_fx_next_time = 0;
+    _particle_fx_persistent_id = 0;
+    _particle_fx_emitter_id = 0;
     _damaged_force_malus = 0.0;
     _damaged_maxrot_malus = 0.0;
     _damaged_mgun_shot_time_malus = 0.0;
@@ -1067,6 +1067,9 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
                 }
 
                 gunObj->_owner = _owner;
+                // A Mimic tints everything mounted on it with its own mimic_tint.
+                if ( _mimic_disguise_vehicleID && _vehicleID < _world->_vhclProtos.size() )
+                    gunObj->_vp_tint.ApplyTarget(_world->_vhclProtos[_vehicleID].mimic_tint);
                 gunObj->InheritActiveDebuffFromParent(this);
                 gunObj->_commandID = dword_5B1128++;
                 gunObj->_host_station = nullptr;
@@ -1124,6 +1127,9 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
         {
             gunObj->_scale_time = std::max(1, _scale_time);
             gunObj->_scale = _scale;
+            // The gun's own CREATE update never sets the flag, and without it the
+            // renderer ignores _scale: the gun would show full size on a tiny carrier.
+            gunObj->_status_flg |= BACT_STFLAG_SCALE;
         }
 
         bact_arg80 posArg;
@@ -1587,7 +1593,7 @@ void NC_STACK_ypabact::Update(update_msg *arg)
     UpdateActiveDebuff(arg);
     UpdateActiveBuff(arg);
     UpdateDamageFX(arg);
-    UpdateDecorationFX(arg);
+    UpdateParticleFX(arg);
     UpdateCarrierSpawn(arg);
     UpdateRadialShot(arg);
     UpdateOrbiters(arg);
@@ -1803,17 +1809,8 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
     // debuff deliberately overrides any previous authored/Black-Sect hue instead of
     // multiplying into it. Alpha still composes multiplicatively. Prototype and
     // _vp_tint state remain untouched, so expiration restores the exact prior look.
-    if ( _active_debuff.active && !_active_debuff.target_tint.IsNeutral() )
-    {
-        if ( _active_debuff.target_tint.ColorizesRGB() )
-        {
-            effectiveTint.r = _active_debuff.target_tint.r;
-            effectiveTint.g = _active_debuff.target_tint.g;
-            effectiveTint.b = _active_debuff.target_tint.b;
-        }
-        effectiveTint.a *= _active_debuff.target_tint.a;
-        effectiveTint.Clamp();
-    }
+    if ( _active_debuff.active )
+        effectiveTint.ApplyTarget(_active_debuff.target_tint);
 
     // OpenNeoUA Orbiter fade-in (render-only, 1 = unchanged for every other unit).
     effectiveTint.a *= GetRenderFadeAlpha();
@@ -2519,6 +2516,9 @@ void NC_STACK_ypabact::CreationTimeUpdate(update_msg *arg)
     // disable_genesis = 1: no scale-in, the creation phase is over on the first update.
     if ( DisableCreationGenesis() )
         _scale_time = 0;
+    // Every spawn path only sets the remaining time: the first update records the whole length.
+    if ( _scale_time > _genesis_total_time )
+        _genesis_total_time = _scale_time;
     _scale_time -= arg->frameTime;
 
     float v30 = arg->frameTime / 1000.0;
@@ -2530,14 +2530,15 @@ void NC_STACK_ypabact::CreationTimeUpdate(update_msg *arg)
         if ( _scale_time < 0 )
             _scale = vec3d(1.0);
         else
-            _scale = vec3d( GenesisScaleCurve / ((float)_scale_time / 1000.0 + GenesisScaleCurve) + GenesisScaleBase );
+            _scale = vec3d( GenesisScale(_scale_time, _genesis_total_time) );
 
         // A mounted gun turns with its carrier (UpdateUnitGuns), not with its own spin.
         if ( !(_isUnitGunChild && _parent && _parent->_status == BACT_STATUS_CREATE) )
-            _rotation = mat3x3::RotateY( 2.5 / _scale.x * v30 ) * _rotation;
+            _rotation = mat3x3::RotateY( 2.5 / std::max<double>(_scale.x, GenesisSpinMinScale) * v30 ) * _rotation;
     }
     else
     {
+        _genesis_total_time = 0;
         setState_msg v25;
         v25.newStatus = BACT_STATUS_NORMAL;
         v25.setFlags = 0;
@@ -2876,7 +2877,7 @@ void NC_STACK_ypabact::NetUpdate(update_msg *upd)
     UpdateActiveDebuff(upd);
     UpdateActiveBuff(upd);
     UpdateDamageFX(upd);
-    UpdateDecorationFX(upd);
+    UpdateParticleFX(upd);
     UpdateEnergyStatusFX(upd);
 
     ypabact_func117(upd);

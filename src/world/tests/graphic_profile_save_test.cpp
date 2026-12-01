@@ -48,6 +48,17 @@ int main(int argc, char **argv)
     reopened.DetectMatchingGraphicProfile();
     check(reopened.atmosphereGraphicProfileName == "Limits and theme", "limits and atmosphere round trip");
     check(user.atmosphereSavedValues == snapshot, "save preserves the menu cancel snapshot");
+    check(user.GraphicProfileExists("night MISSION") && !user.GraphicProfileExists("nope"), "exists check ignores case");
+    user.atmosphereValues[UserData::ATMOPT_EXPOSURE] = 77;
+    check(user.SaveGraphicProfile("night mission", &error, true), "overwrite allowed when requested");
+    reopened.atmosphereValues = user.atmosphereValues;
+    reopened.RefreshGraphicProfiles();
+    reopened.DetectMatchingGraphicProfile();
+    check(reopened.atmosphereGraphicProfileName == "Night Mission", "overwrite replaced the stored values");
+    check(reopened.SaveGraphicProfile("Alpha Twin", &error), "save alphabetically earlier twin");
+    reopened.atmosphereGraphicProfileName = "Night Mission";
+    reopened.DetectMatchingGraphicProfile();
+    check(reopened.atmosphereGraphicProfileName == "Night Mission", "selected preset wins over earlier alphabetical twin");
     auto legacy = uaOpenFile("data:Scripts/Graphic_Profiles/Legacy.txt", "w");
     legacy.puts("gfx.palette_filter = Standard\n");
     legacy.close();

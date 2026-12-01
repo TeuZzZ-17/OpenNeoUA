@@ -359,6 +359,14 @@ void NC_STACK_ypabact::AI_layer2(update_msg *arg)
             _search_time1 = _clock;
 
             NC_STACK_ypabact *enemy = GetSectorTarget(_cellId);
+
+            // A connected laser stays on the unit it is fighting: swapping would
+            // reset the tick ramp, which is the whole strength of the weapon.
+            NC_STACK_ypabact *fightUnit =
+                _secndTtype == BACT_TGT_TYPE_UNIT ? _secndT.pbact :
+                (_primTtype == BACT_TGT_TYPE_UNIT ? _primT.pbact : nullptr);
+            const bool laserHold = ypabact_IsAILaserHoldingUnit(this, fightUnit);
+
             if ( enemy )
             {
                 if ( enemy->_bact_type != BACT_TYPES_ROBO && IsParentMyRobo() && _host_station == wee && enemy->_commandID != _fe_cmdID && _clock - _fe_time > 45000 )
@@ -395,7 +403,7 @@ void NC_STACK_ypabact::AI_layer2(update_msg *arg)
                       _secndTtype == BACT_TGT_TYPE_CELL ||
                       _secndTtype == BACT_TGT_TYPE_FRMT) ) )
             {
-                if ( enemy )
+                if ( enemy && !(laserHold && enemy != fightUnit) )
                 {
                     _secndT_cmdID = enemy->_commandID;
 
@@ -451,7 +459,7 @@ void NC_STACK_ypabact::AI_layer2(update_msg *arg)
             }
             else if ( _secndTtype == BACT_TGT_TYPE_UNIT && _secndT.pbact &&
                       _aggr >= 50 && !(_status_flg & BACT_STFLAG_ESCAPE) &&
-                      enemy && enemy != _secndT.pbact )
+                      enemy && enemy != _secndT.pbact && !laserHold )
             {
                 const bool enemyTargetingMe =
                     (enemy->_secndTtype == BACT_TGT_TYPE_UNIT && enemy->_secndT.pbact == this) ||
@@ -1187,11 +1195,23 @@ void NC_STACK_ypabact::FightWithBact(bact_arg75 *arg)
         float foeDistance = ( foePos->XZ() - _position.XZ() ).length();
         bool kamikazeArmed = ypabact_IsKamikazeArmed(this);
 
+        // Connected laser: the fly-away retreat would turn the nose and break
+        // the beam, so it waits until the unit is really on top of the target.
+        // ATTACK keeps tanks standing still while they burn.
+        const bool laserHold =
+            !(_status_flg & BACT_STFLAG_APPROACH) &&
+            ypabact_IsAILaserHoldingUnit(this, arg->target.pbact) &&
+            foeDistance >= GetCollisionBroadRadius() + arg->target.pbact->GetCollisionBroadRadius();
+
         if ( kamikazeArmed )
         {
             _status_flg &= ~BACT_STFLAG_APPROACH;
             _status_flg |= BACT_STFLAG_ATTACK;
             _target_vec = *foePos - _position;
+        }
+        else if ( laserHold )
+        {
+            _status_flg |= BACT_STFLAG_ATTACK;
         }
         else if ( _unifiedAICombatDistance )
         {

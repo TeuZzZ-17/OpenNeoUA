@@ -84,10 +84,11 @@ bool ParseNumWeaponsRange(const std::string &value,
 bool ParseMimicEnergyCostRange(const std::string &value,
                                int &minCost,
                                int &maxCost);
-bool ParseDecorationFXParam(ScriptParser::Parser &parser,
-                            const std::string &p1,
-                            const std::string &p2,
-                            World::TDecorationFXConfig &config);
+// Unified particle_fx_* keys for Vehicles, Weapons and Buildings.
+bool ParseParticleFXParam(ScriptParser::Parser &parser,
+                          const std::string &p1,
+                          const std::string &p2,
+                          World::TParticleFXConfig &config);
 bool ParseTintParam(ScriptParser::Parser &parser,
                     const std::string &paramName,
                     const std::string &p1,

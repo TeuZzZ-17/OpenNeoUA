@@ -719,9 +719,11 @@ public:
         // On/off options: checkboxes in a grid under the sliders (value 0 or 1).
         ATMOPT_VIDEO_FILTER_MODE = ATMOPT_SLIDER_COUNT,
         ATMOPT_DYNAMIC_LIGHTS,
+        ATMOPT_MIPMAPS,
+        ATMOPT_ANTIALIAS,
         ATMOPT_COUNT
     };
-    static constexpr int ATMOPT_TOGGLE_COLUMNS = 2;
+    static constexpr int ATMOPT_TOGGLE_COLUMNS = 4;
 
     struct TGraphicProfile
     {
@@ -1109,7 +1111,8 @@ public:
     void RefreshGraphicProfiles();
     void DetectMatchingGraphicProfile();
     void CycleGraphicProfile();
-    bool SaveGraphicProfile(const std::string &name, std::string *error);
+    bool GraphicProfileExists(const std::string &name);
+    bool SaveGraphicProfile(const std::string &name, std::string *error, bool overwrite = false);
     void HandleGraphicPresetDialog(TInputState *input);
     bool ApplyGraphicProfile(const TGraphicProfile &profile);
     void UpdateGraphicProfileText();
@@ -1281,9 +1284,10 @@ struct cellArea
     // used by gates, tech upgrades and super-items while remaining neutral for
     // ordinary sectors.
     World::TVisualTint BuildingTint;
-    World::TDecorationFXConfig DecorationFX;
-    int32_t DecorationFXNextTime = 0;
-    int32_t DecorationFXPersistentId = 0;
+    int32_t ParticleFXProtoId = -1;
+    int32_t ParticleFXNextTime = 0;
+    int32_t ParticleFXPersistentId = 0;
+    int32_t ParticleFXEmitterId = 0;
     uint8_t view_mask = 0; // Who can view this sector (mask)
     uint8_t UnhideMask = 0; // Who can unhide other fractions (mask)
 
@@ -2717,7 +2721,7 @@ public:
     // surface type; -1 when the set has none.
     int FindPlainGroundSecType(uint8_t surfaceType);
     void BuildingConstructUpdate(int dtime);
-    void BuildingDecorationFXUpdate();
+    void BuildingParticleFXUpdate();
     bool IsAnyBuildingProcess(int owner) const;
 
     void debug_info_draw(TInputState *inpt);
@@ -2941,7 +2945,7 @@ public:
           scale(1.0, 1.0, 1.0), lifetimeScale(1.0f),
           fadeIn(0), fadeOut(0)
         {}
-        explicit TTransientVPParticleControls(const World::TDecorationFXConfig &config)
+        explicit TTransientVPParticleControls(const World::TParticleFXConfig &config)
         : enabled(true), tintAlphaAffectsAdditive(true), tint(config.vp_trail_tint),
           scale(config.vp_trail_scale.x, config.vp_trail_scale.y, 1.0f),
           lifetimeScale(config.vp_trail_scale.z),
@@ -2969,6 +2973,12 @@ public:
                                World::BuildingPiece building = {});
     void RenderGroundDecalSmoke(baseRender_msg *arg);
     void ClearGroundDecalSmoke();
+    // OpenNeoUA entity particle_fx: rise puffs for vehicles, weapons and buildings.
+    World::GroundDecalSmoke::Emitter *FindEntityParticleFX(int32_t emitterId);
+    void StopEntityParticleFX(int32_t emitterId);
+    int32_t StartUnitParticleFX(NC_STACK_ypabact *unit, const World::TParticleFXConfig &config);
+    int32_t StartBuildingParticleFX(const vec3d &pos, float radius, uint32_t seed,
+                                    const World::TParticleFXConfig &config);
 
     // OpenNeoUA custom: terrain craters (world/terraincrater.cpp).
     // ring: sectors around position (1 = the 3x3 block).
@@ -3019,7 +3029,12 @@ public:
     int32_t SpawnRandomizedTransientVP(int32_t modelId, const vec3d &ownerPos, float randomPos, const World::TVisualTint &tint = World::TVisualTint(), int32_t lifeTime = 1000, float scale = 1.0, const vec3d &offset = vec3d(0.0, 0.0, 0.0), const vec3d &axisScale = vec3d(1.0, 1.0, 1.0), const vec3d &spin = vec3d(0.0, 0.0, 0.0), const TTransientVPParticleControls &particleControls = TTransientVPParticleControls(), int32_t fadeIn = 0, int32_t fadeOut = 0, const std::string &external3dsPath = std::string(), const std::string &externalBasePath = std::string());
     bool HasTransientVP(int32_t id) const;
     void RemoveTransientVP(int32_t id, int32_t fadeOut = 0, int32_t particleFadeOut = 0);
-    void UpdateDecorationFX(const World::TDecorationFXConfig &config, int32_t &nextTime, const vec3d &ownerPos, int32_t *persistentId = nullptr);
+    void UpdateBuildingParticleFX(const World::TParticleFXConfig &config,
+                                  int32_t &nextTime,
+                                  const vec3d &ownerPos,
+                                  uint32_t ownerSeed,
+                                  int32_t *persistentId = nullptr,
+                                  int32_t *emitterId = nullptr);
     void NoteUserDamageHover(NC_STACK_ypabact *attacker, NC_STACK_ypabact *target);
     std::vector<NC_STACK_ypabact *> GetUserDamageHoverTargets();
     void ClearUserDamageHoverTarget(NC_STACK_ypabact *target);
@@ -3333,6 +3348,8 @@ public:
     World::Crater::State _terrainCraters;
     std::map<std::string, NC_STACK_bitmap *> _groundDecalTextures;
     std::vector<World::GroundDecalSmoke::Emitter> _groundDecalSmoke;
+    std::vector<World::GroundDecalSmoke::Emitter> _unitParticleFX;
+    int32_t _nextParticleEmitterId = 1;
     std::map<std::string, NC_STACK_base *> _sharedExternalMeshes;
     std::map<std::string, NC_STACK_base *> _sharedExternalBases;
     std::vector<TProceduralEnergyFX> _proceduralEnergyFX;

@@ -362,6 +362,8 @@ struct TFrameEffects
 {
     float ShadowDistance = 0.0f;     // gfx.shadow_distance: reach from the camera (0 = off)
     float BloomStrength = 0.0f;      // gfx.bloom: glow strength 0.0..1.0 (0 = off)
+    bool Mipmaps = false;            // gfx.mipmaps: mipmaps and anisotropic filtering on world textures
+    bool Antialias = false;          // gfx.antialias: FXAA over the finished world image
     vec3d ShadowDirection;           // world: the way the shadow-casting light travels (y grows downwards)
     mat3x3 WorldToView;              // camera rotation (CalcSclRot of the view point)
     vec3d ViewPos;                   // camera position in the world
@@ -863,6 +865,7 @@ protected:
     void DrawSunShadowCasters();
     void DrawSunShadowPass();
     void DrawBloomPass();
+    void DrawAntialiasPass();
 
 
 public:
@@ -1032,6 +1035,7 @@ protected:
     GPU::ProgramId _bloomDownProg = 0;
     GPU::ProgramId _bloomBlurProg = 0;
     GPU::ProgramId _bloomComposeProg = 0;
+    GPU::ProgramId _antialiasProg = 0;
     GPU::TextureId _skyDepthTex = 0;          // depth after the sky: where the sky is
     Common::Point _skyDepthTexSize;
     GPU::TextureId _shadowMapTex = 0;         // depth of the casters seen from the light
@@ -1049,6 +1053,8 @@ protected:
     Common::Point _bloomHalfSize;
     GPU::TextureId _bloomQuarterTex[2] = {0, 0};
     Common::Point _bloomQuarterSize[2];
+    GPU::TextureId _antialiasSourceTex = 0;   // the finished world image FXAA reads
+    Common::Point _antialiasSourceSize;
 
     GfxStates _states;
     GfxStates _lastStates;

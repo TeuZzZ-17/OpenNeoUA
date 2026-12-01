@@ -100,8 +100,8 @@ public:
 
     struct button_66arg
     {
-        int butID;
-        int field_4;
+        int butID = 0;
+        int field_4 = 0;
     };
 
     struct button_arg76

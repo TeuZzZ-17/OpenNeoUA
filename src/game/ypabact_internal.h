@@ -269,9 +269,6 @@ bool ypabact_GetRandomFXSpawnCount(int configuredMin, int configuredMax, int &sp
 void ypabact_ShuffleDamagedVisuals(std::vector<TDamagedVisualRef> &visuals);
 void ypabact_SpawnSingleDamagedFX(NC_STACK_ypabact *bact, NC_STACK_ypaworld *world, const TDamagedVisualRef &visual);
 void ypabact_SpawnDamagedFXEvent(NC_STACK_ypabact *bact);
-vec3d ypabact_BuildRandomLocalDecorationFXOffset(float radius);
-bool ypabact_GetDecorationFXSpawnCount(const World::TDecorationFXConfig &config, int &spawnCount);
-void ypabact_SpawnDecorationFXEvent(NC_STACK_ypabact *bact);
 void ypabact_SpawnEnergyStatusFXEvent(NC_STACK_ypabact *bact, const World::EnergyFX::Config &config, bool plusSymbol);
 void ypabact_UpdateEnergyStatusFXProfile(NC_STACK_ypabact *bact, bool active, const World::EnergyFX::Config &config, bool plusSymbol, int32_t &nextTime);
 bool ypabact_IsBlastPushGroundAlignedUnit(NC_STACK_ypabact *unit);
@@ -325,6 +322,7 @@ int ypabact_SelectAIPrimaryWeaponSlot(NC_STACK_ypabact *bact, NC_STACK_ypabact *
 int ypabact_GetActiveAILaserWeaponSlot(NC_STACK_ypabact *bact, int *outSourceSlot);
 int ypabact_SelectAIPrimaryWeaponSlotWithLaserHold(NC_STACK_ypabact *bact, NC_STACK_ypabact *target, int *outSourceSlot);
 bool ypabact_HasActiveAILaserSectorFocus(const NC_STACK_ypabact *bact);
+bool ypabact_IsAILaserHoldingUnit(const NC_STACK_ypabact *bact, const NC_STACK_ypabact *target);
 int ypabact_GetCurrentPrimaryWeaponSourceSlot(NC_STACK_ypabact *bact);
 bool ypabact_IsHomingBombWeapon(const World::TWeapProto &wproto);
 bool ypabact_UsesMissileTargeting(const World::TWeapProto &wproto);

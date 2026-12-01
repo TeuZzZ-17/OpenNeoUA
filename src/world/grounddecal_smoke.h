@@ -5,15 +5,30 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 #include "building_piece.h"
 #include "protos.h"
 #include "common/vectors.h"
+#include "common/matrix.h"
 
 namespace World
 {
 namespace GroundDecalSmoke
 {
+
+// Where the unit of a vehicle particle_fx emitter was at one moment.
+struct TrailSample
+{
+    int32_t time = 0;
+    vec3d pos;
+    mat3x3 rot = mat3x3::Ident(); // Same convention as NC_STACK_ypabact::_rotation.
+};
+
+constexpr size_t kTrailSamples = 64;
+constexpr size_t kStartPoints = 64;
+constexpr int32_t kWholeLife = 0x3fffffff; // Vehicle emitter without effect_active_time.
+constexpr int32_t kUnitFeedTimeout = 1000; // Unit not seen for this long = emitter stops.
 
 // What the world keeps for one smoking decal. Puffs are not stored: each one
 // is recomputed from the age every frame (see Evaluate below).
@@ -33,6 +48,22 @@ struct Emitter
     int32_t meshCycle = -1;
     int32_t meshCycleStart = 0; // Start time of the current pulse interval.
     int32_t meshCycleLen = 0;   // Length of the current pulse interval; 0 = not rolled yet.
+
+    // Entity particle_fx (unit/weapon/building): id > 0 for O(1)/handle lookup.
+    // Mobile units (unitGid != 0) also keep a trail ring so puffs stay where born.
+    int32_t id = 0;
+    bool isEntityEmitter = false;
+    vec3d localOffset;
+    uint32_t unitGid = 0;
+    bool stopped = false;
+    int32_t lastFeedTime = 0;
+    int32_t trailStep = 100;          // Ms between two stored samples.
+    size_t trailHead = 0;             // Oldest sample once the ring is full.
+    std::vector<TrailSample> trail;
+    TrailSample live;                 // Unit position of the last feed.
+    std::vector<vec3d> startPoints;   // Unit-local silhouette points.
+    const void *cachedModel = nullptr;
+    float cachedMeshUnit = 0.0f;
 };
 
 // One drawable smoke puff. pos is a world position (UA height grows towards -Y).
@@ -43,12 +74,14 @@ struct Puff
     float alpha = 0.0f;
     float phase = 0.0f;     // 0 = just born, 1 = about to disappear
     float shade = 1.0f;     // Brightness multiplier, differs from puff to puff.
+    int32_t birthAge = 0;   // Emitter age when this puff cycle started.
+    uint32_t seed = 0;      // Stable for one puff cycle.
 };
 
 constexpr float kPi = 3.14159265358979323846f;
 constexpr float kGroundLift = 2.0f;      // Keeps puffs clear of the decal surface bias.
 constexpr float kMinParticleSize = 1.0f;
-constexpr int kMaxPuffs = 50;
+constexpr int kMaxPuffs = 120;
 
 inline uint32_t Hash(uint32_t seed, uint32_t a, uint32_t b)
 {
@@ -142,11 +175,12 @@ inline int ScaledCount(int base, float radius, int cap)
 // current intensity are off, which makes puffs disappear one by one.
 // A puff starts near the middle of the decal, rises and drifts sideways with a
 // per-decal wind direction, grows and fades out.
-inline bool Evaluate(const Emitter &e, int slot, int32_t age, Puff *out)
+inline bool Evaluate(const Emitter &e, int slot, int32_t age, Puff *out, int activeCount = 0)
 {
     const TGroundDecalSmoke &p = e.params;
+    const int count = activeCount > 0 ? activeCount : e.count;
     const float intensity = Intensity(age, e.duration, p.fade_in, p.fade_out);
-    const float gate = intensity * (float)e.count - (float)slot;
+    const float gate = intensity * (float)count - (float)slot;
     if ( gate <= 0.0f )
         return false;
 
@@ -176,10 +210,121 @@ inline bool Evaluate(const Emitter &e, int slot, int32_t age, Puff *out)
                              -(kGroundLift + 0.05f * e.radius + rise),
                              std::sin(angle) * distance + std::sin(windAngle) * drift);
     out->size = size;
-    out->alpha = std::min(1.0f, phase / 0.12f) * (1.0f - phase) * std::min(1.0f, gate);
+    const float fadeInMs = std::min(200.0f, period * 0.12f);
+    const float fadeIn = fadeInMs > 0.0f ? std::min(1.0f, (phase * period) / fadeInMs) : 1.0f;
+    out->alpha = fadeIn * (1.0f - phase) * std::min(1.0f, gate);
     out->phase = phase;
     out->shade = 0.8f + 0.4f * HashUnit(Hash(cycleHash, 7u, 0u));
+    out->birthAge = age - (int32_t)(phase * period);
+    out->seed = cycleHash;
     return true;
+}
+
+// Ms between stored trail samples, so the ring covers the longest puff life.
+inline int32_t TrailStep(const TGroundDecalSmoke &p)
+{
+    return std::max(50, std::min(p.puff_time_max / (int)(kTrailSamples - 8) + 1, 1000));
+}
+
+// Every feed updates the live sample; the ring stores one sample per trailStep.
+inline void PushTrailSample(Emitter &e, const TrailSample &sample)
+{
+    e.live = sample;
+    e.lastFeedTime = sample.time;
+    e.pos = sample.pos; // Visibility test only; puffs use the trail.
+
+    const size_t n = e.trail.size();
+    if ( n > 0 && sample.time - e.trail[(e.trailHead + n - 1) % n].time < e.trailStep )
+        return;
+
+    if ( n < kTrailSamples )
+        e.trail.push_back(sample);
+    else
+    {
+        e.trail[e.trailHead] = sample;
+        e.trailHead = (e.trailHead + 1) % kTrailSamples;
+    }
+}
+
+// Unit position at world time t (interpolated) with the rotation of the nearest
+// sample. Older than the ring = oldest sample; newer than the last feed = live.
+inline TrailSample TrailAt(const Emitter &e, int32_t t)
+{
+    const size_t n = e.trail.size();
+    TrailSample after = e.live;
+    for (size_t i = n; i-- > 0; )
+    {
+        const TrailSample &before = e.trail[(e.trailHead + i) % n];
+        if ( before.time <= t )
+        {
+            const int32_t span = after.time - before.time;
+            const float k = span > 0 ? std::max(0.0f, std::min((float)(t - before.time) / (float)span, 1.0f)) : 1.0f;
+            TrailSample out;
+            out.time = t;
+            out.pos = before.pos + (after.pos - before.pos) * k;
+            out.rot = k < 0.5f ? before.rot : after.rot;
+            return out;
+        }
+        after = before;
+    }
+    return after;
+}
+
+// World start of a puff of a vehicle emitter: the silhouette point picked by
+// the puff seed, placed where the unit was at the puff's birth.
+inline vec3d UnitPuffOrigin(const Emitter &e, const Puff &puff)
+{
+    const TrailSample at = TrailAt(e, e.startTime + puff.birthAge);
+    const vec3d local = e.localOffset +
+                        (e.startPoints.empty() ? vec3d(0.0, 0.0, 0.0)
+                                               : e.startPoints[puff.seed % e.startPoints.size()]);
+    return at.pos + at.rot.Transpose().Transform(local);
+}
+
+// Unit dead, hidden or gone: no new activation, puffs fade within fade_out.
+inline void StopEmitter(Emitter &e, int32_t now)
+{
+    if ( e.stopped )
+        return;
+    e.stopped = true;
+    e.retrigger = 0;
+    const int32_t age = now - e.startTime;
+    if ( age < e.duration )
+        e.duration = std::min(e.duration, age + std::max(0, e.params.fade_out));
+}
+
+// Total distance covered by the unit's trail ring up to live.
+inline float TrailSpanDistance(const Emitter &e)
+{
+    const size_t n = e.trail.size();
+    if ( !e.unitGid || n < 2 )
+        return 0.0f;
+
+    float dist = 0.0f;
+    vec3d prev = e.trail[e.trailHead % n].pos;
+    for (size_t i = 1; i < n; ++i)
+    {
+        const vec3d &cur = e.trail[(e.trailHead + i) % n].pos;
+        dist += (float)(cur - prev).length();
+        prev = cur;
+    }
+    dist += (float)(e.live.pos - prev).length();
+    return dist;
+}
+
+// Scale active puffs along a moving trail so density stays consistent with stationary units.
+inline int EffectivePuffCount(const Emitter &e)
+{
+    if ( !e.unitGid || e.count <= 0 )
+        return e.count;
+
+    const float dist = TrailSpanDistance(e);
+    const float refSpan = std::max(1.0f, e.radius * 4.0f);
+    if ( dist <= refSpan )
+        return e.count;
+
+    const float mult = std::min(4.0f, 1.0f + (dist - refSpan) / (refSpan * 1.5f));
+    return std::min(kMaxPuffs, (int)std::lround((float)e.count * mult));
 }
 
 }

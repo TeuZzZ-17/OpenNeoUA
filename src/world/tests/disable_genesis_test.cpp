@@ -2,10 +2,13 @@
 #include "game/yw.h"
 #include "game/ypatank.h"
 #include "game/ypaflyer.h"
+#include "game/ypagun.h"
 #include "game/ypabact_internal.h"
 #include "nucleus/base.h"
 #include "../parsers.h"
 #include <cstdio>
+#include <algorithm>
+#include <cmath>
 #undef main
 
 namespace {
@@ -32,13 +35,16 @@ bool Parse(WorldProbe &w, Engine::StringList lines) {
 int main() {
     WorldProbe w;
 
-    // Parser: 1 disables creation+death, at_death disables death only; missing, 0 and junk keep vanilla.
+    // Parser: StrGetBool enables creation+death (1, yes, true, on, non-zero numbers);
+    // at_death disables death only; 0/false/off/no and non-boolean text keep vanilla.
     Check(Parse(w, {"new_vehicle 3", "model = tank", "end"}) &&
           w._vhclProtos[3].disable_genesis == World::TVhclProto::DISABLE_GENESIS_NONE,
           "absent keeps vanilla");
-    Check(Parse(w, {"modify_vehicle 3", "disable_genesis = 1", "end"}) &&
-          w._vhclProtos[3].disable_genesis == World::TVhclProto::DISABLE_GENESIS_ALL,
-          "1 disables all");
+    for (const char *value : {"1", "yes", "true", "on", "2", "-1"}) {
+        Check(Parse(w, {"modify_vehicle 3", std::string("disable_genesis = ") + value, "end"}) &&
+              w._vhclProtos[3].disable_genesis == World::TVhclProto::DISABLE_GENESIS_ALL,
+              "true boolean disables all");
+    }
     Check(Parse(w, {"modify_vehicle 3", "disable_genesis = at_death", "end"}) &&
           w._vhclProtos[3].disable_genesis == World::TVhclProto::DISABLE_GENESIS_AT_DEATH,
           "at_death disables death only");
@@ -48,10 +54,10 @@ int main() {
     Check(Parse(w, {"modify_vehicle 3", "disable_genesis = AT_DEATH", "end"}) &&
           w._vhclProtos[3].disable_genesis == World::TVhclProto::DISABLE_GENESIS_AT_DEATH,
           "AT_DEATH is case-insensitive");
-    for (const char *value : {"2", "-1", "abc", ""}) {
+    for (const char *value : {"no", "false", "off", "abc", "maybe", ""}) {
         Check(Parse(w, {"modify_vehicle 3", std::string("disable_genesis = ") + value, "end"}) &&
               w._vhclProtos[3].disable_genesis == World::TVhclProto::DISABLE_GENESIS_NONE,
-              "invalid value keeps vanilla");
+              "false or invalid value keeps vanilla");
     }
 
     // air_dead parser: only explicit 1 enables.
@@ -130,6 +136,72 @@ int main() {
                   "air_dead + disable_genesis = at_death skips mid-air death plasma");
             spawned->Delete();
         }
+    }
+
+    // A mounted gun grows with its carrier during Genesis and is drawn at the carrier's scale.
+    {
+        Nucleus::ClassList.push_back(Nucleus::MakeClassDescr<NC_STACK_ypagun>());
+        auto &carrierProto = w._vhclProtos[5]; carrierProto.model_id = BACT_TYPES_FLYER; carrierProto.weapon = -1;
+        carrierProto.scale_fx_pXX.fill(0); carrierProto.disable_collision = true;
+        auto &gunProto = w._vhclProtos[6]; gunProto.model_id = BACT_TYPES_GUN; gunProto.weapon = -1;
+        gunProto.scale_fx_pXX.fill(0); gunProto.disable_collision = true;
+        ypaworld_arg146 request; request.vehicle_id = 5; request.pos = vec3d(2400, -500, -2400);
+        auto *carrier = w.ypaworld_func146(&request);
+        request.vehicle_id = 6;
+        auto *gun = w.ypaworld_func146(&request);
+        Check(carrier && gun, "carrier and mounted gun spawn");
+        if (carrier && gun) {
+            gun->_isUnitGunChild = true;
+            gun->_parent = carrier;
+            World::TRoboGun mount; mount.pos = vec3d(0, 17, 58); mount.gun_obj = gun;
+            carrier->_unitGuns.push_back(mount);
+            setState_msg create{}; create.newStatus = BACT_STATUS_CREATE;
+            carrier->SetState(&create); gun->SetState(&create);
+            carrier->_scale_time = gun->_scale_time = 4000;
+            update_msg tick; tick.frameTime = 20; tick.gTime = 20;
+            carrier->CreationTimeUpdate(&tick);
+            carrier->UpdateUnitGuns(&tick);
+            Check(carrier->_scale.x < 0.5 && gun->_scale.x == carrier->_scale.x,
+                  "mounted gun takes the carrier's Genesis scale");
+            Check((carrier->_status_flg & BACT_STFLAG_SCALE) && (gun->_status_flg & BACT_STFLAG_SCALE),
+                  "mounted gun is drawn scaled during the carrier's Genesis");
+            tick.frameTime = 5000;
+            static_cast<NC_STACK_ypagun *>(gun)->AI_layer3(&tick);
+            Check(gun->_status == BACT_STATUS_NORMAL && !(gun->_status_flg & BACT_STFLAG_SCALE),
+                  "mounted gun is drawn full size once its Genesis ends");
+            carrier->_unitGuns.clear();
+        }
+    }
+
+    // Genesis grows from nothing: about 0 on the first frame, always rising, ending on the vanilla peak.
+    for (int length : {1000, 8000, 30000}) {
+        ypaworld_arg146 request; request.vehicle_id = 5; request.pos = vec3d(2400, -500, -2400);
+        auto *unit = w.ypaworld_func146(&request);
+        Check(unit != nullptr, "Genesis unit spawns");
+        if (!unit) continue;
+        setState_msg create{}; create.newStatus = BACT_STATUS_CREATE;
+        unit->SetState(&create);
+        unit->_scale_time = length;
+        update_msg tick; tick.frameTime = 20; tick.gTime = 20;
+        unit->CreationTimeUpdate(&tick);
+        Check(unit->_scale.x >= NC_STACK_ypabact::GenesisMinScale && unit->_scale.x < 0.13,
+              "Genesis starts at 10% size");
+        double last = unit->_scale.x, maxTurn = 0;
+        bool rising = true;
+        while (unit->_status == BACT_STATUS_CREATE) {
+            const vec3d axis = unit->_rotation.AxisZ();
+            unit->CreationTimeUpdate(&tick);
+            maxTurn = std::max(maxTurn, std::acos(std::min(1.0, std::max(-1.0, (double)axis.dot(unit->_rotation.AxisZ())))));
+            if (unit->_status != BACT_STATUS_CREATE) break;
+            rising = rising && unit->_scale.x >= last - 1e-9;
+            last = unit->_scale.x;
+        }
+        Check(rising, "Genesis scale only grows");
+        Check(last > 1.0 && last <= NC_STACK_ypabact::GenesisScaleBase + 1.0 + 1e-9,
+              "Genesis still ends on the vanilla 1.1 peak");
+        Check(maxTurn <= 2.5 / NC_STACK_ypabact::GenesisSpinMinScale * 0.02 + 1e-6,
+              "Genesis spin stays bounded while the unit is tiny");
+        Check(unit->_genesis_total_time == 0, "Genesis length is cleared when creation ends");
     }
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

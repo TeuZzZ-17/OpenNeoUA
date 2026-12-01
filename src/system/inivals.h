@@ -55,6 +55,7 @@ public:
     static Common::Ini::Key GfxShadowDistance;   // OpenNeoUA: reach of shadows from the camera (0 = off); default 0
     static Common::Ini::Key GfxShadowAngle;      // OpenNeoUA: horizontal shadow angle in degrees (0..360); default 130
     static Common::Ini::Key GfxBloom;            // OpenNeoUA: glow strength of the additive light (0.00..1.00); default 0.00
+    static Common::Ini::Key GfxMipmaps;          // OpenNeoUA: mipmaps + anisotropic filtering of world textures; default false
     static Common::Ini::Key GfxAdditionalModes;
 
     static Common::Ini::Key GfxMode;

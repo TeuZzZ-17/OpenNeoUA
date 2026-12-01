@@ -1408,7 +1408,7 @@ size_t NC_STACK_ypaworld::Process(base_64arg *arg)
                 ypaworld_func64__sub9(this);
                 ypaworld_func64__sub19();
                 BuildingConstructUpdate(arg->DTime);
-                BuildingDecorationFXUpdate();
+                BuildingParticleFXUpdate();
                 UpdateAtmosphericFX();
             }
 
@@ -2818,20 +2818,9 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnVehiclePrototype(ypaworld_arg146 *vhcl
         bacto->_spawn_visual.SetVP(spawnVisual);
         bacto->_vp_scale = vhcl.visual_scale;
         bacto->_vp_tint = vhcl.visual_tint;
-        if ( requestedVhcl.is_mimic && !requestedVhcl.mimic_tint.IsNeutral() )
-        {
-            // Tint parameters are target-hue colorizers: a Mimic RGB tint must not
-            // be contaminated by the copied vehicle's authored color/tint. Alpha
-            // remains multiplicative so translucency/fade composition is preserved.
-            if ( requestedVhcl.mimic_tint.ColorizesRGB() )
-            {
-                bacto->_vp_tint.r = requestedVhcl.mimic_tint.r;
-                bacto->_vp_tint.g = requestedVhcl.mimic_tint.g;
-                bacto->_vp_tint.b = requestedVhcl.mimic_tint.b;
-            }
-            bacto->_vp_tint.a *= requestedVhcl.mimic_tint.a;
-            bacto->_vp_tint.Clamp();
-        }
+        // Mimic RGB replaces the copied vehicle's hue; alpha stays multiplicative.
+        if ( requestedVhcl.is_mimic )
+            bacto->_vp_tint.ApplyTarget(requestedVhcl.mimic_tint);
         bacto->_vp_rotation = vhcl.visual_rotation;
         if (!vhcl.collision_shape.empty() &&
             (bacto->_bact_type == BACT_TYPES_TANK || bacto->_bact_type == BACT_TYPES_CAR ||
@@ -2854,8 +2843,9 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnVehiclePrototype(ypaworld_arg146 *vhcl
         bacto->_vp_trail_spin_strength = vec3d(0.0, 0.0, 0.0);
         bacto->_damaged_fx = vhcl.damaged_fx;
         bacto->_damaged_fx_next_time = 0;
-        bacto->_decoration_fx = vhcl.decoration_fx;
-        bacto->_decoration_fx_next_time = 0;
+        bacto->_particle_fx_next_time = 0;
+        bacto->_particle_fx_persistent_id = 0;
+        bacto->_particle_fx_emitter_id = 0;
         bacto->_damaged_force_malus = vhcl.damaged_force_malus;
         bacto->_damaged_maxrot_malus = vhcl.damaged_maxrot_malus;
         bacto->_damaged_mgun_shot_time_malus = vhcl.damaged_mgun_shot_time_malus;
@@ -3157,8 +3147,9 @@ NC_STACK_ypamissile * NC_STACK_ypaworld::ypaworld_func147(ypaworld_arg146 *arg)
     wobj->_destroyFX = wproto.dfx;
     wobj->_extDestroyFX = wproto.ExtDestroyFX;
     wobj->_chainFX = wproto.chain_fx;
-    wobj->_decoration_fx = wproto.decoration_fx;
-    wobj->_decoration_fx_next_time = 0;
+    wobj->_particle_fx_next_time = 0;
+    wobj->_particle_fx_persistent_id = 0;
+    wobj->_particle_fx_emitter_id = 0;
 
     int missileType;
 
