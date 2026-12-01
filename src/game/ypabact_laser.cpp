@@ -901,6 +901,7 @@ bool ypabact_PrepareLaserSoundSource(TSoundSource &snd, World::TVhclSound &fx)
     snd.Radius = fx.radius;
     snd.PriorityBias = 0;
     snd.SetLoop(false);
+    snd.FadeDuration = 0.0;
     snd.SetFragmented(false);
     snd.PFragments = nullptr;
 
@@ -967,11 +968,19 @@ void ypabact_UpdateLaserNormalSound(NC_STACK_ypabact *bact,
     carrier->Position = position;
     carrier->Vector = direction;
 
-    // Keep the normal sample serialized independently of sustained PAL/SHK.
-    if ( normalFx.MainSample.Sample && !snd.IsEnabled() )
+    // Keep the normal sample looping continuously in OpenAL while firing,
+    // independently of sustained PAL/SHK.
+    TSampleData *normalSample = normalFx.MainSample.Sample
+                              ? normalFx.MainSample.Sample->GetSampleData()
+                              : nullptr;
+    if ( normalSample && (!snd.IsEnabled() || snd.PSample != normalSample) )
     {
+        if ( snd.IsEnabled() )
+            SFXEngine::SFXe.StopSource(&snd);
         if ( ypabact_PrepareLaserSoundSource(snd, normalFx) )
         {
+            snd.SetLoop(true);
+            snd.FadeDuration = 0.0;
             snd.PPFx = nullptr;
             snd.PShkFx = nullptr;
             snd.SetPFx(false);
