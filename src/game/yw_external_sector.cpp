@@ -337,7 +337,7 @@ std::string ReadSectorFile(const std::string &path, SectorDef *def)
 
 } // namespace
 
-void NC_STACK_ypaworld::ClearExternalSectors()
+void NC_STACK_ypaworld::ClearExternalSectors(bool keepLoadedBases)
 {
     for (size_t id : _externalSectors.legos)
     {
@@ -354,10 +354,18 @@ void NC_STACK_ypaworld::ClearExternalSectors()
     for (size_t id : _externalSectors.sectors)
         if ( id < _secTypeArray.size() )
             _secTypeArray[id] = TSectorDesc();
-    for (auto &entry : _externalSectors.bases)
-        if ( entry.second )
-            entry.second->Delete();
+    std::map<std::string, NC_STACK_base *> preservedBases;
+    if ( keepLoadedBases )
+        preservedBases.swap(_externalSectors.bases);
+    else
+    {
+        for (auto &entry : _externalSectors.bases)
+            if ( entry.second )
+                entry.second->Delete();
+    }
     _externalSectors = TExternalSectors();
+    if ( keepLoadedBases )
+        _externalSectors.bases.swap(preservedBases);
 }
 
 void NC_STACK_ypaworld::LoadExternalSectors()

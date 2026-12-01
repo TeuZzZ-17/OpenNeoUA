@@ -19,6 +19,8 @@ struct rsrc
     void *data;
     int textureArchiveSet = 0;
     std::string variantKey;
+    RSRCList::iterator listIt;
+    bool listLinked = false;
 
     rsrc(const std::string &_name, bool _shared):
         name(_name),
@@ -92,6 +94,17 @@ public:
     // The world installs these; Load fills the archive resources, Release frees what nobody uses.
     static void (*FallbackArchiveLoad)(int setId);
     static void (*FallbackArchiveRelease)();
+
+    // Keeps a loaded Set1 fallback archive alive across a whole level/set load so
+    // multiple missing textures do not reload and destroy Set1/SET.BAS repeatedly.
+    class ScopedFallbackArchiveBatch
+    {
+    public:
+        ScopedFallbackArchiveBatch();
+        ~ScopedFallbackArchiveBatch();
+        ScopedFallbackArchiveBatch(const ScopedFallbackArchiveBatch &) = delete;
+        ScopedFallbackArchiveBatch &operator=(const ScopedFallbackArchiveBatch &) = delete;
+    };
 
     //Data
 public:
