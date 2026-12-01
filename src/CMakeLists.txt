@@ -80,6 +80,9 @@ set(SOURCES
     system/framepacer.cpp
     system/gametime.cpp
     system/gfx.cpp
+    system/gfx_text.cpp
+    system/gfx_device.cpp
+    system/gfx_init.cpp
     system/gfx_postfx.cpp
     system/gfx_raster.cpp
     system/gfx_scene.cpp
@@ -110,6 +113,8 @@ set(SOURCES
     world/luaevents.cpp
     world/parsers.cpp
     world/parsers_fx.cpp
+    world/parsers_fx_effects.cpp
+    world/parsers_fx_chain.cpp
     world/parsers_level.cpp
     world/parsers_user.cpp
     world/parsers_vehicle.cpp
@@ -122,9 +127,16 @@ set(SOURCES
     world/tools.cpp
     platform/wrapal.cpp
     game/yw.cpp
+    game/yw_time_scale.cpp
+    game/yw_sectors.cpp
+    game/yw_world_query.cpp
+    game/yw_spawn.cpp
+    game/yw_level_teardown.cpp
+    game/yw_accessors.cpp
     game/yw_shell.cpp
     game/yw_shell_session.cpp
     game/yw_shell_ui_options.cpp
+    game/yw_shell_ui_video.cpp
     game/yw_shell_ui_screens.cpp
     game/yw_sprint.cpp
     game/yw_gem.cpp
@@ -134,7 +146,9 @@ set(SOURCES
     game/yw_protos.cpp
     game/yw_attached_fx.cpp
     game/yw_brif.cpp
+    game/yw_debrief.cpp
     game/yw_funcs.cpp
+    game/yw_menu_lists.cpp
     game/yw_load_fonts.cpp
     game/yw_load_set.cpp
     game/yw_func2.cpp
@@ -146,6 +160,8 @@ set(SOURCES
     game/yw_options.cpp
     game/yw_input_config.cpp
     game/yw_game.cpp
+    game/yw_game_update.cpp
+    game/yw_game_cleanup.cpp
     game/yw_game_building.cpp
     game/yw_game_level.cpp
     game/yw_spectator.cpp
@@ -159,15 +175,19 @@ set(SOURCES
     game/yw_debug.cpp
     game/yw_artillery_markers.cpp
     game/yw_game_ui.cpp
+    game/yw_game_ui_frame.cpp
     game/yw_game_ui_input.cpp
     game/yw_ui_status_icons.cpp
     game/yw_ui_map_draw.cpp
+    game/yw_ui_map_window.cpp
     game/yw_ui_panels.cpp
     game/yw_ui_render.cpp
     game/yw_ui_artillery.cpp
     game/yw_ui_squadron.cpp
     game/yw_ui_map.cpp
     game/yw_ui_hud.cpp
+    game/yw_ui_hud_info.cpp
+    game/yw_ui_hud_markers.cpp
     game/yw_ui_orders.cpp
     game/yw_ui_voice.cpp
     game/yw_ui_windows.cpp
@@ -176,10 +196,18 @@ set(SOURCES
     game/yw_net_session.cpp
     game/yw_save.cpp
     game/ypabact.cpp
+    game/ypabact_update.cpp
+    game/ypabact_lifecycle.cpp
+    game/ypabact_state.cpp
     game/ypabact_ai.cpp
+    game/ypabact_ai_combat.cpp
+    game/ypabact_ai_targets.cpp
+    game/ypabact_ai_path.cpp
     game/ypabact_user.cpp
     game/ypabact_physics.cpp
     game/ypabact_damage.cpp
+    game/ypabact_energy.cpp
+    game/ypabact_damage_fx.cpp
     game/ypabact_fire.cpp
     game/ypabact_laser.cpp
     game/ypabact_artillery.cpp
@@ -198,15 +226,24 @@ set(SOURCES
     game/ypaflyer_unstuck.cpp
     game/ypagun.cpp
     game/ypamissile.cpp
+    game/ypamissile_collision.cpp
+    game/ypamissile_ai.cpp
     game/ypamissile_tracer.cpp
     game/ypamissile_chain.cpp
     game/ypamissile_blast.cpp
     game/ypamissile_flight.cpp
     game/ypamissile_orbiter.cpp
     game/yparobo.cpp
+    game/yparobo_life.cpp
+    game/yparobo_props.cpp
     game/yparobo_player.cpp
     game/yparobo_ai.cpp
+    game/yparobo_ai_production.cpp
+    game/yparobo_ai_wish.cpp
+    game/yparobo_ai_world.cpp
     game/ypatank.cpp
+    game/ypatank_collision.cpp
+    game/ypatank_align.cpp
     game/ypaufo.cpp
 )
 

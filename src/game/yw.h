@@ -3055,7 +3055,7 @@ public:
     // LEGO, piece and sector slots of the active SET; SET.BAS itself is never changed.
     int ResolveExternalSector(const std::string &path);
     void LoadExternalSectors();
-    void ClearExternalSectors();
+    void ClearExternalSectors(bool keepLoadedBases = false);
 
     std::string GetVehicleName(uint32_t id) const;
     std::string GetVehicleName(const World::TVhclProto &proto) const;

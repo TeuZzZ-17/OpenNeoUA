@@ -848,7 +848,8 @@ int NC_STACK_ypaworld::yw_LoadSet(int setID)
 
     if ( setID != 46 )
     {
-        ClearExternalSectors();
+        // Same SET already cleared above on mismatch: preserve loaded sector BASEs across reloads.
+        ClearExternalSectors(true);
         FSMgr::FileHandle* fil = uaOpenFileAlloc("rsrc:scripts/set.sdf", "r");
         if ( !fil )
         {

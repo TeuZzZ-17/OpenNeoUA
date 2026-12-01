@@ -41,6 +41,7 @@
 // Load Level
 size_t NC_STACK_ypaworld::ypaworld_func161(yw_arg161 *arg)
 {
+    NC_STACK_rsrc::ScopedFallbackArchiveBatch fallbackBatch;
     int ok = 0;
     TLevelDescription mapp;
 
@@ -801,6 +802,7 @@ bool NC_STACK_ypaworld::RestoreCompletedMissionHostStart(const std::vector<MapRo
 
 size_t NC_STACK_ypaworld::LoadGame(const std::string &saveFile)
 {
+    NC_STACK_rsrc::ScopedFallbackArchiveBatch fallbackBatch;
     bool loadOK = false;
 
     if ( !uaFileExist(saveFile) )

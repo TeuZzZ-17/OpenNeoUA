@@ -7,6 +7,7 @@
 #include <map>
 #include <set>
 #include <string.h>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 #include "common/includes.h"
@@ -164,12 +165,37 @@ std::string externalBaseParentPath(std::string path)
     return path.substr(0, slash);
 }
 
-bool externalBaseFindUniqueRecursive(const std::string &dirPath, const std::string &fileName,
-                                     std::string *match, int *matchCount)
+struct ExternalBaseDirIndex
+{
+    bool hasSetVariantFolder = false;
+    // Lowercase path relative to root (e.g. "textures/set3/all.ilbm") -> virtual path.
+    std::unordered_map<std::string, std::string> byRelPathLower;
+    // Lowercase basename (e.g. "all.ilbm") -> all virtual paths below root.
+    std::unordered_map<std::string, std::vector<std::string>> byBasenameLower;
+};
+
+std::string g_externalDirCacheVfsRoot;
+std::unordered_map<std::string, ExternalBaseDirIndex> g_externalBaseDirCache;
+std::unordered_map<int, std::unordered_map<std::string, std::string>> g_sharedSectorTexCache;
+
+void ensureExternalDirCacheFresh()
+{
+    const FSMgr::iDir *vfsRoot = FSMgr::iDir::GetRoot();
+    const std::string currentRoot = vfsRoot ? vfsRoot->getPath() : std::string();
+    if (currentRoot != g_externalDirCacheVfsRoot)
+    {
+        g_externalDirCacheVfsRoot = currentRoot;
+        g_externalBaseDirCache.clear();
+        g_sharedSectorTexCache.clear();
+    }
+}
+
+void indexExternalBaseDirRecursive(const std::string &dirPath, const std::string &relPrefix,
+                                   ExternalBaseDirIndex *out)
 {
     FSMgr::DirIter it = FSMgr::iDir::readDir(dirPath);
     if (!it)
-        return false;
+        return;
 
     FSMgr::iNode *node = nullptr;
     while (it.getNext(&node))
@@ -177,23 +203,61 @@ bool externalBaseFindUniqueRecursive(const std::string &dirPath, const std::stri
         if (!node)
             continue;
 
-        const std::string childPath = setLooseNormalizeSlashes(node->getVPath());
+        const std::string nodeName = node->getName();
+        const std::string childVPath = dirPath + "/" + nodeName;
+        const std::string childRel = relPrefix.empty() ? nodeName : (relPrefix + "/" + nodeName);
+
         if (node->getType() == FSMgr::iNode::NTYPE_DIR)
         {
-            externalBaseFindUniqueRecursive(childPath, fileName, match, matchCount);
-            if (*matchCount > 1)
-                return false;
+            if (relPrefix == "textures" || setLooseLower(relPrefix) == "textures")
+            {
+                const std::string lowerDir = setLooseLower(nodeName);
+                if (lowerDir.size() > 3 && lowerDir.compare(0, 3, "set") == 0 &&
+                    lowerDir.find_first_not_of("0123456789", 3) == std::string::npos)
+                    out->hasSetVariantFolder = true;
+            }
+            indexExternalBaseDirRecursive(childVPath, childRel, out);
         }
-        else if (node->getType() == FSMgr::iNode::NTYPE_FILE && !StriCmp(node->getName(), fileName))
+        else if (node->getType() == FSMgr::iNode::NTYPE_FILE)
         {
-            *match = childPath;
-            (*matchCount)++;
-            if (*matchCount > 1)
-                return false;
+            const std::string lowerRel = setLooseLower(childRel);
+            const std::string lowerName = setLooseLower(nodeName);
+            out->byRelPathLower.emplace(lowerRel, childVPath);
+            out->byBasenameLower[lowerName].push_back(childVPath);
         }
     }
+}
 
-    return *matchCount == 1;
+const ExternalBaseDirIndex &getExternalBaseDirIndex(const std::string &root)
+{
+    ensureExternalDirCacheFresh();
+    const std::string key = setLooseLower(root);
+    auto it = g_externalBaseDirCache.find(key);
+    if (it != g_externalBaseDirCache.end())
+        return it->second;
+
+    ExternalBaseDirIndex index;
+    indexExternalBaseDirRecursive(root, std::string(), &index);
+    return g_externalBaseDirCache.emplace(key, std::move(index)).first->second;
+}
+
+const std::unordered_map<std::string, std::string> &getSharedSectorTexturesIndex(int setId)
+{
+    ensureExternalDirCacheFresh();
+    auto it = g_sharedSectorTexCache.find(setId);
+    if (it != g_sharedSectorTexCache.end())
+        return it->second;
+
+    std::unordered_map<std::string, std::string> files;
+    const std::string dir = "Data/Models/Sector/Set" + std::to_string(setId) + "/Textures";
+    FSMgr::DirIter dit = FSMgr::iDir::readDir(dir);
+    FSMgr::iNode *node = nullptr;
+    while (dit && dit.getNext(&node))
+    {
+        if (node && node->getType() == FSMgr::iNode::NTYPE_FILE)
+            files.emplace(setLooseLower(node->getName()), dir + "/" + node->getName());
+    }
+    return g_sharedSectorTexCache.emplace(setId, std::move(files)).first->second;
 }
 
 std::string setLooseFileName(const std::string &path);
@@ -239,16 +303,20 @@ bool externalBaseResolveLocalResource(const std::string &filename, const std::st
         return true;
     }
 
+    const ExternalBaseDirIndex &index = getExternalBaseDirIndex(root);
     const bool isTexture = extension == "png";
-    const bool textureVariantLayout = isTexture && !externalVariantTextureFolder().empty();
+    const bool textureVariantLayout = isTexture && index.hasSetVariantFolder;
+    const std::string lowerAssetPath = setLooseLower(assetPath);
 
     // 1) Honor the path authored inside the BASE exactly, relative to its directory.
-    const std::string exact = root + "/" + assetPath;
-    if ((!textureVariantLayout || setLooseLower(assetPath).compare(0, 9, "textures/") != 0)
-        && FSMgr::iDir::fileExist(exact))
+    if (!textureVariantLayout || lowerAssetPath.compare(0, 9, "textures/") != 0)
     {
-        *resolved = exact;
-        return true;
+        const auto exactIt = index.byRelPathLower.find(lowerAssetPath);
+        if (exactIt != index.byRelPathLower.end())
+        {
+            *resolved = exactIt->second;
+            return true;
+        }
     }
 
     // 2) Legacy BASE families are often unpacked flat: ignore archived prefixes
@@ -256,39 +324,51 @@ bool externalBaseResolveLocalResource(const std::string &filename, const std::st
     const std::string basename = setLooseFileName(assetPath);
     if (basename.empty())
         return false;
+    const std::string lowerBase = setLooseLower(basename);
 
-    const std::string besideBase = root + "/" + basename;
-    if (FSMgr::iDir::fileExist(besideBase))
+    const auto besideIt = index.byRelPathLower.find(lowerBase);
+    if (besideIt != index.byRelPathLower.end())
     {
-        *resolved = besideBase;
+        *resolved = besideIt->second;
         return true;
     }
 
     // A model's standard texture folder belongs to that model, even when a
     // nested piece package also happens to contain a texture with this name.
-    const std::string inTextures = root + "/Textures/" + basename;
-    if (isTexture && (!textureVariantLayout || extension == "png") && FSMgr::iDir::fileExist(inTextures))
+    if (isTexture && (!textureVariantLayout || extension == "png"))
     {
-        *resolved = inTextures;
-        return true;
+        const auto inTexIt = index.byRelPathLower.find("textures/" + lowerBase);
+        if (inTexIt != index.byRelPathLower.end())
+        {
+            *resolved = inTexIt->second;
+            return true;
+        }
     }
 
     // 3) Finally search the BASE family's subdirectories by basename. Only a unique
     // match is accepted so two identically named resources never resolve at random.
+    const auto allIt = index.byBasenameLower.find(lowerBase);
+    if (allIt == index.byBasenameLower.end())
+        return false;
+
+    const std::string texturesPrefix = setLooseLower(root) + "/textures/";
     std::string recursiveMatch;
     int matchCount = 0;
-    if (textureVariantLayout)
+    for (const std::string &candidate : allIt->second)
     {
-        FSMgr::DirIter dir = FSMgr::iDir::readDir(root);
-        FSMgr::iNode *node = nullptr;
-        while (dir.getNext(&node) && matchCount < 2)
+        if (textureVariantLayout)
         {
-            if (node->getType() == FSMgr::iNode::NTYPE_DIR && StriCmp(node->getName(), "Textures"))
-                externalBaseFindUniqueRecursive(node->getVPath(), basename, &recursiveMatch, &matchCount);
+            const std::string lowerCand = setLooseLower(candidate);
+            if (lowerCand.compare(0, texturesPrefix.size(), texturesPrefix) == 0)
+                continue;
+            // Top-level files were already checked in step 2.
+            if (lowerCand.find('/', root.size() + 1) == std::string::npos)
+                continue;
         }
+        recursiveMatch = candidate;
+        if (++matchCount > 1)
+            return false;
     }
-    else
-        externalBaseFindUniqueRecursive(root, basename, &recursiveMatch, &matchCount);
     if (matchCount == 1)
     {
         *resolved = recursiveMatch;
@@ -1533,19 +1613,9 @@ std::string externalVariantTextureFolder()
     if (g_externalBaseResourceRoots.empty())
         return {};
 
-    const std::string textures = g_externalBaseResourceRoots.back() + "/Textures";
-    // A SetN subfolder opts in, even when the active variant is missing.
-    // Plain Textures folders keep the legacy resource order.
-    FSMgr::DirIter dir = FSMgr::iDir::readDir(textures);
-    FSMgr::iNode *node = nullptr;
-    while (dir && dir.getNext(&node))
-    {
-        const std::string folder = setLooseLower(node->getName());
-        if (node->getType() == FSMgr::iNode::NTYPE_DIR &&
-            folder.size() > 3 && folder.compare(0, 3, "set") == 0 &&
-            folder.find_first_not_of("0123456789", 3) == std::string::npos)
-            return textures;
-    }
+    const std::string &root = g_externalBaseResourceRoots.back();
+    if (getExternalBaseDirIndex(root).hasSetVariantFolder)
+        return root + "/Textures";
     return {};
 }
 }
@@ -1588,26 +1658,6 @@ int setFolderOfPath(const std::string &root, const std::string &path)
         start = slash + 1;
     }
 }
-
-void collectNamedTextures(const std::string &dir, const std::string &lowerName, std::vector<std::string> *out)
-{
-    FSMgr::DirIter it = FSMgr::iDir::readDir(dir);
-    if (!it)
-        return;
-
-    FSMgr::iNode *node = nullptr;
-    while (it.getNext(&node))
-    {
-        if (!node)
-            continue;
-
-        const std::string child = setLooseNormalizeSlashes(node->getVPath());
-        if (node->getType() == FSMgr::iNode::NTYPE_DIR)
-            collectNamedTextures(child, lowerName, out);
-        else if (node->getType() == FSMgr::iNode::NTYPE_FILE && setLooseLower(node->getName()) == lowerName)
-            out->push_back(child);
-    }
-}
 }
 
 IFFile::ExternalTexture IFFile::ResolveExternalTexture(const std::string &filename)
@@ -1622,35 +1672,38 @@ IFFile::ExternalTexture IFFile::ResolveExternalTexture(const std::string &filena
 
     const std::string &root = g_externalBaseResourceRoots.back();
     const int setId = currentResourceSetId();
+    const std::string lowerName = setLooseLower(name);
+    const ExternalBaseDirIndex &index = getExternalBaseDirIndex(root);
 
     // 1) Textures/Set<N>/ of the active set.
     if (setId)
     {
-        const std::string variant = root + "/Textures/Set" + std::to_string(setId) + "/" + name;
-        if (FSMgr::iDir::fileExist(variant))
+        const auto it = index.byRelPathLower.find("textures/set" + std::to_string(setId) + "/" + lowerName);
+        if (it != index.byRelPathLower.end())
         {
             result.source = ExternalTexture::SET_FOLDER;
-            result.path = variant;
+            result.path = it->second;
             return result;
         }
     }
 
     // 2) The BASE folder, then its default Textures/ folder.
-    for (const std::string &candidate : {root + "/" + name, root + "/Textures/" + name})
+    for (const std::string &relKey : {lowerName, std::string("textures/") + lowerName})
     {
-        if (FSMgr::iDir::fileExist(candidate))
+        const auto it = index.byRelPathLower.find(relKey);
+        if (it != index.byRelPathLower.end())
         {
             result.source = ExternalTexture::MODEL_FOLDER;
-            result.path = candidate;
+            result.path = it->second;
             return result;
         }
     }
 
     // 3) Any subfolder, even another set's: same-set folder first, then alphabetical.
-    std::vector<std::string> found;
-    collectNamedTextures(root, setLooseLower(name), &found);
-    if (!found.empty())
+    const auto subIt = index.byBasenameLower.find(lowerName);
+    if (subIt != index.byBasenameLower.end() && !subIt->second.empty())
     {
+        std::vector<std::string> found = subIt->second;
         std::sort(found.begin(), found.end(), [&](const std::string &a, const std::string &b)
         {
             const bool sameA = setId && setFolderOfPath(root, a) == setId;
@@ -1670,11 +1723,12 @@ IFFile::ExternalTexture IFFile::ResolveExternalTexture(const std::string &filena
     // 4) Shared textures of external models of the active set (Models/Sector/Set<N>/Textures).
     if (setId >= 1 && setId <= 7)
     {
-        const std::string shared = "Data/Models/Sector/Set" + std::to_string(setId) + "/Textures/" + name;
-        if (FSMgr::iDir::fileExist(shared))
+        const auto &sharedIndex = getSharedSectorTexturesIndex(setId);
+        const auto sharedIt = sharedIndex.find(lowerName);
+        if (sharedIt != sharedIndex.end())
         {
             result.source = ExternalTexture::SHARED_POOL;
-            result.path = shared;
+            result.path = sharedIt->second;
         }
     }
     return result;

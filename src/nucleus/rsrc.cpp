@@ -2,7 +2,12 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <algorithm>
+#include <cctype>
 #include <set>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 #include "nucleus/rsrc.h"
 #include "nucleus/IFFile.h"
@@ -13,6 +18,111 @@ RSRCList NC_STACK_rsrc::privateList;
 RSRCList NC_STACK_rsrc::publicList;
 void (*NC_STACK_rsrc::FallbackArchiveLoad)(int) = nullptr;
 void (*NC_STACK_rsrc::FallbackArchiveRelease)() = nullptr;
+
+namespace
+{
+std::string rsrcLower(const std::string &s)
+{
+    // Match StriCmp semantics: IFF resource names may carry trailing NUL padding.
+    std::string out(s.c_str());
+    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) {
+        return (char)std::tolower(c);
+    });
+    return out;
+}
+
+std::string rsrcFileName(const std::string &name)
+{
+    const size_t separator = name.find_last_of("/\\");
+    return name.substr(separator == std::string::npos ? 0 : separator + 1);
+}
+
+std::string rsrcPublicKey(const std::string &variantKey, const std::string &name)
+{
+    std::string key;
+    key.reserve(variantKey.size() + 1 + name.size());
+    key += rsrcLower(variantKey);
+    key.push_back('\0');
+    key += rsrcLower(name);
+    return key;
+}
+
+std::string rsrcArchiveKey(int setId, const std::string &fileName)
+{
+    std::string key = std::to_string(setId);
+    key.push_back('\0');
+    key += rsrcLower(fileName);
+    return key;
+}
+
+std::unordered_map<std::string, std::vector<rsrc *>> g_publicIndex;
+std::unordered_map<std::string, std::vector<rsrc *>> g_archiveFileIndex;
+
+int g_fallbackBatchDepth = 0;
+bool g_fallbackArchiveLoadedInBatch = false;
+std::string g_set1MissingVfsRoot;
+std::unordered_set<std::string> g_set1MissingTextures;
+
+void ensureSet1MissingCacheFresh()
+{
+    const FSMgr::iDir *root = FSMgr::iDir::GetRoot();
+    const std::string currentRoot = root ? root->getPath() : std::string();
+    if (currentRoot != g_set1MissingVfsRoot)
+    {
+        g_set1MissingVfsRoot = currentRoot;
+        g_set1MissingTextures.clear();
+    }
+}
+
+void indexAddPublic(rsrc *res, bool toTail)
+{
+    auto insertInto = [&](std::unordered_map<std::string, std::vector<rsrc *>> &map, const std::string &key)
+    {
+        std::vector<rsrc *> &bucket = map[key];
+        if (toTail)
+            bucket.push_back(res);
+        else
+            bucket.insert(bucket.begin(), res);
+    };
+
+    insertInto(g_publicIndex, rsrcPublicKey(res->variantKey, res->name));
+    if (res->textureArchiveSet != 0)
+        insertInto(g_archiveFileIndex, rsrcArchiveKey(res->textureArchiveSet, rsrcFileName(res->name)));
+}
+
+void indexRemovePublic(rsrc *res)
+{
+    auto removeFrom = [&](std::unordered_map<std::string, std::vector<rsrc *>> &map, const std::string &key)
+    {
+        auto it = map.find(key);
+        if (it == map.end())
+            return;
+        auto &bucket = it->second;
+        bucket.erase(std::remove(bucket.begin(), bucket.end(), res), bucket.end());
+        if (bucket.empty())
+            map.erase(it);
+    };
+
+    removeFrom(g_publicIndex, rsrcPublicKey(res->variantKey, res->name));
+    if (res->textureArchiveSet != 0)
+        removeFrom(g_archiveFileIndex, rsrcArchiveKey(res->textureArchiveSet, rsrcFileName(res->name)));
+}
+} // namespace
+
+NC_STACK_rsrc::ScopedFallbackArchiveBatch::ScopedFallbackArchiveBatch()
+{
+    ++g_fallbackBatchDepth;
+}
+
+NC_STACK_rsrc::ScopedFallbackArchiveBatch::~ScopedFallbackArchiveBatch()
+{
+    if (g_fallbackBatchDepth > 0 && --g_fallbackBatchDepth == 0 && g_fallbackArchiveLoadedInBatch)
+    {
+        g_fallbackArchiveLoadedInBatch = false;
+        if (FallbackArchiveRelease)
+            FallbackArchiveRelease();
+    }
+}
 
 // Same warning only once per run: a texture fallback repeats for every state of every model.
 static void ypa_log_out_once(const char *format, ...)
@@ -27,8 +137,16 @@ static void ypa_log_out_once(const char *format, ...)
         ypa_log_out("%s", text);
 }
 
-static rsrc *rsrc_find(RSRCList *list, const std::string &name, const std::string &variantKey = {})
+static rsrc *rsrc_find(RSRCList *list, const std::string &name, const std::string &variantKey = {}, bool usePublicIndex = true)
 {
+    if (usePublicIndex)
+    {
+        const auto it = g_publicIndex.find(rsrcPublicKey(variantKey, name));
+        if (it != g_publicIndex.end() && !it->second.empty())
+            return it->second.front();
+        return nullptr;
+    }
+
     for( rsrc* res : *list )
     {
         if (!StriCmp(variantKey, res->variantKey) && !StriCmp(name, res->name))
@@ -85,15 +203,9 @@ size_t NC_STACK_rsrc::Init(IDVList &stak)
     // Texture already loaded from the SET.BAS of set setId (same file name).
     auto findArchiveTexture = [&](int setId) -> rsrc *
     {
-        auto fileName = [](const std::string &name)
-        {
-            const size_t separator = name.find_last_of("/\\");
-            return name.substr(separator == std::string::npos ? 0 : separator + 1);
-        };
-        const std::string wanted = fileName(res_name);
-        for (rsrc *cached : publicList)
-            if (cached->textureArchiveSet == setId && !StriCmp(fileName(cached->name), wanted))
-                return cached;
+        const auto it = g_archiveFileIndex.find(rsrcArchiveKey(setId, rsrcFileName(res_name)));
+        if (it != g_archiveFileIndex.end() && !it->second.empty())
+            return it->second.front();
         return nullptr;
     };
 
@@ -128,16 +240,28 @@ size_t NC_STACK_rsrc::Init(IDVList &stak)
 
         if (!res && !pngFound && setId != 1 && FallbackArchiveLoad && FallbackArchiveRelease)
         {
+            ensureSet1MissingCacheFresh();
+            const std::string lowerWanted = rsrcLower(rsrcFileName(res_name));
             res = findArchiveTexture(1);
-            if (!res)
+            if (!res && g_set1MissingTextures.find(lowerWanted) == g_set1MissingTextures.end())
             {
                 FallbackArchiveLoad(1);
                 res = findArchiveTexture(1);
-                if (res)
-                    res->ref_cnt++;    // keep it alive while the rest of the archive is released
-                FallbackArchiveRelease();
-                if (res)
-                    res->ref_cnt--;
+                if (!res)
+                    g_set1MissingTextures.insert(lowerWanted);
+
+                if (g_fallbackBatchDepth > 0)
+                {
+                    g_fallbackArchiveLoadedInBatch = true;
+                }
+                else
+                {
+                    if (res)
+                        res->ref_cnt++;    // keep it alive while the rest of the archive is released
+                    FallbackArchiveRelease();
+                    if (res)
+                        res->ref_cnt--;
+                }
             }
             if (res)
                 ypa_log_out_once("WARNING: texture %s not found for set %d; using the Set1 archive copy.\n",
@@ -152,12 +276,16 @@ size_t NC_STACK_rsrc::Init(IDVList &stak)
             stak.Add(RSRC_ATT_EXTERNAL_VARIANT_KEY, animationKey);
         if (reuse_loaded == 1 && archiveSet)
         {
-            for (rsrc *cached : publicList)
+            const auto it = g_archiveFileIndex.find(rsrcArchiveKey(archiveSet, rsrcFileName(res_name)));
+            if (it != g_archiveFileIndex.end())
             {
-                if (cached->textureArchiveSet == archiveSet && !StriCmp(cached->name, res_name))
+                for (rsrc *cached : it->second)
                 {
-                    res = cached;
-                    break;
+                    if (!StriCmp(cached->name, res_name))
+                    {
+                        res = cached;
+                        break;
+                    }
                 }
             }
         }
@@ -230,9 +358,19 @@ rsrc * NC_STACK_rsrc::rsrc_func64(IDVList &stak)
             lst = &privateList;
 
         if ( toTail )
+        {
             lst->push_back(res);
+            res->listIt = std::prev(lst->end());
+        }
         else
+        {
             lst->push_front(res);
+            res->listIt = lst->begin();
+        }
+        res->listLinked = true;
+
+        if (shared == 1)
+            indexAddPublic(res, toTail != 0);
     }
     return res;
 }
@@ -240,9 +378,20 @@ rsrc * NC_STACK_rsrc::rsrc_func64(IDVList &stak)
 size_t NC_STACK_rsrc::rsrc_func65(rsrc *res)
 {
     if (res->shared)
-        publicList.remove(res);
+    {
+        indexRemovePublic(res);
+        if (res->listLinked)
+            publicList.erase(res->listIt);
+        else
+            publicList.remove(res);
+    }
     else
-        privateList.remove(res);
+    {
+        if (res->listLinked)
+            privateList.erase(res->listIt);
+        else
+            privateList.remove(res);
+    }
 
     if ( res )
         delete res;
