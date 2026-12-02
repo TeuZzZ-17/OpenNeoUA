@@ -314,7 +314,7 @@ void GFXEngine::Init()
             log_d3dlog("%s shader failed to compile: %s is ignored\n%s\n", name, option, error.c_str());
         return program;
     };
-    _sunShadowProg = effectProgram(DecalVertexShaderText(), SunShadowFragmentShaderText(), 3,
+    _sunShadowProg = effectProgram(DecalVertexShaderText(), SunShadowFragmentShaderText(), 4,
                                    "shadows", "gfx.shadow_distance");
     _bloomPrefilterProg = effectProgram(DecalVertexShaderText(), BloomPrefilterFragmentShaderText(), 2,
                                         "bloom_prefilter", "gfx.bloom");
@@ -393,7 +393,8 @@ void GFXEngine::Deinit()
         GPU::DestroyProgram(*program);
         *program = 0;
     }
-    for (GPU::TextureId *texture : {&_skyDepthTex, &_shadowMapTex, &_shadowColorTex, &_bloomBeforeTex,
+    for (GPU::TextureId *texture : {&_skyDepthTex, &_shadowMapTex, &_shadowColorTex, &_groundMapTex,
+                                    &_groundColorTex, &_bloomBeforeTex,
                                     &_bloomHalfTex, &_bloomQuarterTex[0], &_bloomQuarterTex[1],
                                     &_antialiasSourceTex})
     {

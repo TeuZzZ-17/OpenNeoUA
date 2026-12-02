@@ -810,6 +810,10 @@ constexpr float SUN_SHADOW_FADE_SHARE = 0.2f;      // last part of the reach ove
 constexpr float SUN_SHADOW_DEPTH_RANGE = 6000.0f;  // half depth of the map when there are no casters
 constexpr double SUN_SHADOW_DEPTH_MARGIN = 50.0;   // room around the casters' depth span
 constexpr double SUN_SHADOW_UNKNOWN_REACH = 1000.0; // size assumed for a mesh without bounds
+constexpr int SUN_GROUND_MAP_SIZE = 2048;
+constexpr double SUN_GROUND_MAP_SPAN = 2.0;         // ground map half size, in shadow map radii
+constexpr float SUN_GROUND_DROP_START = 100.0f;     // ground this far below the caster's ground starts losing the shadow
+constexpr float SUN_GROUND_DROP_LENGTH = 200.0f;    // ...and has none past this much more
 
 constexpr float SUN_SHADOW_STRENGTH = 0.42f;
 
@@ -934,12 +938,25 @@ void GFXEngine::DrawSunShadowCasters()
     // so no caster is cut by the map's near or far plane (a tall building cut there
     // cast only a thin slice of shadow when the camera looked down).
     _shadowCasters.clear();
+    _shadowGround.clear();
     double nearZ = std::numeric_limits<double>::max();
     double farZ = -std::numeric_limits<double>::max();
+
+    // Ground map: world X/Z across, world height in depth, around the same centre.
+    const double groundHalf = radius * SUN_GROUND_MAP_SPAN;
+    const double groundTexel = 2.0 * groundHalf / SUN_GROUND_MAP_SIZE;
+    const double groundX = std::floor(centre.x / groundTexel) * groundTexel;
+    const double groundZ = std::floor(centre.z / groundTexel) * groundTexel;
+    const vec3d rowWX = worldToViewT.Transform(vec3d(1.0, 0.0, 0.0));
+    const vec3d rowWY = worldToViewT.Transform(vec3d(0.0, 1.0, 0.0));
+    const vec3d rowWZ = worldToViewT.Transform(vec3d(0.0, 0.0, 1.0));
+    double groundTop = std::numeric_limits<double>::max();
+    double groundBottom = -std::numeric_limits<double>::max();
+
     const auto collect = [&](TRenderNode *node)
     {
         if (!node || node->Type != TRenderNode::TYPE_MESH || !node->Mesh ||
-            (node->Flags & (RFLAGS_SKY | RFLAGS_DISABLE_ZWRITE | RFLAGS_NO_SHADOW_CAST)))
+            (node->Flags & (RFLAGS_SKY | RFLAGS_DISABLE_ZWRITE)))
             return;
 
         const TBoundBox &box = node->Mesh->BoundBox;
@@ -954,12 +971,28 @@ void GFXEngine::DrawSunShadowCasters()
                                           vec3d(tf.m02, tf.m12, tf.m22).length()));
             reach = (box.Max - box.Min).length() * 0.5 * scale;
         }
+        if (!std::isfinite(reach) || !middle.IsFinite())
+            return;
+
+        if (node->Flags & RFLAGS_NO_SHADOW_CAST)
+        {
+            // Ground: drawn only in the ground map.
+            if (std::fabs(rowWX.dot(middle) + viewPos.x - groundX) > groundHalf + reach ||
+                std::fabs(rowWZ.dot(middle) + viewPos.z - groundZ) > groundHalf + reach)
+                return;
+            const double y = rowWY.dot(middle) + viewPos.y;
+            groundTop = std::min(groundTop, y - reach);
+            groundBottom = std::max(groundBottom, y + reach);
+            _shadowGround.push_back(node);
+            return;
+        }
+
         // Skip what cannot reach the map.
         if (std::fabs(rowX.dot(middle) + offX) > radius + reach ||
             std::fabs(rowY.dot(middle) + offY) > radius + reach)
             return;
         const double z = rowZ.dot(middle) + offZ;
-        if (!std::isfinite(z) || !std::isfinite(reach))
+        if (!std::isfinite(z))
             return;
         nearZ = std::min(nearZ, z - reach);
         farZ = std::max(farZ, z + reach);
@@ -1005,6 +1038,36 @@ void GFXEngine::DrawSunShadowCasters()
     for (TRenderNode *node : _shadowCasters)
         RenderNode(node);
     _shadowCasters.clear();
+
+    // The ground from straight above: the nearest depth is the top surface.
+    _groundMapReady = false;
+    const Common::Point groundSize(SUN_GROUND_MAP_SIZE, SUN_GROUND_MAP_SIZE);
+    if (!_shadowGround.empty() &&
+        EnsureEffectTexture(&_groundMapTex, &_groundMapSize, groundSize, GPU::Format::Depth,
+                            GPU::USAGE_SAMPLED | GPU::USAGE_TARGET) &&
+        EnsureEffectTexture(&_groundColorTex, &_groundColorSize, groundSize, GPU::Format::R8, GPU::USAGE_TARGET))
+    {
+        const double middleY = (groundTop + groundBottom) * 0.5;
+        const double halfY = std::max((groundBottom - groundTop) * 0.5 + SUN_SHADOW_DEPTH_MARGIN,
+                                      SUN_SHADOW_DEPTH_MARGIN);
+        const double scaleG = 1.0 / groundHalf;
+        const double scaleY = 1.0 / halfY;
+        _groundMatrix = mat4x4f(rowWX.x * scaleG, rowWX.y * scaleG, rowWX.z * scaleG, (viewPos.x - groundX) * scaleG,
+                                rowWZ.x * scaleG, rowWZ.y * scaleG, rowWZ.z * scaleG, (viewPos.z - groundZ) * scaleG,
+                                rowWY.x * scaleY, rowWY.y * scaleY, rowWY.z * scaleY, (viewPos.y - middleY) * scaleY,
+                                0.0, 0.0, 0.0, 1.0);
+        _groundDepthScale = (float)(2.0 * halfY);
+
+        GPU::SetTarget(_groundColorTex, _groundMapTex);
+        GPU::SetViewport(0, 0, groundSize.x, groundSize.y);
+        GPU::Clear(true, true);
+        SetProjectionMatrix(_groundMatrix);
+        for (TRenderNode *node : _shadowGround)
+            RenderNode(node);
+        _groundMapReady = true;
+    }
+    _shadowGround.clear();
+
     _shadowCasterPass = false;
     SetProjectionMatrix(_frustum);
     GPU::SetTarget(sceneColor, sceneDepth);
@@ -1048,10 +1111,22 @@ void GFXEngine::DrawSunShadowPass()
     const mat4x4f columns = _shadowMatrix.Transpose();
     static_assert(sizeof(columns) == sizeof(params.Shadow), "mat4x4f must be 16 floats");
     std::memcpy(params.Shadow, &columns, sizeof(params.Shadow));
+    if (_groundMapReady)
+    {
+        const mat4x4f groundColumns = _groundMatrix.Transpose();
+        std::memcpy(params.Ground, &groundColumns, sizeof(params.Ground));
+        params.GroundInfo[0] = (float)_groundMapSize.x;
+        params.GroundInfo[1] = _groundDepthScale;
+        params.GroundInfo[2] = SUN_GROUND_DROP_START;
+        params.GroundInfo[3] = SUN_GROUND_DROP_LENGTH;
+    }
 
-    const GPU::Sampler samplers[3] = {{_decalDepthTex, false}, {_skyDepthTex, false}, {_shadowMapTex, false}};
+    // Without a ground map the shader skips it; any texture fills the slot.
+    const GPU::TextureId ground = _groundMapReady ? _groundMapTex : _shadowMapTex;
+    const GPU::Sampler samplers[4] = {{_decalDepthTex, false}, {_skyDepthTex, false}, {_shadowMapTex, false},
+                                      {ground, false}};
     DrawScreenQuad(_sunShadowProg, true, GPU::Blend::SrcAlpha, GPU::Blend::OneMinusSrcAlpha,
-                   samplers, 3, &params, sizeof(params));
+                   samplers, 4, &params, sizeof(params));
 }
 
 // Glow of the light the additive layers added (_bloomBeforeTex holds the image
