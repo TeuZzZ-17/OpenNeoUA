@@ -23,6 +23,8 @@ struct TSunShadowParams
     float Fade[4];        // x = fade start, y = fade length, z = world size of a map texel, w = 1 / (2 * depth range)
     float Sun[4];         // xyz = direction the sunlight travels, camera space
     float Shadow[16];     // camera space -> shadow map clip space, column-major
+    float Ground[16];     // camera space -> ground map clip space, column-major
+    float GroundInfo[4];  // x = ground map size (0 = none), y = world height per depth unit, z = drop fade start, w = fade length
 };
 
 // Bloom passes (std140, fragment set 3).
@@ -90,6 +92,7 @@ inline std::string SunShadowFragmentShaderText()
 layout(set = 2, binding = 0) uniform sampler2D uSceneDepth;
 layout(set = 2, binding = 1) uniform sampler2D uSkyDepth;
 layout(set = 2, binding = 2) uniform sampler2D uShadowMap;
+layout(set = 2, binding = 3) uniform sampler2D uGroundMap;
 layout(set = 3, binding = 0, std140) uniform SunParams
 {
     vec4 uScreen;    // xy = 1 / screen size, z = strength, w = shadow map size
@@ -97,6 +100,8 @@ layout(set = 3, binding = 0, std140) uniform SunParams
     vec4 uFade;      // x = fade start, y = fade length, z = map texel in world units, w = 1 / (2 * depth range)
     vec4 uSun;       // xyz = direction the sunlight travels
     mat4 uShadow;
+    mat4 uGround;
+    vec4 uGroundInfo; // x = ground map size (0 = none), y = world height per depth unit, z = drop fade start, w = fade length
 };
 layout(location = 0) out vec4 fragColor;
 )GLSL") + ScreenDepthHelpersText() + R"GLSL(
@@ -147,17 +152,43 @@ void main()
     vec3 wy = vec3(1.0 - g.y, 1.0, g.y) * 0.5;
     ivec2 last = ivec2(int(size) - 1);
     float covered = 0.0;
+    float nearest = depth;
     for (int y = 0; y < 3; y++)
     {
         for (int x = 0; x < 3; x++)
         {
             ivec2 texelPos = clamp(ivec2(centre) + ivec2(x - 1, y - 1), ivec2(0), last);
             float blocker = texelFetch(uShadowMap, texelPos, 0).r;
-            covered += (depth > blocker ? 1.0 : 0.0) * wx[x] * wy[y];
+            if (depth > blocker)
+            {
+                covered += wx[x] * wy[y];
+                nearest = min(nearest, blocker);
+            }
         }
     }
     // The map ends softly instead of cutting the shadows on a line.
     covered *= 1.0 - smoothstep(0.85, 1.0, edge);
+
+    // The ground has no shadows of its own, so a shadow stays on the level of the
+    // ground under its caster: it fades where the surface drops below it (past a
+    // cliff it would be a strip cut off from the rest).
+    if (covered > 0.0 && uGroundInfo.x > 0.0)
+    {
+        vec3 blockerPoint = q - uSun.xyz * ((depth - nearest) / uFade.w);
+        vec4 gb = uGround * vec4(blockerPoint, 1.0);
+        if (max(abs(gb.x), abs(gb.y)) < 1.0)
+        {
+            ivec2 groundPos = clamp(ivec2(vec2(gb.x * 0.5 + 0.5, 0.5 - gb.y * 0.5) * uGroundInfo.x),
+                                    ivec2(0), ivec2(int(uGroundInfo.x) - 1));
+            float ground = texelFetch(uGroundMap, groundPos, 0).r;
+            if (ground < 1.0)
+            {
+                vec4 gp = uGround * vec4(p, 1.0);
+                float drop = ((gp.z + 1.0) * 0.5 - ground) * uGroundInfo.y;
+                covered *= 1.0 - smoothstep(uGroundInfo.z, uGroundInfo.z + uGroundInfo.w, drop);
+            }
+        }
+    }
 
     float alpha = covered * sunlit * uScreen.z * fade;
     if (alpha <= 0.002)

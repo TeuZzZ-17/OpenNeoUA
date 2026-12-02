@@ -1051,6 +1051,16 @@ protected:
     bool _shadowMapReady = false;
     bool _shadowCasterPass = false;           // RenderingMesh draws depth for the shadow map
     std::vector<TRenderNode *> _shadowCasters; // this frame's casters inside the map (reused buffer)
+    // Height of the ground seen from straight above: a shadow fades where the ground
+    // drops below the ground under its caster (no strips past cliffs).
+    std::vector<TRenderNode *> _shadowGround; // this frame's ground meshes (reused buffer)
+    GPU::TextureId _groundMapTex = 0;
+    GPU::TextureId _groundColorTex = 0;       // colour target of that pass, never written
+    Common::Point _groundMapSize;
+    Common::Point _groundColorSize;
+    mat4x4f _groundMatrix;                    // camera space -> ground map clip space
+    float _groundDepthScale = 0.0f;           // world height per unit of ground map depth
+    bool _groundMapReady = false;
     GPU::TextureId _bloomBeforeTex = 0;       // the image before the additive layers
     Common::Point _bloomBeforeSize;
     GPU::TextureId _bloomHalfTex = 0;
