@@ -490,7 +490,8 @@ void NC_STACK_ypaworld::PrepareAllFillers()
 void NC_STACK_ypaworld::RenderFillers(baseRender_msg *arg)
 {
     const uint32_t oldFlags = arg->flags;
-    arg->flags |= GFX::RFLAGS_DECAL_RECEIVER;
+    // Seams between sectors are ground: they receive decals and shadows, cast none.
+    arg->flags |= GFX::RFLAGS_DECAL_RECEIVER | GFX::RFLAGS_NO_SHADOW_CAST;
 
     //Render landscape linking parts
     for (int i = 0; i < _renderSectors; i++)

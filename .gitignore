@@ -146,6 +146,11 @@
 /Levels/Bg/*
 !/Levels/Bg/Workshop.png
 
+# Generated loading screen (the original game assets in Mc2Res remain ignored).
+!/Mc2Res/
+/Mc2Res/*
+!/Mc2Res/Disk640.PNG
+
 # Local Set3 model textures. Keep derived game assets out of Git.
 /Models/Sector/Set3/Textures/
 /Models/Base/New/Sulgogar/Sulg_Spore_Mortar/Textures/Set3/SGSKIN.ILBM

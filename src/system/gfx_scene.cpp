@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <utility>
 
 namespace GFX
@@ -806,7 +807,9 @@ constexpr int SUN_SHADOW_MAP_SIZE = 4096;
 
 constexpr float SUN_SHADOW_FADE_SHARE = 0.2f;      // last part of the reach over which the shadows fade out
 
-constexpr float SUN_SHADOW_DEPTH_RANGE = 6000.0f;  // casters this far toward or away from the light
+constexpr float SUN_SHADOW_DEPTH_RANGE = 6000.0f;  // half depth of the map when there are no casters
+constexpr double SUN_SHADOW_DEPTH_MARGIN = 50.0;   // room around the casters' depth span
+constexpr double SUN_SHADOW_UNKNOWN_REACH = 1000.0; // size assumed for a mesh without bounds
 
 constexpr float SUN_SHADOW_STRENGTH = 0.42f;
 
@@ -927,11 +930,59 @@ void GFXEngine::DrawSunShadowCasters()
     if (!rowX.IsFinite() || !rowY.IsFinite() || !rowZ.IsFinite() || !std::isfinite(offX + offY + offZ))
         return;
 
+    // Casters inside the map square; their depth span along the light is measured
+    // so no caster is cut by the map's near or far plane (a tall building cut there
+    // cast only a thin slice of shadow when the camera looked down).
+    _shadowCasters.clear();
+    double nearZ = std::numeric_limits<double>::max();
+    double farZ = -std::numeric_limits<double>::max();
+    const auto collect = [&](TRenderNode *node)
+    {
+        if (!node || node->Type != TRenderNode::TYPE_MESH || !node->Mesh ||
+            (node->Flags & (RFLAGS_SKY | RFLAGS_DISABLE_ZWRITE | RFLAGS_NO_SHADOW_CAST)))
+            return;
+
+        const TBoundBox &box = node->Mesh->BoundBox;
+        const mat4x4 &tf = node->TForm;
+        vec3d middle = tf.getTranslate();
+        double reach = SUN_SHADOW_UNKNOWN_REACH;
+        if (box.Inited)
+        {
+            middle = tf.Transform((box.Min + box.Max) * 0.5);
+            const double scale = std::max(vec3d(tf.m00, tf.m10, tf.m20).length(),
+                                 std::max(vec3d(tf.m01, tf.m11, tf.m21).length(),
+                                          vec3d(tf.m02, tf.m12, tf.m22).length()));
+            reach = (box.Max - box.Min).length() * 0.5 * scale;
+        }
+        // Skip what cannot reach the map.
+        if (std::fabs(rowX.dot(middle) + offX) > radius + reach ||
+            std::fabs(rowY.dot(middle) + offY) > radius + reach)
+            return;
+        const double z = rowZ.dot(middle) + offZ;
+        if (!std::isfinite(z) || !std::isfinite(reach))
+            return;
+        nearZ = std::min(nearZ, z - reach);
+        farZ = std::max(farZ, z + reach);
+        _shadowCasters.push_back(node);
+    };
+    for (TRenderNode *node : _renderSolidList)
+        collect(node);
+    for (TRenderNode *node : _renderZeroTracyList)
+        collect(node);
+
+    double middleZ = 0.0;
+    double halfZ = SUN_SHADOW_DEPTH_RANGE;
+    if (!_shadowCasters.empty())
+    {
+        middleZ = (nearZ + farZ) * 0.5;
+        halfZ = std::max((farZ - nearZ) * 0.5 + SUN_SHADOW_DEPTH_MARGIN, SUN_SHADOW_DEPTH_MARGIN);
+    }
+
     const double scaleXY = 1.0 / radius;
-    const double scaleZ = 1.0 / SUN_SHADOW_DEPTH_RANGE;
+    const double scaleZ = 1.0 / halfZ;
     _shadowMatrix = mat4x4f(rowX.x * scaleXY, rowX.y * scaleXY, rowX.z * scaleXY, offX * scaleXY,
                             rowY.x * scaleXY, rowY.y * scaleXY, rowY.z * scaleXY, offY * scaleXY,
-                            rowZ.x * scaleZ, rowZ.y * scaleZ, rowZ.z * scaleZ, offZ * scaleZ,
+                            rowZ.x * scaleZ, rowZ.y * scaleZ, rowZ.z * scaleZ, (offZ - middleZ) * scaleZ,
                             0.0, 0.0, 0.0, 1.0);
 
     const Common::Point mapSize(SUN_SHADOW_MAP_SIZE, SUN_SHADOW_MAP_SIZE);
@@ -951,34 +1002,9 @@ void GFXEngine::DrawSunShadowCasters()
     GPU::Clear(true, true);
     SetProjectionMatrix(_shadowMatrix);
     _shadowCasterPass = true;
-
-    const auto cast = [&](TRenderNode *node)
-    {
-        if (!node || node->Type != TRenderNode::TYPE_MESH || !node->Mesh ||
-            (node->Flags & (RFLAGS_SKY | RFLAGS_DISABLE_ZWRITE)))
-            return;
-
-        // Skip what cannot reach the map.
-        const TBoundBox &box = node->Mesh->BoundBox;
-        if (box.Inited)
-        {
-            const mat4x4 &tf = node->TForm;
-            const vec3d middle = tf.Transform((box.Min + box.Max) * 0.5);
-            const double scale = std::max(vec3d(tf.m00, tf.m10, tf.m20).length(),
-                                 std::max(vec3d(tf.m01, tf.m11, tf.m21).length(),
-                                          vec3d(tf.m02, tf.m12, tf.m22).length()));
-            const double reach = (box.Max - box.Min).length() * 0.5 * scale;
-            if (std::fabs(rowX.dot(middle) + offX) > radius + reach ||
-                std::fabs(rowY.dot(middle) + offY) > radius + reach)
-                return;
-        }
+    for (TRenderNode *node : _shadowCasters)
         RenderNode(node);
-    };
-    for (TRenderNode *node : _renderSolidList)
-        cast(node);
-    for (TRenderNode *node : _renderZeroTracyList)
-        cast(node);
-
+    _shadowCasters.clear();
     _shadowCasterPass = false;
     SetProjectionMatrix(_frustum);
     GPU::SetTarget(sceneColor, sceneDepth);
@@ -987,7 +1013,7 @@ void GFXEngine::DrawSunShadowCasters()
     SetRenderStates(0);
 
     _shadowTexel = (float)texel;
-    _shadowDepthRange = SUN_SHADOW_DEPTH_RANGE;
+    _shadowDepthRange = (float)halfZ;
     _shadowMapReady = true;
 }
 

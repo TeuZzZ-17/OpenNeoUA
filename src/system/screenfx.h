@@ -131,11 +131,13 @@ void main()
     vec3 q = p + n * texel * (1.0 + 1.5 * slopeSin);
     vec4 c = uShadow * vec4(q, 1.0);
     float edge = max(abs(c.x), abs(c.y));
-    if (edge >= 1.0 || abs(c.z) >= 1.0)
+    // Nearer the sun than every caster: lit. Past the farthest caster: still
+    // compared at the far end, so it stays under what covers it.
+    if (edge >= 1.0 || c.z <= -1.0)
         discard;
 
     float placement = p.z * p.z * 1.5e-7;
-    float depth = (c.z + 1.0) * 0.5 - (texel * (1.0 + 1.5 * slopeTan) + placement) * uFade.w;
+    float depth = min((c.z + 1.0) * 0.5, 1.0) -(texel * (1.0 + 1.5 * slopeTan) + placement) * uFade.w;
     float size = uScreen.w;
     vec2 st = vec2(c.x * 0.5 + 0.5, 0.5 - c.y * 0.5) * size - 0.5;
     // 3x3 tent filter: a soft edge one texel wide.

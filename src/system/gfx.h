@@ -124,6 +124,9 @@ enum RFLAGS
     RFLAGS_ALPHABLEND =     (1 << 12),
     // World surface (terrain, buildings): drawn before the decals so it receives them.
     RFLAGS_DECAL_RECEIVER = (1 << 13),
+    // Terrain: receives sun shadows but casts none (it has no sun shading of its
+    // own, so its self-shadows read as black blotches on slopes and craters).
+    RFLAGS_NO_SHADOW_CAST = (1 << 14),
 };
 
 // OpenNeoUA extended projection limits.
@@ -1047,6 +1050,7 @@ protected:
     float _shadowDepthRange = 1.0f;
     bool _shadowMapReady = false;
     bool _shadowCasterPass = false;           // RenderingMesh draws depth for the shadow map
+    std::vector<TRenderNode *> _shadowCasters; // this frame's casters inside the map (reused buffer)
     GPU::TextureId _bloomBeforeTex = 0;       // the image before the additive layers
     Common::Point _bloomBeforeSize;
     GPU::TextureId _bloomHalfTex = 0;
