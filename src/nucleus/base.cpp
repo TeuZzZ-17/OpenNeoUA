@@ -569,6 +569,9 @@ size_t NC_STACK_base::Render(baseRender_msg *arg, Instance * inst, bool doCopy /
                 rend.Tex = msh.Mat.Tex;
 
             rend.Flags |= arg->flags;
+            // Sector ground: shadow receiver only.
+            if ((arg->flags & GFX::RFLAGS_DECAL_RECEIVER) && IsSectorTerrainMesh(msh))
+                rend.Flags |= GFX::RFLAGS_NO_SHADOW_CAST;
 
             if (doCopy)
             {
