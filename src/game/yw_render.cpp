@@ -82,7 +82,7 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
     // Buildings share the same render-message tint path as Vehicle/Weapon VPs.
     // Keep it strictly per draw because the BASE models and render message are
     // shared; leaking these values would tint unrelated sectors or actors.
-    auto renderBuilding = [this, bs77](NC_STACK_base *base,
+    auto renderBuilding = [this, bs77, pcell](NC_STACK_base *base,
                                  NC_STACK_base::Instance *instance,
                                  const World::TVisualTint &tint,
                                  const GFX::TMesh *genesis = nullptr, int owner = 0)
@@ -130,9 +130,12 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
         // Terrain and buildings of the sector receive decals, its units do not.
         const uint32_t oldFlags = bs77->flags;
         bs77->flags |= GFX::RFLAGS_DECAL_RECEIVER;
+        // Its sun shadows stay on the level of this sector.
+        bs77->shadowGround = pcell->height;
 
         base->Render(bs77, instance);
 
+        bs77->shadowGround = NAN;
         bs77->genesisReference = oldGenesis;
         bs77->flags = oldFlags;
         bs77->tint = oldTint;

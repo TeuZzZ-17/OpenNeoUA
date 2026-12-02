@@ -64,7 +64,9 @@ struct DrawRec
     SDL_GPUBuffer *index = nullptr;
     bool index16 = false;
     uint32_t count = 0, first = 0;
-    SDL_GPUTextureSamplerBinding samplers[3] = {};
+    // Most a fragment shader reads (the sun shadow pass reads 4).
+    static constexpr uint32_t MAX_SAMPLERS = 4;
+    SDL_GPUTextureSamplerBinding samplers[MAX_SAMPLERS] = {};
     uint32_t numSamplers = 0;
     uint32_t vsUniform = 0, vsSize = 0, fsUniform = 0, fsSize = 0;  // in g_uniforms
     SDL_GPUViewport viewport = {};
@@ -140,7 +142,7 @@ SDL_GPUTextureFormat NativeFormat(Format format)
         case Format::RGBA16F: return SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
         case Format::RGBA32F: return SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT;
         case Format::Depth:   return SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
-        case Format::R8:      return SDL_GPU_TEXTUREFORMAT_R8_UNORM;
+        case Format::R16F:    return SDL_GPU_TEXTUREFORMAT_R16_FLOAT;
     }
     return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 }
@@ -151,8 +153,8 @@ uint32_t BytesPerTexel(Format format)
     {
         case Format::RGBA16F: return 8;
         case Format::RGBA32F: return 16;
-        case Format::R8:      return 1;
-        default:              return 4;
+        case Format::R16F:    return 2;
+        default:             return 4;
     }
 }
 
@@ -959,7 +961,7 @@ void Draw(const DrawState &state, const Streams &streams, BufferId indexBuffer, 
     draw.uv = streams.uv;
     draw.rest = streams.rest;
 
-    draw.numSamplers = std::min<uint32_t>(numSamplers, 3);
+    draw.numSamplers = std::min<uint32_t>(numSamplers, DrawRec::MAX_SAMPLERS);
     for (uint32_t i = 0; i < draw.numSamplers; ++i)
     {
         TextureRec *texture = FindTexture(samplers[i].texture);

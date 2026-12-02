@@ -39,7 +39,7 @@ enum class Format : uint8_t
     RGBA16F,    // scene with colour effects: additive light may exceed 1 before post
     RGBA32F,    // decal rest places (alpha holds a packed 24-bit normal)
     Depth,      // 32-bit float depth, sampleable by the decal shader
-    R8          // one channel: occlusion buffer, colour of the depth-only sun shadow pass
+    R16F       // one float channel: ground height under each sun shadow caster
 };
 
 enum TextureUsage : uint32_t

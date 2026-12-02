@@ -108,6 +108,26 @@ STD_PARAMS(3)
 "    }\n"
 "}\n";
 
+// Sun shadow casters (depth pass of the shadow map): the colour is the height of
+// the ground under the caster (ColorMul.r), cut-out texels dropped like above.
+const std::string GFXEngine::_shadowCasterPShaderText =
+"#version 450\n"
+STD_PARAMS(3)
+"layout(set = 2, binding = 0) uniform sampler2D uTexture;\n"
+"layout(location = 0) in vec4 smoothColor;\n"
+"layout(location = 1) flat in vec4 flatColor;\n"
+"layout(location = 2) in vec2 texCoords;\n"
+"layout(location = 3) in vec3 viewPosition;\n"
+"layout(location = 0) out vec4 fragColor;\n"
+"void main()\n"
+"{\n"
+"    float alpha = (Textured != 0 ? texture(uTexture, texCoords).a : 1.0) *\n"
+"                  (Flat != 0 ? flatColor.a : smoothColor.a) * ColorMul.a;\n"
+"    if (ATest != 0 && alpha <= 0.0)\n"
+"        discard;\n"
+"    fragColor = vec4(ColorMul.r, 0.0, 0.0, 1.0);\n"
+"}\n";
+
 const std::string GFXEngine::_stdVShaderText =
 "#version 450\n"
 "layout(set = 1, binding = 0, std140) uniform Parameters\n"

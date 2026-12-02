@@ -316,6 +316,8 @@ void GFXEngine::Init()
     };
     _sunShadowProg = effectProgram(DecalVertexShaderText(), SunShadowFragmentShaderText(), 4,
                                    "shadows", "gfx.shadow_distance");
+    _shadowCasterProg = effectProgram(_stdVShaderText, _shadowCasterPShaderText, 1,
+                                      "shadow_caster", "gfx.shadow_distance");
     _bloomPrefilterProg = effectProgram(DecalVertexShaderText(), BloomPrefilterFragmentShaderText(), 2,
                                         "bloom_prefilter", "gfx.bloom");
     _bloomDownProg = effectProgram(DecalVertexShaderText(), BloomDownFragmentShaderText(), 1,
@@ -387,14 +389,13 @@ void GFXEngine::Deinit()
     _decalDepthTex = _decalRestTex = 0;
     _decalDepthTexSize = _decalRestTexSize = Common::Point();
 
-    for (GPU::ProgramId *program : {&_sunShadowProg, &_bloomPrefilterProg,
+    for (GPU::ProgramId *program : {&_sunShadowProg, &_shadowCasterProg, &_bloomPrefilterProg,
                                     &_bloomDownProg, &_bloomBlurProg, &_bloomComposeProg, &_antialiasProg})
     {
         GPU::DestroyProgram(*program);
         *program = 0;
     }
-    for (GPU::TextureId *texture : {&_skyDepthTex, &_shadowMapTex, &_shadowColorTex, &_groundMapTex,
-                                    &_groundColorTex, &_bloomBeforeTex,
+    for (GPU::TextureId *texture : {&_skyDepthTex, &_shadowMapTex, &_shadowColorTex, &_bloomBeforeTex,
                                     &_bloomHalfTex, &_bloomQuarterTex[0], &_bloomQuarterTex[1],
                                     &_antialiasSourceTex})
     {
