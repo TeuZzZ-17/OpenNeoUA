@@ -507,8 +507,10 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
     {
         if ( !(_status_flg & BACT_STFLAG_NORENDER) )
         {
-            if ( !IsCockpitCameraSilhouetteHidden() &&
-                 (!(_oflags & BACT_OFLAG_VIEWER) || _oflags & BACT_OFLAG_ALWAYSREND || ShouldRenderCockpitCameraBody()) )
+            const bool showBody = !IsCockpitCameraSilhouetteHidden() &&
+                (!(_oflags & BACT_OFLAG_VIEWER) || (_oflags & BACT_OFLAG_ALWAYSREND) || ShouldRenderCockpitCameraBody());
+            const bool shadowOnlyBody = !showBody && System::IniConf::GfxShadowDistance.Get<int32_t>() > 0;
+            if ( showBody || shadowOnlyBody )
             {
                 body->Bas->TForm().Pos = _tForm.Pos;
                 if ( ypabact_IsMainVPBase(this, body->Bas) &&
@@ -558,7 +560,12 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
                                                    &arg->colorizeTint, &arg->particleColorizeTint);
                 }
 
+                uint32_t oldFlags = arg->flags;
+                if ( shadowOnlyBody )
+                    arg->flags |= GFX::RFLAGS_SHADOW_ONLY;
+
                 body->Bas->Render(arg, body);
+                arg->flags = oldFlags;
                 arg->tint = oldTint;
                 arg->particleTint = oldParticleTint;
                 arg->colorizeTint = oldColorizeTint;

@@ -106,14 +106,14 @@ int main()
               electric->second.fx.ground_decal_texture == "Graphics/GroundDecals/Mykonian_Electric.png" &&
               electric->second.fx.ground_decal_smoke.enabled,
               "live electric profile has its revised texture and smoke");
-        for (int id : {17,18,58,63,64,65,66,67,68,69,70,76,97,113,145,150})
+        for (int id : {16,17,36,41,42,43,44,45,46,47,48,54,66,76,91})
         {
             const auto &proto = world.GetVhclProtos()[id];
             const auto fx = std::find_if(proto.chain_fx.begin(), proto.chain_fx.end(), isDecal);
             Check(proto.ground_decal_id == 2 && fx != proto.chain_fx.end() &&
                   fx->ground_decal_smoke.enabled, "live Mykonian wreck uses smoking electric decal");
         }
-        for (int id : {41,62,63,64,65,66,68,69,70,80,82,97,117,122,125})
+        for (int id : {38,46,47,48,49,50,51,52,53,58,64,70})
         {
             const auto &proto = world.GetWeaponsProtos()[id];
             const auto fx = std::find_if(proto.chain_fx.begin(), proto.chain_fx.end(), isDecal);

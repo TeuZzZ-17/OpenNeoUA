@@ -815,6 +815,7 @@ int NC_STACK_ypaworld::yw_LoadSet(int setID)
         // External sectors hold SET textures too: release them before the SET changes.
         ClearExternalSectors();
         ClearSharedExternalBases();
+        ClearSharedExternalMeshes();
     }
 
     if ( !GFX::Engine.LoadPalette("palette/standard.pal") )

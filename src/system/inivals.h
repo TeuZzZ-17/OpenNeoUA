@@ -237,7 +237,6 @@ public:
     static Common::Ini::Key GamePlayerTankBrakeTime;
     static Common::Ini::Key GamePlayerMaxAltitudeAboveGround;
     static Common::Ini::Key GameAiMaxAltitudeAboveGround;
-    static Common::Ini::Key GameAiAirVerticalForce;
     static Common::Ini::Key GameDeformationGroundLimit;
     static Common::Ini::Key GameDeformationBuildingLimit;
     static Common::Ini::Key GameDeformationMaxCraters; // game.deformation_max_craters: kept terrain craters, 0 = off, no_limit = unlimited

@@ -173,6 +173,29 @@ int main() {
         }
     }
 
+    // Instant carrier spawn (F11 cheat, disable_genesis, spawn_instant) keeps mounted unit_gun in NORMAL too.
+    {
+        auto &carrierProto = w._vhclProtos[5];
+        World::TRoboGun mount; mount.robo_gun_type = 6; mount.pos = vec3d(0, 17, 58);
+        carrierProto.unit_guns.push_back(mount);
+        ypaworld_arg146 request; request.vehicle_id = 5; request.pos = vec3d(2400, -500, -2400);
+        auto *instantCarrier = w.ypaworld_func146(&request);
+        Check(instantCarrier != nullptr, "instant carrier spawns with unit_gun");
+        if (instantCarrier) {
+            setState_msg create{}; create.newStatus = BACT_STATUS_CREATE;
+            instantCarrier->SetState(&create);
+            instantCarrier->_scale_time = 0;
+            update_msg tick; tick.frameTime = 20; tick.gTime = 20;
+            instantCarrier->CreationTimeUpdate(&tick);
+            instantCarrier->UpdateUnitGuns(&tick);
+            NC_STACK_ypabact *mounted = instantCarrier->_unitGuns.empty() ? nullptr : instantCarrier->_unitGuns[0].gun_obj;
+            Check(instantCarrier->_status == BACT_STATUS_NORMAL && mounted && mounted->_status == BACT_STATUS_NORMAL,
+                  "mounted gun skips Genesis when its carrier spawns instantaneously");
+            instantCarrier->CleanupUnitGuns(true);
+        }
+        carrierProto.unit_guns.clear();
+    }
+
     // Genesis grows from nothing: about 0 on the first frame, always rising, ending on the vanilla peak.
     for (int length : {1000, 8000, 30000}) {
         ypaworld_arg146 request; request.vehicle_id = 5; request.pos = vec3d(2400, -500, -2400);

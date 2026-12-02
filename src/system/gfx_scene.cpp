@@ -459,10 +459,11 @@ void GFXEngine::QueueRenderMesh(TRenderNode *nod)
         _renderSkyBoxList.push_back(nod);
     else if (flags & RFLAGS_ZEROTRACY)
         _renderZeroTracyList.push_back(nod);
-    else if (flags & RFLAGS_ALPHABLEND)
-        _renderLumaTracyList.push_back(nod);
-    else if (flags & RFLAGS_LUMTRACY)
-        _renderLumaTracyList.push_back(nod);
+    else if (flags & (RFLAGS_ALPHABLEND | RFLAGS_LUMTRACY))
+    {
+        if (!(flags & RFLAGS_SHADOW_ONLY))
+            _renderLumaTracyList.push_back(nod);
+    }
     else
         _renderSolidList.push_back(nod);
 }
@@ -1237,7 +1238,7 @@ void GFXEngine::Rasterize(uint32_t RasterEtapes)
     {
         const auto receives = [](const TRenderNode *node)
         {
-            return (node->Flags & RFLAGS_DECAL_RECEIVER) != 0;
+            return !(node->Flags & RFLAGS_SHADOW_ONLY) && (node->Flags & RFLAGS_DECAL_RECEIVER) != 0;
         };
 
         receiverSolids = std::stable_partition(_renderSolidList.begin(), _renderSolidList.end(),
@@ -1266,14 +1267,20 @@ void GFXEngine::Rasterize(uint32_t RasterEtapes)
     if (RasterEtapes & RASTER_SOLID)
     {
         for (size_t nodeIndex = receiverSolids; nodeIndex < _renderSolidList.size(); nodeIndex++)
-            RenderNode(_renderSolidList[nodeIndex]);
+        {
+            if (!(_renderSolidList[nodeIndex]->Flags & RFLAGS_SHADOW_ONLY))
+                RenderNode(_renderSolidList[nodeIndex]);
+        }
         _renderSolidList.clear();
     }
 
     if (RasterEtapes & RASTER_ZEROTR)
     {
         for (size_t nodeIndex = receiverZeroTracy; nodeIndex < _renderZeroTracyList.size(); nodeIndex++)
-            RenderNode(_renderZeroTracyList[nodeIndex]);
+        {
+            if (!(_renderZeroTracyList[nodeIndex]->Flags & RFLAGS_SHADOW_ONLY))
+                RenderNode(_renderZeroTracyList[nodeIndex]);
+        }
         _renderZeroTracyList.clear();
     }
 

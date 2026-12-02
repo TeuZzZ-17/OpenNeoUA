@@ -541,7 +541,8 @@ size_t NC_STACK_base::Render(baseRender_msg *arg, Instance * inst, bool doCopy /
 
         auto queueMesh = [&](GFX::TMesh &msh, bool applyTint)
         {
-            arg->adeCount += msh.Indixes.size() / 3;
+            if (!(arg->flags & GFX::RFLAGS_SHADOW_ONLY))
+                arg->adeCount += msh.Indixes.size() / 3;
             GFX::TRenderNode& rend = GFX::Engine.AllocRenderNode();
             rend = GFX::TRenderNode( GFX::TRenderNode::TYPE_MESH );
 
@@ -601,7 +602,7 @@ size_t NC_STACK_base::Render(baseRender_msg *arg, Instance * inst, bool doCopy /
             queueMesh(msh, applyTint);
         }
 
-        if (inst && !arg->genesisReference)
+        if (inst && !arg->genesisReference && !(arg->flags & GFX::RFLAGS_SHADOW_ONLY))
         {
             for (NC_STACK_ade::InstanceOpts *ade : inst->Particles)
             {
@@ -724,7 +725,7 @@ size_t NC_STACK_base::RenderImmediately(baseRender_msg *arg, Instance * inst)
             renderMesh(msh, applyTint);
         }
 
-        if (inst && !arg->genesisReference)
+        if (inst && !arg->genesisReference && !(arg->flags & GFX::RFLAGS_SHADOW_ONLY))
         {
             for (NC_STACK_ade::InstanceOpts *ade : inst->Particles)
             {

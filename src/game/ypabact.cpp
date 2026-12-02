@@ -1080,15 +1080,18 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
 
                 AddSubject(gunObj);
 
-                setState_msg createState;
-                createState.setFlags = 0;
-                createState.unsetFlags = 0;
-                createState.newStatus = BACT_STATUS_CREATE;
-                gunObj->SetState(&createState);
-                // Born with the carrier: same Genesis clock while it is still being created.
-                gunObj->_scale_time = _status == BACT_STATUS_CREATE
-                    ? std::max(1, _scale_time)
-                    : gunObj->GetCreationTime(gunObj->_energy_max * 0.2);
+                // Born with the carrier: only enter Genesis when the carrier itself
+                // is actively creating in Genesis. Instant spawns (F11 cheat,
+                // disable_genesis, spawn_instant) and pre-placed units keep NORMAL.
+                if ( _status == BACT_STATUS_CREATE && !DisableCreationGenesis() && _scale_time > 0 )
+                {
+                    setState_msg createState;
+                    createState.setFlags = 0;
+                    createState.unsetFlags = 0;
+                    createState.newStatus = BACT_STATUS_CREATE;
+                    gunObj->SetState(&createState);
+                    gunObj->_scale_time = std::max(1, _scale_time);
+                }
             }
             else
             {

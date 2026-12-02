@@ -1347,6 +1347,10 @@ struct TVhclProto
     uint8_t disable_genesis = DISABLE_GENESIS_NONE;
     // OpenNeoUA custom: 1 lets flying units (Flyer/UFO) die in mid-air without falling via CrashOrLand.
     bool air_dead = false;
+    // OpenNeoUA custom: AI climb/descent multiplier for flying vehicles (1 = vanilla;
+    // > 1 strengthens vertical movement and allows vertical pursuit of airborne targets;
+    // < 1 slows climb/descent; 0/absent/invalid = 1).
+    float ai_vertical_force_mult = 1.0f;
 
     ~TVhclProto();
 };

@@ -127,6 +127,8 @@ enum RFLAGS
     // Terrain: receives sun shadows but casts none (it has no sun shading of its
     // own, so its self-shadows read as black blotches on slopes and craters).
     RFLAGS_NO_SHADOW_CAST = (1 << 14),
+    // Hidden from the camera (e.g. first-person viewer body) yet still casts a sun shadow.
+    RFLAGS_SHADOW_ONLY = (1 << 15),
 };
 
 // OpenNeoUA extended projection limits.

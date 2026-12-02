@@ -27,7 +27,7 @@ int main()
     if (loaded)
     {
         struct Case { int building, vehicle; float speed; };
-        for (const auto &c : {Case{54,98,0.35f}, Case{71,168,0.30f},
+        for (const auto &c : {Case{54,67,0.35f}, Case{71,168,0.30f},
                               Case{72,169,0.55f}, Case{73,170,0.20f}})
         {
             const auto &b = world.GetBuildProtos()[c.building];
@@ -47,13 +47,13 @@ int main()
         }
         check(world.GetVhclProtos()[170].visual_base.normal.find("Taer_Radar_Normal") != std::string::npos,
               "Taerkasten module uses its dedicated model");
-        check(world.GetVhclProtos()[63].visual_base.dead ==
+        check(world.GetVhclProtos()[41].visual_base.dead ==
               R"(Data\Models\Base\Original_Refined\Mykonian\Hourglass\Hourglass_Dead\Hourglass_Dead.BASE)" &&
-              world.GetVhclProtos()[63].vp_normal == 271,
+              world.GetVhclProtos()[41].vp_normal == 271,
               "Hourglass overrides only the dead model");
-        check(world.GetVhclProtos()[66].visual_base.dead ==
+        check(world.GetVhclProtos()[44].visual_base.dead ==
               "Data/Models/Base/New/Static/Static_Dead/Static_Dead.BASE" &&
-              world.GetVhclProtos()[66].vp_normal == 184,
+              world.GetVhclProtos()[44].vp_normal == 184,
               "Static overrides only the dead model");
     }
     std::printf("RADAR DATA CHECKS=%d FAILURES=%d\n",checks,failures);

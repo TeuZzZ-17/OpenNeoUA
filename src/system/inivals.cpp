@@ -279,7 +279,6 @@ Common::Ini::Key IniConf::GamePlayerMaxAltitudeAboveGround("game.player_max_alti
 // terrain. Missing, zero, negative or invalid preserves vanilla AI behavior.
 Common::Ini::Key IniConf::GameAiMaxAltitudeAboveGround("game.ai_max_altitude_above_ground", Common::Ini::KT_WORD, std::string("0.0"));
 // Optional AI flight controls. Missing or invalid values keep vanilla behavior.
-Common::Ini::Key IniConf::GameAiAirVerticalForce("game.ai_air_vertical_force", Common::Ini::KT_WORD, std::string("0"));
 Common::Ini::Key IniConf::GameAiBomberExtraAltitude("game.ai_bomber_extra_altitude", Common::Ini::KT_WORD, std::string("0"));
 // OpenNeoUA custom: terrain craters kept at once (weapons with crater_radius and
 // crater_depth); the oldest goes first. 0 disables them, the maximum is 2000.
@@ -699,7 +698,6 @@ void IniConf::Init()
         , &GamePlayerTankBrakeTime
         , &GamePlayerMaxAltitudeAboveGround
         , &GameAiMaxAltitudeAboveGround
-        , &GameAiAirVerticalForce
         , &GameAiBomberExtraAltitude
         , &GameDeformationGroundLimit
         , &GameDeformationBuildingLimit

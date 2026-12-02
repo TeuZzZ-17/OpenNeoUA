@@ -218,6 +218,15 @@ bool NC_STACK_yparobo::ShouldUsePlayerRoboIdleMotion() const
            !(_status_flg & (BACT_STFLAG_DEATH1 | BACT_STFLAG_DEATH2));
 }
 
+// F11 Host cheat: the user's Host Station vehicles skip the genesis scale-in.
+int NC_STACK_yparobo::GetHostCreationTime(const NC_STACK_ypabact *unit) const
+{
+    if ( _world && _world->IsDebugHostStationCheatEnabled() && this == _world->getYW_userHostStation() )
+        return 0;
+
+    return unit->GetCreationTime(unit->_energy_max * 0.2);
+}
+
 int NC_STACK_yparobo::CalcPlayerMobileMoveEnergyCost(update_msg *arg) const
 {
     if ( _world && _world->IsDebugHostStationCheatEnabled() && IsPlayerRobo() )
@@ -676,7 +685,7 @@ void NC_STACK_yparobo::doUserCommands(update_msg *arg)
 
                 newbact->SetState(&arg78);
 
-                newbact->_scale_time = newbact->GetCreationTime(newbact->_energy_max * 0.2);
+                newbact->_scale_time = GetHostCreationTime(newbact);
                 newbact->_commandID = dword_5B1128;
                 dword_5B1128++;
 
@@ -735,7 +744,7 @@ void NC_STACK_yparobo::doUserCommands(update_msg *arg)
                 arg78.unsetFlags = 0;
                 newbact2->SetState(&arg78);
 
-                newbact2->_scale_time = newbact2->GetCreationTime(newbact2->_energy_max * 0.2);
+                newbact2->_scale_time = GetHostCreationTime(newbact2);
                 newbact2->_owner = _owner;
                 newbact2->_commandID = arg->selectBact->_commandID;
 

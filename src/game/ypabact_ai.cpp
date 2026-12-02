@@ -925,9 +925,9 @@ void NC_STACK_ypabact::AI_layer3(update_msg *arg)
         /*if ( bact->status_flg & BACT_STFLAG_DODGE ) //Unused flag
             bact->fly_dir_length *= 0.95;*/
 
-        // game.ai_air_vertical_force scales how strongly the thrust follows the climb or descent slope.
+        // ai_vertical_force_mult scales how strongly the thrust follows the climb or descent slope.
         // 1 (or absent) is the vanilla thrust; the floor is the vanilla minimum, reached on a vertical dive.
-        const float verticalForce = ypabact_GetAiAirConfig().verticalForce;
+        const float verticalForce = GetAiVerticalForceMult();
         _thraction = std::max((0.85 - _target_dir.y * verticalForce) * _force, -0.15 * _force);
         _thraction = GetActiveDebuffStunTraction(_thraction, false);
 
