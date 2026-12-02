@@ -310,6 +310,10 @@ struct TRenderNode
 
     float ParticleSize = 0.0;
 
+    // World height of the ground this mesh stands on (sector meshes): its sun
+    // shadow fades below it. NaN = no limit.
+    float ShadowGround = NAN;
+
     TRenderNode() = default;
     TRenderNode(TRenderNode &&) = default;
     TRenderNode(const TRenderNode &) = default;
@@ -910,6 +914,7 @@ private:
 
     static const std::string _stdPShaderText;
     static const std::string _stdVShaderText;
+    static const std::string _shadowCasterPShaderText;
     static const std::string _postVShaderText;
     static const std::string _postPrelude;
 
@@ -1042,7 +1047,9 @@ protected:
     GPU::TextureId _skyDepthTex = 0;          // depth after the sky: where the sky is
     Common::Point _skyDepthTexSize;
     GPU::TextureId _shadowMapTex = 0;         // depth of the casters seen from the light
-    GPU::TextureId _shadowColorTex = 0;       // colour target of that pass, never written
+    GPU::TextureId _shadowColorTex = 0;       // ground height under the nearest caster, camera-relative
+    GPU::ProgramId _shadowCasterProg = 0;     // depth pass: writes that height (stdshdr.cpp)
+    float _shadowCasterGround = 0.0f;         // height RenderingMesh writes for the current caster
     Common::Point _shadowColorSize;
     Common::Point _shadowMapSize;
     mat4x4f _shadowMatrix;                    // camera space -> shadow map clip space
@@ -1051,16 +1058,6 @@ protected:
     bool _shadowMapReady = false;
     bool _shadowCasterPass = false;           // RenderingMesh draws depth for the shadow map
     std::vector<TRenderNode *> _shadowCasters; // this frame's casters inside the map (reused buffer)
-    // Height of the ground seen from straight above: a shadow fades where the ground
-    // drops below the ground under its caster (no strips past cliffs).
-    std::vector<TRenderNode *> _shadowGround; // this frame's ground meshes (reused buffer)
-    GPU::TextureId _groundMapTex = 0;
-    GPU::TextureId _groundColorTex = 0;       // colour target of that pass, never written
-    Common::Point _groundMapSize;
-    Common::Point _groundColorSize;
-    mat4x4f _groundMatrix;                    // camera space -> ground map clip space
-    float _groundDepthScale = 0.0f;           // world height per unit of ground map depth
-    bool _groundMapReady = false;
     GPU::TextureId _bloomBeforeTex = 0;       // the image before the additive layers
     Common::Point _bloomBeforeSize;
     GPU::TextureId _bloomHalfTex = 0;

@@ -106,6 +106,9 @@ struct baseRender_msg
     bool excludeSectorTerrainFromTint = false;
     // Construction-only material reference; its first atlas frame stays frozen.
     const GFX::TMesh *genesisReference = nullptr;
+    // World height of the ground the drawn sector stands on: its sun shadows fade
+    // below it. NaN = no limit (units, effects).
+    float shadowGround = NAN;
 };
 
 
