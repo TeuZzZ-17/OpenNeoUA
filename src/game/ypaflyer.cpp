@@ -273,11 +273,11 @@ void NC_STACK_ypaflyer::ypaflyer_func70__sub0(float angl)
     _thraction = _force;
 
     // Level flight (lift = weight) is the base. Vanilla climbs with 2.5x the
-    // weight and descends with 0.7x. game.ai_air_vertical_force multiplies how
+    // weight and descends with 0.7x. ai_vertical_force_mult multiplies how
     // far the lift moves away from level flight, in both directions: the climb
     // boost (1.5 above the weight) and the descent cut (0.3 below it). 1 or
     // absent = vanilla; above 1 climbs harder and sinks faster.
-    const float verticalForce = ypabact_GetAiAirConfig().verticalForce;
+    const float verticalForce = GetAiVerticalForceMult();
     const float climbLift = 1.0f + 1.5f * verticalForce;
     const float descentLift = std::max(0.0f, 1.0f - 0.3f * verticalForce);
 

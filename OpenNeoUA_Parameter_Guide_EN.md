@@ -292,6 +292,18 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `push_resistance = 0.5` — Resistance to weapon and event push, 0-1 (above 1 is clamped). Push intensity is multiplied by (1 - push_resistance): 0 = full push, 0.5 = half intensity (a quarter of the displacement). Also applies to Host Stations; no use for static guns. Reference values: tiny scouts 0-0.10, light 0.15-0.30, medium 0.30-0.60, heavy 0.50-0.65, super-heavy 0.85-0.90.
 ------------------------------------------------------------------------------------------------------------------------
+- 🟢 `at_death_push_force = 1.0` — Radial push intensity 0-10 released when the unit actually dies. Every unit inside `at_death_push_radius` (allies included; static GUNs and missiles excluded) is pushed away from the death point by 100 x (intensity x (1 - push_resistance))^2 world units. 0, negative, invalid or absent = no push. Not used in network games. Reference: 0.5 tiny units and scouts, 0.75 light tanks and light planes, 1.0 light aircraft and medium helicopters, 1.5 medium tanks and large aircraft, 2.0 heavy tanks and heavy aircraft, 2.5 super-heavy units.
+------------------------------------------------------------------------------------------------------------------------
+- 🟢 `at_death_push_radius = 300` — 3D radius of the death push, in world units. Needed together with `at_death_push_force`; 0, negative, invalid or absent = no push. 300 reaches the units around the dead one (squads spawn on a 100-unit grid) without covering a whole sector (1200).
+------------------------------------------------------------------------------------------------------------------------
+- 🟢 `at_death_push_falloff = 0` — 1 = the push fades linearly to zero at the radius; 0 or absent = full intensity everywhere inside the radius, nothing beyond it.
+------------------------------------------------------------------------------------------------------------------------
+- 🟢 `at_death_energy = 5000` — Damage dealt on death to every unit inside `at_death_energy_radius` (allies included; missiles excluded), reduced by the target's shield. 0, negative or absent = no damage. Not used in network games.
+------------------------------------------------------------------------------------------------------------------------
+- 🟢 `at_death_energy_radius = 300` — 3D radius of the death damage, in world units. 0, negative, invalid or absent = no damage.
+------------------------------------------------------------------------------------------------------------------------
+- 🟢 `at_death_energy_falloff = 1` — 1 = the damage fades linearly to zero at the radius; 0 or absent = full damage everywhere inside the radius.
+------------------------------------------------------------------------------------------------------------------------
 - 🟢 `disable_genesis = 1` — Vehicle only: `1` removes the Genesis plasma on both creation and death (the unit appears instantly and fully formed with no plasma, scale-in or sound, though its `dest_fx` create effects still play, and on death it releases no plasma while the wreck still falls and explodes); `at_death` (case-insensitive) removes only the death plasma while keeping normal creation Genesis. Works for every class, Host Stations included. `0`, absent or invalid = vanilla.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `air_dead = 1` — Flying Vehicles only (Flyer and UFO): `1` skips the falling wreck phase (`CrashOrLand`) on death so the unit triggers its terminal `DEATH2` state directly in mid-air at its death position (preserving the player destroyed-unit camera/message in the sky). Combine with `disable_genesis = at_death` to also suppress the mid-air death plasma. Ground vehicles ignore it; `0`, absent or invalid = vanilla.
@@ -511,6 +523,8 @@ Three-stage attack loop replacing the old sector/bact pairs: attack, retreat whe
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `ai_retreat_stop_range = 550` — Distance the AI must reach while retreating before it stops retreating and resumes its attack maneuver. Must be greater than ai_retreat_start_range and not greater than ai_attack_range.
 ------------------------------------------------------------------------------------------------------------------------
+- 🟢 `ai_vertical_force_mult = 1.5` — AI-only climb and descent multiplier for flying vehicles (`heli`, `plane`, `cruiser`, `glider`, `zeppelin`, `ufo`). `1` = vanilla; above `1` strengthens vertical movement and lets the AI pursue airborne targets vertically; below `1` slows climb and descent (`0.5` = half vanilla responsiveness). On `ufo` only values above `1` matter: they add a pursuit lift toward targets above, growing with the excess over `1`. Maximum `5`; `0`, negative, absent or invalid = `1`. Does not affect player controls.
+------------------------------------------------------------------------------------------------------------------------
 
 ### Guns, flaks and radar
 
@@ -670,7 +684,7 @@ Each lifecycle state can have its own external visual. External assets extend, n
   - Any subfolder of the model folder, even another set's. If several files share the name, the active set's folder wins, then alphabetical order. The game logs a warning when it uses another set's folder or must choose among several files.
   - `Models/Sector/SetN/Textures/` (shared textures of the active set).
   - A PNG with the same name in the model folders.
-  - The active `SET.BAS`.
+  - The `SET.BAS` of the level's set, also for units built during play and for external 3DS models.
   - The `SET.BAS` of Set1 as the last resort (logged as a warning).
 - The lookup never leaves the model folder, except for the shared set textures and the two `SET.BAS` files.
 
@@ -2321,8 +2335,6 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `game.ai_max_altitude_above_ground = 1800` — Maximum altitude above ground for AI-controlled airborne units. 0, absent or invalid = vanilla behavior.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `game.ai_air_vertical_force = 1.5` — AI aircraft climb and descent force. 1 = vanilla; above 1 strengthens vertical movement and lets AI aircraft pursue airborne targets vertically. Applies to all AI aircraft. Maximum 5; absent, zero or invalid = 1.
-------------------------------------------------------------------------------------------------------------------------
 - 🟢 `game.ai_bomber_extra_altitude = 100` — AI aircraft carrying bomb, homing_bomb or laser with a downward fire volume try to fly this far above an airborne target or building roof (ground-unit targets are excluded). Maximum 3000; absent, zero or invalid = vanilla.
 ------------------------------------------------------------------------------------------------------------------------
 
@@ -3583,7 +3595,7 @@ Location blocks belong in an LDF, never in OpenNeoUA.ini or Nucleus.ini. Without
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `F10` — New debug mode: toggles the in-game HUD visibility; useful for screenshots and video capture.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `F11` — New debug mode: fills the three Host Station bars (Genesis, Energy and Move), makes all Host-issued in-game actions free and bypasses max_active_at_once for player production. Disabling the cheat restores the limit without removing existing units or changing prototype/GEM values.
+- 🟢 `F11` — New debug mode: fills the three Host Station bars (Genesis, Energy and Move), makes all Host-issued in-game actions free, bypasses max_active_at_once for player production and skips the Genesis scale-in of the vehicles the player's Host Station builds (they are ready on the first update). Disabling the cheat restores the limit without removing existing units or changing prototype/GEM values.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `F12` — New debug mode: switches the player faction and lets the player control the enemy vehicle or gun under the mouse. Requires a living Host Station of that faction; does not change the unit owner. Single-player only.
 ------------------------------------------------------------------------------------------------------------------------

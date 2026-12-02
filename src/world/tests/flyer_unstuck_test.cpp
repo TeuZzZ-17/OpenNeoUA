@@ -4,6 +4,7 @@
 #include "game/ypaflyer.h"
 #include "game/ypabact_internal.h"
 #include "system/inivals.h"
+#include "world/parsers.h"
 #include "nucleus/skeleton.h"
 #include "../collision_shape.h"
 #include <cstdio>
@@ -64,9 +65,8 @@ void Step(Flyer &f,int ms=100) {
     update_msg frame; frame.frameTime=ms; f._clock+=ms; f.AI_layer3(&frame);
 }
 void RunMs(Flyer &f,int ms) { for(int t=0;t<ms;t+=100) Step(f); }
-// Sets the two optional AI aircraft keys of OpenNeoUA.ini; "0" means absent.
-void SetAiAirIni(const char *force, const char *bomber) {
-    System::IniConf::GameAiAirVerticalForce.Value=std::string(force);
+// Sets the optional AI bomber altitude key of OpenNeoUA.ini; "0" means absent.
+void SetAiBomberIni(const char *bomber) {
     System::IniConf::GameAiBomberExtraAltitude.Value=std::string(bomber);
     ypabact_ReloadAiAirConfig();
 }
@@ -143,51 +143,66 @@ int main() {
     Check(ram._unstuckPhase==NC_STACK_ypaflyer::UNSTUCK_NONE,"kamikaze flyer is excluded");
     w->_weaponProtos[1]._weaponFlags=0;
 
-    // 10) Force 1 or absent is exactly vanilla: climb 2.5x weight, descent 0.7x, no extra vertical pursuit.
+    // 10) Multiplier 1 or absent is exactly vanilla: climb 2.5x weight, descent 0.7x, no extra vertical pursuit.
     Flyer lift; lift.Bind(*w,&enemy);
     const double weight=lift._mass*9.80665;
-    for(const char *force : {"0","1.0"}) {
-        SetAiAirIni(force,"0");
+    for(const float force : {0.0f,1.0f,-2.0f}) {
+        lift._ai_vertical_force_mult=force;
         lift._target_dir=vec3d(0,1,0); lift.ypaflyer_func70__sub0(.01f);
-        Check(std::fabs(lift._flyerBoost-weight*.7)<.05,"force 1 or absent: the vanilla descent lift");
+        Check(std::fabs(lift._flyerBoost-weight*.7)<.05,"mult 1 or invalid: the vanilla descent lift");
         lift._target_dir=vec3d(0,.3,.95); lift.ypaflyer_func70__sub0(.01f);
-        Check(std::fabs(lift._flyerBoost-weight*.7)<.05,"force 1 or absent: a mild descent has the same vanilla lift");
+        Check(std::fabs(lift._flyerBoost-weight*.7)<.05,"mult 1 or invalid: a mild descent has the same vanilla lift");
         lift._target_dir=vec3d(0,-.5,.87); lift.ypaflyer_func70__sub0(.01f);
-        Check(std::fabs(lift._flyerBoost-weight*2.5)<.05,"force 1 or absent: the vanilla climb boost");
+        Check(std::fabs(lift._flyerBoost-weight*2.5)<.05,"mult 1 or invalid: the vanilla climb boost");
         lift._target_dir=vec3d(0,0,1); lift.ypaflyer_func70__sub0(.01f);
-        Check(std::fabs(lift._flyerBoost-weight)<.05,"force 1 or absent: level flight lift is the weight");
-        Check(!lift.HasVerticalPursuitTarget(),"force 1 or absent: an airborne target gives no vertical pursuit");
+        Check(std::fabs(lift._flyerBoost-weight)<.05,"mult 1 or invalid: level flight lift is the weight");
+        Check(!lift.HasVerticalPursuitTarget(),"mult 1 or invalid: an airborne target gives no vertical pursuit");
     }
 
     // 11) Above 1 the lift moves away from level flight in both directions, which stays at the weight.
-    SetAiAirIni("1.5","0");
+    lift._ai_vertical_force_mult=1.5f;
     lift._target_dir=vec3d(0,-.5,.87); lift.ypaflyer_func70__sub0(.01f);
-    Check(std::fabs(lift._flyerBoost-weight*3.25)<.05,"force 1.5: the climb boost is stronger than vanilla");
+    Check(std::fabs(lift._flyerBoost-weight*3.25)<.05,"mult 1.5: the climb boost is stronger than vanilla");
     lift._target_dir=vec3d(0,.5,.87); lift.ypaflyer_func70__sub0(.01f);
-    Check(std::fabs(lift._flyerBoost-weight*.55)<.05,"force 1.5: the descent lift is lower than vanilla");
+    Check(std::fabs(lift._flyerBoost-weight*.55)<.05,"mult 1.5: the descent lift is lower than vanilla");
     lift._target_dir=vec3d(0,0,1); lift.ypaflyer_func70__sub0(.01f);
-    Check(std::fabs(lift._flyerBoost-weight)<.05,"force 1.5: level flight keeps the weight as lift");
+    Check(std::fabs(lift._flyerBoost-weight)<.05,"mult 1.5: level flight keeps the weight as lift");
     lift._target_dir=vec3d(0,-.5,.87); lift._status_flg|=BACT_STFLAG_UPWRD; lift.ypaflyer_func70__sub0(.01f);
-    Check(std::fabs(lift._flyerBoost-weight*3.25)<.05,"force 1.5: the obstacle climb uses the same boost");
+    Check(std::fabs(lift._flyerBoost-weight*3.25)<.05,"mult 1.5: the obstacle climb uses the same boost");
     lift._status_flg&=~BACT_STFLAG_UPWRD;
-    SetAiAirIni("5","0");
+    lift._ai_vertical_force_mult=10.0f;
     lift._target_dir=vec3d(0,.5,.87); lift.ypaflyer_func70__sub0(.01f);
-    Check(lift._flyerBoost>=0 && lift._flyerBoost<.05,"a very high force never makes the descent lift negative");
-    SetAiAirIni("0.5","0");
+    Check(lift._flyerBoost>=0 && lift._flyerBoost<.05,"a very high mult caps cleanly and never makes the descent lift negative");
+    lift._ai_vertical_force_mult=0.5f;
     lift._target_dir=vec3d(0,-.5,.87); lift.ypaflyer_func70__sub0(.01f);
-    Check(std::fabs(lift._flyerBoost-weight*1.75)<.05,"force below 1: a weaker climb");
-    SetAiAirIni("1.5","0");
-    Check(lift.HasVerticalPursuitTarget(),"force above 1: an airborne unit target allows vertical pursuit");
-    Flyer idle; idle.Bind(*w,nullptr);
+    Check(std::fabs(lift._flyerBoost-weight*1.75)<.05,"mult below 1: a weaker climb");
+    Check(!lift.HasVerticalPursuitTarget(),"mult below 1: an airborne target stays on cruise altitude");
+    lift._ai_vertical_force_mult=1.5f;
+    Check(lift.HasVerticalPursuitTarget(),"mult above 1: an airborne unit target allows vertical pursuit");
+    Flyer idle; idle.Bind(*w,nullptr); idle._ai_vertical_force_mult=1.5f;
     Check(!idle.HasVerticalPursuitTarget(),"missing unit target keeps the cruise altitude rule");
+
+    // 11b) Vehicle script parser: default 1, clamps at 5, 0/negative/invalid restore 1, modify_vehicle overrides.
+    w->_vhclProtos.resize(4);
+    ScriptParser::HandlersList parseHandlers{new World::Parsers::VhclProtoParser(w.get())};
+    Check(ScriptParser::ParseStringList({"new_vehicle 3","model = plane","end"},parseHandlers,0) &&
+          Near(w->_vhclProtos[3].ai_vertical_force_mult,1.0f),"absent ai_vertical_force_mult defaults to 1");
+    Check(ScriptParser::ParseStringList({"modify_vehicle 3","ai_vertical_force_mult = 1.5","end"},parseHandlers,0) &&
+          Near(w->_vhclProtos[3].ai_vertical_force_mult,1.5f),"modify_vehicle sets ai_vertical_force_mult");
+    Check(ScriptParser::ParseStringList({"modify_vehicle 3","ai_vertical_force_mult = 9","end"},parseHandlers,0) &&
+          Near(w->_vhclProtos[3].ai_vertical_force_mult,5.0f),"ai_vertical_force_mult clamps at 5");
+    for(const char *bad : {"0","-1","banana"}) {
+        Check(ScriptParser::ParseStringList({"modify_vehicle 3",std::string("ai_vertical_force_mult = ")+bad,"end"},parseHandlers,0) &&
+              Near(w->_vhclProtos[3].ai_vertical_force_mult,1.0f),"0/negative/invalid ai_vertical_force_mult restores 1");
+    }
 
     // 12) Bomber altitude: only AI aircraft with a bomb-like weapon, against aircraft and buildings.
     w->_weaponProtos[1]._weaponFlags=World::TWeapProto::WEAPON_FLAGS_BOMB;
     Flyer bomber; bomber.Bind(*w,&enemy);
     bomber._position=bomber._old_pos=vec3d(1800,-300,-1800); enemy._position=vec3d(1800,-300,-1200);
-    SetAiAirIni("0","0");
+    SetAiBomberIni("0");
     Check(!bomber.GetBomberAltitudeAim(),"absent extra altitude: the bomber keeps its normal altitude");
-    SetAiAirIni("0","400");
+    SetAiBomberIni("400");
     vec3d aim;
     Check(bomber.GetBomberAltitudeAim(&aim) && Near(aim.y,-300),"bomber follows an airborne unit target");
     bomber._target_dir=vec3d(0,0,1); bomber.ApplyBomberAltitude();
@@ -209,7 +224,7 @@ int main() {
     bomber.ApplyBomberAltitude();
     Check(bomber._target_dir.y<0,"bomber 300 above ground climbs toward 400 above the building");
     // The building target is its roof: roof at altitude 700 with extra 100 aims at altitude 800.
-    SetAiAirIni("0","100");
+    SetAiBomberIni("100");
     w->hasRoof=true; w->roofY=-700;
     Check(bomber.GetBomberAltitudeAim(&aim) && Near(aim.y,-700),"bomber aims at the roof of a building target");
     bomber._position=bomber._old_pos=vec3d(1800,-300,-1800); bomber._target_dir=vec3d(0,0,1); bomber.ApplyBomberAltitude();
@@ -222,19 +237,19 @@ int main() {
     bomber._secndTtype=BACT_TGT_TYPE_NONE; bomber._primTtype=BACT_TGT_TYPE_NONE;
     Check(std::fabs(bomber.GetAiGroundClearance()-bomber._height)<.01,"without a bomber target the vanilla clearance stays");
     bomber._primTtype=BACT_TGT_TYPE_UNIT;
-    SetAiAirIni("0","0");
+    SetAiBomberIni("0");
     bomber._secndTtype=BACT_TGT_TYPE_CELL;
     Check(std::fabs(bomber.GetAiGroundClearance()-bomber._height)<.01,"absent extra altitude: the vanilla clearance");
-    SetAiAirIni("0","400");
+    SetAiBomberIni("400");
     Check(std::fabs(bomber.GetAiGroundClearance()-bomber._height)<.01,"an extra altitude above _height never lowers the clearance");
-    SetAiAirIni("0","400");
+    SetAiBomberIni("400");
     bomber._secndTtype=BACT_TGT_TYPE_NONE;
     bomber._bact_type=BACT_TYPES_TANK;
     Check(!bomber.GetBomberAltitudeAim(),"ground vehicles never use the bomber altitude");
     bomber._bact_type=BACT_TYPES_FLYER;
     w->_weaponProtos[1]._weaponFlags=0;
     Check(!bomber.GetBomberAltitudeAim(),"aircraft without a bomb-like weapon keep their altitude");
-    SetAiAirIni("0","0");
+    SetAiBomberIni("0");
 
     std::printf("flyer_unstuck_test: %d checks, %d failures\n",checks,failures);
     return failures?1:0;

@@ -98,7 +98,6 @@ struct TAiTargetRangeConfig
 
 struct TAiAirConfig
 {
-    float verticalForce = 1.0f;
     float bomberExtraAltitude = 0.0f;
 };
 

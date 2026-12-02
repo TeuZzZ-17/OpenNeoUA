@@ -503,6 +503,11 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         _vhcl->ai_retreat_stop_range = parser.stof(p2, 0);
         _vhcl->ai_combat_distance_mask |= TVhclProto::AI_COMBAT_RETREAT_STOP_DEFINED;
     }
+    else if ( !StriCmp(p1, "ai_vertical_force_mult") )
+    {
+        const float mult = ParseNonNegativeIniFloatOrZero(p2);
+        _vhcl->ai_vertical_force_mult = (mult > 0.0f) ? std::min(mult, 5.0f) : 1.0f;
+    }
     else if ( !StriCmp(p1, "radar") )
     {
         _vhcl->radar = parser.stol(p2, nullptr, 0);
@@ -523,7 +528,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "at_death_push_falloff") )
     {
-        _vhcl->at_death_push_falloff = parser.stol(p2, nullptr, 0) ? 1 : 0;
+        _vhcl->at_death_push_falloff = StrGetBool(p2) ? 1 : 0;
     }
     else if ( !StriCmp(p1, "at_death_energy") )
     {
@@ -536,7 +541,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "at_death_energy_falloff") )
     {
-        _vhcl->at_death_energy_falloff = parser.stol(p2, nullptr, 0) ? 1 : 0;
+        _vhcl->at_death_energy_falloff = StrGetBool(p2) ? 1 : 0;
     }
     else if ( !StriCmp(p1, "add_energy") )
     {
@@ -2002,6 +2007,7 @@ bool VhclProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &w
         _vhcl->maxrot = 0.8;
         _vhcl->maxrot_defined = false;
         _vhcl->height = 150.0;
+        _vhcl->ai_vertical_force_mult = 1.0f;
         _vhcl->radius = 25.0;
         _vhcl->radius_defined = false;
         _vhcl->briefing_size = 0.0f;

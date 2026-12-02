@@ -299,6 +299,7 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnVehiclePrototype(ypaworld_arg146 *vhcl
         bacto->_disableCollision = vhcl.disable_collision;
         bacto->_disable_genesis = vhcl.disable_genesis;
         bacto->_air_dead = vhcl.air_dead;
+        bacto->_ai_vertical_force_mult = vhcl.ai_vertical_force_mult;
         bacto->_building_time = vhcl.building_time;
         bacto->ApplyCompoundCollision(vhcl.coll, vhcl.radius_defined);
 

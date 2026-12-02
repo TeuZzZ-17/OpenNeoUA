@@ -646,9 +646,22 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
                 }
             }
 
-            wobj->_rotation.SetZ( wobj->_fly_dir );
-            wobj->_rotation.SetX( _rotation.AxisX() );
-            wobj->_rotation.SetY( wobj->_rotation.AxisZ() * wobj->_rotation.AxisX() );
+            vec3d forward = wobj->_fly_dir;
+            if ( forward.normalise() <= 0.001f )
+                forward = _rotation.AxisZ();
+            // Rebuild an orthonormal basis when bomb spread kicks _fly_dir sideways,
+            // otherwise reusing the carrier's raw AxisX shears and flattens the mesh.
+            vec3d right = _rotation.AxisY() * forward;
+            if ( right.normalise() <= 0.001f )
+            {
+                right = _rotation.AxisX();
+                right -= forward * forward.dot(right);
+                if ( right.normalise() <= 0.001f )
+                    right = vec3d::OX(1.0f);
+            }
+            wobj->_rotation.SetX( right );
+            wobj->_rotation.SetY( forward * right );
+            wobj->_rotation.SetZ( forward );
         }
 
         if ( wproto.recoil > 0.0f )

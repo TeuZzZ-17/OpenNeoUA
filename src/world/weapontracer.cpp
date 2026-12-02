@@ -2,6 +2,7 @@
 #include "game/yw.h"
 #include "nucleus/loaders.h"
 #include "common/log.h"
+#include "common/env.h"
 
 #include <algorithm>
 #include <cmath>
@@ -468,6 +469,20 @@ void NC_STACK_ypaworld::RenderWeaponTracerSegment(
                           tailFactor, headFactor, visualSeed, nullptr, externalMesh);
 }
 
+// External models are loaded when a unit first appears, often during play, when the rsrc prefix
+// no longer names the SET: textures not beside the model would then come from the Set1 archive.
+// Load them under the level's SET, as the models placed at level start are.
+static NC_STACK_base *LoadUnderLevelSet(const std::string &path, int32_t setId)
+{
+    if ( setId <= 0 )
+        return Utils::ProxyLoadBase(path);
+
+    const std::string previousRsrc = Common::Env.SetPrefix("rsrc", "data:set" + std::to_string(setId));
+    NC_STACK_base *model = Utils::ProxyLoadBase(path);
+    Common::Env.SetPrefix("rsrc", previousRsrc);
+    return model;
+}
+
 NC_STACK_base *NC_STACK_ypaworld::GetSharedExternalMesh(
     const std::string &path)
 {
@@ -491,7 +506,7 @@ NC_STACK_base *NC_STACK_ypaworld::GetSharedExternalMesh(
     if ( cached != _sharedExternalMeshes.end() )
         return cached->second;
 
-    NC_STACK_base *meshObject = Utils::ProxyLoadBase(normalizedPath);
+    NC_STACK_base *meshObject = LoadUnderLevelSet(normalizedPath, _setId);
     if ( !meshObject || meshObject->Meshes.empty() )
     {
         if ( meshObject )
@@ -546,7 +561,7 @@ NC_STACK_base *NC_STACK_ypaworld::GetSharedExternalBase(
 
     // Data/... is the canonical authored form. Older Data-relative paths are
     // normalized above, so the native loader never receives Data/Data/...
-    NC_STACK_base *baseObject = Utils::ProxyLoadBase(normalizedPath);
+    NC_STACK_base *baseObject = LoadUnderLevelSet(normalizedPath, _setId);
     if ( !baseObject )
     {
         const std::string legacyRelative =

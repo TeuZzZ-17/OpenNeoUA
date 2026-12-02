@@ -270,6 +270,7 @@ protected:
     bool UpdatePlayerMobileMove(update_msg *arg);
     bool UpdatePlayerRoboIdleMotion(update_msg *arg);
     int CalcPlayerMobileMoveEnergyCost(update_msg *arg) const;
+    int GetHostCreationTime(const NC_STACK_ypabact *unit) const;
     void ResetPlayerMobileMove();
     void UpdatePlayerMobileMoveEnergy(float currentTargetDistance, bool forceFinish);
     void DrainPlayerMobileMoveResource(int resourceTotal, float &resourceRemaining, float &resourceRemainder, int &resourceValue, uint8_t lossFlag, float progressDistance, bool forceFinish);
