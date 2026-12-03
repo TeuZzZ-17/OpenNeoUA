@@ -18,7 +18,9 @@ bool ypabact_IsCockpitCameraSupportedType(const NC_STACK_ypabact *unit)
         case BACT_TYPES_GUN:
         {
             const NC_STACK_ypagun *gun = dynamic_cast<const NC_STACK_ypagun *>(unit);
-            return gun && !(gun->_gunFlags & NC_STACK_ypagun::GUN_FLAGS_ROBO);
+            // Host Station guns keep the legacy Robo-gun camera, while vehicle-mounted
+            // unit_gun turrets can opt into Cockpit Camera just like standalone turrets.
+            return gun && (!(gun->_gunFlags & NC_STACK_ypagun::GUN_FLAGS_ROBO) || gun->_isUnitGunChild);
         }
 
         default:
@@ -65,13 +67,15 @@ bool NC_STACK_ypabact::ShouldRenderCockpitCameraBody() const
 
 bool NC_STACK_ypabact::IsCockpitCameraSilhouetteHidden() const
 {
-    // Attachments render as separate units, so the owning body is resolved first
-    // and the whole vehicle disappears together with its gun children.
-    const NC_STACK_ypabact *owner = this;
-    if ( (_isUnitGunChild || _isDummy) && _parent && _parent != this )
-        owner = _parent;
+    if ( IsCockpitCameraActive() && _cockpit_camera_hide_vehicle )
+        return true;
 
-    return owner->IsCockpitCameraActive() && owner->_cockpit_camera_hide_vehicle;
+    // Attachments render as separate units, so when the owning carrier hides its
+    // silhouette in Cockpit Camera its gun/dummy children disappear with it.
+    if ( (_isUnitGunChild || _isDummy) && _parent && _parent != this )
+        return _parent->IsCockpitCameraActive() && _parent->_cockpit_camera_hide_vehicle;
+
+    return false;
 }
 
 vec3d NC_STACK_ypabact::GetBodyPosition() const

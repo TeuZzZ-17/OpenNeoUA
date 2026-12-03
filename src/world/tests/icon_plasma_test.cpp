@@ -8,6 +8,8 @@
 #include "world/parsers.h"
 #include "game/yw.h"
 #include "game/ypabact.h"
+#include "game/ypagun.h"
+#include "game/yparobo.h"
 #include "game/yw_game_ui_internal.h"
 #include "game/ypabact_internal.h"
 #include "gui/font.h"
@@ -190,6 +192,39 @@ int main()
     CHECK(!ai.CanCreditPlasmaCurrencyFrom(&source) && ai.CanRecoverPlasmaEnergyFrom(&source));
     world._isNetGame = true;
     CHECK(!ai.CanCollectPlasmaFrom(&source) && player.CanRecoverPlasmaEnergyFrom(&source));
+
+    // ramp_up_overheat_icon normalizes Data/ and Data-relative SVG paths, loads via StatusIconLoad, and renders on unit_gun children.
+    CHECK(ScriptParser::Parser::ParseStringList({"modify_weapon 1", "ramp_up_overheat_icon = Data/Graphics/StatusIcons/overheat.svg", "end"}, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
+    CHECK(world._weaponProtos[1].ramp_up_overheat_icon == "Graphics/StatusIcons/overheat.svg");
+    CHECK(StatusIconLoad(world._weaponProtos[1].ramp_up_overheat_icon, STATUS_ICON_SIZE, STATUS_ICON_SIZE) != nullptr);
+    CHECK(ScriptParser::Parser::ParseStringList({"modify_weapon 1", "ramp_up_overheat_icon = Graphics/StatusIcons/burning.svg", "end"}, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
+    CHECK(world._weaponProtos[1].ramp_up_overheat_icon == "Graphics/StatusIcons/burning.svg");
+    CHECK(StatusIconLoad(world._weaponProtos[1].ramp_up_overheat_icon, STATUS_ICON_SIZE, STATUS_ICON_SIZE) != nullptr);
+    CHECK(ScriptParser::Parser::ParseStringList({"modify_weapon 1", "ramp_up_overheat_icon = ../bad.svg", "end"}, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
+    CHECK(world._weaponProtos[1].ramp_up_overheat_icon.empty());
+    CHECK(ScriptParser::Parser::ParseStringList({"modify_weapon 1", "ramp_up_overheat_icon = Data/Graphics/StatusIcons/overheat.svg", "end"}, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
+
+    NC_STACK_ypagun unitGun, hostGun;
+    NC_STACK_yparobo roboHost;
+    roboHost._world = &world; roboHost._owner = 1; roboHost._vehicleID = 1;
+    roboHost._bact_type = BACT_TYPES_ROBO; roboHost._status = BACT_STATUS_NORMAL;
+    roboHost._status_flg = 0; roboHost._energy_max = 1000;
+    unitGun._world = &world; unitGun._owner = 1; unitGun._vehicleID = 1;
+    unitGun._bact_type = BACT_TYPES_GUN; unitGun._status = BACT_STATUS_NORMAL;
+    unitGun._energy = 900; unitGun._energy_max = 1000;
+    unitGun.setGUN_roboGun(1); unitGun._isUnitGunChild = true; unitGun._host_station = nullptr;
+    unitGun._progressive_weapon_id = 1; unitGun._progressive_weapon_overheat_active = true;
+    hostGun._world = &world; hostGun._owner = 1; hostGun._vehicleID = 1;
+    hostGun._bact_type = BACT_TYPES_GUN; hostGun._status = BACT_STATUS_NORMAL;
+    hostGun._energy_max = 1000; hostGun.setGUN_roboGun(1);
+    hostGun._isUnitGunChild = false; hostGun._host_station = &roboHost;
+    StatusIconList gunIcons;
+    CHECK(StatusIconGetRoboGunHostStation(&unitGun) == nullptr);
+    CHECK(StatusIconGetRoboGunHostStation(&hostGun) == &roboHost);
+    CHECK(StatusIconCanRenderCockpitUnit(&unitGun));
+    CHECK(StatusIconCollect(&world, &unitGun, &world._vhclProtos[1], gunIcons) == 1);
+    CHECK(gunIcons[0] == "Graphics/StatusIcons/overheat.svg");
+
     world._userRobo = world._userUnit = nullptr;
     std::printf("CHECKS %d FAILURES %d\n", checks, failures);
     return failures ? 1 : 0;

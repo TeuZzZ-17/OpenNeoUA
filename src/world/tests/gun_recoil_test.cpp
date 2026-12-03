@@ -64,6 +64,32 @@ int main() {
     player._alternativeViewActive=true;
     check(ypabact_ShouldRenderRecoilVisualOffset(&player),"external alternative view retains the axial gun recoil");
     world._userUnit=world._viewerBact=nullptr;
+
+    // Vehicle-mounted unit_gun turret supports Cockpit Camera and respects its own hide flag.
+    {
+        UserData shell; shell.clear(); shell.cockpitCameraRuntimeMode=true; world._GameShell=&shell;
+        NC_STACK_ypagun mountGun; mountGun._world=&world; mountGun._bact_type=BACT_TYPES_GUN;
+        mountGun._parent=&parent; mountGun._gunFlags|=NC_STACK_ypagun::GUN_FLAGS_ROBO;
+        mountGun._isUnitGunChild=true;
+        mountGun._oflags=BACT_OFLAG_VIEWER|BACT_OFLAG_USERINPT;
+        mountGun._rotation=mat3x3::Ident();
+        mountGun._cockpit_camera_offset=vec3d(0,0,9);
+        mountGun._cockpit_gun_camera_recoil=0.0f;
+        mountGun._viewer_position=vec3d(0,0,-25);
+        world._userUnit=world._viewerBact=&mountGun;
+        check(mountGun.IsCockpitCameraActive(),"vehicle unit_gun activates Cockpit Camera");
+        check(mountGun.ShouldRenderCockpitCameraBody(),"vehicle unit_gun cockpit body is visible when hide=0");
+        check((mountGun.GetCockpitCameraViewPosition()-vec3d(0,0,9)).length()<1e-6,
+              "cockpit_gun_camera_recoil=0 prevents -25 kickback on unit_gun");
+        mountGun._cockpit_camera_hide_vehicle=true;
+        check(mountGun.IsCockpitCameraSilhouetteHidden(),"hide flag hides controlled unit_gun silhouette");
+        NC_STACK_ypagun roboGun; roboGun._world=&world; roboGun._bact_type=BACT_TYPES_GUN;
+        roboGun._parent=&parent; roboGun._gunFlags|=NC_STACK_ypagun::GUN_FLAGS_ROBO;
+        roboGun._oflags=BACT_OFLAG_VIEWER|BACT_OFLAG_USERINPT;
+        world._userUnit=world._viewerBact=&roboGun;
+        check(!roboGun.IsCockpitCameraActive(),"Host Station Robo gun keeps legacy non-cockpit camera");
+        world._userUnit=world._viewerBact=nullptr; world._GameShell=nullptr;
+    }
     for (int type : {BACT_TYPES_TANK, BACT_TYPES_MISSLE}) {
         NC_STACK_ypabact actor; actor._world=&world; actor._bact_type=type;
         actor._status_flg=0; actor._oflags=0; actor._energy=0;
