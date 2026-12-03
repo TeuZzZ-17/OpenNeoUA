@@ -181,7 +181,7 @@ bool NC_STACK_ypamissile::TryClusterSplit(bool impactOrDetonation)
         child->_parent = nullptr;
         _mislEmitter->_missiles_list.push_back(child);
 
-        if ( (clusterSample || cluster.snd.sndPrm.slot || cluster.snd.sndPrm_shk.slot) && !clusterSoundPlayed )
+        if ( (clusterSample || cluster.snd.sndPrm.slot || cluster.snd.sndPrm_shk.IsActive()) && !clusterSoundPlayed )
         {
             child->_mislClusterSoundCarrier.Clear();
             child->_mislClusterSoundCarrier.Resize(1);
@@ -192,7 +192,6 @@ bool NC_STACK_ypamissile::TryClusterSplit(bool impactOrDetonation)
             snd.PSample = clusterSample;
             snd.Volume = cluster.snd.volume ? cluster.snd.volume : 120;
             cluster.snd.ConfigureSoundSource(snd);
-            snd.Radius = cluster.snd.radius;
             snd.SetLoop(false);
             snd.SetFragmented(false);
 
@@ -207,7 +206,7 @@ bool NC_STACK_ypamissile::TryClusterSplit(bool impactOrDetonation)
                 snd.SetPFx(false);
             }
 
-            if ( cluster.snd.sndPrm_shk.slot )
+            if ( cluster.snd.sndPrm_shk.IsActive() )
             {
                 snd.PShkFx = &cluster.snd.sndPrm_shk;
                 snd.SetShk(true);

@@ -594,7 +594,6 @@ struct TVhclSound
     int pitch_min = 0;
     int pitch_max = 0;
     bool auto_pitch = false;
-    float radius = 0.0f;
     int fade_in = 0;  // snd_<event>_fade_inout = in|out (ms); 0 = off
     int fade_out = 0;
     TSndFXParam sndPrm;

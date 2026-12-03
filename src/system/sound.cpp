@@ -73,18 +73,18 @@ static float SFX_ReleaseFactor(const TSoundSource &sound, size_t now, int fadeOu
     return (float)(1.0 - elapsed / (double)fadeOut);
 }
 
-// game.global_*_falloff_power: 0.1 to 4. Missing, malformed or out of range = 1 (linear).
-static float SFX_ReadFalloffPower(Common::Ini::Key &key)
+// game.smart_falloff_scale: 0.1 to 10. Missing, malformed or out of range = 1.
+static float SFX_ReadFalloffScale(Common::Ini::Key &key)
 {
     const std::string value = key.Get<std::string>();
 
     try
     {
         size_t pos = 0;
-        const double power = std::stod(value, &pos);
+        const double scale = std::stod(value, &pos);
         if ( value.find_first_not_of(" \t\r\n", pos) == std::string::npos &&
-             std::isfinite(power) && power >= 0.1 && power <= 4.0 )
-            return (float)power;
+             std::isfinite(scale) && scale >= 0.1 && scale <= 10.0 )
+            return (float)scale;
     }
     catch (...)
     {
@@ -133,9 +133,11 @@ int SFXEngine::init()
     timeScale = 1.0f;
     forceAllTimeScaled = false;
     dword_546F14 = 0;
-    globalShkFalloffPower = 1.0f;
-    globalPalFalloffPower = 1.0f;
-    globalSndFalloffPower = 1.0f;
+    smartEffectFalloff = false;
+    smartFalloffScale = 1.0f;
+    mixLimiterGain = 1.0f;
+    mixVoiceDuckGain = 1.0f;
+    lastFrameMs = 16;
 
     for (int i = 0; i < 64; i++)
         flt_546F18[i] = 0.0;
@@ -155,9 +157,8 @@ int SFXEngine::init()
     audio_volume    = System::IniConf::AudioVolume.Get<int>();
     audio_num_palfx = System::IniConf::AudioNumPalfx.Get<int>();
     audio_rev_stereo = System::IniConf::AudioRevStereo.Get<bool>();
-    globalShkFalloffPower = SFX_ReadFalloffPower(System::IniConf::GameGlobalShkFalloffPower);
-    globalPalFalloffPower = SFX_ReadFalloffPower(System::IniConf::GameGlobalPalFalloffPower);
-    globalSndFalloffPower = SFX_ReadFalloffPower(System::IniConf::GameGlobalSndFalloffPower);
+    smartEffectFalloff = System::IniConf::GameSmartEffectFalloff.Get<bool>();
+    smartFalloffScale = SFX_ReadFalloffScale(System::IniConf::GameSmartFalloffScale);
 
     if ( audio_volume > 127 )
         audio_volume = 127;
@@ -181,21 +182,24 @@ int SFXEngine::init()
 
     if ( digDriver->inited() )
     {
+        // Reserve music and movie stream sources before SFX channels so a driver
+        // source ceiling can never starve music or video playback.
+        musPlayer = digDriver->createMusicPlayer();
+
+        AudioStream = digDriver->CreateStream();
+
         for (int i = 0; i < audio_channels; i++)
         {
             snd_channels[i].hSample = digDriver->newSample(); //miles_allocSample(digDriver);
-            snd_channels[i].hSample->setMasterVolume(audio_volume);
 
             if ( !snd_channels[i].hSample )
             {
                 audio_channels = i;
                 break;
             }
+
+            snd_channels[i].hSample->setMasterVolume(audio_volume);
         }
-
-        musPlayer = digDriver->createMusicPlayer();
-
-        AudioStream = digDriver->CreateStream();
     }
     else
     {
@@ -616,14 +620,14 @@ void SFXEngine::SoundCarrierProcessSounds(TSndCarrier *smpls, float distance)
     {
         if ( snd.PSample || snd.IsFragmented() )
         {
-            float spatialFactor = 1.0f;
-            if ( snd.Radius > 0.0f )
+            float zoneFactor = 1.0f;
+            if ( snd.ZoneRadius > 0.0f )
             {
-                spatialFactor = World::ComputeSpatialFalloffCurved(distance, snd.Radius, globalSndFalloffPower);
-                if ( spatialFactor <= 0.0f )
+                zoneFactor = World::ComputeSpatialFalloff(distance, snd.ZoneRadius);
+                if ( zoneFactor <= 0.0f )
                     continue;
             }
-            else if ( distance >= 6000.0f )
+            else if ( !smartEffectFalloff && distance >= 6000.0f )
                 continue;
 
             size_t fragId = 0;
@@ -666,10 +670,19 @@ void SFXEngine::SoundCarrierProcessSounds(TSndCarrier *smpls, float distance)
                     if ( snd.IsFragmented() )
                         snd.ResultVol += snd.PFragments->at(fragId).Vol;
 
-                    if ( snd.Radius > 0.0f )
+                    if ( snd.ZoneRadius > 0.0f )
                     {
                         snd.ResultVol = (int16_t)floorf((float)snd.ResultVol *
-                                                       spatialFactor + 0.5f);
+                                                       zoneFactor + 0.5f);
+                    }
+                    else if ( smartEffectFalloff )
+                    {
+                        const float smartFactor = World::ComputeSmartSoundFalloff(
+                            distance, (float)snd.ResultVol, smartFalloffScale);
+                        if ( smartFactor <= 0.0f )
+                            continue;
+                        snd.ResultVol = (int16_t)floorf((float)snd.ResultVol *
+                                                       smartFactor + 0.5f);
                     }
                     else
                     {
@@ -692,7 +705,9 @@ void SFXEngine::SoundCarrierProcessSounds(TSndCarrier *smpls, float distance)
                                                      snd.FadeIn, snd.FadeOut) + 0.5f);
                     }
 
-                    if ( snd.ResultVol > 4 )
+                    const int16_t minAudibleVol = smartEffectFalloff
+                        ? (snd.IsLoop() ? 2 : 0) : 4;
+                    if ( snd.ResultVol > minAudibleVol )
                     {
                         snd.Priority = snd.ResultVol + snd.PriorityBias;
                         if ( snd.Priority < 1 )
@@ -711,13 +726,13 @@ void SFXEngine::SoundCarrierProcessSounds(TSndCarrier *smpls, float distance)
 void SFXEngine::audio_InsertPalFX(TSoundSource *smpl)
 {
     int min_i = -1;
-    int a1 = 1000000;
+    float a1 = 1000000.0f;
 
     for (int i = 0; i < audio_num_palfx; i++)
     {
         if ( palFXs[i] )
         {
-            if ( palFXs[i]->PFxMag )
+            if ( palFXs[i]->PFxMag < a1 )
             {
                 a1 = palFXs[i]->PFxMag;
                 min_i = i;
@@ -726,7 +741,7 @@ void SFXEngine::audio_InsertPalFX(TSoundSource *smpl)
         else
         {
             min_i = i;
-            a1 = 0;
+            a1 = 0.0f;
             i = audio_num_palfx;
         }
     }
@@ -744,12 +759,7 @@ void SFXEngine::SoundCarrierProcessPFx(TSndCarrier *smpls, float distance)
     {
         if ( snd.IsPFx() )
         {
-            if ( snd.PPFx->radius > 0.0f )
-            {
-                if ( World::ComputeSpatialFalloffCurved(distance, snd.PPFx->radius, globalPalFalloffPower) <= 0.0f )
-                    continue;
-            }
-            else if ( distance >= 2400.0f )
+            if ( !smartEffectFalloff && distance >= 2400.0f )
                 continue;
 
             if ( snd.IsPFxEnabled() )
@@ -765,8 +775,16 @@ void SFXEngine::SoundCarrierProcessPFx(TSndCarrier *smpls, float distance)
                 else
                     snd.PFxMag = (snd.PPFx->mag1 - snd.PPFx->mag0) * ((float)(currentTime - snd.StartTime) / (float)snd.PPFx->time) + snd.PPFx->mag0;
 
-                if ( snd.PPFx->radius > 0.0f )
-                    snd.PFxMag *= World::ComputeSpatialFalloffCurved(distance, snd.PPFx->radius, globalPalFalloffPower);
+                if ( smartEffectFalloff )
+                {
+                    const float power = snd.IsLoop()
+                        ? std::fabs(snd.PPFx->mag0)
+                        : std::max(std::fabs(snd.PPFx->mag0), std::fabs(snd.PPFx->mag1));
+                    const float smartFactor = World::ComputeSmartPalFalloff(distance, power, smartFalloffScale);
+                    if ( smartFactor <= 0.0f )
+                        continue;
+                    snd.PFxMag *= smartFactor;
+                }
                 else
                 {
                     const float legacyDistance = distance / 300.0f;
@@ -800,7 +818,7 @@ void SFXEngine::SoundCarrierProcessPFx(TSndCarrier *smpls, float distance)
 void SFXEngine::InsertShakeFX(TSoundSource *smpl)
 {
     int min_i = -1;
-    int var_1C = 1000;
+    float var_1C = 1000.0f;
 
     for (int i = 0; i < dword_546E14; i++)
     {
@@ -817,7 +835,7 @@ void SFXEngine::InsertShakeFX(TSoundSource *smpl)
         else
         {
             min_i = i;
-            var_1C = 0;
+            var_1C = 0.0f;
             i = dword_546E14;
         }
     }
@@ -835,12 +853,7 @@ void SFXEngine::SoundCarrierProcessShake(TSndCarrier *smpls, float distance)
     {
         if ( snd.IsShk() )
         {
-            if ( snd.PShkFx->radius > 0.0f )
-            {
-                if ( World::ComputeSpatialFalloffCurved(distance, snd.PShkFx->radius, globalShkFalloffPower) <= 0.0f )
-                    continue;
-            }
-            else if ( distance >= 2400.0f )
+            if ( !smartEffectFalloff && distance >= 2400.0f )
                 continue;
 
             if ( snd.IsShkEnabled() )
@@ -856,13 +869,18 @@ void SFXEngine::SoundCarrierProcessShake(TSndCarrier *smpls, float distance)
                 else
                     snd.ShkMag = (snd.PShkFx->mag1 - snd.PShkFx->mag0) * ((float)(currentTime - snd.StartTime) / (float)snd.PShkFx->time) + snd.PShkFx->mag0;
 
-                if ( snd.PShkFx->radius > 0.0f )
-                    snd.ShkMag *= World::ComputeSpatialFalloffCurved(distance, snd.PShkFx->radius, globalShkFalloffPower);
+                if ( smartEffectFalloff )
+                {
+                    const float power = snd.IsLoop()
+                        ? std::fabs(snd.PShkFx->mag0)
+                        : std::max(std::fabs(snd.PShkFx->mag0), std::fabs(snd.PShkFx->mag1));
+                    const float smartFactor = World::ComputeSmartShakeFalloff(distance, power, smartFalloffScale);
+                    if ( smartFactor <= 0.0f )
+                        continue;
+                    snd.ShkMag *= smartFactor;
+                }
                 else
                 {
-                    // Legacy mute is the old shake-distance attenuation. It is
-                    // intentionally bypassed when the normalized radius override
-                    // is authored so the two spatial curves never stack.
                     float legacyDistance = distance * snd.PShkFx->mute;
                     if ( legacyDistance >= 1.0f )
                         snd.ShkMag /= legacyDistance;
@@ -1199,10 +1217,18 @@ void SFXEngine::sb_0x424c74__sub2__sub0(int id, TSoundSource *smpl)
 
 void SFXEngine::sb_0x424c74__sub2()
 {
+    const auto isPriorityVoice = [](const TSoundSource *src) -> bool
+    {
+        return src && src->PriorityBias >= 512 && src->PriorityBias < 4096;
+    };
+
+    float linearSum = 0.0f;
+    float squareSum = 0.0f;
+    bool voiceActive = false;
+
     for (int i = 0; i < audio_channels; i++)
     {
         TSoundSource *v2 = snd_channels[i].sndSouce;
-        walsmpl *v3 = snd_channels[i].hSample;
 
         if ( v2 )
         {
@@ -1210,15 +1236,51 @@ void SFXEngine::sb_0x424c74__sub2()
             {
                 sb_0x424c74__sub2__sub1(snd_channels[i].sndSouce);
 
-                if ( v2->IsPlay() )
-                    wrapper_setSampleVRP(digDriver, v3, v2->ResultRate, v2->ResultVol, v2->ResultPan);
-                else
-                    sb_0x424c74__sub2__sub0(i, v2);
+                if ( isPriorityVoice(v2) )
+                {
+                    if ( v2->ResultVol > 0 )
+                        voiceActive = true;
+                }
+                else if ( v2->ResultVol > 0 )
+                {
+                    const float g = (float)v2->ResultVol / 127.0f;
+                    linearSum += g;
+                    squareSum += g * g;
+                }
             }
             else
             {
                 ypa_log_out("AUDIO ENGINE ERROR #1!\n");
             }
+        }
+    }
+
+    const float dtSec = lastFrameMs > 0 ? (float)lastFrameMs / 1000.0f : 0.016f;
+    const float targetLimiter = World::ComputeSmartMixLimiterGain(linearSum, squareSum);
+    const float targetDuck = voiceActive ? 0.55f : 1.0f;
+    mixLimiterGain = World::SmoothMixGain(mixLimiterGain, targetLimiter, dtSec, 0.025f, 0.300f);
+    mixVoiceDuckGain = World::SmoothMixGain(mixVoiceDuckGain, targetDuck, dtSec, 0.035f, 0.350f);
+
+    for (int i = 0; i < audio_channels; i++)
+    {
+        TSoundSource *v2 = snd_channels[i].sndSouce;
+        walsmpl *v3 = snd_channels[i].hSample;
+
+        if ( v2 && (v2->PSample || v2->IsFragmented()) )
+        {
+            if ( !isPriorityVoice(v2) && v2->ResultVol > 0 )
+            {
+                // Looping engines/ambient yield slightly more headroom so impacts punch through.
+                const float loopScale = v2->IsLoop() ? std::pow(mixLimiterGain, 1.35f) : mixLimiterGain;
+                const float finalGain = mixVoiceDuckGain * loopScale;
+                const int16_t scaled = (int16_t)floorf((float)v2->ResultVol * finalGain + 0.5f);
+                v2->ResultVol = scaled < 1 ? 1 : scaled;
+            }
+
+            if ( v2->IsPlay() )
+                wrapper_setSampleVRP(digDriver, v3, v2->ResultRate, v2->ResultVol, v2->ResultPan);
+            else
+                sb_0x424c74__sub2__sub0(i, v2);
         }
     }
 }
@@ -1338,6 +1400,7 @@ void SFXEngine::sub_423EFC(int a1, const vec3d &a2, const vec3d &a3, const mat3x
     // second scale here: sound lifetimes, shake and palette FX must advance in
     // exactly the same time domain as physics/rendering.
     currentTime += (size_t)std::max(a1, 0);
+    lastFrameMs = std::max(a1, 0);
 
     stru_547018 = a2;
     stru_547024 = a3;
@@ -1350,6 +1413,9 @@ void SFXEngine::sub_423EFC(int a1, const vec3d &a2, const vec3d &a3, const mat3x
 
 void SFXEngine::StopPlayingSounds()
 {
+    mixLimiterGain = 1.0f;
+    mixVoiceDuckGain = 1.0f;
+
     if ( digDriver )
     {
         for (int i = 0; i < audio_channels; i++)

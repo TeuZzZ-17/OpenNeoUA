@@ -136,13 +136,12 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnInlinePhysicalFX(
         TSoundSource &sound = fragment->_soundcarrier.Sounds[event];
         sound.Volume = definition.volume;
         definition.ConfigureSoundSource(sound);
-        sound.Radius = definition.radius;
         sound.SetLoop(World::TVhclProto::IsLoopingSnd(event));
         sound.PSample = definition.MainSample.Sample ?
             definition.MainSample.Sample->GetSampleData() : nullptr;
         sound.PPFx = definition.sndPrm.slot ? &definition.sndPrm : nullptr;
         sound.SetPFx(sound.PPFx != nullptr);
-        sound.PShkFx = definition.sndPrm_shk.slot ? &definition.sndPrm_shk : nullptr;
+        sound.PShkFx = definition.sndPrm_shk.IsActive() ? &definition.sndPrm_shk : nullptr;
         sound.SetShk(sound.PShkFx != nullptr);
         sound.PFragments = definition.extS.empty() ? nullptr : &definition.extS;
         sound.SetFragmented(sound.PFragments != nullptr);
@@ -572,7 +571,6 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnVehiclePrototype(ypaworld_arg146 *vhcl
                 smpl_inf->ConfigurePitchRange(genesisPitch, genesisPitch);
             }
 
-            smpl_inf->Radius = vhcl.sndFX[i].radius;
             smpl_inf->PriorityBias = (i == World::TVhclProto::SND_COCKPIT) ? 4096 : 0;
 
             if ( World::TVhclProto::IsLoopingSnd(i) )
@@ -593,7 +591,7 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnVehiclePrototype(ypaworld_arg146 *vhcl
                 smpl_inf->SetPFx(false);
             }
 
-            if ( vhcl.sndFX[i].sndPrm_shk.slot )
+            if ( vhcl.sndFX[i].sndPrm_shk.IsActive() )
             {
                 smpl_inf->PShkFx = &vhcl.sndFX[i].sndPrm_shk;
                 smpl_inf->SetShk(true);
@@ -827,7 +825,6 @@ NC_STACK_ypamissile * NC_STACK_ypaworld::ypaworld_func147(ypaworld_arg146 *arg)
 
             v25->Volume = wproto.sndFXes[i].volume;
             wproto.sndFXes[i].ConfigureSoundSource(*v25);
-            v25->Radius = wproto.sndFXes[i].radius;
 
             if ( i == 0 )
                 v25->SetLoop(true);
@@ -848,7 +845,7 @@ NC_STACK_ypamissile * NC_STACK_ypaworld::ypaworld_func147(ypaworld_arg146 *arg)
                 v25->SetPFx(false);
             }
 
-            if ( wproto.sndFXes[i].sndPrm_shk.slot )
+            if ( wproto.sndFXes[i].sndPrm_shk.IsActive() )
             {
                 v25->SetShk(true);
                 v25->PShkFx = &wproto.sndFXes[i].sndPrm_shk;

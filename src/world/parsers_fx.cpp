@@ -139,8 +139,6 @@ int FxParser::ParseSndFX(ScriptParser::Parser &parser, const std::string &p1, co
                     ParseSoundPitchRange(p2, *sndfx);
                 }
             }
-            else if ( !StriCmp(val, "radius") )
-                sndfx->radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
             else if ( !StriCmp(val, "fade_inout") )
                 ParseFadeInOut(parser, p1, p2, sndfx->fade_in, sndfx->fade_out);
             else if ( !StriCmp(val, "ext") )
@@ -163,8 +161,6 @@ int FxParser::ParseSndFX(ScriptParser::Parser &parser, const std::string &p1, co
                 sndfx->sndPrm.mag1 = parser.stof(p2, 0);
             else if ( !StriCmp(val, "time") )
                 sndfx->sndPrm.time = parser.stol(p2, nullptr, 0);
-            else if ( !StriCmp(val, "radius") )
-                sndfx->sndPrm.radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
             else if ( !StriCmp(val, "fade_inout") )
                 ParseFadeInOut(parser, p1, p2, sndfx->sndPrm.fade_in, sndfx->sndPrm.fade_out);
             else
@@ -175,15 +171,13 @@ int FxParser::ParseSndFX(ScriptParser::Parser &parser, const std::string &p1, co
         case 2:
         {
             if ( !StriCmp(val, "slot") )
-                sndfx->sndPrm_shk.slot = parser.stol(p2, nullptr, 0);
+                sndfx->sndPrm_shk.ApplyLegacySlot(parser.stol(p2, nullptr, 0));
             else if ( !StriCmp(val, "mag0") )
                 sndfx->sndPrm_shk.mag0 = parser.stof(p2, 0);
             else if ( !StriCmp(val, "mag1") )
                 sndfx->sndPrm_shk.mag1 = parser.stof(p2, 0);
             else if ( !StriCmp(val, "time") )
                 sndfx->sndPrm_shk.time = parser.stol(p2, nullptr, 0);
-            else if ( !StriCmp(val, "radius") )
-                sndfx->sndPrm_shk.radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
             else if ( !StriCmp(val, "fade_inout") )
                 ParseFadeInOut(parser, p1, p2, sndfx->sndPrm_shk.fade_in, sndfx->sndPrm_shk.fade_out);
             else if ( !StriCmp(val, "mute") )
@@ -430,8 +424,6 @@ static bool ParseDebuffParam(ScriptParser::Parser &parser,
         ParseSoundPitchRange(p2, debuff.tick_snd);
     else if ( !StriCmp(p1, "snd_volume") )
         debuff.tick_snd.volume = parser.stol(p2, nullptr, 0);
-    else if ( !StriCmp(p1, "snd_radius") )
-        debuff.tick_snd.radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
     else if ( !StriCmp(p1, "snd_fade_inout") )
         ParseFadeInOut(parser, p1, p2, debuff.tick_snd.fade_in, debuff.tick_snd.fade_out);
     else if ( !StriCmp(p1, "pal_fade_inout") )
@@ -446,18 +438,14 @@ static bool ParseDebuffParam(ScriptParser::Parser &parser,
         debuff.tick_snd.sndPrm.mag1 = parser.stof(p2, 0);
     else if ( !StriCmp(p1, "pal_time") )
         debuff.tick_snd.sndPrm.time = parser.stol(p2, nullptr, 0);
-    else if ( !StriCmp(p1, "pal_radius") )
-        debuff.tick_snd.sndPrm.radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
     else if ( !StriCmp(p1, "shk_slot") )
-        debuff.tick_snd.sndPrm_shk.slot = parser.stol(p2, nullptr, 0);
+        debuff.tick_snd.sndPrm_shk.ApplyLegacySlot(parser.stol(p2, nullptr, 0));
     else if ( !StriCmp(p1, "shk_mag0") )
         debuff.tick_snd.sndPrm_shk.mag0 = parser.stof(p2, 0);
     else if ( !StriCmp(p1, "shk_mag1") )
         debuff.tick_snd.sndPrm_shk.mag1 = parser.stof(p2, 0);
     else if ( !StriCmp(p1, "shk_time") )
         debuff.tick_snd.sndPrm_shk.time = parser.stol(p2, nullptr, 0);
-    else if ( !StriCmp(p1, "shk_radius") )
-        debuff.tick_snd.sndPrm_shk.radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
     else if ( !StriCmp(p1, "shk_mute") )
         debuff.tick_snd.sndPrm_shk.mute = parser.stof(p2, 0);
     else

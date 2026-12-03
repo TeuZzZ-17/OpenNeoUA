@@ -6,7 +6,7 @@
 #include "gfx.h"
 #include "platform/wrapal.h"
 
-#define AUDIO_CHANNELS   64
+#define AUDIO_CHANNELS   256
 
 struct TSndCarrier;
 
@@ -16,7 +16,6 @@ struct TSndFXParam
     int slot = 0;
     float mag0 = 0.0;
     float mag1 = 0.0;
-    float radius = 0.0f;
     // <pal|shk>_<event>_fade_inout = in|out (ms). 0 = no fade (vanilla).
     int fade_in = 0;
     int fade_out = 0;
@@ -26,6 +25,19 @@ struct TSndFxPosParam : TSndFXParam
 {
     float mute = 0.0;
     vec3d pos;
+
+    // Shakes activate from their authored intensity; legacy shk_*_slot is only
+    // kept for vanilla scripts that relied on slot = 1 with default mag0 = 1.
+    bool IsActive() const
+    {
+        return mag0 != 0.0f || mag1 != 0.0f;
+    }
+
+    void ApplyLegacySlot(int legacySlot)
+    {
+        if ( legacySlot > 0 && !IsActive() )
+            mag0 = 1.0f;
+    }
 };
 
 struct TSampleData
@@ -79,9 +91,9 @@ struct TSoundSource
     TSndFxPosParam *PShkFx = nullptr;
     std::vector<TSampleParams> *PFragments = nullptr;
     int16_t Volume = 0;
-    // Optional per-event sound attenuation. Temporal fade is global per SFX
-    // channel and is applied centrally by SFXEngine.
-    float Radius = 0.0f;
+    // Optional internal gameplay-zone radius (e.g. Mobile Power power_radius).
+    // Not a script sound radius parameter; 0 = standard sound attenuation.
+    float ZoneRadius = 0.0f;
     // snd_<event>_fade_inout = in|out (ms) volume fade. 0 = no fade (vanilla).
     int FadeIn = 0;
     int FadeOut = 0;
@@ -373,9 +385,11 @@ public:
     float timeScale;
     bool forceAllTimeScaled;
     int dword_546F14;
-    float globalShkFalloffPower;
-    float globalPalFalloffPower;
-    float globalSndFalloffPower;
+    bool smartEffectFalloff;
+    float smartFalloffScale;
+    float mixLimiterGain = 1.0f;
+    float mixVoiceDuckGain = 1.0f;
+    int lastFrameMs = 16;
     float flt_546F18[64];
     vec3d stru_547018;
     vec3d stru_547024;

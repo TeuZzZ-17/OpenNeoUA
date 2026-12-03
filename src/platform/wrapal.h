@@ -67,6 +67,7 @@ public:
 
     uint32_t BuffersTime() const;
     int32_t GetTS() const;
+    bool IsValid() const { return _source != 0; }
 
 protected:
     CTsmpl(waldev *dev, size_t bufsz);

@@ -413,7 +413,7 @@ void NC_STACK_ypabact::ApplyDebuff(World::TWeaponDebuffConfig &debuff, NC_STACK_
     // All Debuffs share one sound channel, owned by the last one applied with a sound.
     // A silent Debuff leaves the channel alone, so it can never cut another Debuff's sound.
     TSndFXParam *sndPFx = debuff.tick_snd.sndPrm.slot ? &debuff.tick_snd.sndPrm : nullptr;
-    TSndFxPosParam *sndShkFx = debuff.tick_snd.sndPrm_shk.slot ? &debuff.tick_snd.sndPrm_shk : nullptr;
+    TSndFxPosParam *sndShkFx = debuff.tick_snd.sndPrm_shk.IsActive() ? &debuff.tick_snd.sndPrm_shk : nullptr;
     const bool loopDebuffSound = !debuff.has_tick_time && entry.snd_sample;
 
     if ( entry.snd_sample || sndPFx || sndShkFx )
@@ -440,7 +440,6 @@ void NC_STACK_ypabact::ApplyDebuff(World::TWeaponDebuffConfig &debuff, NC_STACK_
             snd.PSample = entry.snd_sample;
             snd.Volume = entry.snd_volume;
             debuff.tick_snd.ConfigureSoundSource(snd);
-            snd.Radius = debuff.tick_snd.radius;
             snd.PriorityBias = 0;
             snd.SetLoop(loopDebuffSound);
             snd.SetFragmented(false);
@@ -530,7 +529,7 @@ void NC_STACK_ypabact::InheritActiveDebuffFromParent(NC_STACK_ypabact *parent)
             sound.CopyConfig(*sourceSound);
         else
             sound.ConfigurePitchRange(soundEntry->snd_pitch, soundEntry->snd_pitch);
-        sound.Radius = sourceSound ? sourceSound->Radius : 0.0f;
+        sound.ZoneRadius = sourceSound ? sourceSound->ZoneRadius : 0.0f;
         sound.FadeDuration = sourceSound ? sourceSound->FadeDuration : 0.0;
         sound.AllowExtendedRate = sourceSound ? sourceSound->AllowExtendedRate : false;
         sound.PriorityBias = sourceSound ? sourceSound->PriorityBias : 0;

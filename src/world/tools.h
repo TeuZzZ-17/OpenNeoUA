@@ -593,16 +593,105 @@ inline float ComputeSpatialFalloff(float distance, float radius)
     return factor < 0.0f ? 0.0f : (factor > 1.0f ? 1.0f : factor);
 }
 
-// Same attenuation with an adjustable curve: power = 1 is the linear one above,
-// below 1 the effect stays stronger at a distance and still reaches exactly zero
-// at the radius, above 1 it dies out sooner.
-inline float ComputeSpatialFalloffCurved(float distance, float radius, float power)
+// Smooth windowed inverse-distance falloff for game.smart_effect_falloff:
+// 1.0 within refDist, physical refDist/distance decay in the middle, and a
+// C1-smooth (1 - u^2)^2 window that glides to exact 0 at maxDist with no step.
+inline float ComputeSmartSpatialFalloff(float distance, float refDist, float maxDist)
 {
-    const float linear = ComputeSpatialFalloff(distance, radius);
-    if ( power == 1.0f || linear <= 0.0f || linear >= 1.0f )
-        return linear;
+    if ( !std::isfinite(maxDist) || maxDist <= 0.0f )
+        return 0.0f;
+    if ( !std::isfinite(distance) || distance >= maxDist )
+        return 0.0f;
+    if ( distance <= 0.0f || !std::isfinite(refDist) || refDist <= 0.0f )
+        return distance <= 0.0f ? 1.0f : ComputeSpatialFalloff(distance, maxDist);
+    if ( distance <= refDist )
+        return 1.0f;
+    if ( maxDist <= refDist )
+        return 0.0f;
 
-    return std::pow(linear, power);
+    const float inv = refDist / distance;
+    const float u = (distance - refDist) / (maxDist - refDist);
+    const float w = 1.0f - u * u;
+    const float factor = inv * w * w;
+    return factor < 0.0f ? 0.0f : (factor > 1.0f ? 1.0f : factor);
+}
+
+// Power-to-range smart falloff curves for SHK, PAL and SND.
+// Stronger effects naturally reach farther; scale (game.smart_falloff_scale)
+// multiplies both reference and maximum distances uniformly.
+inline float ComputeSmartEffectMaxDistance(float power, float scale,
+                                           float refBase, float maxBase)
+{
+    if ( !std::isfinite(power) || power <= 0.0f || !std::isfinite(scale) || scale <= 0.0f )
+        return 0.0f;
+
+    const float refDist = std::max(100.0f, refBase * power) * scale;
+    return std::max(refDist * 2.0f, maxBase * power * scale);
+}
+
+inline float ComputeSmartEffectFalloff(float distance, float power, float scale,
+                                       float refBase, float maxBase)
+{
+    if ( !std::isfinite(power) || power <= 0.0f || !std::isfinite(scale) || scale <= 0.0f )
+        return 0.0f;
+
+    const float refDist = std::max(100.0f, refBase * power) * scale;
+    const float maxDist = std::max(refDist * 2.0f, maxBase * power * scale);
+    return ComputeSmartSpatialFalloff(distance, refDist, maxDist);
+}
+
+inline float ComputeSmartShakeFalloff(float distance, float power, float scale)
+{
+    return ComputeSmartEffectFalloff(distance, power, scale, 250.0f, 3000.0f);
+}
+
+inline float ComputeSmartPalFalloff(float distance, float power, float scale)
+{
+    return ComputeSmartEffectFalloff(distance, power, scale, 200.0f, 2000.0f);
+}
+
+inline float ComputeSmartSoundFalloff(float distance, float volume, float scale)
+{
+    return ComputeSmartEffectFalloff(distance, volume / 100.0f, scale, 250.0f, 4000.0f);
+}
+
+// Soft-knee bus limiter for overlapping world SFX channels: leaves a single
+// loud sound untouched (1.0 up to threshold) and compresses crowded mixes smoothly.
+inline float ComputeSmartMixLimiterGain(float linearSum, float squareSum)
+{
+    if ( !std::isfinite(linearSum) || !std::isfinite(squareSum) ||
+         linearSum <= 0.0f || squareSum <= 0.0f )
+        return 1.0f;
+
+    const float rms = std::sqrt(squareSum);
+    const float load = 0.7f * rms + 0.3f * linearSum;
+    constexpr float threshold = 1.25f;
+    if ( load <= threshold )
+        return 1.0f;
+
+    const float excess = load - threshold;
+    const float targetOut = threshold + std::tanh(excess * 0.45f) * 0.65f;
+    const float gain = targetOut / load;
+    return gain < 0.15f ? 0.15f : (gain > 1.0f ? 1.0f : gain);
+}
+
+// Asymmetric attack/release smoothing so mix gain changes never click or pump.
+inline float SmoothMixGain(float currentGain, float targetGain, float dtSec,
+                           float attackSec = 0.025f, float releaseSec = 0.300f)
+{
+    if ( !std::isfinite(currentGain) )
+        currentGain = 1.0f;
+    if ( !std::isfinite(targetGain) )
+        return currentGain;
+
+    const float dt = (!std::isfinite(dtSec) || dtSec <= 0.0f) ? 0.016f
+                   : (dtSec > 0.1f ? 0.1f : dtSec);
+    const float tau = (targetGain < currentGain) ? attackSec : releaseSec;
+    if ( tau <= 0.0f )
+        return targetGain;
+
+    const float alpha = 1.0f - std::exp(-dt / tau);
+    return currentGain + (targetGain - currentGain) * alpha;
 }
 
 inline Common::Point PositionToSectorID(const vec3d &pos)

@@ -302,9 +302,8 @@ public:
     static Common::Ini::Key GameAiTargetAcquisitionRange;
     static Common::Ini::Key GameMgunRange;
     static Common::Ini::Key GameMgunAiFireAlignment;
-    static Common::Ini::Key GameGlobalShkFalloffPower;
-    static Common::Ini::Key GameGlobalPalFalloffPower;
-    static Common::Ini::Key GameGlobalSndFalloffPower;
+    static Common::Ini::Key GameSmartEffectFalloff;
+    static Common::Ini::Key GameSmartFalloffScale;
 
     // OpenNeoUA: optional procedural HP bar shared by world/HUD. When enabled,
     // world-space Shield is omitted while the personal cockpit Shield keeps the

@@ -898,7 +898,6 @@ bool ypabact_PrepareLaserSoundSource(TSoundSource &snd, World::TVhclSound &fx)
 
     snd.Volume = fx.volume;
     fx.ConfigureSoundSource(snd);
-    snd.Radius = fx.radius;
     snd.PriorityBias = 0;
     snd.SetLoop(false);
     snd.FadeDuration = 0.0;
@@ -916,7 +915,7 @@ bool ypabact_PrepareLaserSoundSource(TSoundSource &snd, World::TVhclSound &fx)
         snd.SetPFx(false);
     }
 
-    if ( fx.sndPrm_shk.slot )
+    if ( fx.sndPrm_shk.IsActive() )
     {
         snd.PShkFx = &fx.sndPrm_shk;
         snd.SetShk(true);
@@ -927,13 +926,13 @@ bool ypabact_PrepareLaserSoundSource(TSoundSource &snd, World::TVhclSound &fx)
         snd.SetShk(false);
     }
 
-    return mainSample || fx.sndPrm.slot || fx.sndPrm_shk.slot;
+    return mainSample || fx.sndPrm.slot || fx.sndPrm_shk.IsActive();
 }
 
 bool ypabact_LaserSoundHasContent(World::TVhclSound &fx)
 {
     fx.LoadSamples();
-    return fx.MainSample.Sample || fx.sndPrm.slot || fx.sndPrm_shk.slot;
+    return fx.MainSample.Sample || fx.sndPrm.slot || fx.sndPrm_shk.IsActive();
 }
 
 void ypabact_UpdateLaserNormalSound(NC_STACK_ypabact *bact,
@@ -958,7 +957,7 @@ void ypabact_UpdateLaserNormalSound(NC_STACK_ypabact *bact,
     TSoundSource &snd = carrier->Sounds[0];
     TSoundSource &sustained = carrier->Sounds[1];
     if ( !normalFx.MainSample.Sample && !normalFx.sndPrm.slot &&
-         !normalFx.sndPrm_shk.slot )
+         !normalFx.sndPrm_shk.IsActive() )
     {
         if ( snd.IsEnabled() || sustained.IsPFxEnabled() || sustained.IsShkEnabled() )
             SFXEngine::SFXe.StopCarrier(carrier);
@@ -991,18 +990,17 @@ void ypabact_UpdateLaserNormalSound(NC_STACK_ypabact *bact,
     else
     {
         snd.Volume = normalFx.volume;
-        snd.Radius = normalFx.radius;
     }
 
     // A looped, sample-free source holds mag0 until the laser stops; the sound
     // engine ignores authored normal PAL/SHK times for this source.
     sustained.Releasing = false; // firing again: cancel a running fade-out
-    if ( (normalFx.sndPrm.slot || normalFx.sndPrm_shk.slot) &&
+    if ( (normalFx.sndPrm.slot || normalFx.sndPrm_shk.IsActive()) &&
          !sustained.IsPFxEnabled() && !sustained.IsShkEnabled() )
     {
         sustained.PSample = nullptr;
         sustained.PPFx = normalFx.sndPrm.slot ? &normalFx.sndPrm : nullptr;
-        sustained.PShkFx = normalFx.sndPrm_shk.slot ? &normalFx.sndPrm_shk : nullptr;
+        sustained.PShkFx = normalFx.sndPrm_shk.IsActive() ? &normalFx.sndPrm_shk : nullptr;
         sustained.SetPFx(sustained.PPFx != nullptr);
         sustained.SetShk(sustained.PShkFx != nullptr);
         sustained.SetLoop(true);
@@ -1084,7 +1082,6 @@ void ypabact_UpdateLaserHitSound(
     snd.PSample = sample;
     snd.Volume = hitFx.volume;
     hitFx.ConfigureSoundSource(snd);
-    snd.Radius = hitFx.radius;
     snd.PriorityBias = 0;
     snd.SetLoop(false);
     snd.SetFragmented(false);

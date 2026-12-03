@@ -455,7 +455,7 @@ void NC_STACK_ypamissile::ApplyArmorPenetrationUnitImpactFX(
             snd.PShkFx = src.PShkFx;
             snd.PFragments = src.PFragments;
             snd.Volume = src.Volume;
-            snd.Radius = src.Radius;
+            snd.ZoneRadius = src.ZoneRadius;
             snd.FadeDuration = src.FadeDuration;
             snd.CopyConfig(src);
             snd.AllowExtendedRate = src.AllowExtendedRate;
