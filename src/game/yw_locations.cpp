@@ -50,7 +50,7 @@ void NC_STACK_ypaworld::UpdateLocations()
                 _locationCarrier.Vector=vec3d(0,0,0);
                 auto &sound=_locationCarrier.Sounds[0];
                 sound.PSample=_locationSamples[next]->GetSampleData();
-                sound.Volume=100; sound.Pitch=0; sound.Radius=0; sound.FadeDuration=0;
+                sound.Volume=100; sound.Pitch=0; sound.ZoneRadius=0; sound.FadeDuration=0;
                 sound.PPFx=nullptr; sound.PShkFx=nullptr;
                 sound.SetPFx(false); sound.SetShk(false);
                 sound.SetLoop(false); sound.SetFragmented(false);

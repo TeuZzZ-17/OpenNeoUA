@@ -303,10 +303,10 @@ bool WeaponProtoParser::IsScope(ScriptParser::Parser &parser, const std::string 
         for (TVhclSound &fx : _wpn->sndFXes)
             InitSoundFXDefaults(fx, 120);
 
-        // OpenNeoUA custom: player-only launch shake defaults. Slot 0 keeps the
-        // feature disabled; mute 0 makes the local feedback independent from
-        // third-person camera distance.
-        _wpn->shk_launch_player.mag0 = 1.0;
+        // OpenNeoUA custom: player-only launch shake defaults. Zero mag0 keeps
+        // the feature disabled until authored; mute 0 makes the local feedback
+        // independent from third-person camera distance.
+        _wpn->shk_launch_player.mag0 = 0.0;
         _wpn->shk_launch_player.time = 1000;
         _wpn->shk_launch_player.mute = 0.0;
         _wpn->shk_launch_player.pos.x = 0.2;
@@ -734,10 +734,6 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     {
         _wpn->cluster.snd.volume = parser.stol(p2, nullptr, 0);
     }
-    else if ( !StriCmp(p1, "snd_cluster_radius") )
-    {
-        _wpn->cluster.snd.radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
-    }
     else if ( !StriCmp(p1, "snd_cluster_fade_inout") )
     {
         ParseFadeInOut(parser, p1, p2, _wpn->cluster.snd.fade_in, _wpn->cluster.snd.fade_out);
@@ -766,13 +762,9 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     {
         _wpn->cluster.snd.sndPrm.time = parser.stol(p2, nullptr, 0);
     }
-    else if ( !StriCmp(p1, "pal_cluster_radius") )
-    {
-        _wpn->cluster.snd.sndPrm.radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
-    }
     else if ( !StriCmp(p1, "shk_cluster_slot") )
     {
-        _wpn->cluster.snd.sndPrm_shk.slot = parser.stol(p2, nullptr, 0);
+        _wpn->cluster.snd.sndPrm_shk.ApplyLegacySlot(parser.stol(p2, nullptr, 0));
     }
     else if ( !StriCmp(p1, "shk_cluster_mag0") )
     {
@@ -785,10 +777,6 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     else if ( !StriCmp(p1, "shk_cluster_time") )
     {
         _wpn->cluster.snd.sndPrm_shk.time = parser.stol(p2, nullptr, 0);
-    }
-    else if ( !StriCmp(p1, "shk_cluster_radius") )
-    {
-        _wpn->cluster.snd.sndPrm_shk.radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
     }
     else if ( !StriCmp(p1, "shk_cluster_mute") )
     {
@@ -980,8 +968,7 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "shk_launch_player_slot") )
     {
-        const int slot = parser.stol(p2, nullptr, 0);
-        _wpn->shk_launch_player.slot = slot > 0 ? slot : 0;
+        _wpn->shk_launch_player.ApplyLegacySlot(parser.stol(p2, nullptr, 0));
     }
     else if ( !StriCmp(p1, "shk_launch_player_time") )
     {

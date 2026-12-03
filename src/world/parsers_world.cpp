@@ -1018,8 +1018,6 @@ static bool ParseSuperItemSoundEventParam(ScriptParser::Parser &parser,
         sound.volume = parser.stol(p2, nullptr, 0);
     else if ( !StriCmp(p1, sndPrefix + "pitch") )
         ParseSoundPitchRange(p2, sound);
-    else if ( !StriCmp(p1, sndPrefix + "radius") )
-        sound.radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
     else if ( !StriCmp(p1, sndPrefix + "fade_inout") )
         ParseFadeInOut(parser, p1, p2, sound.fade_in, sound.fade_out);
     else if ( !StriCmp(p1, palPrefix + "fade_inout") )
@@ -1030,18 +1028,14 @@ static bool ParseSuperItemSoundEventParam(ScriptParser::Parser &parser,
         sound.sndPrm.slot = parser.stol(p2, nullptr, 0);
     else if ( !StriCmp(p1, palPrefix + "time") )
         sound.sndPrm.time = parser.stol(p2, nullptr, 0);
-    else if ( !StriCmp(p1, palPrefix + "radius") )
-        sound.sndPrm.radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
     else if ( !StriCmp(p1, palPrefix + "mag0") )
         sound.sndPrm.mag0 = parser.stof(p2, 0);
     else if ( !StriCmp(p1, palPrefix + "mag1") )
         sound.sndPrm.mag1 = parser.stof(p2, 0);
     else if ( !StriCmp(p1, shkPrefix + "slot") )
-        sound.sndPrm_shk.slot = parser.stol(p2, nullptr, 0);
+        sound.sndPrm_shk.ApplyLegacySlot(parser.stol(p2, nullptr, 0));
     else if ( !StriCmp(p1, shkPrefix + "time") )
         sound.sndPrm_shk.time = parser.stol(p2, nullptr, 0);
-    else if ( !StriCmp(p1, shkPrefix + "radius") )
-        sound.sndPrm_shk.radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
     else if ( !StriCmp(p1, shkPrefix + "mag0") )
         sound.sndPrm_shk.mag0 = parser.stof(p2, 0);
     else if ( !StriCmp(p1, shkPrefix + "mag1") )

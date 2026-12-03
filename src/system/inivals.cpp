@@ -237,7 +237,7 @@ Common::Ini::Key IniConf::InputHotkey47("input.hotkey[47]", Common::Ini::KT_WORD
 Common::Ini::Key IniConf::InputHotkey48("input.hotkey[48]", Common::Ini::KT_WORD);
 
 // Audio Engine
-Common::Ini::Key IniConf::AudioChannels("audio.channels", Common::Ini::KT_DIGIT, (int32_t)64);
+Common::Ini::Key IniConf::AudioChannels("audio.channels", Common::Ini::KT_DIGIT, (int32_t)128);
 Common::Ini::Key IniConf::AudioVolume("audio.volume",   Common::Ini::KT_DIGIT, (int32_t)127);
 Common::Ini::Key IniConf::AudioNumPalfx("audio.num_palfx", Common::Ini::KT_DIGIT, (int32_t)4);
 Common::Ini::Key IniConf::AudioRevStereo("audio.rev_stereo", Common::Ini::KT_BOOL);
@@ -404,14 +404,10 @@ Common::Ini::Key IniConf::GameAiTargetAcquisitionRange("game.ai_target_acquisiti
 // OpenNeoUA custom: global MGUN hitscan and AI engagement range. 1000 is vanilla.
 Common::Ini::Key IniConf::GameMgunRange("game.mgun_range", Common::Ini::KT_WORD, std::string("1000"));
 Common::Ini::Key IniConf::GameMgunAiFireAlignment("game.ai_mgun_fire_alignment", Common::Ini::KT_WORD, std::string("0.85"));
-// OpenNeoUA: global temporal envelopes are limited to SHK and PAL.
-// Event-specific fade keys are intentionally unsupported; missing, malformed,
-// negative or zero means no additional fade. SND keeps its legacy behavior.
-// OpenNeoUA: curve of the distance attenuation of SHK, PAL and SND effects that
-// author a radius. 1 (default, missing or invalid) = linear; below 1 = softer.
-Common::Ini::Key IniConf::GameGlobalShkFalloffPower("game.global_shk_falloff_power", Common::Ini::KT_WORD, std::string("1"));
-Common::Ini::Key IniConf::GameGlobalPalFalloffPower("game.global_pal_falloff_power", Common::Ini::KT_WORD, std::string("1"));
-Common::Ini::Key IniConf::GameGlobalSndFalloffPower("game.global_snd_falloff_power", Common::Ini::KT_WORD, std::string("1"));
+// OpenNeoUA: power-based smooth distance attenuation for SHK, PAL and SND
+// effects. Disabled by default so vanilla legacy attenuation stays unchanged.
+Common::Ini::Key IniConf::GameSmartEffectFalloff("game.smart_effect_falloff", Common::Ini::KT_BOOL, false);
+Common::Ini::Key IniConf::GameSmartFalloffScale("game.smart_falloff_scale", Common::Ini::KT_WORD, std::string("1"));
 
 // OpenNeoUA custom: procedural HP bar shared by world/HUD. When enabled, the
 // world-space Shield bar is omitted while the personal cockpit Shield keeps
@@ -762,9 +758,8 @@ void IniConf::Init()
         , &GameAiTargetAcquisitionRange
         , &GameMgunRange
         , &GameMgunAiFireAlignment
-        , &GameGlobalShkFalloffPower
-        , &GameGlobalPalFalloffPower
-        , &GameGlobalSndFalloffPower
+        , &GameSmartEffectFalloff
+        , &GameSmartFalloffScale
         , &GfxWorldNewHpBarEnable
         , &GfxWorldNewHpBarFullTint
         , &GfxWorldNewHpBarLowTint

@@ -39,7 +39,7 @@ void CheckEvent(const World::TVhclSound &fx, const char *owner, int id, int even
         std::snprintf(label, sizeof(label), "%s %d event %d pal fade", owner, id, event);
         Check(fx.sndPrm.fade_in == 150 && fx.sndPrm.fade_out == 300, label);
     }
-    if ( fx.sndPrm_shk.slot > 0 )
+    if ( fx.sndPrm_shk.IsActive() )
     {
         ++shkSeen;
         std::snprintf(label, sizeof(label), "%s %d event %d shk fade", owner, id, event);
@@ -76,7 +76,7 @@ int main()
         {
             for (size_t event = 0; event < weapons[id].sndFXes.size(); ++event)
                 CheckEvent(weapons[id].sndFXes[event], "weapon", (int)id, (int)event);
-            if ( weapons[id].shk_launch_player.slot > 0 )
+            if ( weapons[id].shk_launch_player.IsActive() )
             {
                 ++shkSeen;
                 Check(weapons[id].shk_launch_player.fade_in == 150 &&
@@ -91,6 +91,27 @@ int main()
         std::printf("events with fade: snd %d, pal %d, shk %d\n", soundsSeen, palSeen, shkSeen);
         Check(soundsSeen > 100 && palSeen > 50 && shkSeen > 50, "the shipped scripts define many fades");
     }
+
+    // Smart effect falloff curve checks: stronger power reaches farther, scale
+    // scales reach proportionally, and the curve decays smoothly to 0.
+    Check(World::ComputeSmartShakeFalloff(0.0f, 1.5f, 1.0f) == 1.0f, "smart shake full at origin");
+    Check(World::ComputeSmartShakeFalloff(1200.0f, 1.5f, 1.0f) >
+          World::ComputeSmartShakeFalloff(1200.0f, 0.5f, 1.0f), "stronger shake reaches farther");
+    Check(World::ComputeSmartShakeFalloff(4500.0f, 1.5f, 1.0f) == 0.0f, "smart shake reaches 0 at max");
+    Check(World::ComputeSmartShakeFalloff(4500.0f, 1.5f, 2.0f) > 0.0f, "smart scale extends shake reach");
+    Check(World::ComputeSmartPalFalloff(1200.0f, 2.0f, 1.0f) > 0.2f, "smart pal visible at 1 sector");
+    Check(World::ComputeSmartPalFalloff(600.0f, 0.5f, 1.0f) > 0.05f, "small smart pal stays visible nearby");
+    Check(World::ComputeSmartSoundFalloff(2400.0f, 250.0f, 1.0f) >
+          World::ComputeSmartSoundFalloff(2400.0f, 80.0f, 1.0f), "louder sound reaches farther");
+    Check(World::ComputeSmartSoundFalloff(10000.0f, 220.0f, 1.0f) == 0.0f, "host station volume 220 stops well before map edge");
+    const float hs2Sectors = std::min(127.0f, 220.0f * World::ComputeSmartSoundFalloff(2400.0f, 220.0f, 1.0f));
+    Check(hs2Sectors >= 35.0f && hs2Sectors <= 70.0f, "host station volume 220 stays audible at 2 sectors");
+    Check(World::ComputeSmartMixLimiterGain(1.0f, 1.0f) == 1.0f, "single sound untouched by soft limiter");
+    const float crowdedGain = World::ComputeSmartMixLimiterGain(6.0f, 6.0f);
+    Check(crowdedGain > 0.15f && crowdedGain < 0.6f, "crowded mix gently compressed by soft limiter");
+    const float atkGain = World::SmoothMixGain(1.0f, 0.5f, 0.025f);
+    const float relGain = World::SmoothMixGain(0.5f, 1.0f, 0.025f);
+    Check(atkGain < 0.75f && relGain < 0.6f, "mix smoothing attacks fast and releases smoothly");
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

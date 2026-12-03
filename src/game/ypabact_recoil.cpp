@@ -215,7 +215,6 @@ void ypabact_TriggerPlayerMgunRecoilShake(NC_STACK_ypabact *bact)
     bact->_mgun_recoil_shake.mag0 = recoilDegrees * C_PI_180;
     bact->_mgun_recoil_shake.mag1 = 0.0f;
     bact->_mgun_recoil_shake.time = MGUN_RECOIL_PLAYER_SHAKE_DURATION_MS;
-    bact->_mgun_recoil_shake.radius = 0.0f;
     bact->_mgun_recoil_shake.mute = 0.0f;
     bact->_mgun_recoil_shake.pos = vec3d(
         MGUN_RECOIL_PLAYER_SHAKE_AXIS_X,

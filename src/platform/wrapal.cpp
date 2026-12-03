@@ -141,6 +141,11 @@ bool waldev::inited()
 walsmpl *waldev::newSample()
 {
     walsmpl *tmp = new walsmpl(this);
+    if ( !tmp->IsValid() )
+    {
+        delete tmp;
+        return nullptr;
+    }
 
     SDL_LockMutex(mutex);
     {
@@ -418,11 +423,27 @@ void walmus::_rewind()
 
 CTsmpl::CTsmpl(waldev *dev, size_t bufsz)
 :   _device(dev)
+,   _source(0)
 ,   _BufSZ(bufsz)
 {
     _mutex = SDL_CreateMutex();
 
-    alCheck(alGenSources(1, &_source));
+    // Clear stale AL error state before checking whether the driver granted a source.
+    alGetError();
+    alGenSources(1, &_source);
+    if ( alGetError() != AL_NO_ERROR || _source == 0 )
+    {
+        _source = 0;
+        _status = SMPL_STATUS_STOPPED;
+        _freq = 44100;
+        _format = AL_FORMAT_STEREO16;
+        _endStreamed = false;
+        _eosfunc = nullptr;
+        _cVolume = 1.0;
+        _mVolume = 1.0;
+        _loops = 1;
+        return;
+    }
 
     _buffers.resize(WRAP_AL_BUFFS);
 
@@ -453,15 +474,17 @@ CTsmpl::CTsmpl(waldev *dev, size_t bufsz)
 
 CTsmpl::~CTsmpl()
 {
-    alCheck(alSourceStop(_source));
+    if ( _source != 0 )
+    {
+        alCheck(alSourceStop(_source));
 
-    _clearQueue();
+        _clearQueue();
 
-    for( AlBuffer &bf : _buffers )
-        alCheck(alDeleteBuffers(1, &bf.ID));
+        for( AlBuffer &bf : _buffers )
+            alCheck(alDeleteBuffers(1, &bf.ID));
 
-
-    alCheck(alDeleteSources(1, &_source));
+        alCheck(alDeleteSources(1, &_source));
+    }
 
     SDL_DestroyMutex(_mutex);
 }

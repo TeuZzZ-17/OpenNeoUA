@@ -236,7 +236,7 @@ void InitSoundFXDefaults(World::TVhclSound &snd, int defaultVolume)
     snd.volume = defaultVolume;
     snd.sndPrm.mag0 = 1.0;
     snd.sndPrm.time = 1000;
-    snd.sndPrm_shk.mag0 = 1.0;
+    snd.sndPrm_shk.mag0 = 0.0;
     snd.sndPrm_shk.time = 1000;
     snd.sndPrm_shk.mute = 0.02;
     snd.sndPrm_shk.pos.x = 0.2;

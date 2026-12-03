@@ -644,7 +644,6 @@ void NC_STACK_ypaworld::StartCustomSuperItemDetonation(int id)
                   : nullptr;
     sound.Volume = profile.detonate_snd.volume;
     profile.detonate_snd.ConfigureSoundSource(sound);
-    sound.Radius = profile.detonate_snd.radius;
     sound.SetLoop(false);
     sound.SetFragmented(false);
 
@@ -659,7 +658,7 @@ void NC_STACK_ypaworld::StartCustomSuperItemDetonation(int id)
         sound.SetPFx(false);
     }
 
-    if ( profile.detonate_snd.sndPrm_shk.slot )
+    if ( profile.detonate_snd.sndPrm_shk.IsActive() )
     {
         sound.PShkFx = &profile.detonate_snd.sndPrm_shk;
         sound.SetShk(true);
@@ -703,7 +702,6 @@ void NC_STACK_ypaworld::StartCustomSuperItemWaveEffects(int id)
                   : nullptr;
     audio.Volume = profile.wave_snd.volume;
     profile.wave_snd.ConfigureSoundSource(audio);
-    audio.Radius = profile.wave_snd.radius;
     const double maximumAudioRadius = yw_SuperItemMapRadius(_mapLength);
     audio.FadeDuration = yw_SuperItemWaveTravelTimeMs(profile, maximumAudioRadius);
     audio.PPFx = nullptr;
@@ -717,7 +715,7 @@ void NC_STACK_ypaworld::StartCustomSuperItemWaveEffects(int id)
     palette.PSample = nullptr;
     palette.Volume = 0;
     palette.Pitch = 0;
-    palette.Radius = 0.0f;
+    palette.ZoneRadius = 0.0f;
     palette.PShkFx = nullptr;
     palette.SetShk(false);
     palette.SetLoop(false);
@@ -738,13 +736,13 @@ void NC_STACK_ypaworld::StartCustomSuperItemWaveEffects(int id)
     shake.PSample = nullptr;
     shake.Volume = 0;
     shake.Pitch = 0;
-    shake.Radius = 0.0f;
+    shake.ZoneRadius = 0.0f;
     shake.PPFx = nullptr;
     shake.SetPFx(false);
     shake.SetLoop(false);
     shake.SetFragmented(false);
 
-    if ( profile.wave_snd.sndPrm_shk.slot && profile.wave_snd.sndPrm_shk.time > 0 )
+    if ( profile.wave_snd.sndPrm_shk.IsActive() && profile.wave_snd.sndPrm_shk.time > 0 )
     {
         shake.PShkFx = &profile.wave_snd.sndPrm_shk;
         shake.SetShk(true);
@@ -810,9 +808,13 @@ void NC_STACK_ypaworld::UpdateCustomSuperItemWaveEffects(int id)
     if ( carrier->Sounds.size() >= 3 )
     {
         TSoundSource &palette = carrier->Sounds[1];
-        const float paletteRadius = palette.PPFx && palette.PPFx->radius > 0.0f
-                                  ? palette.PPFx->radius
-                                  : 2400.0f;
+        float paletteRadius = 2400.0f;
+        if ( SFXEngine::SFXe.smartEffectFalloff && palette.PPFx )
+        {
+            const float power = std::max(std::fabs(palette.PPFx->mag0), std::fabs(palette.PPFx->mag1));
+            paletteRadius = World::ComputeSmartEffectMaxDistance(
+                power, SFXEngine::SFXe.smartFalloffScale, 200.0f, 2000.0f);
+        }
         if ( !sitem.WavePalEffectStarted && radius <= distance + 0.001f && palette.IsPFx() &&
              frontDistance < paletteRadius )
         {
@@ -821,9 +823,13 @@ void NC_STACK_ypaworld::UpdateCustomSuperItemWaveEffects(int id)
         }
 
         TSoundSource &shake = carrier->Sounds[2];
-        const float shakeRadius = shake.PShkFx && shake.PShkFx->radius > 0.0f
-                                ? shake.PShkFx->radius
-                                : 2400.0f;
+        float shakeRadius = 2400.0f;
+        if ( SFXEngine::SFXe.smartEffectFalloff && shake.PShkFx )
+        {
+            const float power = std::max(std::fabs(shake.PShkFx->mag0), std::fabs(shake.PShkFx->mag1));
+            shakeRadius = World::ComputeSmartEffectMaxDistance(
+                power, SFXEngine::SFXe.smartFalloffScale, 250.0f, 3000.0f);
+        }
         if ( !sitem.WaveShakeEffectStarted && radius <= distance + 0.001f && shake.IsShk() &&
              frontDistance < shakeRadius )
         {

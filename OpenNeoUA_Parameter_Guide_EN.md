@@ -16,7 +16,7 @@ Each parameter is one line: marker, `name = value`, em dash, short description. 
   - [Compatibility rules](#compatibility-rules)
   - [Value syntax](#value-syntax)
   - [Paths and visual models](#paths-and-visual-models)
-  - [Sound pitch, effect radius and fades](#sound-pitch-effect-radius-and-fades)
+  - [Sound pitch and fades](#sound-pitch-and-fades)
 - [Vehicles (Vehicles.cfg)](#vehicles-vehiclescfg)
   - [Identity, class and production](#identity-class-and-production)
   - [Stats and physics](#stats-and-physics)
@@ -147,18 +147,11 @@ This guide is a reference catalog, not a configuration to copy: add only the par
 - Visual priority is `3ds_*` first, then `base_*`, then `vp_*`. A `3ds_*` asset replaces the matching `base_*` and `vp_*` when it loads; a `base_*` asset falls back to its VP.
 - A `base_*` path points to one `.BASE` file, the entry point of a model family. The loader resolves KIDS/SKLT, ILBM textures, ANM/VANM animations and embedded assets from the file's folder and its subfolders.
 
-### Sound pitch, effect radius and fades
+### Sound pitch and fades
 
-Any pitch parameter accepts `min~max`, so one event can pick a different pitch each time without duplicating assets. Radius parameters localize sound, palette and shake events in world space; `0` or absent keeps the legacy behavior.
-
+Any pitch parameter accepts `min~max`, so one event can pick a different pitch each time without duplicating assets. Distance attenuation for sounds, palette flashes and camera shakes is controlled globally by `game.smart_effect_falloff` and `game.smart_falloff_scale` in `OpenNeoUA.ini`.
 ------------------------------------------------------------------------------------------------------------------------
 - 🔵🟢 `snd_<event>_pitch = 900~1100` — Pitch of a sound event; accepts `min~max`.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `snd_<event>_radius = 4000` — Maximum hearing radius of the event. Volume falls linearly to 0 at the limit. 0 or absent = legacy behavior.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `pal_<event>_radius = 4000` — Maximum radius of a palette flash. Intensity falls linearly to 0 at the limit. 0 or absent = legacy behavior.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_<event>_radius = 4000` — Maximum radius of a camera shake. Intensity falls linearly to 0 at the limit. 0 or absent = legacy behavior based on `shk_<event>_mute`.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `snd_<event>_fade_inout = 150|300` — Volume fade-in and fade-out of the event sound in milliseconds (format `in|out`). A one-shot sample fades out over its own length; a looping sound only fades in. If both fades are longer than the sound they shrink together. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
@@ -808,11 +801,9 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `pal_<event>_fade_inout = 150|300` — Fade-in and fade-out of the color flash in milliseconds (format `in|out`). The fade-out ends together with `pal_<event>_time`; a looping effect only fades in. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
-- 🔵 `shk_<event>_slot = 1` — Camera shake: shake slot / type.
-------------------------------------------------------------------------------------------------------------------------
 - 🔵 `shk_<event>_time = 300` — Duration of the shake in milliseconds.
 ------------------------------------------------------------------------------------------------------------------------
-- 🔵 `shk_<event>_mag0 = 1` — Starting intensity of the shake.
+- 🔵 `shk_<event>_mag0 = 1` — Starting intensity of the shake. A non-zero `mag0` or `mag1` enables the shake.
 ------------------------------------------------------------------------------------------------------------------------
 - 🔵 `shk_<event>_mag1 = 0.5` — Final intensity of the shake.
 ------------------------------------------------------------------------------------------------------------------------
@@ -822,7 +813,7 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 - 🔵 `shk_<event>_z = 1` — Shake strength on the Z axis.
 ------------------------------------------------------------------------------------------------------------------------
-- 🔵 `shk_<event>_mute = 0` — How much the audio is attenuated while the shake plays.
+- 🔵 `shk_<event>_mute = 0` — Legacy shake distance attenuation factor (ignored when `game.smart_effect_falloff = yes`).
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_<event>_fade_inout = 150|300` — Fade-in and fade-out of the camera shake in milliseconds (format `in|out`). The fade-out ends together with `shk_<event>_time`; a looping effect only fades in. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
@@ -1451,11 +1442,9 @@ Weapon `begin_fx` uses the same Bruch reference and emission fields as [Vehicle 
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `pal_<event>_fade_inout = 150|300` — Fade-in and fade-out of the color flash in milliseconds (format `in|out`). The fade-out ends together with `pal_<event>_time`; a looping effect only fades in. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
-- 🔵 `shk_<event>_slot = 1` — Camera shake: shake type.
-------------------------------------------------------------------------------------------------------------------------
 - 🔵 `shk_<event>_time = 300` — Duration of the shake in milliseconds.
 ------------------------------------------------------------------------------------------------------------------------
-- 🔵 `shk_<event>_mag0 = 1` — Starting intensity of the shake.
+- 🔵 `shk_<event>_mag0 = 1` — Starting intensity of the shake. A non-zero `mag0` or `mag1` enables the shake.
 ------------------------------------------------------------------------------------------------------------------------
 - 🔵 `shk_<event>_mag1 = 0.5` — Final intensity of the shake.
 ------------------------------------------------------------------------------------------------------------------------
@@ -1465,7 +1454,7 @@ Weapon `begin_fx` uses the same Bruch reference and emission fields as [Vehicle 
 ------------------------------------------------------------------------------------------------------------------------
 - 🔵 `shk_<event>_z = 1` — Shake strength on the Z axis.
 ------------------------------------------------------------------------------------------------------------------------
-- 🔵 `shk_<event>_mute = 0` — How much the audio is attenuated during the shake.
+- 🔵 `shk_<event>_mute = 0` — Legacy shake distance attenuation factor (ignored when `game.smart_effect_falloff = yes`).
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_<event>_fade_inout = 150|300` — Fade-in and fade-out of the camera shake in milliseconds (format `in|out`). The fade-out ends together with `shk_<event>_time`; a looping effect only fades in. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
@@ -1490,10 +1479,8 @@ Weapon `begin_fx` uses the same Bruch reference and emission fields as [Vehicle 
 - 🔵🟢 `snd_hit_pitch = 900~1100` — Hit sound pitch. Single value = fixed; `min~max` = random pitch selected on each playback.
 ------------------------------------------------------------------------------------------------------------------------
 
-Player-only launch shake is separate from world-space SHK effects: it shakes only the player's view, not nearby AI or other observers.
+Player-only launch shake is separate from world-space SHK effects: it shakes only the player's view, not nearby AI or other observers. A non-zero `shk_launch_player_mag0` or `shk_launch_player_mag1` enables it.
 
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_launch_player_slot = 4` — Shake slot generated when this Weapon launches, for the player only.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_launch_player_time = 500` — Player-only launch-shake duration in milliseconds.
 ------------------------------------------------------------------------------------------------------------------------
@@ -1511,23 +1498,17 @@ Player-only launch shake is separate from world-space SHK effects: it shakes onl
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `pal_cluster_time = 1500` — Split palette duration in milliseconds. Default: 1000.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `pal_cluster_radius = 4000` — Maximum cluster palette-effect radius. Intensity decreases linearly to 0 at the limit. 0 or absent = legacy behavior.
-------------------------------------------------------------------------------------------------------------------------
 - 🟢 `pal_cluster_fade_inout = 150|300` — Fade-in and fade-out of the cluster split palette effect in milliseconds (format `in|out`). The fade-out ends together with `pal_cluster_time`; a looping effect only fades in. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_cluster_slot = 1` — Shake slot used at split. 0/absent = disabled.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_cluster_mag0 = 2` — Initial split-shake intensity. Default: 1.
+- 🟢 `shk_cluster_mag0 = 2` — Initial split-shake intensity. A non-zero `mag0` or `mag1` enables the shake. Default: 0.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_cluster_mag1 = 0` — Final split-shake intensity. Default: 0.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_cluster_time = 5000` — Split-shake duration in milliseconds. Default: 1000.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_cluster_radius = 4000` — Maximum cluster-shake radius. Intensity decreases linearly to 0 at the limit. 0 or absent = legacy behavior.
-------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_cluster_fade_inout = 150|300` — Fade-in and fade-out of the cluster split shake in milliseconds (format `in|out`). The fade-out ends together with `shk_cluster_time`; a looping effect only fades in. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_cluster_mute = 0.02` — Legacy cluster-shake distance attenuation factor used only when shk_cluster_radius = 0.
+- 🟢 `shk_cluster_mute = 0.02` — Legacy cluster-shake distance attenuation factor (ignored when `game.smart_effect_falloff = yes`).
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_cluster_xyz = 0.2|0.2|0.2` — Random cluster-shake strength multiplier on the `X|Y|Z` axis. Format: `x|y|z`.
 ------------------------------------------------------------------------------------------------------------------------
@@ -1536,8 +1517,6 @@ Player-only launch shake is separate from world-space SHK effects: it shakes onl
 - 🟢 `snd_cluster_pitch = 0~500` — Cluster split sound pitch. Single value = fixed; `min~max` = random pitch selected on each playback.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `snd_cluster_volume = 120` — Split sound volume.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `snd_cluster_radius = 4000` — Maximum cluster-sound radius. Volume decreases linearly to 0 at the limit. 0 or absent = legacy behavior.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `snd_cluster_fade_inout = 150|300` — Volume fade-in and fade-out of the cluster split sound in milliseconds (format `in|out`). A one-shot sample fades out over its own length; a looping sound only fades in. If both fades are longer than the sound they shrink together. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
@@ -1613,9 +1592,7 @@ Cluster Weapons split into child Weapons after a timer or on impact. Child count
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `pal_genesis_fade_inout = 150|300` — Fade-in and fade-out of the construction palette effect in milliseconds (format `in|out`). The fade-out ends when the construction ends. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_genesis_slot = 1` — Enables the construction camera shake of this building. 0 or absent = off. Like the palette it lasts the whole construction, from `mag0` to `mag1`, with no time key; axes and distance fade use the same defaults as vehicle sound events.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_genesis_mag0 = 0.5` — Initial shake intensity.
+- 🟢 `shk_genesis_mag0 = 0.5` — Initial construction camera shake intensity. A non-zero `mag0` or `mag1` enables the shake for the whole construction, with no time key.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_genesis_mag1 = 0` — Final shake intensity.
 ------------------------------------------------------------------------------------------------------------------------
@@ -1958,8 +1935,6 @@ A unit can carry any number of different Debuffs at once and they never cancel o
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `snd_volume = 180` — Volume of snd_sample.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `snd_radius = 3000` — Maximum debuff-sound radius. Volume decreases linearly to 0 at the limit. 0 or absent = legacy behavior.
-------------------------------------------------------------------------------------------------------------------------
 - 🟢 `snd_fade_inout = 150|300` — Volume fade-in and fade-out of the debuff sound in milliseconds (format `in|out`). A one-shot sample fades out over its own length; a looping sound only fades in. If both fades are longer than the sound they shrink together. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `pal_slot = 4` — Palette-effect slot used by the debuff.
@@ -1970,23 +1945,17 @@ A unit can carry any number of different Debuffs at once and they never cancel o
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `pal_time = 1500` — Debuff palette-effect duration in milliseconds.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `pal_radius = 3000` — Maximum debuff palette-effect radius. Intensity decreases linearly to 0 at the limit. 0 or absent = legacy behavior.
-------------------------------------------------------------------------------------------------------------------------
 - 🟢 `pal_fade_inout = 150|300` — Fade-in and fade-out of the debuff palette effect in milliseconds (format `in|out`). The fade-out ends together with `pal_time`; a looping effect only fades in. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_slot = 1` — Shake slot used by the debuff.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_mag0 = 2` — Initial debuff-shake intensity.
+- 🟢 `shk_mag0 = 2` — Initial debuff-shake intensity. A non-zero `mag0` or `mag1` enables the shake.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_mag1 = 0` — Final debuff-shake intensity.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_time = 1500` — Debuff-shake duration in milliseconds.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_radius = 3000` — Maximum debuff-shake radius. Intensity decreases linearly to 0 at the limit. 0 or absent = legacy behavior.
-------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_fade_inout = 150|300` — Fade-in and fade-out of the debuff shake in milliseconds (format `in|out`). The fade-out ends together with `shk_time`; a looping effect only fades in. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_mute = 0.02` — Legacy debuff-shake distance attenuation factor used only when shk_radius = 0.
+- 🟢 `shk_mute = 0.02` — Legacy debuff-shake distance attenuation factor (ignored when `game.smart_effect_falloff = yes`).
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `end` — Ends the new_debuff profile.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2086,8 +2055,6 @@ SuperItem profiles are defined with `new_superitem <id>` in scripts loaded by St
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `snd_detonate_pitch = 0~500` — Detonation sound pitch. Single value = fixed; `min~max` = random pitch selected on each playback.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `snd_detonate_radius = 10000` — Maximum detonation-sound hearing radius. 0 = legacy attenuation behavior.
-------------------------------------------------------------------------------------------------------------------------
 - 🟢 `snd_detonate_fade_inout = 150|300` — Volume fade-in and fade-out of the detonation sound in milliseconds (format `in|out`). A one-shot sample fades out over its own length; a looping sound only fades in. If both fades are longer than the sound they shrink together. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `pal_detonate_slot = 1` — Palette-effect slot activated at detonation. 0 = disabled.
@@ -2098,21 +2065,15 @@ SuperItem profiles are defined with `new_superitem <id>` in scripts loaded by St
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `pal_detonate_time = 6000` — Detonation palette-effect duration in milliseconds.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `pal_detonate_radius = 10000` — Maximum radius of the detonation palette effect.
-------------------------------------------------------------------------------------------------------------------------
 - 🟢 `pal_detonate_fade_inout = 150|300` — Fade-in and fade-out of the detonation palette effect in milliseconds (format `in|out`). The fade-out ends together with `pal_detonate_time`; a looping effect only fades in. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_detonate_slot = 1` — Shake slot activated at detonation. 0 = disabled.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_detonate_mag0 = 1` — Initial detonation-shake intensity.
+- 🟢 `shk_detonate_mag0 = 1` — Initial detonation-shake intensity. A non-zero `mag0` or `mag1` enables the shake.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_detonate_mag1 = 2` — Final detonation-shake intensity.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_detonate_time = 6000` — Detonation-shake duration in milliseconds.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_detonate_radius = 10000` — Maximum radius of the detonation shake.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_detonate_mute = 0.02` — Legacy distance attenuation factor used only when shk_detonate_radius = 0.
+- 🟢 `shk_detonate_mute = 0.02` — Legacy distance attenuation factor (ignored when `game.smart_effect_falloff = yes`).
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_detonate_fade_inout = 150|300` — Fade-in and fade-out of the detonation shake in milliseconds (format `in|out`). The fade-out ends together with `shk_detonate_time`; a looping effect only fades in. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2128,11 +2089,9 @@ SuperItem profiles are defined with `new_superitem <id>` in scripts loaded by St
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `snd_wave_pitch = 0~500` — Wave sound pitch. Single value = fixed; `min~max` = random pitch selected on each playback.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `snd_wave_radius = 2000` — Maximum hearing radius measured from the wave front. 0 = legacy attenuation behavior.
-------------------------------------------------------------------------------------------------------------------------
 - 🟢 `snd_wave_fade_inout = 150|300` — Volume fade-in and fade-out of the wave sound in milliseconds (format `in|out`). A one-shot sample fades out over its own length; a looping sound only fades in. If both fades are longer than the sound they shrink together. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `pal_wave_slot = 1` — Palette-effect slot activated when the wave front enters the listener radius. 0 = disabled.
+- 🟢 `pal_wave_slot = 1` — Palette-effect slot activated when the wave front enters the active effect range. 0 = disabled.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `pal_wave_mag0 = 10` — Initial palette intensity of the wave.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2140,21 +2099,15 @@ SuperItem profiles are defined with `new_superitem <id>` in scripts loaded by St
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `pal_wave_time = 12000` — Wave palette-effect duration in milliseconds.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `pal_wave_radius = 2000` — Distance from the front within which the palette effect may activate. 0 or absent uses 2400 as the front activation threshold while preserving legacy radius behavior for the effect.
-------------------------------------------------------------------------------------------------------------------------
 - 🟢 `pal_wave_fade_inout = 150|300` — Fade-in and fade-out of the wave palette effect in milliseconds (format `in|out`). The fade-out ends together with `pal_wave_time`; a looping effect only fades in. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_wave_slot = 1` — Shake slot activated when the wave front enters the listener radius. 0 = disabled.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_wave_mag0 = 0.1` — Initial wave-shake intensity.
+- 🟢 `shk_wave_mag0 = 0.1` — Initial wave-shake intensity. A non-zero `mag0` or `mag1` enables the shake.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_wave_mag1 = 0` — Final wave-shake intensity.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_wave_time = 12000` — Wave-shake duration in milliseconds.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_wave_radius = 2000` — Distance from the front within which wave shake may activate. 0 or absent uses 2400 as the front activation threshold while preserving legacy behavior.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `shk_wave_mute = 0.02` — Legacy distance attenuation factor used only when shk_wave_radius = 0.
+- 🟢 `shk_wave_mute = 0.02` — Legacy distance attenuation factor (ignored when `game.smart_effect_falloff = yes`).
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `shk_wave_fade_inout = 150|300` — Fade-in and fade-out of the wave shake in milliseconds (format `in|out`). The fade-out ends together with `shk_wave_time`; a looping effect only fades in. 0 or absent = no fade.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2467,11 +2420,9 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 ### Audio and effect falloff
 
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `game.global_shk_falloff_power = 1` — Curve of the distance attenuation of SHK shake effects that author a radius (`shk_*_radius`). 1 = linear, same as before; below 1 the shake stays stronger at a distance and still reaches 0 at the radius; above 1 it fades sooner. Range 0.1-4; missing or invalid = 1. Effects without a radius keep the legacy attenuation.
+- 🟢 `game.smart_effect_falloff = yes` — Enables smooth power-based distance attenuation for sounds, palette flashes and camera shakes: stronger effects (`volume` or `mag0`/`mag1`) naturally reach farther and fade smoothly to 0 without hard cutoffs. `no` or absent = legacy vanilla distance attenuation (`shk_*_mute`, 2400/6000 cutoffs).
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `game.global_pal_falloff_power = 1` — Same curve for PAL palette effects that author a radius (`pal_*_radius`). Range 0.1-4; missing or invalid = 1.
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `game.global_snd_falloff_power = 1` — Same curve for sounds that author a radius (`snd_*_radius`). Range 0.1-4; missing or invalid = 1.
+- 🟢 `game.smart_falloff_scale = 1.0` — Global reach multiplier for `game.smart_effect_falloff`. Range 0.1-10; `2.0` doubles all effect distances, `0.5` halves them. Missing or invalid = 1.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `game.ambient_sound = sounds/ambient/wind.wav` — Configurable global level ambience. If the path identifies a folder rather than a specific file, OpenNeoUA can select a sound from that folder for the level and loop it.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2688,7 +2639,7 @@ Base configuration file of the engine. OpenNeoUA.ini is loaded after it and wins
 ### Audio
 
 ------------------------------------------------------------------------------------------------------------------------
-- 🔵 `audio.channels = 64` — Number of sound channels mixed together (minimum 1).
+- 🔵🟢 `audio.channels = 128` — Number of sound channels mixed together (1 to 256; clamped if the OpenAL driver provides fewer sources).
 ------------------------------------------------------------------------------------------------------------------------
 - 🔵 `audio.volume = 127` — Initial master volume (0 to 127).
 ------------------------------------------------------------------------------------------------------------------------
@@ -3610,6 +3561,8 @@ The engine still reads these keys so old scripts, profiles and saves load, but t
 - 🟢 `<status>_icon = ...` — Vehicles. `regen_icon`, `drain_icon`, `damaged_icon`, `spawn_icon`, `radar_icon` and `power_icon`: status icons are assigned automatically; set their images with `ui.status_icon_*`.
 ------------------------------------------------------------------------------------------------------------------------
 - 🔵 `robo_data_slot = 0` — Vehicles (Host Station). Read and ignored.
+------------------------------------------------------------------------------------------------------------------------
+- 🔵 `shk_<event>_slot = 1` — Vehicles, Weapons, Buildings, Debuffs and SuperItems (including `shk_slot`, `shk_cluster_slot`, `shk_launch_player_slot`, `shk_genesis_slot`, `shk_detonate_slot`, `shk_wave_slot`). Shakes now activate automatically from non-zero `mag0` or `mag1`; a legacy non-zero slot with no magnitude still falls back to `mag0 = 1` for vanilla compatibility.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `wave_push_radius = 2000` — SuperItems. Deprecated; the wave push now uses `wave_push_force` alone. A warning is logged.
 ------------------------------------------------------------------------------------------------------------------------

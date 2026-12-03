@@ -224,7 +224,7 @@ bool NC_STACK_ypaworld::StartAtmosphericFXLoopSoundInstance(const World::TAtmosp
     // FX profile loop sounds are viewer-local by default. Context-specific
     // bindings (for example Mobile Power) may override this with their own
     // existing gameplay radius instead of duplicating a profile radius.
-    sound.Radius = 0.0f;
+    sound.ZoneRadius = 0.0f;
     sound.FadeDuration = 0.0;
     sound.PPFx = nullptr;
     sound.PShkFx = nullptr;
@@ -288,7 +288,7 @@ void NC_STACK_ypaworld::StartAmbientLevelSound(const TLevelDescription &mapp)
         sound.PSample = wav->GetSampleData();
         sound.Volume = (int16_t)volume;
         sound.Pitch = 0;
-        sound.Radius = 0.0f;
+        sound.ZoneRadius = 0.0f;
         sound.FadeDuration = 0.0;
         sound.PPFx = nullptr;
         sound.PShkFx = nullptr;

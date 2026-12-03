@@ -598,7 +598,6 @@ bool NC_STACK_ypaworld::BuildingConstructBegin(cellArea *cell, uint8_t buildID, 
         auto &event = proto.GenesisFX;
         sound.PSample = event.MainSample.Sample ? event.MainSample.Sample->GetSampleData() : nullptr;
         sound.Volume = event.volume;
-        sound.Radius = event.radius;
         sound.SetLoop(true);
         event.ConfigureSoundSource(sound);
         if (proto.building_time >= 0.0f || event.auto_pitch)
@@ -619,7 +618,7 @@ bool NC_STACK_ypaworld::BuildingConstructBegin(cellArea *cell, uint8_t buildID, 
             effects.PPFx = &fx->Pal;
             effects.SetPFx(true);
         }
-        if (fx->Shk.slot > 0)
+        if (fx->Shk.IsActive())
         {
             effects.PShkFx = &fx->Shk;
             effects.SetShk(true);

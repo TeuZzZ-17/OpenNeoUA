@@ -308,7 +308,7 @@ void NC_STACK_ypaworld::UpdateMobilePowerFX()
                 carrier.Position = generator->_position;
                 carrier.Vector = vec3d(0.0, 0.0, 0.0);
                 if ( !carrier.Sounds.empty() )
-                    carrier.Sounds[0].Radius = radius;
+                    carrier.Sounds[0].ZoneRadius = radius;
                 SFXEngine::SFXe.UpdateSoundCarrier(&carrier);
             }
         }

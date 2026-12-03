@@ -37,7 +37,7 @@ bool ypabact_ShouldUsePlayerLaunchShake(NC_STACK_ypabact *bact,
     return world &&
            world->getYW_userVehicle() == bact &&
            bact->getBACT_inputting() &&
-           wproto.shk_launch_player.slot > 0 &&
+           wproto.shk_launch_player.IsActive() &&
            wproto.shk_launch_player.time > 0;
 }
 
