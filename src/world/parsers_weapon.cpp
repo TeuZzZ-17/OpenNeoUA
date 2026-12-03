@@ -47,6 +47,20 @@ static void ParseDebuffLink(ScriptParser::Parser &parser, const std::string &val
         : disabledId;
 }
 
+// StatusIconLoad resolves from the Data root; accept both authored "Data/..."
+// and Data-relative paths and keep the normalized Data-relative tail.
+static void ParseWeaponDataRelativeIconPath(const std::string &value, std::string &out)
+{
+    std::string normalizedPath;
+    if ( uaNormalizeDataAssetPath(value, &normalizedPath, true) &&
+         normalizedPath.size() > 5 )
+    {
+        out = normalizedPath.substr(5);
+    }
+    else
+        out.clear();
+}
+
 // OpenNeoUA Orbiter: one parser for every orbiter_* key. Range keys accept a
 // fixed value or "min~max"; an invalid, out-of-range or empty value keeps the
 // previous (default) value and logs a warning, so a typo never breaks the weapon.
@@ -451,16 +465,7 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "armor_penetration_icon") )
     {
-        std::string normalizedPath;
-        if ( uaNormalizeDataAssetPath(p2, &normalizedPath, true) &&
-             normalizedPath.size() > 5 )
-        {
-            // StatusIconLoad already resolves from the Data root. Keep its
-            // internal value Data-relative after validating the authored path.
-            _wpn->armor_penetration_icon = normalizedPath.substr(5);
-        }
-        else
-            _wpn->armor_penetration_icon.clear();
+        ParseWeaponDataRelativeIconPath(p2, _wpn->armor_penetration_icon);
     }
     else if ( !StriCmp(p1, "recoil") )
     {
@@ -971,7 +976,7 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "ramp_up_overheat_icon") )
     {
-        _wpn->ramp_up_overheat_icon = p2;
+        ParseWeaponDataRelativeIconPath(p2, _wpn->ramp_up_overheat_icon);
     }
     else if ( !StriCmp(p1, "shk_launch_player_slot") )
     {

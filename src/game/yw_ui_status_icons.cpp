@@ -152,7 +152,8 @@ bool StatusIconIsNonRoboGun(NC_STACK_ypabact *bact)
 
 NC_STACK_ypabact *StatusIconGetRoboGunHostStation(NC_STACK_ypabact *bact)
 {
-    if ( !bact || bact->_bact_type != BACT_TYPES_GUN || StatusIconIsNonRoboGun(bact) )
+    if ( !bact || bact->_bact_type != BACT_TYPES_GUN ||
+         bact->_isUnitGunChild || StatusIconIsNonRoboGun(bact) )
         return nullptr;
 
     NC_STACK_ypabact *host = bact->_host_station;
@@ -769,7 +770,7 @@ void StatusIconRenderBlinkList(NC_STACK_ypaworld *yw, const StatusIconBlinkRende
     {
         if ( icons[i].visible )
         {
-            NC_STACK_bitmap *bitmap = StatusIconLoad(icons[i].path);
+            NC_STACK_bitmap *bitmap = StatusIconLoad(icons[i].path, size, size);
             if ( bitmap )
             {
                 StatusIconRenderBitmap(yw, bitmap, left, top, size, opacity);
@@ -789,9 +790,10 @@ void StatusIconRenderWorld(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, World:
 
     // A Host Station and its integrated Guns are one gameplay entity for
     // status presentation. Keep the Gun's normal world HP UI, but do not draw
-    // a second Buff/Debuff/status row above it.
+    // a second Buff/Debuff/status row above it. Vehicle unit_gun children track
+    // their own HP, buffs, debuffs and weapon overheat.
     if ( bact && bact->_bact_type == BACT_TYPES_GUN &&
-         !StatusIconIsNonRoboGun(bact) )
+         !bact->_isUnitGunChild && !StatusIconIsNonRoboGun(bact) )
     {
         g_statusIconBlinkStates.erase(bact);
         return;
@@ -1078,7 +1080,7 @@ bool StatusIconCanRenderCockpitUnit(NC_STACK_ypabact *bact)
 
     if ( bact->_bact_type == BACT_TYPES_GUN )
     {
-        if ( StatusIconIsNonRoboGun(bact) )
+        if ( StatusIconIsNonRoboGun(bact) || bact->_isUnitGunChild )
             return bact->_energy_max > 0;
 
         NC_STACK_ypabact *host = StatusIconGetRoboGunHostStation(bact);

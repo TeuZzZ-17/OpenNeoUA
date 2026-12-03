@@ -463,13 +463,14 @@ inline double ShadeOf(const Sample &sample)
     const double length = std::sqrt(nx * nx + ny * ny + nz * nz);
     nx /= length; ny /= length; nz /= length;
     const double lx = -0.45, ly = -0.80, lz = 0.40;
-    const double lighting = nx * lx + ny * ly + nz * lz;    // 0.943 on flat ground
+    const double lighting = nx * lx + ny * ly + nz * lz;    // -ly on flat ground
 
     // Darker the deeper the point, and normalised so flat ground stays at 1.
     const double depthShade = sample.deepest > 0.0
         ? 1.0 - 0.30 * std::max(0.0, sample.drop) / sample.deepest
         : 1.0;
-    const double light = lighting / 0.943;
+    // Divided by the flat value: flat ground inside the reach stays at 1 (no dark halo).
+    const double light = lighting / -ly;
     const double value = std::max(0.35, std::min(1.25, light * depthShade * sample.dentLight));
 
     // The ground is lit on a 300/16 lattice, so the darkness of a small crater spreads into
