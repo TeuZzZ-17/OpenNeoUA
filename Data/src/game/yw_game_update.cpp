@@ -26,6 +26,7 @@
 #include "world/spin.h"
 #include "common/crashdiag.h"
 #include "game/yw_game_impl.h"
+#include "game/yw_game_ui_internal.h"
 #include "world/collision_shape.h"
 #include "game/ypatank.h"
 
@@ -394,6 +395,15 @@ int ypaworld_func64__sub4(NC_STACK_ypaworld *yw, base_64arg *arg)
 
 void ypaworld_func64__sub2(NC_STACK_ypaworld *yw)
 {
+    if ( yw->_userUnit &&
+         yw->_viewerBact == yw->_userUnit &&
+         ypaworld_IsAttachedGunUnderTerrain(yw, yw->_userUnit) )
+    {
+        NC_STACK_ypabact *parentUnit = ypaworld_GetAttachedGunParent(yw, yw->_userUnit);
+        if ( parentUnit && parentUnit != yw->_userUnit )
+            sb_0x4c66f8(yw, parentUnit, yw->_userUnit);
+    }
+
     yw->_playerInHSGun = false;
 
     if ( yw->_userRobo != yw->_userUnit )

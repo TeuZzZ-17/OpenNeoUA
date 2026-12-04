@@ -354,8 +354,18 @@ void gui_update_player_panel(NC_STACK_ypaworld *yw, CmdStream *cur)
         if ( !yw->_cmdrsRemap.empty() )
             v35 = 0x80;
 
-        if ( bzda.field_8DC )
-            v35 |= 0x40;
+        NC_STACK_yparobo *robo = dynamic_cast<NC_STACK_yparobo *>(yw->_userRobo);
+        if ( robo )
+        {
+            for (const World::TRoboGun &gun : robo->GetGuns())
+            {
+                if ( gun.gun_obj && !ypaworld_IsAttachedGunUnderTerrain(yw, gun.gun_obj) )
+                {
+                    v35 |= 0x40;
+                    break;
+                }
+            }
+        }
     }
     else if ( yw->_userUnit->_status == BACT_STATUS_DEAD )
     {
@@ -365,8 +375,18 @@ void gui_update_player_panel(NC_STACK_ypaworld *yw, CmdStream *cur)
     {
         v35 = 0x90;
 
-        if ( bzda.field_8DC > 1 )
-            v35 = 0xD0;
+        NC_STACK_yparobo *robo = dynamic_cast<NC_STACK_yparobo *>(yw->_userRobo);
+        if ( robo )
+        {
+            int accessibleHSGuns = 0;
+            for (const World::TRoboGun &gun : robo->GetGuns())
+            {
+                if ( gun.gun_obj && !ypaworld_IsAttachedGunUnderTerrain(yw, gun.gun_obj) )
+                    accessibleHSGuns++;
+            }
+            if ( accessibleHSGuns > 1 )
+                v35 = 0xD0;
+        }
     }
     else if ( yw->_userUnit->IsParentMyRobo() )
     {
@@ -381,11 +401,10 @@ void gui_update_player_panel(NC_STACK_ypaworld *yw, CmdStream *cur)
             v35 = 0x90;
 
         // Show the "next unit" button only if at least one child can be selected.
-        // Unit Guns with unit_gun_no_switch = 1 do not count, so the button is
-        // hidden (and its hotkey disabled) when they are the only children.
+        // Unit Guns with unit_gun_no_switch = 1 or attached guns under terrain do not count.
         for ( NC_STACK_ypabact *kid : yw->_userUnit->_kidList )
         {
-            if ( !kid->_unitGunNoSwitch )
+            if ( !kid->_unitGunNoSwitch && !ypaworld_IsAttachedGunUnderTerrain(yw, kid) )
             {
                 v35 |= 0x40;
                 break;
@@ -1255,36 +1274,81 @@ void ypaworld_func64__sub7__sub2__sub2(NC_STACK_ypaworld *yw)
     }
 }
 
+bool ypaworld_IsAttachedGunUnderTerrain(NC_STACK_ypaworld *yw, const NC_STACK_ypabact *bact)
+{
+    if ( !yw || !bact || bact->_bact_type != BACT_TYPES_GUN )
+        return false;
+
+    const NC_STACK_ypagun *gun = dynamic_cast<const NC_STACK_ypagun *>(bact);
+    const bool attached = bact->_isUnitGunChild ||
+                          (gun && (gun->_gunFlags & NC_STACK_ypagun::GUN_FLAGS_ROBO)) ||
+                          bact->_host_station != nullptr;
+    if ( !attached )
+        return false;
+
+    const vec3d gunPos = bact->GetBodyPosition();
+    double testY = gunPos.y;
+    if ( bact->IsCockpitCameraActive() )
+        testY = std::max(testY, bact->GetCockpitCameraPosition().y);
+
+    const double topY = (bact->_parent ? std::min(gunPos.y, bact->_parent->_position.y) : gunPos.y) - 1000.0;
+
+    ypaworld_arg136 arg136 = {};
+    arg136.stPos = vec3d(gunPos.x, topY, gunPos.z);
+    arg136.vect = vec3d::OY(std::max(2000.0, (testY - topY) + 1000.0));
+    arg136.flags = 0;
+
+    yw->ypaworld_func136(&arg136);
+
+    return arg136.isect && testY >= arg136.isectPos.y;
+}
+
+NC_STACK_ypabact * ypaworld_GetAttachedGunParent(NC_STACK_ypaworld *yw, NC_STACK_ypabact *gun)
+{
+    if ( !gun )
+        return nullptr;
+
+    if ( gun->_parent && gun->_parent != gun )
+        return gun->_parent;
+
+    if ( gun->_host_station && gun->_host_station != gun )
+        return gun->_host_station;
+
+    if ( yw && yw->_userRobo && yw->_userRobo != gun )
+        return yw->_userRobo;
+
+    return nullptr;
+}
+
 NC_STACK_ypabact * ypaworld_func64__sub7__sub2__sub5(NC_STACK_ypaworld *yw)
 {
-    if ( bzda.field_8F0 != -1 )
+    if ( bzda.field_8F0 != -1 && bzda.field_8DC > 0 )
     {
+        NC_STACK_yparobo *robo = dynamic_cast<NC_STACK_yparobo *>(yw->_userRobo);
+        if ( !robo )
+            return nullptr;
+
+        const int startIdx = yw->_playerInHSGun ? (bzda.field_8F0 + 1) : 0;
+        for (int idx = startIdx; idx < bzda.field_8DC; ++idx)
+        {
+            NC_STACK_ypabact *gunObj = robo->GetGuns().at( bzda.field_1DC[idx] ).gun_obj;
+            if ( gunObj &&
+                 gunObj->_status != BACT_STATUS_CREATE &&
+                 gunObj->_status != BACT_STATUS_DEAD &&
+                 gunObj->_status != BACT_STATUS_BEAM &&
+                 !ypaworld_IsAttachedGunUnderTerrain(yw, gunObj) )
+            {
+                bzda.field_8F0 = idx;
+                yw->_playerInHSGun = true;
+                return gunObj;
+            }
+        }
+
         if ( yw->_playerInHSGun )
         {
-            bzda.field_8F0++;
-
-            if ( bzda.field_8F0 >= bzda.field_8DC )
-            {
-                bzda.field_8F0 = 0;
-                yw->_playerInHSGun = false;
-                return yw->_userRobo;
-            }
-
-            NC_STACK_yparobo *robo = dynamic_cast<NC_STACK_yparobo *>(yw->_userRobo);
-
-            yw->_playerInHSGun = true;
-
-            return robo->GetGuns().at(  bzda.field_1DC[ bzda.field_8F0 ]  ).gun_obj;
-        }
-        else
-        {
             bzda.field_8F0 = 0;
-
-            NC_STACK_yparobo *robo = dynamic_cast<NC_STACK_yparobo *>(yw->_userRobo);
-
-            yw->_playerInHSGun = true;
-
-            return robo->GetGuns().at( bzda.field_1DC[ bzda.field_8F0 ] ).gun_obj;
+            yw->_playerInHSGun = false;
+            return yw->_userRobo;
         }
     }
     return nullptr;
@@ -1297,7 +1361,7 @@ NC_STACK_ypabact * ypaworld_func64__sub7__sub2__sub4(NC_STACK_ypaworld *yw)
         for ( NC_STACK_ypabact* &unit : yw->_userUnit->_kidList )
         {
             if ( unit->_status != BACT_STATUS_CREATE && unit->_status != BACT_STATUS_DEAD && unit->_status != BACT_STATUS_BEAM &&
-                 !unit->_unitGunNoSwitch )
+                 !unit->_unitGunNoSwitch && !ypaworld_IsAttachedGunUnderTerrain(yw, unit) )
             return unit;
         }
     }
@@ -1309,7 +1373,7 @@ NC_STACK_ypabact * ypaworld_func64__sub7__sub2__sub4(NC_STACK_ypaworld *yw)
             for( World::RefBactList::iterator it = std::next(yw->_userUnit->_kidRef.iter(), 1); it != lst->end(); it++) // Start from current unit in this list
             {
                if ( (*it)->_status != BACT_STATUS_CREATE && (*it)->_status != BACT_STATUS_DEAD && (*it)->_status != BACT_STATUS_BEAM &&
-                    !(*it)->_unitGunNoSwitch )
+                    !(*it)->_unitGunNoSwitch && !ypaworld_IsAttachedGunUnderTerrain(yw, *it) )
                     return *it;
             }
         }
@@ -1432,6 +1496,15 @@ void sb_0x4c66f8(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact1, NC_STACK_ypabac
     // current unit's viewer/input is dropped, so the player is not left viewer-less.
     if ( bact1 && bact1->IsArtilleryShellPlatform() )
         return;
+
+    // Never enter an attached gun/flak while it sits under the terrain; redirect to its parent unit instead.
+    if ( bact1 && ypaworld_IsAttachedGunUnderTerrain(yw, bact1) )
+    {
+        NC_STACK_ypabact *parentUnit = ypaworld_GetAttachedGunParent(yw, bact1);
+        if ( !parentUnit || parentUnit == bact2 )
+            return;
+        bact1 = parentUnit;
+    }
 
     if ( bact1 != bact2 )
     {

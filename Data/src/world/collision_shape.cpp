@@ -724,6 +724,7 @@ struct Body
     bool touchedUnit = false;
     double clearanceUsed = 0;
     double genesisSeparationUsed = 0;
+    double unitSeparationUsed = 0;
     bool residue = false;
     int stamp = -1;
     uint64_t signature = 0;
@@ -823,6 +824,7 @@ struct Scene::Impl
             body.touchedUnit = false;
             body.clearanceUsed = 0;
             body.genesisSeparationUsed = 0;
+            body.unitSeparationUsed = 0;
         }
         const btTransform pose = Pose(a->GetBodyPosition(), a->_rotation);
         if (!newFrame && body.object.getWorldTransform() == pose) return;
@@ -1741,10 +1743,10 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
                         }
                     }
                 }
-                if (castHit && HorizontalPair(a, body->actor))
+                if (castHit && (HorizontalPair(a, body->actor) || (body->terrain && GroundDrive(a))))
                 {
-                    // A sloped hull face must not turn a grounded vehicle
-                    // contact into a vertical impulse or a support correction.
+                    // A sloped hull or crater rim face must not turn a grounded vehicle
+                    // contact into a vertical impulse or launch it into the air.
                     c.normal.y = 0;
                     if (c.normal.normalise() < 1e-6) castHit = false;
                 }
@@ -1752,8 +1754,19 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
                 // contact still has to stop a corner rotating into the surface.
                 const vec3d relativeMove = desiredPosition - safePosition -
                     (slide == 0 && body->actor ? V(body->object.getWorldTransform().getOrigin() - body->oldPose.getOrigin()) : vec3d(0, 0, 0));
-                const double rotationChange = (safeRotation.AxisX() - desiredRotation.AxisX()).length() +
-                                              (safeRotation.AxisY() - desiredRotation.AxisY()).length();
+                double rotationChange = 0.0;
+                if (HorizontalPair(a, body->actor))
+                {
+                    vec2d oldFwd = safeRotation.AxisZ().XZ();
+                    vec2d newFwd = desiredRotation.AxisZ().XZ();
+                    if (oldFwd.normalise() > 1e-6 && newFwd.normalise() > 1e-6)
+                        rotationChange = (oldFwd - newFwd).length();
+                }
+                else
+                {
+                    rotationChange = (safeRotation.AxisX() - desiredRotation.AxisX()).length() +
+                                     (safeRotation.AxisY() - desiredRotation.AxisY()).length();
+                }
                 const bool angularEntry = castHit && rotationChange > 1e-5 &&
                     (c.fraction > 1e-5 || RotationEntersPlane(self.parts[i], slideFrom * self.local[i],
                                                              slideTo * self.local[i], relativeMove, c.normal));
@@ -1829,8 +1842,11 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         vec3d remaining = desiredPosition - a->_position;
         const double intoPlane = remaining.dot(first.normal);
         if (intoPlane < 0) remaining -= first.normal * intoPlane;
-        const double clearance = RotationClearance(self.parts[firstPart], self.local[firstPart],
+        double clearance = RotationClearance(self.parts[firstPart], self.local[firstPart],
             Pose(a->GetBodyPosition(), a->_rotation), toRotation, first.normal);
+        if (clearance <= 1e-6 && advance < 1e-4 &&
+            fromRotation.angleShortestPath(toRotation) > 1e-5 && self.clearanceUsed < 1e-6)
+            clearance = 1e-3;
         if (clearance > 1e-6)
         {
             vec3d outward = first.normal;
@@ -1843,8 +1859,12 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
                 // The vanilla wall response nudges by 10 units. Spend at most
                 // that amount per actor frame, instead of jumping by the full
                 // clearance of a large requested turn.
+                const double frameScale = impl->world._frameTime > 0
+                    ? std::max(0.25, std::min(double(impl->world._frameTime) / 18.0, 2.0))
+                    : 1.0;
+                const double clearanceLimit = (first.actor && GroundDrive(a)) ? (1.5 * frameScale) : 10.0;
                 const double step = std::min((clearance + tolerance) / projection,
-                                             std::max(0.0, 10.0 - self.clearanceUsed));
+                                             std::max(0.0, clearanceLimit - self.clearanceUsed));
                 if (step > 1e-6)
                 {
                     if (step*projection < clearance+tolerance)
@@ -1908,6 +1928,11 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
             for (auto c : result.contacts)
             {
                 c.actor = impl->Actor(body);
+                if (body->terrain && GroundDrive(a))
+                {
+                    c.normal.y = 0;
+                    if (c.normal.normalise() < 1e-4) continue;
+                }
                 if (c.depth > tolerance) contacts.push_back(c);
                 if (c.actor) { damageContacts.insert(c.actor); self.touchedUnit = true; }
             }
@@ -1937,6 +1962,19 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
             if (remaining <= 1e-7) break;
             if (length > remaining) correction *= remaining / length;
             self.genesisSeparationUsed += correction.length();
+        }
+        const bool liveGroundUnitPair = !genesisPair && GroundDrive(a) && impl->world._frameTime > 0 &&
+            std::all_of(contacts.begin(), contacts.end(), [](const Contact &c) {
+                return c.actor && GroundDrive(c.actor);
+            });
+        if (liveGroundUnitPair)
+        {
+            const double frameScale = std::max(0.25, std::min(double(impl->world._frameTime) / 18.0, 2.0));
+            const double remaining = std::max(0.0, 6.0 * frameScale - self.unitSeparationUsed);
+            const double length = correction.length();
+            if (remaining <= 1e-7) break;
+            if (length > remaining) correction *= remaining / length;
+            self.unitSeparationUsed += correction.length();
         }
         if (correction.length() <= 1e-7) break;
         a->_position = ConstrainPosition(a, a->_position + correction);

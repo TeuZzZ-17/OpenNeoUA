@@ -504,6 +504,162 @@ void SpawnLandingRegression(std::shared_ptr<Collision::Shape> tiger) {
     }
     w._collisionScene.reset();
 }
+void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger) {
+    struct CraterSlopeWorld : GroundWorld {
+        int mode = 0; // 0 = crater, 1 = 30-deg concave slope, 2 = 60-deg unclimbable cliff
+        UAskeleton::Data dynSkel;
+        double HeightAt(double x, double z) const {
+            if (mode == 0) {
+                // Crater centred at (2400, -2100), radius 80, depth 30, rim 6
+                const double dx = x - 2400.0;
+                const double dz = z + 2100.0;
+                const double r = std::hypot(dx, dz);
+                if (r < 80.0) {
+                    const double u = r / 80.0;
+                    return 30.0 * (1.0 - u * u) * (1.0 - u * u) - 6.0 * exp(-pow((u - 0.9) * 5.0, 2.0));
+                }
+                if (r < 120.0) {
+                    const double u = (r - 80.0) / 40.0;
+                    return -6.0 * (1.0 - u) * (1.0 - u);
+                }
+                return 0.0;
+            }
+            if (mode == 2) {
+                // Unclimbable 60-deg cliff starting at z = -2200 (normal.y = 0.50 < 0.6)
+                if (z <= -2200.0) return 0.0;
+                if (z >= -1900.0) return -519.615;
+                return -(z + 2200.0) * 1.73205;
+            }
+            // Concave 30-deg climb starting at z = -2200 up to z = -1900, then flat
+            if (z <= -2200.0) return 0.0;
+            if (z >= -1900.0) return -173.2;
+            return -(z + 2200.0) * 0.57735;
+        }
+        vec3d NormalAt(double x, double z) const {
+            const double eps = 2.0;
+            const double hx = (HeightAt(x + eps, z) - HeightAt(x - eps, z)) / (2.0 * eps);
+            const double hz = (HeightAt(x, z + eps) - HeightAt(x, z - eps)) / (2.0 * eps);
+            vec3d n(-hx, 1.0, -hz);
+            n.normalise();
+            return n;
+        }
+        CraterSlopeWorld() {
+            dynSkel.POO.resize(3);
+            dynSkel.polygons.resize(1);
+            dynSkel.polygons[0].num_vertices = 3;
+            dynSkel.polygons[0].v[0] = 0; dynSkel.polygons[0].v[1] = 1; dynSkel.polygons[0].v[2] = 2;
+        }
+        void ypaworld_func136(ypaworld_arg136 *arg) override {
+            arg->isect = false;
+            const int steps = 40;
+            double prevT = 0.0;
+            vec3d prevP = arg->stPos;
+            double prevDiff = prevP.y - HeightAt(prevP.x, prevP.z);
+            for (int i = 1; i <= steps; ++i) {
+                const double t = (double)i / steps;
+                const vec3d p = arg->stPos + arg->vect * t;
+                const double diff = p.y - HeightAt(p.x, p.z);
+                if (prevDiff <= 0.0 && diff >= 0.0) {
+                    const double frac = (prevDiff == diff) ? 0.0 : (-prevDiff / (diff - prevDiff));
+                    const double hitT = prevT + (t - prevT) * frac;
+                    const vec3d hitP = arg->stPos + arg->vect * hitT;
+                    const vec3d n = NormalAt(hitP.x, hitP.z);
+                    dynSkel.polygons[0].A = n.x;
+                    dynSkel.polygons[0].B = n.y;
+                    dynSkel.polygons[0].C = n.z;
+                    arg->isect = true;
+                    arg->tVal = hitT;
+                    arg->isectPos = hitP;
+                    arg->skel = &dynSkel;
+                    arg->polyID = 0;
+                    return;
+                }
+                prevT = t; prevP = p; prevDiff = diff;
+            }
+        }
+    };
+
+    for (int mode : {0, 1}) for (int dt : {16, 50}) {
+        CraterSlopeWorld w;
+        w.mode = mode;
+        AITank tank;
+        const vec3d start(2400, -13, -2400);
+        const vec3d target(2400, -13, -1700);
+        PrepareAITank(tank, w, 420, start, target, tiger);
+        bool stayedLanded = true;
+        bool monotonicForward = true;
+        double maxStepY = 0.0;
+        double maxVisualStepY = 0.0;
+        double prevVisY = tank._position.y;
+        const int simMs = (mode == 1) ? 5000 : 4000;
+        for (int frame = 0; frame < simMs / dt; ++frame) {
+            const double prevY = tank._position.y;
+            const double prevZ = tank._position.z;
+            StepAITank(tank, w, dt);
+            tank.UpdateGroundVisualPose(dt * 0.001f);
+            const double visY = tank._position.y + tank._groundVisualOffsetY;
+            stayedLanded &= (tank._status_flg & BACT_STFLAG_LAND) != 0;
+            monotonicForward &= (tank._position.z >= prevZ - 0.5);
+            maxStepY = std::max(maxStepY, fabs(tank._position.y - prevY));
+            maxVisualStepY = std::max(maxVisualStepY, fabs(visY - prevVisY));
+            prevVisY = visY;
+        }
+        std::printf("CRATER_SLOPE mode=%d dt=%d z=%.2f y=%.2f visOff=%.2f physZ=%.3f visZ=%.3f maxStepY=%.2f maxVisStepY=%.2f landed=%d mono=%d\n",
+                    mode, dt, tank._position.z, tank._position.y, tank._groundVisualOffsetY,
+                    tank._rotation.AxisZ().y, tank.GetGroundVisualRotation().AxisZ().y,
+                    maxStepY, maxVisualStepY, stayedLanded, monotonicForward);
+        Check(stayedLanded && monotonicForward && tank._position.z > -1900.0 && maxStepY <= 18.0 && maxVisualStepY <= 18.0,
+              mode == 0 ? "Tiger traverses crater smoothly without popping airborne or teleporting"
+                        : "Tiger climbs concave 30-deg slope smoothly without popping airborne or teleporting");
+        w._collisionScene.reset();
+    }
+
+    {
+        CraterSlopeWorld w;
+        w.mode = 2;
+        AITank tank;
+        const vec3d start(2400, -13, -2400);
+        const vec3d target(2400, -13, -1700);
+        PrepareAITank(tank, w, 421, start, target, tiger);
+        double maxZ = tank._position.z;
+        double minY = tank._position.y;
+        for (int frame = 0; frame < 200; ++frame) {
+            StepAITank(tank, w, 20);
+            tank.UpdateGroundVisualPose(0.02f);
+            maxZ = std::max(maxZ, tank._position.z);
+            minY = std::min(minY, tank._position.y);
+        }
+        const double lateral = fabs(tank._position.x - start.x);
+        std::printf("CLIFF_60 z=%.2f maxZ=%.2f minY=%.2f lateral=%.2f\n",
+                    tank._position.z, maxZ, minY, lateral);
+        Check(maxZ < -2175.0 && minY > -35.0 && lateral > 15.0,
+              "Tiger stops at 60-deg cliff base and steers along it instead of spinning halfway up");
+        w._collisionScene.reset();
+    }
+
+    {
+        GroundWorld w;
+        w._frameTime = 16;
+        AITank a, b;
+        PrepareAITank(a, w, 422, vec3d(2400, -13, -2400), vec3d(2400, -13, -2400), tiger);
+        PrepareAITank(b, w, 423, vec3d(2420, -13, -2400), vec3d(2420, -13, -2400), tiger);
+        a._fly_dir_length = 0; b._fly_dir_length = 0;
+        double maxFrameStep = 0.0;
+        for (int frame = 0; frame < 30; ++frame) {
+            w._timeStamp += 16;
+            const vec3d prevA = a._position;
+            w._collisionScene->Resolve(&a, a._position, a._rotation, 16);
+            maxFrameStep = std::max(maxFrameStep, (a._position - prevA).XZ().length());
+        }
+        Collision::Contact after;
+        const bool stillDeep = w._collisionScene->PairContact(&a, &b, &after) && after.depth > tiger->tolerance + 0.05;
+        std::printf("CROWDED_SEP maxStep=%.2f finalX=%.2f stillDeep=%d\n", maxFrameStep, a._position.x, stillDeep);
+        Check(maxFrameStep <= 6.5 && !stillDeep,
+              "crowded overlapping ground tanks separate smoothly across frames without micro-teleporting");
+        w._collisionScene.reset();
+    }
+}
+
 void AIWorldBuildingRegression(std::shared_ptr<Collision::Shape> tiger) {
     for(bool sloped:{false,true}) for(int dt:{20,100}) {
         BuildingWorld world(sloped);
@@ -3221,7 +3377,7 @@ int main(int argc,char **argv) {
             PairBenchmark(authored);
         }
     }
-    if(!pilotProfiles.empty()) { SpawnLandingRegression(pilotProfiles.front()); GroundRegression(pilotProfiles.front()); AIOrderRegression(pilotProfiles.front()); AIWorldBuildingRegression(pilotProfiles.front()); BuildingControlsRegression(pilotProfiles.front()); BuildingBenchmark(pilotProfiles.front()); }
+    if(!pilotProfiles.empty()) { SpawnLandingRegression(pilotProfiles.front()); GroundRegression(pilotProfiles.front()); AIOrderRegression(pilotProfiles.front()); AIWorldBuildingRegression(pilotProfiles.front()); TankCraterAndSlopeRegression(pilotProfiles.front()); BuildingControlsRegression(pilotProfiles.front()); BuildingBenchmark(pilotProfiles.front()); }
     if(pilotProfiles.size()>2) { AirWorldBuildingRegression(pilotProfiles[2]); AirLandingRegression(pilotProfiles[2]); }
     TankCliffRegression();
     TankSlopingRoofRegression();

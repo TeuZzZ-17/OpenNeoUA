@@ -1257,7 +1257,7 @@ void SFXEngine::sb_0x424c74__sub2()
 
     const float dtSec = lastFrameMs > 0 ? (float)lastFrameMs / 1000.0f : 0.016f;
     const float targetLimiter = World::ComputeSmartMixLimiterGain(linearSum, squareSum);
-    const float targetDuck = voiceActive ? 0.55f : 1.0f;
+    const float targetDuck = voiceActive ? 0.8f : 1.0f;
     mixLimiterGain = World::SmoothMixGain(mixLimiterGain, targetLimiter, dtSec, 0.025f, 0.300f);
     mixVoiceDuckGain = World::SmoothMixGain(mixVoiceDuckGain, targetDuck, dtSec, 0.035f, 0.350f);
 
@@ -1271,7 +1271,7 @@ void SFXEngine::sb_0x424c74__sub2()
             if ( !isPriorityVoice(v2) && v2->ResultVol > 0 )
             {
                 // Looping engines/ambient yield slightly more headroom so impacts punch through.
-                const float loopScale = v2->IsLoop() ? std::pow(mixLimiterGain, 1.35f) : mixLimiterGain;
+                const float loopScale = v2->IsLoop() ? std::pow(mixLimiterGain, 1.15f) : mixLimiterGain;
                 const float finalGain = mixVoiceDuckGain * loopScale;
                 const int16_t scaled = (int16_t)floorf((float)v2->ResultVol * finalGain + 0.5f);
                 v2->ResultVol = scaled < 1 ? 1 : scaled;
