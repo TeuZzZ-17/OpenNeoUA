@@ -207,7 +207,7 @@ struct TChainFXVisual
 
 struct TChainFXPhysical;
 
-// One new_cloud profile: a volume of floating models (VP, BASE or 3DS) around the viewer, a SuperItem
+// One new_field profile: a volume of floating models (VP, BASE or 3DS) around the viewer, a SuperItem
 // fallout or a Mobile Power generator (rain of radiation, spores, snow, power aura...).
 struct TAtmosphericFXProfile
 {
@@ -761,7 +761,7 @@ struct TSuperItemProfile
     int wave_vp = 0;
     std::string wave_3ds;
     std::string wave_base;
-    int32_t fallout_cloud_id = -1; // new_cloud profile activated locally behind the propagated wave
+    int32_t fallout_field_id = -1; // new_field profile activated locally behind the propagated wave
     vec3d wave_axis_scale = vec3d(1.0, 1.0, 1.0);
     TVisualTint wave_tint;
     float wave_start_speed = 0.0f;
@@ -1075,9 +1075,11 @@ struct TVhclProto
     TParticleFXConfig particle_fx;
     std::string unit_gun_icon;
     int power = 0;
-    float power_radius = 0.0;
+    // X/Z = horizontal ellipse in the generator frame (gameplay and FX); Y = how far the
+    // FX column rises above the generator (the column always starts at the ground).
+    vec3d power_radius_xyz = vec3d(0.0, 0.0, 0.0);
     int power_falloff = 1;
-    int32_t power_cloud_id = -1; // new_cloud profile; XZ coverage is always power_radius
+    int32_t power_field_id = -1; // new_field profile; its spawn radius/offset are ignored here
     // OpenNeoUA custom: fixed horizontal radius for automatic world-UI inspection
     // while directly controlling model = ufo. Independent from optical zoom.
     float spy_ui_radius = 0.0f;
@@ -1298,6 +1300,8 @@ struct TVhclProto
     int8_t job_fightgun = 0;
     int8_t job_conquer = 0;
     int8_t job_reconnoitre = 0;
+    // Support role: > 0 with a live mobile power generator turns the unit into an AI escort.
+    int8_t job_support = 0;
     bool job_fighttank_defined = false;
     bool job_fighthelicopter_defined = false;
     bool job_fightflyer_defined = false;

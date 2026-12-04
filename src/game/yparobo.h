@@ -247,6 +247,7 @@ protected:
     void buildDefense();
     void buildRobo();
     void buildReconnoitre();
+    void buildSupport(update_msg *arg);
 
     void buildRadar(update_msg *arg);
     void buildPower(update_msg *arg);
@@ -420,6 +421,7 @@ public:
     int _roboExploreCellIndex;  //For AI
     int _roboExploreTime;
     int _roboExploreDelay; //??
+    int _roboSupportDelay = 0; // support wish, paced like the defence wish
 
     int _roboDangerValue;
     cellArea *_roboDangerCell;  //For AI

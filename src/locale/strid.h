@@ -348,6 +348,9 @@ enum OPENUA_STRING
     OUA_SECTION_LIGHTING,
     OUA_SECTION_SKY_FOG,
     OUA_SECTION_PERFORMANCE,
+
+    // Unit info panel: job_support row. Appended to preserve existing IDs.
+    OUA_SUPPORT,
     OUA_STRING_MAX
 };
 

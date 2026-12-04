@@ -176,6 +176,20 @@ void NC_STACK_ypabact::AI_layer1(update_msg *arg)
         return;
     }
 
+    // Support squads pick their own destination before it is passed on to the members.
+    if ( IsParentMyRobo() && (_status == BACT_STATUS_NORMAL || _status == BACT_STATUS_IDLE) )
+    {
+        if ( IsActiveSupportUnit() )
+            UpdateSupportAI();
+        else if ( _supportEscortCmdID || _supportHasAnchor )
+        {
+            // Generator lost: back to a normal unit the Host Station can reassign.
+            _supportEscortCmdID = 0;
+            _supportHasAnchor = false;
+            _supportMoving = false;
+        }
+    }
+
     if ( _status == BACT_STATUS_NORMAL && _primTtype != BACT_TGT_TYPE_NONE )
     {
         if ( _primTtype == BACT_TGT_TYPE_UNIT )
@@ -377,7 +391,7 @@ void NC_STACK_ypabact::AI_layer2(update_msg *arg)
                       _secndTtype == BACT_TGT_TYPE_CELL ||
                       _secndTtype == BACT_TGT_TYPE_FRMT) ) )
             {
-                if ( enemy && !(laserHold && enemy != fightUnit) )
+                if ( enemy && !(laserHold && enemy != fightUnit) && SupportAllowsEnemyTarget(enemy) )
                 {
                     _secndT_cmdID = enemy->_commandID;
 
@@ -433,7 +447,7 @@ void NC_STACK_ypabact::AI_layer2(update_msg *arg)
             }
             else if ( _secndTtype == BACT_TGT_TYPE_UNIT && _secndT.pbact &&
                       _aggr >= 50 && !(_status_flg & BACT_STFLAG_ESCAPE) &&
-                      enemy && enemy != _secndT.pbact && !laserHold )
+                      enemy && enemy != _secndT.pbact && !laserHold && SupportAllowsEnemyTarget(enemy) )
             {
                 const bool enemyTargetingMe =
                     (enemy->_secndTtype == BACT_TGT_TYPE_UNIT && enemy->_secndT.pbact == this) ||

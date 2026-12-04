@@ -648,7 +648,7 @@ bool AtmosphericFXProfileParser::IsScope(ScriptParser::Parser &parser,
                                          const std::string &word,
                                          const std::string &opt)
 {
-    if ( StriCmp(word, "new_cloud") )
+    if ( StriCmp(word, "new_field") )
         return false;
 
     _active = false;
@@ -656,14 +656,14 @@ bool AtmosphericFXProfileParser::IsScope(ScriptParser::Parser &parser,
 
     if ( opt.empty() )
     {
-        ypa_log_out("WARNING: new_cloud requires a numeric id; profile ignored.\n");
+        ypa_log_out("WARNING: new_field requires a numeric id; profile ignored.\n");
         return true;
     }
 
     const long value = parser.stol(opt, nullptr, 0);
     if ( value < 0 || value > std::numeric_limits<int32_t>::max() )
     {
-        ypa_log_out("WARNING: new_cloud id '%s' is invalid; profile ignored.\n", opt.c_str());
+        ypa_log_out("WARNING: new_field id '%s' is invalid; profile ignored.\n", opt.c_str());
         return true;
     }
 
@@ -675,20 +675,20 @@ bool AtmosphericFXProfileParser::IsScope(ScriptParser::Parser &parser,
 }
 
 // Checks the finished block with the same rules the old single-profile files had, so only
-// usable clouds end up in the table.
+// usable fields end up in the table.
 void AtmosphericFXProfileParser::Finish()
 {
     TAtmosphericFXProfile &profile = _work;
 
     if ( (profile.vp <= 0 && profile.mesh3ds.empty() && profile.basePath.empty()) || profile.count <= 0 )
     {
-        ypa_log_out("WARNING: new_cloud %d has no vp, 3ds or base, or has count <= 0; profile ignored.\n", _profileID);
+        ypa_log_out("WARNING: new_field %d has no vp, 3ds or base, or has count <= 0; profile ignored.\n", _profileID);
         return;
     }
 
     if ( profile.count > 512 )
     {
-        ypa_log_out("WARNING: new_cloud %d requests count=%d; clamping to 512.\n", _profileID, profile.count);
+        ypa_log_out("WARNING: new_field %d requests count=%d; clamping to 512.\n", _profileID, profile.count);
         profile.count = 512;
     }
 
@@ -716,7 +716,7 @@ void AtmosphericFXProfileParser::Finish()
     profile.valid = true;
 
     if ( _profiles.find(_profileID) != _profiles.end() )
-        ypa_log_out("WARNING: new_cloud %d is defined more than once; replacing the previous profile.\n", _profileID);
+        ypa_log_out("WARNING: new_field %d is defined more than once; replacing the previous profile.\n", _profileID);
     _profiles[_profileID] = profile;
 }
 
@@ -728,7 +728,7 @@ static float ParseAtmosphericFXPositiveScale(ScriptParser::Parser &parser,
     if ( std::isfinite(scale) && scale > 0.0f )
         return scale;
 
-    ypa_log_out("WARNING: new_cloud parameter '%s' must be finite and greater than zero; using 1.0\n",
+    ypa_log_out("WARNING: new_field parameter '%s' must be finite and greater than zero; using 1.0\n",
                 param.c_str());
     return 1.0f;
 }
@@ -1078,10 +1078,10 @@ int SuperItemProfileParser::Handle(ScriptParser::Parser &parser,
         _profile->wave_3ds = p2;
     else if ( !StriCmp(p1, "wave_base") )
         _profile->wave_base = p2;
-    else if ( !StriCmp(p1, "fallout_cloud_id") )
+    else if ( !StriCmp(p1, "fallout_field_id") )
     {
         const long value = parser.stol(p2, nullptr, 0);
-        _profile->fallout_cloud_id = value >= 0 && value <= std::numeric_limits<int32_t>::max()
+        _profile->fallout_field_id = value >= 0 && value <= std::numeric_limits<int32_t>::max()
             ? (int32_t)value
             : -1;
     }

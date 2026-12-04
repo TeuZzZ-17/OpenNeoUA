@@ -35,15 +35,15 @@
 #include "world/tools.h"
 #include "game/yw_impl.h"
 
-// Copies one cloud profile of Clouds.cfg. The parser already validated it.
-bool NC_STACK_ypaworld::FindCloudProfile(int32_t id, World::TAtmosphericFXProfile &outProfile)
+// Copies one field profile of Fields.cfg. The parser already validated it.
+bool NC_STACK_ypaworld::FindFieldProfile(int32_t id, World::TAtmosphericFXProfile &outProfile)
 {
     outProfile = World::TAtmosphericFXProfile();
 
-    const auto it = _cloudProfiles.find(id);
-    if ( it == _cloudProfiles.end() )
+    const auto it = _fieldProfiles.find(id);
+    if ( it == _fieldProfiles.end() )
     {
-        ypa_log_out("WARNING: cloud profile %d is not defined in the scripts.\n", id);
+        ypa_log_out("WARNING: field profile %d is not defined in the scripts.\n", id);
         return false;
     }
 
@@ -57,19 +57,19 @@ bool NC_STACK_ypaworld::LoadAtmosphericFXProfile(const TLevelDescription &mapp)
     StopAtmosphericFXLoopSound();
     _atmosphericFXProfile = World::TAtmosphericFXProfile();
 
-    if ( mapp.CloudId < 0 )
+    if ( mapp.FieldId < 0 )
         return false;
 
     World::TAtmosphericFXProfile parsedProfile;
-    if ( !FindCloudProfile(mapp.CloudId, parsedProfile) )
+    if ( !FindFieldProfile(mapp.FieldId, parsedProfile) )
     {
-        ypa_log_out("WARNING: cloud disabled for this level.\n");
+        ypa_log_out("WARNING: field disabled for this level.\n");
         return false;
     }
 
     _atmosphericFXProfile = std::move(parsedProfile);
     StartAtmosphericFXLoopSound();
-    ypa_log_out("OpenNeoUA: loaded cloud %d for this level.\n", mapp.CloudId);
+    ypa_log_out("OpenNeoUA: loaded field %d for this level.\n", mapp.FieldId);
     return true;
 }
 

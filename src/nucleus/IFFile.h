@@ -159,7 +159,7 @@ public:
     // Hides the external BASE scopes while another resource (a SET.BAS) is loaded inside a load.
     static std::vector<std::string> SuspendExternalBaseResourceScopes();
     static void RestoreExternalBaseResourceScopes(std::vector<std::string> saved);
-    static std::string ExternalAnimationVariantKey();
+    static std::string ExternalAnimationVariantKey(const std::string &filename);
     static bool FindExternalBasePngFallback(const std::string &filename, std::string *outPath);
 
 protected:

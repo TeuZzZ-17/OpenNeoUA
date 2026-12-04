@@ -463,7 +463,8 @@ Fighter VehicleFighter(const TVhclProto &v,const std::vector<TVhclProto> &vehicl
         f.speed=Positive(v.force/v.airconst*(1.0-std::exp(-2.0*v.airconst/v.mass))*
                          (0.8+0.4*Positive(v.maxrot)/(1.0+Positive(v.maxrot))))*
                 (1.0-0.5*std::min(1.0,Positive(v.damaged_force_malus)));
-    if(v.power>0&&v.power_radius>0)f.support+=v.power*std::sqrt(v.power_radius/1200.0);
+    if(v.power>0&&v.power_radius_xyz.x>0&&v.power_radius_xyz.z>0)
+        f.support+=v.power*std::sqrt(std::sqrt(v.power_radius_xyz.x*v.power_radius_xyz.z)/1200.0); // ellipse = circle of equal area
     f.support+=std::max(0,(int)v.radar-1)*25.0;
     return f;
 }

@@ -1,4 +1,4 @@
-// Visual source keys without the word "mesh": new_cloud 3ds / base / vp, tracer_3ds.
+// Visual source keys without the word "mesh": new_field 3ds / base / vp, tracer_3ds.
 // The old names (mesh_3ds, mesh_tracer_*) are gone and must not be read any more.
 #include "game/ypabact_internal.h"
 #include "game/yw_internal.h"
@@ -28,26 +28,26 @@ bool ParseWeapons(WorldProbe &w, Engine::StringList lines) {
     ScriptParser::HandlersList handlers{new World::Parsers::WeaponProtoParser(&w)};
     return ScriptParser::ParseStringList(lines, handlers, 0);
 }
-bool ParseClouds(std::map<int32_t, World::TAtmosphericFXProfile> &profiles, Engine::StringList lines) {
+bool ParseFields(std::map<int32_t, World::TAtmosphericFXProfile> &profiles, Engine::StringList lines) {
     ScriptParser::HandlersList handlers{new World::Parsers::AtmosphericFXProfileParser(&profiles)};
     return ScriptParser::ParseStringList(lines, handlers, 0);
 }
 }
 
 int main() {
-    std::map<int32_t, World::TAtmosphericFXProfile> clouds;
-    ParseClouds(clouds, {
-        "new_cloud 1", "3ds = Data/Models/3ds/Spore.3ds", "count = 10", "end",
-        "new_cloud 2", "base = Data/Models/Base/New/X/X.BASE", "count = 10", "end",
-        "new_cloud 3", "vp = 12", "count = 10", "end",
-        "new_cloud 4", "mesh_3ds = Data/Models/3ds/Spore.3ds", "count = 10", "end",
-        "new_cloud 5", "3ds = Data/Models/3ds/Spore.3ds", "end"
+    std::map<int32_t, World::TAtmosphericFXProfile> fields;
+    ParseFields(fields, {
+        "new_field 1", "3ds = Data/Models/3ds/Spore.3ds", "count = 10", "end",
+        "new_field 2", "base = Data/Models/Base/New/X/X.BASE", "count = 10", "end",
+        "new_field 3", "vp = 12", "count = 10", "end",
+        "new_field 4", "mesh_3ds = Data/Models/3ds/Spore.3ds", "count = 10", "end",
+        "new_field 5", "3ds = Data/Models/3ds/Spore.3ds", "end"
     });
-    Check(clouds.count(1) && clouds[1].mesh3ds == "Data/Models/3ds/Spore.3ds", "cloud 3ds key");
-    Check(clouds.count(2) && clouds[2].basePath == "Data/Models/Base/New/X/X.BASE", "cloud base key");
-    Check(clouds.count(3) && clouds[3].vp == 12, "cloud vp key");
-    Check(!clouds.count(4), "old mesh_3ds is not read (cloud without a source is ignored)");
-    Check(!clouds.count(5), "cloud without count is ignored");
+    Check(fields.count(1) && fields[1].mesh3ds == "Data/Models/3ds/Spore.3ds", "field 3ds key");
+    Check(fields.count(2) && fields[2].basePath == "Data/Models/Base/New/X/X.BASE", "field base key");
+    Check(fields.count(3) && fields[3].vp == 12, "field vp key");
+    Check(!fields.count(4), "old mesh_3ds is not read (field without a source is ignored)");
+    Check(!fields.count(5), "field without count is ignored");
 
     WorldProbe w;
     const char *box = "ai_fire_trigger_box_forward_xyz = 80|80|1000";

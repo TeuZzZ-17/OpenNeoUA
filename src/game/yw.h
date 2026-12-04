@@ -1540,7 +1540,7 @@ struct TLevelDescription
     std::string HgtStr;
     std::string BlgStr;
     std::string AmbientSoundStr;
-    int32_t CloudId = -1;
+    int32_t FieldId = -1;
     std::vector<MapRobo> Robos;
     std::vector<MapSquad> Squads;
     std::vector<World::Location> Locations;
@@ -2602,7 +2602,10 @@ public:
     void SetHideMapBorderWalls(bool hide) { _hideMapBorderWalls = hide; }
     void ApplyNucleusViewDistanceOverrides();
 
-    int TestVehicle(int protoID, int job, NC_STACK_ypabact *target = nullptr);
+    // job 7 = support. supportRoleLost: this unit's generator is dead, so it is rated as a
+    // normal vehicle again even when its prototype is a support one.
+    int TestVehicle(int protoID, int job, NC_STACK_ypabact *target = nullptr, bool supportRoleLost = false);
+    bool IsSupportVehicleProto(int protoID);
 
 
 //protected:
@@ -2870,7 +2873,7 @@ public:
     void InitSuperItems();
     bool PrepareSuperItemProfile(int32_t id, World::TSuperItemProfile &outProfile);
     bool LoadAtmosphericFXProfile(const TLevelDescription &mapp);
-    bool FindCloudProfile(int32_t id, World::TAtmosphericFXProfile &outProfile);
+    bool FindFieldProfile(int32_t id, World::TAtmosphericFXProfile &outProfile);
     void ClearAtmosphericFXRuntime();
     void UpdateAtmosphericFX();
     void UpdateSuperItemFalloutAtmosphericFX();
@@ -3302,7 +3305,7 @@ public:
     std::map<int32_t, World::TWeaponDebuffConfig> _debuffProfiles;
     std::map<int32_t, World::TGroundDecalProfile> _decalProfiles;
     std::map<int32_t, World::TSuperItemProfile> _superItemDefs;
-    std::map<int32_t, World::TAtmosphericFXProfile> _cloudProfiles;
+    std::map<int32_t, World::TAtmosphericFXProfile> _fieldProfiles;
     std::vector<World::TSuperItemProfile> _superItemProfiles;
     World::TAtmosphericFXProfile _atmosphericFXProfile;
 

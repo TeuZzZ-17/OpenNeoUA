@@ -894,7 +894,8 @@ void NC_STACK_ypabact::EnergyInteract(update_msg *arg)
                 _energy -= denerg;
 
             TMobilePowerInfluence mobilePower = _world->FindMobilePowerInfluenceForUnit(this);
-            float mobileDelta = powerEnergyMultiplier * 2.0 * _energy_max * v14 * (mobilePower.AlliedEnergyPower - mobilePower.EnemyEnergyPower) / 7000.0;
+            // Same scale as a power station: power N at the generator = a station of power N in the sector.
+            float mobileDelta = powerEnergyMultiplier * _energy_max * v14 * (mobilePower.AlliedEnergyPower - mobilePower.EnemyEnergyPower) / 7000.0;
 
             if ( mobileDelta > 0.0 )
                 mobileDelta *= regenMult;

@@ -796,6 +796,7 @@ bool IsMimicVehicleShellParam(const std::string &p1)
            !StriCmp(p1, "job_fightgun") ||
            !StriCmp(p1, "job_conquer") ||
            !StriCmp(p1, "job_reconnoitre") ||
+           !StriCmp(p1, "job_support") ||
            !StriCmp(p1, "at_death_spawn_vehicle") ||
            !StriCmp(p1, "at_death_spawn_count") ||
            !StriCmp(p1, "at_death_spawn_random_pos") ||

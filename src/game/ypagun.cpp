@@ -639,6 +639,11 @@ void NC_STACK_ypagun::User_layer(update_msg *arg)
                     if ( LaunchMissile(&arg79) )
                     {
                         _viewer_position = vec3d(0, 0, -25.0);
+
+                        // In Cockpit Camera the turret body is visible, so show its
+                        // fire model briefly without triggering MGUN sound/FF loops.
+                        if ( IsCockpitCameraActive() && _vp_fire )
+                            ypabact_StartVehicleFireVP(this, _clock);
                     }
                 }
                 else if ( _gunType == GUN_TYPE_PROTO )

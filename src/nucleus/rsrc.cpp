@@ -271,7 +271,7 @@ size_t NC_STACK_rsrc::Init(IDVList &stak)
     else
     {
         const std::string animationKey = resourceClass == "bmpanim.class" && externalReference
-                                       ? IFFile::ExternalAnimationVariantKey() : std::string();
+                                       ? IFFile::ExternalAnimationVariantKey(res_name) : std::string();
         if (!animationKey.empty())
             stak.Add(RSRC_ATT_EXTERNAL_VARIANT_KEY, animationKey);
         if (reuse_loaded == 1 && archiveSet)

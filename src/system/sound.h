@@ -91,7 +91,7 @@ struct TSoundSource
     TSndFxPosParam *PShkFx = nullptr;
     std::vector<TSampleParams> *PFragments = nullptr;
     int16_t Volume = 0;
-    // Optional internal gameplay-zone radius (e.g. Mobile Power power_radius).
+    // Optional internal gameplay-zone radius (e.g. Mobile Power power_radius_xyz).
     // Not a script sound radius parameter; 0 = standard sound attenuation.
     float ZoneRadius = 0.0f;
     // snd_<event>_fade_inout = in|out (ms) volume fade. 0 = no fade (vanilla).

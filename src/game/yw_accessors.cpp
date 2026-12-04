@@ -268,9 +268,42 @@ int NC_STACK_ypaworld::getYW_invulnerable()
     return _invulnerable;
 }
 
-int NC_STACK_ypaworld::TestVehicle(int protoID, int job, NC_STACK_ypabact *target)
+// A support prototype: job_support > 0 and a mobile power generator, either its own
+// power fields or a mounted gun_type = power module.
+bool NC_STACK_ypaworld::IsSupportVehicleProto(int protoID)
+{
+    const World::TVhclProto *proto = FindVhclProto(protoID);
+    if ( !proto || proto->job_support <= 0 || proto->model_id == BACT_TYPES_GUN ||
+         proto->model_id == BACT_TYPES_ROBO || proto->model_id == BACT_TYPES_MISSLE )
+        return false;
+
+    auto hasPower = [](const World::TVhclProto &p)
+    {
+        return p.power > 0 && p.power_radius_xyz.x > 0.0 && p.power_radius_xyz.z > 0.0;
+    };
+    if ( hasPower(*proto) )
+        return true;
+
+    for (const World::TRoboGun &gun : proto->unit_guns)
+    {
+        World::TVhclProto *gunProto = FindVhclProto(gun.robo_gun_type);
+        if ( gun.robo_gun_type > 0 && gunProto && hasPower(*gunProto) &&
+             gunProto->initParams.Get<int32_t>(NC_STACK_ypagun::GUN_ATT_FIRETYPE, -1) == NC_STACK_ypagun::GUN_TYPE_POWER )
+            return true;
+    }
+    return false;
+}
+
+int NC_STACK_ypaworld::TestVehicle(int protoID, int job, NC_STACK_ypabact *target, bool supportRoleLost)
 {
     const World::TVhclProto &proto = _vhclProtos[ protoID ];
+
+    // Support units are built and reused only for support (job 7) while their generator lives.
+    const bool supportRole = !supportRoleLost && IsSupportVehicleProto(protoID);
+    if ( job == 7 )
+        return supportRole ? proto.job_support : -1;
+    if ( supportRole )
+        return -1;
 
     int legacyValue = -1;
 

@@ -135,9 +135,9 @@ void TestSustainedQuality() {
     fast.shield=80;catalog.Build(w);
     Check(catalog.Describe(w,0,2).quality[1]>catalog.Describe(w,0,1).quality[1],
           "armor increases effective durability instead of adding an independent vote");
-    fast.power=100;fast.power_radius=1000;catalog.Build(w);
+    fast.power=100;fast.power_radius_xyz=vec3d(1000,0,1000);catalog.Build(w);
     Check(catalog.Describe(w,0,2).quality[3]>0,"active mobile power contributes support");
-    fast.power_radius=0;catalog.Build(w);
+    fast.power_radius_xyz=vec3d(0,0,0);catalog.Build(w);
     Check(catalog.Describe(w,0,2).quality[3]==0,"inactive mobile power does not earn a support bonus");
     fast.mgun_set=true;fast.mgun=-1;fast.gun_power=999999;catalog.Build(w);
     const auto withoutMgun=catalog.Describe(w,0,2).quality[0];
