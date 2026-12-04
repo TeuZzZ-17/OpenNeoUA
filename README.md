@@ -1,6 +1,6 @@
 # OpenNeoUA
 
-<img width="1280" height="800" alt="Screenshot 2026-11-30 162648" src="https://github.com/user-attachments/assets/f83a7729-026d-4fe6-8456-3c6e540f03ef" />
+<img width="1280" height="800" alt="Screenshot 2026-12-04 182449" src="https://github.com/user-attachments/assets/23577397-d51f-4b26-8a7f-f8b4b2dfc99a" />
 
 **OpenNeoUA** is an independent, open-source, non-commercial evolution of **Urban Assault** (derived from [Marisa-Chan/UA_source](https://github.com/Marisa-Chan/UA_source)).
 
