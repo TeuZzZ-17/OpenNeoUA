@@ -132,8 +132,23 @@ if defined CLEAN_FIRST if exist "%BUILD_DIR%\." (
 
 if not exist "%BIN_DIR%\." mkdir "%BIN_DIR%"
 
+if not exist "%BUILD_DIR%\." mkdir "%BUILD_DIR%"
+
+(
+    echo set -e
+    echo JOBS="${UA_JOBS:-8}"
+    echo extra=^(^)
+    echo if command -v ccache ^>/dev/null 2^>^&1; then extra+^=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache^); echo "[veloce] ccache attivo"; fi
+    echo if command -v ld.lld ^>/dev/null 2^>^&1; then extra+^=(-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld^); echo "[veloce] linker lld attivo"; fi
+    echo flags="-O2 -g1 -DNDEBUG"
+    echo if [ -n "${UA_FULL_DEBUG:-}" ]; then flags="-O2 -g -DNDEBUG"; fi
+    echo cmake -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_C_FLAGS_RELWITHDEBINFO=$flags" "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=$flags" "${extra[@]}" -S Data/src -B Data/Build
+    echo echo "[build] ninja (OpenNeoUA + OpenNeoUA_Engine) con $JOBS lavori in parallelo"
+    echo ninja -C Data/Build -j"$JOBS" OpenNeoUA_Engine OpenNeoUA
+) > "%BUILD_DIR%\run_build.sh"
+
 pushd "%ROOT_DIR%" >nul 2>&1
-call "%MSYS2_SHELL%" -mingw64 -defterm -here -no-start -shell bash -lc "bash ./build_openneoua.sh"
+call "%MSYS2_SHELL%" -mingw64 -defterm -here -no-start -shell bash -lc "tr -d '\r' < Data/Build/run_build.sh | bash"
 set "BUILD_RC=%ERRORLEVEL%"
 popd >nul 2>&1
 

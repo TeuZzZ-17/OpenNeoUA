@@ -261,6 +261,21 @@ DataCheck CheckDataDir(const fs::path &dataDir)
     return result;
 }
 
+namespace
+{
+
+bool SaveLauncherIni(const fs::path &exeDir, const fs::path &dataDir, Theme theme)
+{
+    std::ofstream file(exeDir / "launcher.ini", std::ios::binary | std::ios::trunc);
+    if (!file)
+        return false;
+    file << "data_dir = " << dataDir.u8string() << "\n";
+    file << "theme = " << (theme == Theme::Light ? "light" : "dark") << "\n";
+    return (bool)file;
+}
+
+} // namespace
+
 fs::path LoadDataDir(const fs::path &exeDir)
 {
     std::istringstream lines(ReadFile(exeDir / "launcher.ini"));
@@ -279,11 +294,30 @@ fs::path LoadDataDir(const fs::path &exeDir)
 
 bool SaveDataDir(const fs::path &exeDir, const fs::path &dataDir)
 {
-    std::ofstream file(exeDir / "launcher.ini", std::ios::binary | std::ios::trunc);
-    if (!file)
-        return false;
-    file << "data_dir = " << dataDir.u8string() << "\n";
-    return (bool)file;
+    return SaveLauncherIni(exeDir, dataDir, LoadTheme(exeDir));
+}
+
+Theme LoadTheme(const fs::path &exeDir)
+{
+    std::istringstream lines(ReadFile(exeDir / "launcher.ini"));
+    std::string line;
+    while (std::getline(lines, line))
+    {
+        const IniLine parts = SplitLine(line);
+        if (parts.isKey && Lower(parts.keyText) == "theme")
+        {
+            if (Lower(parts.value) == "light")
+                return Theme::Light;
+            if (Lower(parts.value) == "dark")
+                return Theme::Dark;
+        }
+    }
+    return Theme::Dark;
+}
+
+bool SaveTheme(const fs::path &exeDir, Theme theme)
+{
+    return SaveLauncherIni(exeDir, LoadDataDir(exeDir), theme);
 }
 
 QuickSettings ClampSettings(QuickSettings s)

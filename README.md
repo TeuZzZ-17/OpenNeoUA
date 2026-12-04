@@ -23,7 +23,6 @@ A **legitimate copy of the original Urban Assault** is still required to supply 
 OpenNeoUA/
 ├── OpenNeoUA.exe                  # Unified Launcher (the only executable in root)
 ├── OpenNeoUA_Tools.bat            # Windows all-in-one build, deploy & Git cleanup tool
-├── build_openneoua.sh             # Cross-platform CMake + Ninja build script
 ├── VERSION                        # Shared version string read by Launcher
 ├── OpenNeoUA_Parameter_Guide_EN.md
 ├── README.md
@@ -82,7 +81,11 @@ The Launcher (`OpenNeoUA.exe`) is statically linked against the C++ runtime and 
 1. Install CMake, Ninja, C++17 compiler, SDL3 (`sdl3`, `sdl3-image`, `sdl3-ttf`), `shaderc`, `openal`, `libvorbis`, FFmpeg (`libavformat`, `libavcodec`, `libavutil`, `libswscale`, `libswresample`), and `lua`.
 2. Build and deploy both Launcher and Engine from the `OpenNeoUA/` root:
    ```bash
-   bash ./build_openneoua.sh
+   cmake -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -S Data/src -B Data/Build
+   ninja -C Data/Build OpenNeoUA_Engine OpenNeoUA
+   mkdir -p bin
+   cp -f Data/Build/OpenNeoUA ./OpenNeoUA
+   cp -f Data/Build/OpenNeoUA_Engine ./bin/OpenNeoUA_Engine
    ```
    This produces `./OpenNeoUA` (Launcher) and `./bin/OpenNeoUA_Engine`.
 3. To run OpenNeoUA Studio from source on Linux (creates a private `.venv` on first run):

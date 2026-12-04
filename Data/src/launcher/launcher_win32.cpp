@@ -30,10 +30,15 @@ namespace
 
 enum ControlId
 {
+    ID_TITLE_LABEL = 1000,
     ID_DATA_EDIT = 1001,
     ID_BROWSE_BTN = 1002,
     ID_OPEN_DATA_BTN = 1003,
     ID_STATUS_LABEL = 1004,
+    ID_SUBTITLE_LABEL = 1005,
+    ID_THEME_BTN = 1006,
+    ID_DATA_CARD_TITLE = 1007,
+    ID_SETTINGS_CARD_TITLE = 1008,
     ID_VSYNC_COMBO = 1010,
     ID_MAXFPS_EDIT = 1011,
     ID_SHADOW_EDIT = 1012,
@@ -50,6 +55,75 @@ enum ControlId
     ID_STUDIO_BTN = 1032,
     ID_VERSION_LABEL = 1033,
 };
+
+struct ThemePalette
+{
+    COLORREF windowBg;
+    COLORREF cardBg;
+    COLORREF cardBorder;
+    COLORREF inputBg;
+    COLORREF inputBorder;
+    COLORREF text;
+    COLORREF mutedText;
+    COLORREF btnBg;
+    COLORREF btnHover;
+    COLORREF btnPressed;
+    COLORREF btnBorder;
+    COLORREF accentBg;
+    COLORREF accentHover;
+    COLORREF accentPressed;
+    COLORREF accentText;
+    COLORREF statusReady;
+    COLORREF statusWarn;
+    COLORREF statusErr;
+};
+
+ThemePalette GetPalette(Theme theme)
+{
+    if (theme == Theme::Light)
+    {
+        return ThemePalette{
+            RGB(242, 244, 248), // windowBg
+            RGB(255, 255, 255), // cardBg
+            RGB(210, 216, 226), // cardBorder
+            RGB(255, 255, 255), // inputBg
+            RGB(184, 192, 206), // inputBorder
+            RGB(24, 28, 36),    // text
+            RGB(98, 108, 124),  // mutedText
+            RGB(236, 240, 246), // btnBg
+            RGB(224, 230, 240), // btnHover
+            RGB(210, 218, 230), // btnPressed
+            RGB(188, 196, 210), // btnBorder
+            RGB(28, 108, 192),  // accentBg
+            RGB(40, 124, 212),  // accentHover
+            RGB(20, 88, 164),   // accentPressed
+            RGB(255, 255, 255), // accentText
+            RGB(20, 125, 48),   // statusReady
+            RGB(175, 105, 0),   // statusWarn
+            RGB(185, 35, 35),   // statusErr
+        };
+    }
+    return ThemePalette{
+        RGB(24, 26, 32),    // windowBg
+        RGB(33, 36, 44),    // cardBg
+        RGB(54, 59, 72),    // cardBorder
+        RGB(22, 24, 30),    // inputBg
+        RGB(64, 70, 86),    // inputBorder
+        RGB(234, 238, 246), // text
+        RGB(152, 161, 178), // mutedText
+        RGB(45, 50, 62),    // btnBg
+        RGB(58, 64, 80),    // btnHover
+        RGB(36, 40, 50),    // btnPressed
+        RGB(74, 82, 100),   // btnBorder
+        RGB(38, 122, 206),  // accentBg
+        RGB(54, 140, 226),  // accentHover
+        RGB(28, 100, 176),  // accentPressed
+        RGB(255, 255, 255), // accentText
+        RGB(92, 214, 128),  // statusReady
+        RGB(242, 182, 64),  // statusWarn
+        RGB(242, 98, 98),   // statusErr
+    };
+}
 
 std::wstring ToWide(const std::string &utf8)
 {
@@ -194,18 +268,56 @@ std::wstring BrowseFolderDialog(HWND owner, const std::wstring &initialDir)
     return chosen;
 }
 
+void SetTitleBarDarkMode(HWND hwnd, bool dark)
+{
+    HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+    if (!dwm)
+        return;
+    using DwmSetWindowAttributeFn = HRESULT(WINAPI *)(HWND, DWORD, LPCVOID, DWORD);
+    auto fn = reinterpret_cast<DwmSetWindowAttributeFn>(GetProcAddress(dwm, "DwmSetWindowAttribute"));
+    if (fn)
+    {
+        const BOOL val = dark ? TRUE : FALSE;
+        // 20 = DWMWA_USE_IMMERSIVE_DARK_MODE (Win11 / Win10 20H1+), 19 = older Win10
+        if (FAILED(fn(hwnd, 20, &val, sizeof(val))))
+            fn(hwnd, 19, &val, sizeof(val));
+    }
+    FreeLibrary(dwm);
+}
+
+void ApplyControlTheme(HWND ctrl, const wchar_t *themeName)
+{
+    HMODULE ux = LoadLibraryW(L"uxtheme.dll");
+    if (!ux)
+        return;
+    using SetWindowThemeFn = HRESULT(WINAPI *)(HWND, LPCWSTR, LPCWSTR);
+    auto fn = reinterpret_cast<SetWindowThemeFn>(GetProcAddress(ux, "SetWindowTheme"));
+    if (fn)
+        fn(ctrl, themeName, nullptr);
+    FreeLibrary(ux);
+}
+
 struct WindowState
 {
     fs::path exeDir;
     fs::path dataDir;
     std::string version;
+    Theme theme = Theme::Dark;
     DataStatus dataStatus = DataStatus::InvalidFolder;
-    HFONT titleFont = nullptr;
-    HFONT uiFont = nullptr;
-    HFONT smallFont = nullptr;
-    HBRUSH bgBrush = nullptr;
-    HWND hwnd = nullptr;
+    int dpi = 96;
 
+    HFONT titleFont = nullptr;
+    HFONT sectionFont = nullptr;
+    HFONT uiFont = nullptr;
+    HFONT boldUiFont = nullptr;
+    HFONT smallFont = nullptr;
+
+    HBRUSH windowBrush = nullptr;
+    HBRUSH cardBrush = nullptr;
+    HBRUSH inputBrush = nullptr;
+
+    HWND hwnd = nullptr;
+    HWND themeBtn = nullptr;
     HWND dataEdit = nullptr;
     HWND statusLabel = nullptr;
     HWND vsyncCombo = nullptr;
@@ -219,7 +331,33 @@ struct WindowState
     HWND cockpitChk = nullptr;
     HWND allFactionsChk = nullptr;
     HWND crashDiagChk = nullptr;
+    HWND playBtn = nullptr;
+
+    int S(int px) const { return MulDiv(px, dpi, 96); }
+    int uiTextHeight = 16;
 };
+
+WNDPROC g_origBtnProc = nullptr;
+
+LRESULT CALLBACK HoverBtnProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    if (msg == WM_MOUSEMOVE)
+    {
+        if (GetWindowLongPtrW(hwnd, GWLP_USERDATA) == 0)
+        {
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 1);
+            TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
+            TrackMouseEvent(&tme);
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+    }
+    else if (msg == WM_MOUSELEAVE)
+    {
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        InvalidateRect(hwnd, nullptr, FALSE);
+    }
+    return CallWindowProcW(g_origBtnProc, hwnd, msg, wParam, lParam);
+}
 
 std::wstring GetControlText(HWND ctrl)
 {
@@ -320,67 +458,201 @@ void ShowErrorBox(HWND owner, const std::string &title, const std::string &msg)
     MessageBoxW(owner, ToWide(msg).c_str(), ToWide(title).c_str(), MB_OK | MB_ICONERROR);
 }
 
+void ApplyTheme(WindowState &st)
+{
+    const ThemePalette pal = GetPalette(st.theme);
+    if (st.windowBrush) DeleteObject(st.windowBrush);
+    if (st.cardBrush) DeleteObject(st.cardBrush);
+    if (st.inputBrush) DeleteObject(st.inputBrush);
+
+    st.windowBrush = CreateSolidBrush(pal.windowBg);
+    st.cardBrush = CreateSolidBrush(pal.cardBg);
+    st.inputBrush = CreateSolidBrush(pal.inputBg);
+
+    const bool isDark = (st.theme == Theme::Dark);
+    SetTitleBarDarkMode(st.hwnd, isDark);
+
+    if (st.vsyncCombo)
+        ApplyControlTheme(st.vsyncCombo, isDark ? L"DarkMode_CFD" : L"Explorer");
+
+    if (st.themeBtn)
+        SetWindowTextW(st.themeBtn, isDark ? L"Theme: Dark" : L"Theme: Light");
+
+    RedrawWindow(st.hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+}
+
 void CreateControls(HWND hwnd, WindowState &st, HINSTANCE hInst)
 {
     auto makeCtrl = [&](const wchar_t *cls, const wchar_t *text, DWORD style, int x, int y, int w, int h, int id,
                         DWORD exStyle = 0) -> HWND {
-        HWND c = CreateWindowExW(exStyle, cls, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, hwnd,
-                                 (HMENU)(INT_PTR)id, hInst, nullptr);
+        HWND c = CreateWindowExW(exStyle, cls, text, WS_CHILD | WS_VISIBLE | style,
+                                 st.S(x), st.S(y), st.S(w), st.S(h),
+                                 hwnd, (HMENU)(INT_PTR)id, hInst, nullptr);
         SendMessageW(c, WM_SETFONT, (WPARAM)st.uiFont, TRUE);
         return c;
     };
 
-    HWND hdr = makeCtrl(L"STATIC", L"OpenNeoUA", SS_LEFT, 20, 14, 240, 26, 0);
+    auto makeBtn = [&](const wchar_t *text, int x, int y, int w, int h, int id, HFONT font = nullptr) -> HWND {
+        HWND b = makeCtrl(L"BUTTON", text, BS_OWNERDRAW | WS_TABSTOP, x, y, w, h, id);
+        if (font)
+            SendMessageW(b, WM_SETFONT, (WPARAM)font, TRUE);
+        WNDPROC prev = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(b, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(HoverBtnProc)));
+        if (!g_origBtnProc)
+            g_origBtnProc = prev;
+        return b;
+    };
+
+    auto makeEdit = [&](const wchar_t *text, DWORD extraStyle, int x, int y, int w, int h, int id) -> HWND {
+        const int visualH = st.S(h);
+        const int editH = (st.uiTextHeight > 0 && st.uiTextHeight + st.S(2) < visualH)
+                              ? (st.uiTextHeight + st.S(2))
+                              : visualH;
+        const int offsetY = (visualH - editH) / 2;
+        HWND e = CreateWindowExW(0, L"EDIT", text,
+                                 WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | WS_TABSTOP | extraStyle,
+                                 st.S(x), st.S(y) + offsetY, st.S(w), editH,
+                                 hwnd, (HMENU)(INT_PTR)id, hInst, nullptr);
+        SendMessageW(e, WM_SETFONT, (WPARAM)st.uiFont, TRUE);
+        SendMessageW(e, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(st.S(6), st.S(6)));
+        return e;
+    };
+
+    auto makeChk = [&](const wchar_t *text, int x, int y, int w, int h, int id) -> HWND {
+        HWND c = makeCtrl(L"BUTTON", text, BS_AUTOCHECKBOX | WS_TABSTOP, x, y, w, h, id);
+        ApplyControlTheme(c, L"");
+        return c;
+    };
+
+    // Header
+    HWND hdr = makeCtrl(L"STATIC", L"OpenNeoUA", SS_LEFT | SS_NOPREFIX, 24, 16, 280, 34, ID_TITLE_LABEL);
     SendMessageW(hdr, WM_SETFONT, (WPARAM)st.titleFont, TRUE);
-    HWND sub = makeCtrl(L"STATIC", L"Urban Assault Evolution  \u2022  Engine & Studio", SS_LEFT, 20, 42, 420, 18, 0);
+
+    HWND sub = makeCtrl(L"STATIC", L"Urban Assault Evolution  \u2022  Engine & Studio", SS_LEFT | SS_NOPREFIX,
+                        24, 50, 420, 20, ID_SUBTITLE_LABEL);
     SendMessageW(sub, WM_SETFONT, (WPARAM)st.smallFont, TRUE);
 
-    makeCtrl(L"STATIC", L"Game Data:", SS_LEFT, 20, 74, 78, 20, 0);
-    st.dataEdit = makeCtrl(L"EDIT", ToWide(st.dataDir.u8string()).c_str(),
-                           ES_AUTOHSCROLL | WS_TABSTOP, 102, 70, 286, 24, ID_DATA_EDIT, WS_EX_CLIENTEDGE);
-    makeCtrl(L"BUTTON", L"Browse...", BS_PUSHBUTTON | WS_TABSTOP, 396, 69, 80, 26, ID_BROWSE_BTN);
-    makeCtrl(L"BUTTON", L"Open", BS_PUSHBUTTON | WS_TABSTOP, 482, 69, 74, 26, ID_OPEN_DATA_BTN);
+    st.themeBtn = makeBtn(L"Theme: Dark", 536, 22, 120, 32, ID_THEME_BTN);
 
-    st.statusLabel = makeCtrl(L"STATIC", L"", SS_LEFT, 102, 100, 454, 32, ID_STATUS_LABEL);
+    // Card 1: Game Data (24, 82, 632, 110)
+    HWND dataTitle = makeCtrl(L"STATIC", L"Game Data", SS_LEFT | SS_NOPREFIX, 40, 92, 200, 20, ID_DATA_CARD_TITLE);
+    SendMessageW(dataTitle, WM_SETFONT, (WPARAM)st.sectionFont, TRUE);
+
+    st.dataEdit = makeEdit(ToWide(st.dataDir.u8string()).c_str(), 0, 40, 119, 416, 28, ID_DATA_EDIT);
+    makeBtn(L"Browse...", 466, 119, 92, 28, ID_BROWSE_BTN);
+    makeBtn(L"Open", 566, 119, 74, 28, ID_OPEN_DATA_BTN);
+
+    st.statusLabel = makeCtrl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 40, 154, 600, 28, ID_STATUS_LABEL);
     SendMessageW(st.statusLabel, WM_SETFONT, (WPARAM)st.smallFont, TRUE);
 
-    makeCtrl(L"BUTTON", L"Quick Settings (OpenNeoUA.ini)", BS_GROUPBOX, 20, 138, 536, 232, 0);
+    // Card 2: Quick Settings (24, 206, 632, 256)
+    HWND settingsTitle = makeCtrl(L"STATIC", L"Quick Settings (OpenNeoUA.ini)", SS_LEFT | SS_NOPREFIX,
+                                  40, 216, 320, 20, ID_SETTINGS_CARD_TITLE);
+    SendMessageW(settingsTitle, WM_SETFONT, (WPARAM)st.sectionFont, TRUE);
 
-    makeCtrl(L"STATIC", L"VSync:", SS_LEFT, 36, 166, 70, 20, 0);
-    st.vsyncCombo = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 112, 162, 150, 120, ID_VSYNC_COMBO);
+    makeCtrl(L"STATIC", L"VSync:", SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE, 40, 248, 105, 26, 0);
+    st.vsyncCombo = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 148, 248, 178, 140, ID_VSYNC_COMBO);
     SendMessageW(st.vsyncCombo, CB_ADDSTRING, 0, (LPARAM)L"0 - Off");
     SendMessageW(st.vsyncCombo, CB_ADDSTRING, 0, (LPARAM)L"1 - On");
     SendMessageW(st.vsyncCombo, CB_ADDSTRING, 0, (LPARAM)L"2 - Low Latency");
 
-    makeCtrl(L"STATIC", L"Max FPS:", SS_LEFT, 296, 166, 84, 20, 0);
-    st.maxFpsEdit = makeCtrl(L"EDIT", L"240", ES_NUMBER | ES_AUTOHSCROLL | WS_TABSTOP, 396, 163, 76, 22, ID_MAXFPS_EDIT,
-                             WS_EX_CLIENTEDGE);
+    makeCtrl(L"STATIC", L"Max FPS:", SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE, 356, 248, 115, 26, 0);
+    st.maxFpsEdit = makeEdit(L"240", ES_NUMBER, 476, 248, 100, 26, ID_MAXFPS_EDIT);
 
-    makeCtrl(L"STATIC", L"Shadow dist.:", SS_LEFT, 36, 198, 74, 20, 0);
-    st.shadowEdit = makeCtrl(L"EDIT", L"4052", ES_NUMBER | ES_AUTOHSCROLL | WS_TABSTOP, 112, 195, 86, 22, ID_SHADOW_EDIT,
-                             WS_EX_CLIENTEDGE);
+    makeCtrl(L"STATIC", L"Shadow dist.:", SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE, 40, 284, 105, 26, 0);
+    st.shadowEdit = makeEdit(L"4052", ES_NUMBER, 148, 284, 100, 26, ID_SHADOW_EDIT);
 
-    makeCtrl(L"STATIC", L"Bloom (0..1):", SS_LEFT, 296, 198, 86, 20, 0);
-    st.bloomEdit = makeCtrl(L"EDIT", L"0.60", ES_AUTOHSCROLL | WS_TABSTOP, 396, 195, 76, 22, ID_BLOOM_EDIT,
-                            WS_EX_CLIENTEDGE);
+    makeCtrl(L"STATIC", L"Bloom (0..1):", SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE, 356, 284, 115, 26, 0);
+    st.bloomEdit = makeEdit(L"0.60", 0, 476, 284, 100, 26, ID_BLOOM_EDIT);
 
-    st.dynLightsChk = makeCtrl(L"BUTTON", L"Dynamic Lights", BS_AUTOCHECKBOX | WS_TABSTOP, 36, 234, 220, 22, ID_DYNLIGHTS_CHK);
-    st.mipmapsChk = makeCtrl(L"BUTTON", L"Mipmaps (16x Anisotropic)", BS_AUTOCHECKBOX | WS_TABSTOP, 36, 260, 220, 22, ID_MIPMAPS_CHK);
-    st.retroUiChk = makeCtrl(L"BUTTON", L"Retro Interface", BS_AUTOCHECKBOX | WS_TABSTOP, 36, 286, 220, 22, ID_RETROUI_CHK);
-    st.retroCurChk = makeCtrl(L"BUTTON", L"Retro Cursors", BS_AUTOCHECKBOX | WS_TABSTOP, 36, 312, 220, 22, ID_RETROCUR_CHK);
+    st.dynLightsChk = makeChk(L"Dynamic Lights", 40, 326, 290, 22, ID_DYNLIGHTS_CHK);
+    st.mipmapsChk = makeChk(L"Mipmaps (16x Anisotropic)", 40, 354, 290, 22, ID_MIPMAPS_CHK);
+    st.retroUiChk = makeChk(L"Retro Interface", 40, 382, 290, 22, ID_RETROUI_CHK);
+    st.retroCurChk = makeChk(L"Retro Cursors", 40, 410, 290, 22, ID_RETROCUR_CHK);
 
-    st.cockpitChk = makeCtrl(L"BUTTON", L"Cockpit Camera", BS_AUTOCHECKBOX | WS_TABSTOP, 296, 234, 240, 22, ID_COCKPIT_CHK);
-    st.allFactionsChk = makeCtrl(L"BUTTON", L"Play All Factions", BS_AUTOCHECKBOX | WS_TABSTOP, 296, 260, 240, 22, ID_ALLFACTIONS_CHK);
-    st.crashDiagChk = makeCtrl(L"BUTTON", L"Crash Diagnostics", BS_AUTOCHECKBOX | WS_TABSTOP, 296, 286, 240, 22, ID_CRASHDIAG_CHK);
+    st.cockpitChk = makeChk(L"Cockpit Camera", 356, 326, 280, 22, ID_COCKPIT_CHK);
+    st.allFactionsChk = makeChk(L"Play All Factions", 356, 354, 280, 22, ID_ALLFACTIONS_CHK);
+    st.crashDiagChk = makeChk(L"Crash Diagnostics", 356, 382, 280, 22, ID_CRASHDIAG_CHK);
 
-    makeCtrl(L"BUTTON", L"Save Settings", BS_PUSHBUTTON | WS_TABSTOP, 424, 332, 114, 26, ID_SAVE_BTN);
+    makeBtn(L"Save Settings", 504, 418, 136, 30, ID_SAVE_BTN);
 
-    makeCtrl(L"BUTTON", L"Play OpenNeoUA", BS_DEFPUSHBUTTON | WS_TABSTOP, 20, 386, 252, 42, ID_PLAY_BTN);
-    makeCtrl(L"BUTTON", L"Open Studio", BS_PUSHBUTTON | WS_TABSTOP, 286, 386, 170, 42, ID_STUDIO_BTN);
+    // Footer actions
+    st.playBtn = makeBtn(L"Play OpenNeoUA", 24, 478, 290, 44, ID_PLAY_BTN, st.boldUiFont);
+    makeBtn(L"Open Studio", 328, 478, 196, 44, ID_STUDIO_BTN);
 
     const std::wstring verText = ToWide("v" + st.version);
-    HWND verLbl = makeCtrl(L"STATIC", verText.c_str(), SS_RIGHT, 380, 434, 176, 18, ID_VERSION_LABEL);
+    HWND verLbl = makeCtrl(L"STATIC", verText.c_str(), SS_RIGHT | SS_NOPREFIX, 532, 492, 124, 20, ID_VERSION_LABEL);
     SendMessageW(verLbl, WM_SETFONT, (WPARAM)st.smallFont, TRUE);
+}
+
+void DrawRoundedCard(HDC hdc, const RECT &rc, int radius, COLORREF fill, COLORREF border)
+{
+    HBRUSH br = CreateSolidBrush(fill);
+    HPEN pen = CreatePen(PS_SOLID, 1, border);
+    HGDIOBJ oldBr = SelectObject(hdc, br);
+    HGDIOBJ oldPen = SelectObject(hdc, pen);
+    RoundRect(hdc, rc.left, rc.top, rc.right, rc.bottom, radius, radius);
+    SelectObject(hdc, oldBr);
+    SelectObject(hdc, oldPen);
+    DeleteObject(br);
+    DeleteObject(pen);
+}
+
+void DrawEditBox(const WindowState &st, HDC hdc, int x, int y, int w, int h, COLORREF fill, COLORREF border)
+{
+    RECT rc{st.S(x) - 1, st.S(y) - 1, st.S(x + w) + 1, st.S(y + h) + 1};
+    HBRUSH br = CreateSolidBrush(fill);
+    HPEN pen = CreatePen(PS_SOLID, 1, border);
+    HGDIOBJ oldBr = SelectObject(hdc, br);
+    HGDIOBJ oldPen = SelectObject(hdc, pen);
+    Rectangle(hdc, rc.left, rc.top, rc.right, rc.bottom);
+    SelectObject(hdc, oldBr);
+    SelectObject(hdc, oldPen);
+    DeleteObject(br);
+    DeleteObject(pen);
+}
+
+void DrawOwnerButton(const WindowState &st, const DRAWITEMSTRUCT *dis)
+{
+    const ThemePalette pal = GetPalette(st.theme);
+    const bool isAccent = (dis->CtlID == ID_PLAY_BTN);
+    const bool pressed = (dis->itemState & ODS_SELECTED) != 0;
+    const bool hovered = GetWindowLongPtrW(dis->hwndItem, GWLP_USERDATA) != 0;
+    const bool focused = (dis->itemState & ODS_FOCUS) != 0;
+
+    COLORREF bg = isAccent ? pal.accentBg : pal.btnBg;
+    if (pressed)
+        bg = isAccent ? pal.accentPressed : pal.btnPressed;
+    else if (hovered)
+        bg = isAccent ? pal.accentHover : pal.btnHover;
+
+    const COLORREF border = isAccent ? bg : pal.btnBorder;
+    const COLORREF fg = isAccent ? pal.accentText : pal.text;
+
+    HDC hdc = dis->hDC;
+    RECT rc = dis->rcItem;
+
+    // Fill behind rounded corners with parent background
+    const bool inCard = (dis->CtlID == ID_BROWSE_BTN || dis->CtlID == ID_OPEN_DATA_BTN || dis->CtlID == ID_SAVE_BTN);
+    HBRUSH parentBr = inCard ? st.cardBrush : st.windowBrush;
+    FillRect(hdc, &rc, parentBr);
+
+    DrawRoundedCard(hdc, rc, st.S(6), bg, border);
+
+    if (focused && !(dis->itemState & ODS_NOFOCUSRECT))
+    {
+        RECT focusRc = rc;
+        InflateRect(&focusRc, -st.S(3), -st.S(3));
+        DrawFocusRect(hdc, &focusRc);
+    }
+
+    const std::wstring text = GetControlText(dis->hwndItem);
+    SetBkMode(hdc, TRANSPARENT);
+    SetTextColor(hdc, fg);
+    HFONT font = reinterpret_cast<HFONT>(SendMessageW(dis->hwndItem, WM_GETFONT, 0, 0));
+    HGDIOBJ oldFont = font ? SelectObject(hdc, font) : nullptr;
+    DrawTextW(hdc, text.c_str(), (int)text.size(), &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    if (oldFont)
+        SelectObject(hdc, oldFont);
 }
 
 LRESULT CALLBACK LauncherWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
@@ -396,49 +668,148 @@ LRESULT CALLBACK LauncherWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
         st->hwnd = hwnd;
 
+        HDC hdc = GetDC(hwnd);
+        st->dpi = GetDeviceCaps(hdc, LOGPIXELSX);
+        if (st->dpi <= 0)
+            st->dpi = 96;
+        ReleaseDC(hwnd, hdc);
+
         NONCLIENTMETRICSW ncm{};
         ncm.cbSize = sizeof(ncm);
         SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0);
+
         st->uiFont = CreateFontIndirectW(&ncm.lfMessageFont);
+        {
+            HDC fontDc = GetDC(hwnd);
+            HGDIOBJ oldF = SelectObject(fontDc, st->uiFont);
+            TEXTMETRICW tm{};
+            if (GetTextMetricsW(fontDc, &tm))
+                st->uiTextHeight = tm.tmHeight;
+            SelectObject(fontDc, oldF);
+            ReleaseDC(hwnd, fontDc);
+        }
+        LOGFONTW boldLf = ncm.lfMessageFont;
+        boldLf.lfWeight = FW_SEMIBOLD;
+        st->boldUiFont = CreateFontIndirectW(&boldLf);
+
         LOGFONTW titleLf = ncm.lfMessageFont;
-        titleLf.lfHeight = -22;
-        titleLf.lfWeight = FW_SEMIBOLD;
+        titleLf.lfHeight = -st->S(24);
+        titleLf.lfWeight = FW_BOLD;
         st->titleFont = CreateFontIndirectW(&titleLf);
+
+        LOGFONTW secLf = ncm.lfMessageFont;
+        secLf.lfHeight = -st->S(13);
+        secLf.lfWeight = FW_SEMIBOLD;
+        st->sectionFont = CreateFontIndirectW(&secLf);
+
         LOGFONTW smallLf = ncm.lfMessageFont;
-        smallLf.lfHeight = -12;
+        smallLf.lfHeight = -st->S(12);
         st->smallFont = CreateFontIndirectW(&smallLf);
-        st->bgBrush = CreateSolidBrush(GetSysColor(COLOR_BTNFACE));
 
         CreateControls(hwnd, *st, cs->hInstance);
+        ApplyTheme(*st);
         RefreshFromDataDir(*st);
         return 0;
     }
 
+    case WM_ERASEBKGND:
+    {
+        if (st && st->windowBrush)
+        {
+            HDC hdc = reinterpret_cast<HDC>(wParam);
+            RECT rc{};
+            GetClientRect(hwnd, &rc);
+            FillRect(hdc, &rc, st->windowBrush);
+            return 1;
+        }
+        break;
+    }
+
+    case WM_PAINT:
+    {
+        if (st)
+        {
+            PAINTSTRUCT ps{};
+            HDC hdc = BeginPaint(hwnd, &ps);
+            const ThemePalette pal = GetPalette(st->theme);
+
+            RECT dataCard{st->S(24), st->S(82), st->S(656), st->S(192)};
+            DrawRoundedCard(hdc, dataCard, st->S(8), pal.cardBg, pal.cardBorder);
+
+            RECT settingsCard{st->S(24), st->S(206), st->S(656), st->S(462)};
+            DrawRoundedCard(hdc, settingsCard, st->S(8), pal.cardBg, pal.cardBorder);
+
+            DrawEditBox(*st, hdc, 40, 119, 416, 28, pal.inputBg, pal.inputBorder);
+            DrawEditBox(*st, hdc, 476, 248, 100, 26, pal.inputBg, pal.inputBorder);
+            DrawEditBox(*st, hdc, 148, 284, 100, 26, pal.inputBg, pal.inputBorder);
+            DrawEditBox(*st, hdc, 476, 284, 100, 26, pal.inputBg, pal.inputBorder);
+
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        break;
+    }
+
+    case WM_DRAWITEM:
+    {
+        if (st)
+        {
+            const auto *dis = reinterpret_cast<const DRAWITEMSTRUCT *>(lParam);
+            if (dis && dis->CtlType == ODT_BUTTON)
+            {
+                DrawOwnerButton(*st, dis);
+                return TRUE;
+            }
+        }
+        break;
+    }
+
     case WM_CTLCOLORSTATIC:
+    case WM_CTLCOLORBTN:
     {
         if (st)
         {
             HDC hdc = reinterpret_cast<HDC>(wParam);
             HWND ctrl = reinterpret_cast<HWND>(lParam);
-            SetBkMode(hdc, TRANSPARENT);
+            const int id = GetDlgCtrlID(ctrl);
+            const ThemePalette pal = GetPalette(st->theme);
+            const bool onWindow = (id == ID_TITLE_LABEL || id == ID_SUBTITLE_LABEL || id == ID_VERSION_LABEL);
+
+            SetBkMode(hdc, OPAQUE);
+            SetBkColor(hdc, onWindow ? pal.windowBg : pal.cardBg);
+
             if (ctrl == st->statusLabel)
             {
                 if (st->dataStatus == DataStatus::Ready)
-                    SetTextColor(hdc, RGB(20, 120, 45));
+                    SetTextColor(hdc, pal.statusReady);
                 else if (st->dataStatus == DataStatus::MissingOriginalGame)
-                    SetTextColor(hdc, RGB(175, 105, 0));
+                    SetTextColor(hdc, pal.statusWarn);
                 else
-                    SetTextColor(hdc, RGB(180, 35, 35));
+                    SetTextColor(hdc, pal.statusErr);
             }
-            else if (GetDlgCtrlID(ctrl) == ID_VERSION_LABEL)
+            else if (id == ID_SUBTITLE_LABEL || id == ID_VERSION_LABEL)
             {
-                SetTextColor(hdc, GetSysColor(COLOR_GRAYTEXT));
+                SetTextColor(hdc, pal.mutedText);
             }
             else
             {
-                SetTextColor(hdc, GetSysColor(COLOR_WINDOWTEXT));
+                SetTextColor(hdc, pal.text);
             }
-            return reinterpret_cast<LRESULT>(st->bgBrush);
+            return reinterpret_cast<LRESULT>(onWindow ? st->windowBrush : st->cardBrush);
+        }
+        break;
+    }
+
+    case WM_CTLCOLOREDIT:
+    case WM_CTLCOLORLISTBOX:
+    {
+        if (st)
+        {
+            HDC hdc = reinterpret_cast<HDC>(wParam);
+            const ThemePalette pal = GetPalette(st->theme);
+            SetTextColor(hdc, pal.text);
+            SetBkColor(hdc, pal.inputBg);
+            return reinterpret_cast<LRESULT>(st->inputBrush);
         }
         break;
     }
@@ -453,6 +824,13 @@ LRESULT CALLBACK LauncherWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         if (id == ID_DATA_EDIT && code == EN_KILLFOCUS)
         {
             RefreshFromDataDir(*st);
+            return 0;
+        }
+        if (id == ID_THEME_BTN)
+        {
+            st->theme = (st->theme == Theme::Dark) ? Theme::Light : Theme::Dark;
+            SaveTheme(st->exeDir, st->theme);
+            ApplyTheme(*st);
             return 0;
         }
         if (id == ID_BROWSE_BTN)
@@ -508,9 +886,13 @@ LRESULT CALLBACK LauncherWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         if (st)
         {
             if (st->titleFont) DeleteObject(st->titleFont);
+            if (st->sectionFont) DeleteObject(st->sectionFont);
             if (st->uiFont) DeleteObject(st->uiFont);
+            if (st->boldUiFont) DeleteObject(st->boldUiFont);
             if (st->smallFont) DeleteObject(st->smallFont);
-            if (st->bgBrush) DeleteObject(st->bgBrush);
+            if (st->windowBrush) DeleteObject(st->windowBrush);
+            if (st->cardBrush) DeleteObject(st->cardBrush);
+            if (st->inputBrush) DeleteObject(st->inputBrush);
         }
         PostQuitMessage(0);
         return 0;
@@ -663,6 +1045,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow)
     state.exeDir = exeDir;
     state.dataDir = dataDir;
     state.version = version;
+    state.theme = LoadTheme(exeDir);
 
     const wchar_t *className = L"OpenNeoUALauncherWnd";
     WNDCLASSEXW wc{};
@@ -672,12 +1055,17 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow)
     wc.hIcon = LoadIconW(hInst, L"id");
     wc.hIconSm = wc.hIcon;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+    wc.hbrBackground = nullptr;
     wc.lpszClassName = className;
     RegisterClassExW(&wc);
 
-    const int width = 584;
-    const int height = 492;
+    HDC screenDc = GetDC(nullptr);
+    const int screenDpi = screenDc ? GetDeviceCaps(screenDc, LOGPIXELSX) : 96;
+    if (screenDc)
+        ReleaseDC(nullptr, screenDc);
+
+    const int width = MulDiv(680, screenDpi > 0 ? screenDpi : 96, 96);
+    const int height = MulDiv(548, screenDpi > 0 ? screenDpi : 96, 96);
     RECT rc{0, 0, width, height};
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     AdjustWindowRect(&rc, style, FALSE);

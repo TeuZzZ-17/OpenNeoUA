@@ -36,9 +36,17 @@ struct DataCheck
 // Looks for OpenNeoUA.ini and for the data of the original game inside `dataDir`.
 DataCheck CheckDataDir(const fs::path &dataDir);
 
-// <exeDir>/launcher.ini holds the chosen Data folder; a missing file or key gives <exeDir>/Data.
+// <exeDir>/launcher.ini holds the chosen Data folder and UI theme; missing keys fall back to defaults.
+enum class Theme
+{
+    Dark,
+    Light
+};
+
 fs::path LoadDataDir(const fs::path &exeDir);
 bool SaveDataDir(const fs::path &exeDir, const fs::path &dataDir);
+Theme LoadTheme(const fs::path &exeDir);
+bool SaveTheme(const fs::path &exeDir, Theme theme);
 
 // The OpenNeoUA.ini keys the launcher edits. Defaults match the shipped OpenNeoUA.ini.
 struct QuickSettings
