@@ -93,7 +93,6 @@
 /Models/**/[Rr][Ee][Mm][Aa][Pp]/
 
 # Texture Sulg ricavate da FBAGGER/BODEN del Set3 originale: mai pubblicarle.
-# Le rigenera sul PC del giocatore OpenNeoUAStudio/tools/build_sulg_terrain_textures.py dal suo Set.BAS.
 # Bloccate per nome ovunque finiscano (anche copie in altre cartelle).
 /Models/Sector/Set3/Textures/
 [Ss][Gg][Gg][Rr][Nn][Dd].*
