@@ -658,6 +658,32 @@ void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger) {
               "crowded overlapping ground tanks separate smoothly across frames without micro-teleporting");
         w._collisionScene.reset();
     }
+
+    {
+        GroundWorld w;
+        AITank tank;
+        PrepareAITank(tank, w, 424, vec3d(2400, -13, -2400), vec3d(2400, -13, -1800), tiger);
+        w._cells.At(0).owner = tank._owner;
+        tank._primT.pcell = &w._cells.At(0);
+        tank._status = BACT_STATUS_IDLE;
+        tank._status_flg |= BACT_STFLAG_LAND;
+        tank._newtarget_time = 0;
+        tank._clock = 1000;
+        double maxDy = 0.0;
+        bool stayedLanded = true;
+        for (int frame = 0; frame < 5; ++frame) {
+            const double prevY = tank._position.y;
+            StepAITank(tank, w, 20);
+            tank.UpdateGroundVisualPose(0.02f);
+            stayedLanded &= (tank._status_flg & BACT_STFLAG_LAND) != 0;
+            maxDy = std::max(maxDy, fabs(tank._position.y - prevY));
+        }
+        std::printf("IDLE_TO_NORMAL_HOP status=%d landed=%d maxDy=%.5f\n",
+                    tank._status, stayedLanded, maxDy);
+        Check(tank._status == BACT_STATUS_NORMAL && stayedLanded && maxDy < 0.01,
+              "IDLE->NORMAL tank transition stays landed without vertical micro-hop");
+        w._collisionScene.reset();
+    }
 }
 
 void AIWorldBuildingRegression(std::shared_ptr<Collision::Shape> tiger) {
@@ -1749,6 +1775,43 @@ void RoboFluxGroundRegression()
           host._roboYPos < origin.y,
           "player-controlled flux wallow also stays above the mounted gun");
     world._collisionScene.reset();
+
+    {
+        BuildingWorld bworld;
+        auto wideShape = Shape({Box(vec3d(0,0,0), 60, 20, 60)});
+        Robo overhangHost;
+        const vec3d centre = World::SectorIDToCenterPos3({2, 2});
+        const vec3d start(centre.x + 170.0, -80.0, centre.z);
+        overhangHost.Bind(bworld, 807, start, wideShape);
+        overhangHost._bact_type = BACT_TYPES_ROBO;
+        overhangHost._roboWFlags = 1;
+        overhangHost._wrldSize = vec2d(9600, -9600);
+        overhangHost._mass = 1000;
+        overhangHost._airconst = overhangHost._airconst_static = 100;
+        overhangHost._force = 10000;
+        overhangHost._roboFlotage = overhangHost._mass * 9.80665;
+        overhangHost._height = 100;
+        overhangHost._old_pos = start + vec3d(1, 0, 0);
+        overhangHost.checkCollisions(.02f);
+        Check(overhangHost._target_dir.y < -0.7 && (overhangHost._status_flg & BACT_STFLAG_UPWRD),
+              "flux Robo overhanging a building roof triggers proactive upward hover before contact");
+
+        double maxSingleStep = 0.0;
+        update_msg stepUpdate{};
+        stepUpdate.frameTime = 20;
+        for (int frame = 0; frame < 20; ++frame) {
+            const double prevY = overhangHost._position.y;
+            overhangHost.UpdateUnitGuns(&stepUpdate);
+            maxSingleStep = std::max(maxSingleStep, fabs(overhangHost._position.y - prevY));
+        }
+        std::printf("ROBO_OVERHANG maxStep=%.3f finalY=%.3f pen=%.3f\n",
+                    maxSingleStep, overhangHost._position.y,
+                    bworld._collisionScene->RoboGroundPenetration(&overhangHost));
+        Check(maxSingleStep <= 10.5 &&
+              bworld._collisionScene->RoboGroundPenetration(&overhangHost) < .01,
+              "flux Robo overhanging a roof lifts smoothly across frames without a single-frame vertical teleport");
+        bworld._collisionScene.reset();
+    }
 }
 
 struct MgunTarget : Actor<NC_STACK_ypabact> {

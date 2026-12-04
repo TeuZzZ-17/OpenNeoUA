@@ -700,7 +700,7 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
                 if ( secondaryNeedsAction || primaryNeedsAction )
                 {
                     setState_msg arg78;
-                    arg78.unsetFlags = BACT_STFLAG_LAND;
+                    arg78.unsetFlags = 0;
                     arg78.setFlags = 0;
                     arg78.newStatus = BACT_STATUS_NORMAL;
 
@@ -759,7 +759,7 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
                     }
                 }
             }
-            if ( AlignVehicleAI(v244, nullptr) != ALIGN_DONE )
+            if ( AlignVehicleAI(v244, nullptr) == ALIGN_NONE )
                 _status_flg &= ~BACT_STFLAG_LAND;
         }
         else

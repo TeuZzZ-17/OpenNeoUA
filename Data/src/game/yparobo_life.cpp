@@ -370,11 +370,14 @@ void NC_STACK_yparobo::UpdateUnitGuns(update_msg *arg)
         const double penetration = _world->_collisionScene->RoboGroundPenetration(this);
         if (penetration > 0.0)
         {
-            _position.y -= penetration;
+            const double dt = std::max(0.001, std::min(0.1, (arg ? arg->frameTime : 20) * 0.001));
+            const double maxLift = std::max(1.5, 500.0 * dt);
+            const double lift = std::min(penetration, maxLift);
+            _position.y -= lift;
             lifted = true;
             if (_shapeWallowPending)
             {
-                _roboYPos -= penetration;
+                _roboYPos -= lift;
             }
             else
             {

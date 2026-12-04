@@ -670,6 +670,16 @@ void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
         return res;
     };
 
+    // The viewed vehicle (cockpit / first person) keeps the original fixed camera
+    // and body pose: the render-only suspension is never applied to it.
+    if ( _oflags & BACT_OFLAG_VIEWER )
+    {
+        _groundVisualPoseActive = false;
+        _groundVisualOffsetY = 0.0f;
+        _groundVisualUp = _rotation.AxisY();
+        return;
+    }
+
     if ( !(_status_flg & BACT_STFLAG_LAND) ||
          _status == BACT_STATUS_DEAD ||
          _status == BACT_STATUS_CREATE ||
