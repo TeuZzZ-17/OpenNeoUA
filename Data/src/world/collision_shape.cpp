@@ -1200,7 +1200,7 @@ bool Scene::PlaceAboveTerrain(NC_STACK_ypabact *a)
     if (impl->actors.find(a) != impl->actors.end()) ResetActorPose(a);
     return true;
 }
-double Scene::RoboGroundPenetration(NC_STACK_yparobo *robo)
+double Scene::RoboGroundPenetration(NC_STACK_yparobo *robo, double extraMargin)
 {
     if (!robo || robo->CollisionsDisabled() || !robo->_position.IsFinite() || robo->_status != BACT_STATUS_NORMAL)
         return 0.0;
@@ -1275,7 +1275,7 @@ double Scene::RoboGroundPenetration(NC_STACK_yparobo *robo)
                 tile->terrain->processAllTriangles(&surface, lo, hi);
             }
             penetration = std::max(penetration,
-                double(footprint.hi.y()) - surface.y + footprint.tolerance);
+                double(footprint.hi.y()) - surface.y + footprint.tolerance + extraMargin);
         }
     };
 

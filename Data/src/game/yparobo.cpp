@@ -1087,6 +1087,17 @@ size_t NC_STACK_yparobo::checkCollisions(float a2)
         _status_flg &= ~BACT_STFLAG_UPWRD;
     }
 
+    if ( (_roboWFlags & 1) && !(_status_flg & BACT_STFLAG_UPWRD) &&
+         _world && _world->_collisionScene )
+    {
+        const double hoverMargin = std::max(30.0, hoverHeight * 0.25);
+        if ( _world->_collisionScene->RoboGroundPenetration(this, hoverMargin) > 0.0 )
+        {
+            _target_dir.y = -1.0;
+            _status_flg |= BACT_STFLAG_UPWRD;
+        }
+    }
+
     _roboColls.field_0 = 0;
 
     return 0;
