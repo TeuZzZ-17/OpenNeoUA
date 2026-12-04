@@ -49,11 +49,17 @@ int main()
     WriteAll(dataDir / "Sets" / "Set1" / "Objects" / "SET.BAS", "stub");
     assert(Launcher::CheckDataDir(dataDir).status == Launcher::DataStatus::Ready);
 
-    // 4. LoadDataDir / SaveDataDir
+    // 4. LoadDataDir / SaveDataDir & LoadTheme / SaveTheme
     assert(Launcher::LoadDataDir(tmp) == tmp / "Data");
+    assert(Launcher::LoadTheme(tmp) == Launcher::Theme::Dark);
     const fs::path customData = tmp / "OtherData";
     assert(Launcher::SaveDataDir(tmp, customData));
     assert(Launcher::LoadDataDir(tmp) == customData);
+    assert(Launcher::SaveTheme(tmp, Launcher::Theme::Light));
+    assert(Launcher::LoadTheme(tmp) == Launcher::Theme::Light);
+    assert(Launcher::LoadDataDir(tmp) == customData);
+    assert(Launcher::SaveTheme(tmp, Launcher::Theme::Dark));
+    assert(Launcher::LoadTheme(tmp) == Launcher::Theme::Dark);
 
     // 5. Comment-preserving QuickSettings round-trip
     const fs::path iniPath = dataDir / "OpenNeoUA.ini";
