@@ -327,6 +327,7 @@ class _ScriptFilesMixin:
         self.viewport.set_model_preview_tint(None)
         self._active_model_reference = None
         self._active_visual_reference = None
+        self._active_entity_audio_context = None
         self._model_state_vps = {}
         self._loaded_gun_points_enabled = False
         self._loaded_gun_points = []
@@ -373,6 +374,10 @@ class _ScriptFilesMixin:
     def _open_game_object(self, obj):
         if self._modified and not self._confirm_script_unit_switch():
             return False
+        if (hasattr(self, "play_button")
+                and not (self._is_fx_tab_active() or self._is_fire_area_tab_active())):
+            self.play_button.setChecked(False)
+        self._play_before_fx_tab = False
         try:
             from map_editor import bootstrap
             from studio.assets.catalog import load_game_objects, set_assets
@@ -473,6 +478,8 @@ class _ScriptFilesMixin:
         self._fx_source_from_catalog = True
         self._active_script_kind = source.kind
         self._active_script_id = obj.object_id
+        self._active_entity_audio_context = (
+            obj.kind, obj.object_id, dict(obj.values), (path, self._active_base_path))
         self._new_gun_point_scheme = "sbact"
         self._capture_loaded_gun_points()
         self._building_had_mounts = bool(mounts)

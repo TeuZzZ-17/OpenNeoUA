@@ -54,6 +54,7 @@ class _SetBasBrowserMixin:
             return
         if not self._confirm_discard_geometry():
             return
+        self._clear_entity_sound_context()
         previous_archive = self._setbas
         self._texture_preview_cache.clear()
         self._setbas = archive
@@ -559,7 +560,7 @@ class _SetBasBrowserMixin:
 
     def _toggle_list_animation(self) -> None:
         """Use the same Play/Pause command from both resource lists."""
-        if self.viewport.has_animation:
+        if self.play_button.isEnabled():
             self.play_button.setChecked(not self.play_button.isChecked())
 
     def _play_setbas_item(self, item) -> None:
@@ -705,6 +706,7 @@ class _SetBasBrowserMixin:
         return None
 
     def _activate_setbas_base(self, base_name: str):
+        self._clear_entity_sound_context()
         family, target, source_offset = self._resolve_setbas_base(base_name)
         if target is None:
             QMessageBox.information(

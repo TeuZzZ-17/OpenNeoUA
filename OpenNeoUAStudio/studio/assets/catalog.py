@@ -101,6 +101,7 @@ class VisualChoice:
     label: str
     path: Path
     base_name: str = ""
+    state: str = ""
 
 
 @lru_cache(maxsize=8)
@@ -188,7 +189,9 @@ def _external_sector_choices(assets, sector_file):
         piece = sector.piece(cell)
         for state, label in enumerate(("Intact", "Damaged", "Heavy", "Flat")):
             choice = models[piece.state(state).casefold()]
-            choices.append(replace(choice, label=f"Sector slot {slot} — {label}"))
+            choices.append(replace(
+                choice, label=f"Sector slot {slot} — {label}",
+                state=label.casefold()))
     return choices
 
 
@@ -214,7 +217,7 @@ def visual_choices(obj, number):
                 if 0 <= model_id < len(assets.sdf.models):
                     choice = _base_choice(assets, f"Sector slot {slot + 1} — {label}", assets.sdf.models[model_id].base)
                     if choice is not None:
-                        choices.append(choice)
+                        choices.append(replace(choice, state=label.casefold()))
         return choices
 
     # Keep the engine's external 3DS -> BASE -> positional VP precedence.
@@ -244,7 +247,7 @@ def visual_choices(obj, number):
             if (1 if state == "spawn" else 0) <= vp_id < len(vp_table.entries):
                 choice = _base_choice(assets, f"{state.title()} — VP {vp_id}", vp_table.entries[vp_id].base_name)
         if choice is not None:
-            choices.append(choice)
+            choices.append(replace(choice, state=state))
     return choices
 
 

@@ -83,6 +83,7 @@ class _FamilyPanelsMixin:
         )
 
     def _set_family(self, family: AssetFamily) -> None:
+        self._clear_entity_sound_context()
         self._cancel_live_scale()
         self._texture_preview_cache.clear()
         self._texture_qimage_cache.clear()

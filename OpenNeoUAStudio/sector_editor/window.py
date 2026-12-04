@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from studio.ui.playback_controls import PlaybackButton, PlaybackStepButton, PlaybackSpeedSpinBox
+from studio.ui.playback_controls import (
+    PlaybackAudioControl,
+    PlaybackButton,
+    PlaybackStepButton,
+    PlaybackSpeedSpinBox,
+)
 from pathlib import Path
 
 from PySide6.QtCore import QTimer, Qt, Signal
@@ -399,6 +404,8 @@ class SectorEditorWindow(_SectorPlaybackMixin, _SectorCellsMixin, _SectorFilesMi
         self.step_button.setEnabled(False)
         self.step_button.clicked.connect(self._step_animation)
         toolbar.addWidget(self.step_button)
+        self.audio_control = PlaybackAudioControl(self)
+        toolbar.addWidget(self.audio_control)
         toolbar.addWidget(QLabel(" Speed "))
         self.speed_spin = PlaybackSpeedSpinBox()
         self.speed_spin.setRange(0.05, 8.0)

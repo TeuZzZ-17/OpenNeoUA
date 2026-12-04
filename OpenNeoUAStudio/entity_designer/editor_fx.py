@@ -248,10 +248,12 @@ class _FxPreviewMixin:
         """Show one loaded definition in the Destruction FX preview."""
 
         from entity_designer.fire_area_units import mirrored_single_fire_point
-        self._fire_point_mirrored = mirrored_single_fire_point(
-            fx.top_level_values(text, block.start_line, block.end_line))
-        self._prepare_collision_tracer(
-            fx.top_level_values(text, block.start_line, block.end_line))
+        top_values = fx.top_level_values(text, block.start_line, block.end_line)
+        self._active_entity_audio_context = (
+            block.kind, block.object_id, top_values,
+            (self._active_script_path, self._active_base_path))
+        self._fire_point_mirrored = mirrored_single_fire_point(top_values)
+        self._prepare_collision_tracer(top_values)
         self._fx_catalog = self._build_fx_catalog(text, objects)
         self._sync_wireframe_current(text, block)
         if not keep_view:

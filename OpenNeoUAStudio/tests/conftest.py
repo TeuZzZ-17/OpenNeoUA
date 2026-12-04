@@ -87,12 +87,23 @@ def test_timeout(request):
     timer.cancel()
 
 
+def _reset_studio_audio_state() -> None:
+    if QApplication.instance() is None:
+        return
+    from studio.ui.playback_controls import DEFAULT_AUDIO_VOLUME, studio_audio_state
+
+    state = studio_audio_state()
+    state.set_volume(DEFAULT_AUDIO_VOLUME)
+    state.set_muted(False)
+
+
 @pytest.fixture(autouse=True)
 def isolated_studio_session():
     # Session persistence is exercised inside each test, not between tests.
     app = QApplication.instance()
     if app is not None:
         app.setProperty('studioSelectedSets', {})
+    _reset_studio_audio_state()
     before = set(app.topLevelWidgets()) if app is not None else set()
     yield
     # Windows a test leaves behind pile up: every later processEvents() repaints the visible

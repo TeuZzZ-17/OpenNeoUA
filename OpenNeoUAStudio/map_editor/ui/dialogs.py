@@ -401,14 +401,22 @@ class LevelInfoPanel(QWidget):
         box.addLayout(buttons)
         box.addWidget(self.ambient_status)
         form.addRow(label, column)
+        from studio.ui.playback_controls import studio_audio_state
         self._ambient_audio = QAudioOutput(self)
-        self._ambient_audio.setVolume(0.35)
+        audio_state = studio_audio_state()
+        self._ambient_audio.setVolume(audio_state.effective_gain())
+        audio_state.bind(self, self._sync_ambient_audio)
         self._ambient_player = QMediaPlayer(self)
         self._ambient_player.setAudioOutput(self._ambient_audio)
         self._ambient_player.playbackStateChanged.connect(
             lambda state: self.ambient_listen.setText(
                 "Stop" if state == QMediaPlayer.PlaybackState.PlayingState else "Listen"))
         self._update_ambient_status()
+
+    def _sync_ambient_audio(self, _volume: int, _muted: bool, gain: float) -> None:
+        from shiboken6 import isValid
+        if not self._disposed and isValid(self) and isValid(self._ambient_audio):
+            self._ambient_audio.setVolume(max(0.0, min(1.0, float(gain))))
 
     def _ambient_data(self) -> Path:
         return self.catalog.installation.data
@@ -753,6 +761,8 @@ class LevelInfoPanel(QWidget):
         if self._disposed:
             return
         self._disposed = True
+        from studio.ui.playback_controls import studio_audio_state
+        studio_audio_state().unbind(self)
         self._ambient_player.stop()
         self._preview_pool.waitForDone()
         self._preview_jobs.clear()

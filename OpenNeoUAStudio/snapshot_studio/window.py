@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from studio.ui.playback_controls import PlaybackButton, PlaybackStepButton, PlaybackSpeedSpinBox
+from studio.ui.playback_controls import (
+    PlaybackAudioControl,
+    PlaybackButton,
+    PlaybackStepButton,
+    PlaybackSpeedSpinBox,
+)
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -256,6 +261,7 @@ class SnapshotStudioWindow(EntityListMixin, SetBasMixin, AssemblyWindow):
         self._toolbar_play_button = self.play_button
         self._toolbar_step_button = self.step_button
         self._toolbar_speed_spin = self.speed_spin
+        self._toolbar_audio_control = getattr(self, "audio_control", None)
 
         self.play_button = PlaybackButton()
         self.play_button.setCheckable(True)
@@ -265,6 +271,9 @@ class SnapshotStudioWindow(EntityListMixin, SetBasMixin, AssemblyWindow):
         self.step_button = PlaybackStepButton()
         self.step_button.setEnabled(False)
         self.step_button.clicked.connect(self.viewport.step_animation)
+
+        self.audio_control = PlaybackAudioControl(self)
+        self.audio_control.audioChanged.connect(self._on_audio_changed)
 
         self.speed_spin = PlaybackSpeedSpinBox()
         self.speed_spin.setRange(0.05, 8.0)
@@ -281,6 +290,7 @@ class SnapshotStudioWindow(EntityListMixin, SetBasMixin, AssemblyWindow):
             vanm_row.addWidget(QLabel("Animation:"))
             vanm_row.addWidget(self.play_button)
             vanm_row.addWidget(self.step_button)
+            vanm_row.addWidget(self.audio_control)
             vanm_row.addWidget(QLabel("Speed:"))
             vanm_row.addWidget(self.speed_spin)
             vanm_row.addStretch(1)

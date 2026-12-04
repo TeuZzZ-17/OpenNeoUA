@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from studio.ui.playback_controls import PlaybackButton, PlaybackStepButton, PlaybackSpeedSpinBox
+from studio.ui.playback_controls import (
+    PlaybackAudioControl,
+    PlaybackButton,
+    PlaybackStepButton,
+    PlaybackSpeedSpinBox,
+)
 from studio.rendering.playback import DEFAULT_ANIMATION_SPEED
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
@@ -293,6 +298,9 @@ class _EditorLayoutMixin:
         self.step_button.setEnabled(False)
         self.step_button.clicked.connect(self.viewport.step_animation)
         toolbar.addWidget(self.step_button)
+        self.audio_control = PlaybackAudioControl(self)
+        self.audio_control.audioChanged.connect(self._on_audio_changed)
+        toolbar.addWidget(self.audio_control)
         toolbar.addWidget(QLabel(" Speed: "))
         self.speed_spin = PlaybackSpeedSpinBox()
         self.speed_spin.setRange(0.05, 8.0)

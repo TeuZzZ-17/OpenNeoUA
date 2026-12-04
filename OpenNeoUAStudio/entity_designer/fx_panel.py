@@ -8,7 +8,7 @@ the viewport (playback, speed and the visual timeline).
 
 from __future__ import annotations
 
-from studio.ui.playback_controls import PlaybackButton
+from studio.ui.playback_controls import PlaybackButton, studio_audio_state, themed_audio_icon
 from studio.rendering.playback import DEFAULT_ANIMATION_SPEED
 
 import math
@@ -798,6 +798,9 @@ class DestructionFxPanel(QWidget):
         self.volley: tuple = ()
         self.sound = FxSoundPlayer()
         self.sound.set_speed(self.speed)
+        audio_state = studio_audio_state()
+        self.sound.set_user_gain(audio_state.effective_gain())
+        self.sound.set_muted(audio_state.muted)
         self._sound_events: list = []
         # Clock position the sounds were last advanced to (-1 = before 0 ms).
         self._sound_cursor = -1.0
@@ -950,6 +953,7 @@ class DestructionFxPanel(QWidget):
         self.stop_button.setAccessibleName("Stop")
         self.loop_button.setAccessibleName("Loop")
         self.mute_button.setAccessibleName("Mute sound")
+        self.mute_button.setStyleSheet("QPushButton { padding: 0px; }")
         self.mute_button.toggled.connect(self._mute_toggled)
         self.shake_button.setText("")
         self.shake_button.setIcon(_shake_icon(False))
@@ -996,6 +1000,32 @@ class DestructionFxPanel(QWidget):
             "font-size: 13px; font-family: monospace; color: #ffd65a;")
         controls.addWidget(self.time_label)
         layout.addLayout(controls)
+
+        audio_row = QHBoxLayout()
+        audio_row.setContentsMargins(0, 0, 0, 0)
+        audio_row.setSpacing(6)
+        audio_caption = QLabel("Audio:", bar)
+        audio_row.addWidget(audio_caption)
+        self.volume_slider = QSlider(Qt.Orientation.Horizontal, bar)
+        self.volume_slider.setRange(0, 100)
+        self.volume_slider.setSingleStep(5)
+        self.volume_slider.setPageStep(10)
+        self.volume_slider.setFixedWidth(84)
+        self.volume_slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.volume_slider.setToolTip("Audio preview volume (0–100%)")
+        self.volume_slider.setAccessibleName("Audio volume")
+        self.volume_label = QLabel(bar)
+        self.volume_label.setFixedWidth(34)
+        self.volume_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        audio_row.addWidget(self.volume_slider)
+        audio_row.addWidget(self.volume_label)
+        audio_row.addStretch(1)
+        layout.addLayout(audio_row)
+
+        audio_state = studio_audio_state()
+        self.volume_slider.valueChanged.connect(audio_state.set_volume)
+        audio_state.bind(self, self._sync_audio_controls)
+        self._sync_audio_controls()
 
         self.timeline = FxTimeline(bar)
         scroll = QScrollArea(bar)
@@ -1655,16 +1685,25 @@ class DestructionFxPanel(QWidget):
         if self.is_playing() and self._sound_cursor >= 0:
             self.sound.resume(self._sound_events, self.time_ms)
 
-    def _mute_toggled(self, muted: bool) -> None:
-        self.mute_button.setIcon(self._transport_icon(
-            QStyle.StandardPixmap.SP_MediaVolumeMuted if muted
-            else QStyle.StandardPixmap.SP_MediaVolume))
+    def _sync_audio_controls(self, *_args) -> None:
+        state = studio_audio_state()
+        with QSignalBlocker(self.mute_button):
+            self.mute_button.setChecked(state.muted)
+        with QSignalBlocker(self.volume_slider):
+            self.volume_slider.setValue(state.volume)
+        self.mute_button.setIcon(themed_audio_icon(self.mute_button, state.muted))
         self.mute_button.setToolTip(
-            "Sound muted: click to hear the preview" if muted
+            "Sound muted: click to hear the preview" if state.muted
             else "Mute the preview sounds")
-        self.sound.set_muted(muted)
-        if not muted and self.is_playing() and self._sound_cursor >= 0:
+        self.volume_label.setText("Mute" if state.muted else f"{state.volume}%")
+        self.sound.set_user_gain(state.effective_gain())
+        self.sound.set_muted(state.muted)
+        if not state.muted and self.is_playing() and self._sound_cursor >= 0:
             self.sound.resume(self._sound_events, self.time_ms)
+
+    def _mute_toggled(self, muted: bool) -> None:
+        studio_audio_state().set_muted(muted)
+        self._sync_audio_controls()
 
     def _advance_sound(self, now: float) -> None:
         """Start and stop the sounds the clock just passed."""
