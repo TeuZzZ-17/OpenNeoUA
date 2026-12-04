@@ -34,14 +34,74 @@ from studio.rendering.snapshot_export import (
 
 
 class _SnapshotMixin:
+    def _entity_sound_controller(self):
+        controller = getattr(self, "_entity_sound", None)
+        if controller is None:
+            from studio.assets.entity_audio import EntityStateSoundController
+            from studio.ui.playback_controls import studio_audio_state
+            controller = EntityStateSoundController()
+            if hasattr(self, "speed_spin"):
+                controller.player.set_speed(self.speed_spin.value())
+            if hasattr(self, "audio_control"):
+                controller.set_audio(self.audio_control.effective_gain(), self.audio_control.is_muted())
+            else:
+                state = studio_audio_state()
+                controller.set_audio(state.effective_gain(), state.muted)
+            self._entity_sound = controller
+        return controller
+
+    def _on_audio_changed(self, gain: float, muted: bool) -> None:
+        controller = getattr(self, "_entity_sound", None)
+        if controller is not None:
+            controller.set_audio(gain, muted)
+
+    def _current_entity_sound_target(self):
+        getter = getattr(self, "_active_entity_sound_target", None)
+        return getter() if getter is not None else None
+
+    def _has_entity_state_sound(self) -> bool:
+        return self._current_entity_sound_target() is not None
+
+    def _sync_entity_state_sound(self) -> None:
+        target = self._current_entity_sound_target()
+        playing = bool(self.play_button.isChecked())
+        if not playing and getattr(self, "_entity_sound", None) is None:
+            return
+        if target is None and getattr(self, "_entity_sound", None) is None:
+            return
+        self._entity_sound_controller().sync(playing, target)
+
+    def _clear_entity_sound_context(self) -> None:
+        if not getattr(self, "_entity_loading", False):
+            self._entity_model_active = False
+            self._loaded_entity_choice = None
+            controller = getattr(self, "_entity_sound", None)
+            if controller is not None:
+                controller.stop()
+
+    def _close_entity_sound(self) -> None:
+        controller = getattr(self, "_entity_sound", None)
+        if controller is not None:
+            controller.close()
+            self._entity_sound = None
+
     def _toggle_play(self, playing: bool) -> None:
         self.viewport.play_animation(playing)
         self.play_button.setText("Pause" if playing else "Play")
-        self._notify("Animation playing." if playing else
-                     "Animation paused.", 3500)
+        self._sync_entity_state_sound()
+        if playing:
+            message = ("Animation playing." if self.viewport.has_animation
+                       else "Playing state sound.")
+        else:
+            message = ("Animation paused." if self.viewport.has_animation
+                       else "Sound paused.")
+        self._notify(message, 3500)
 
     def _on_animation_speed_changed(self, speed: float) -> None:
         self.viewport.set_animation_speed(speed)
+        controller = getattr(self, "_entity_sound", None)
+        if controller is not None:
+            controller.set_speed(speed)
         self._notify(f"Animation speed set to {speed:.2f}x.", 3000)
 
     def _on_view_mode_changed(self, _index: int) -> None:
@@ -60,19 +120,23 @@ class _SnapshotMixin:
         """
 
         has_anim = self.viewport.has_animation
-        self.play_button.setEnabled(has_anim)
+        has_sound = self._has_entity_state_sound()
+        can_play = has_anim or has_sound
+        self.play_button.setEnabled(can_play)
         self.step_button.setEnabled(has_anim)
-        self.speed_spin.setEnabled(has_anim)
+        self.speed_spin.setEnabled(can_play)
         self._update_snapshot_frame_text()
-        if not has_anim:
+        if not can_play:
             if self.play_button.isChecked():
                 self.play_button.setChecked(False)
             self.play_button.setText("Play")
             self.viewport.play_animation(False)
+            self._sync_entity_state_sound()
             return
         self.play_button.setText(
             "Pause" if self.play_button.isChecked() else "Play")
-        self.viewport.play_animation(self.play_button.isChecked())
+        self.viewport.play_animation(self.play_button.isChecked() and has_anim)
+        self._sync_entity_state_sound()
 
     def _on_nested_tab_changed(self, _index: int) -> None:
         self._on_right_tab_changed(self._right_tabs.currentIndex())

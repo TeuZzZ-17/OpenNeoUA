@@ -200,12 +200,25 @@ class LocationPanel(QWidget):
         self.status = QLabel('OpenNeoUA only · Left click: vertices · Close: first vertex or right-click · Backspace: undo · Esc: cancel')
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
+        from shiboken6 import isValid
+        from studio.ui.playback_controls import studio_audio_state
         self.audio = QAudioOutput(self)
-        self.audio.setVolume(.35)
+        audio_state = studio_audio_state()
+        self.audio.setVolume(audio_state.effective_gain())
+        audio_state.bind(self, self._sync_location_audio)
         self.player = QMediaPlayer(self)
         self.player.setAudioOutput(self.audio)
         self.list.sourceRowChanged.connect(self.select)
         self.set_value(self.value)
+
+    def _sync_location_audio(self, _volume: int, _muted: bool, gain: float) -> None:
+        from shiboken6 import isValid
+        if isValid(self) and isValid(self.audio):
+            self.audio.setVolume(max(0.0, min(1.0, float(gain))))
+
+    def dispose_audio(self) -> None:
+        from studio.ui.playback_controls import studio_audio_state
+        studio_audio_state().unbind(self)
 
     def values(self):
         color = self.color.currentData() or DEFAULT_LOCATION_COLOR

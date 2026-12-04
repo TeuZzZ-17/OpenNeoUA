@@ -10,7 +10,7 @@ import time
 import math
 from collections import deque
 
-from PySide6.QtCore import QEvent, QObject, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QRunnable, QSignalBlocker, QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import (QAction, QActionGroup, QColor, QIcon, QKeySequence,
                            QPainter, QPen, QPixmap)
 from PySide6.QtWidgets import (
@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
 )
 
+from studio.ui.playback_controls import PlaybackAudioControl
 from ..core.asset_bridge import SetAssets
 from ..core.building_defs import is_special_building, load_building_files
 from ..core.game_installation import GameInstallation
@@ -303,7 +304,7 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
         self.sky_action.toggled.connect(self.view.set_sky_visible)
         view_menu.addAction(self.sky_action)
         self.music_action = QAction("Mute Music", self, checkable=True, checked=False)
-        self.music_action.toggled.connect(lambda muted: self.music_preview.set_enabled(not muted))
+        self.music_action.toggled.connect(self._on_music_mute_toggled)
         self.border_walls_action = QAction("Border Walls", self, checkable=True, checked=True)
         self.border_walls_action.setToolTip("Show the translucent walls around the map. Turn off to edit the border without them.")
         self.border_walls_action.toggled.connect(self.view.set_border_walls)
@@ -311,6 +312,21 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
         map_menu.addAction(self.border_walls_action)
         map_menu.addAction(self.music_action)
         self.palette_menu = view_menu
+
+    def _on_music_mute_toggled(self, muted: bool) -> None:
+        if hasattr(self, "audio_control") and self.audio_control.is_muted() != muted:
+            self.audio_control.set_muted(muted)
+            return
+        if self.music_preview.enabled != (not muted):
+            self.music_preview.set_enabled(not muted)
+
+    def _on_audio_changed(self, gain: float, muted: bool) -> None:
+        self.music_preview.set_volume(gain)
+        if self.music_preview.enabled != (not muted):
+            self.music_preview.set_enabled(not muted)
+        if hasattr(self, "music_action") and self.music_action.isChecked() != muted:
+            with QSignalBlocker(self.music_action):
+                self.music_action.setChecked(muted)
 
     def _build_palette(self):
         dock = QDockWidget(self)
@@ -344,6 +360,17 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
             history_row.addWidget(button)
         history_row.addStretch()
         panel_layout.addLayout(history_row)
+        audio_row = QHBoxLayout()
+        audio_row.setContentsMargins(0, 0, 0, 0)
+        audio_row.setSpacing(6)
+        audio_row.addStretch()
+        audio_row.addWidget(QLabel("Audio:", panel))
+        self.audio_control = PlaybackAudioControl(panel)
+        self.audio_control.audioChanged.connect(self._on_audio_changed)
+        audio_row.addWidget(self.audio_control)
+        audio_row.addStretch()
+        panel_layout.addLayout(audio_row)
+        self._on_audio_changed(self.audio_control.effective_gain(), self.audio_control.is_muted())
         self.view_preset = QComboBox()
         self.view_preset.addItem('Current View', None)
         for name, angles in VIEW_PRESET_ANGLES.items():
@@ -1295,6 +1322,9 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
     def closeEvent(self, event):
         if self._confirm_discard():
             self.music_preview.stop()
+            if hasattr(self, "audio_control"):
+                self.audio_control.detach()
+            self.location_panel.dispose_audio() if hasattr(self.location_panel, "dispose_audio") else None
             self.location_panel.player.stop()
             if hasattr(self.location_panel, "_preview_dialog"):
                 self.location_panel._preview_dialog.close()

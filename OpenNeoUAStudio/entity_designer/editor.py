@@ -183,6 +183,8 @@ class CollisionEditorWindow(_EditorLayoutMixin, _EditorSyncMixin,
         self._fx_set_cache = None
         self._fx_fitted_definition = None
         self._fx_edit_camera = None
+        self._entity_sound = None
+        self._active_entity_audio_context = None
         self._fx_source_from_catalog = False
         self._fx_script_sources = set()
         self._fx_asset_paths = set()
@@ -474,4 +476,9 @@ class CollisionEditorWindow(_EditorLayoutMixin, _EditorSyncMixin,
             self._collision_bake_process.kill()
             self._collision_bake_process.waitForFinished(3000)
         self._cleanup_collision_bake_tempdir()
+        if getattr(self, "_entity_sound", None) is not None:
+            self._entity_sound.close()
+            self._entity_sound = None
+        if hasattr(self, "fx_panel"):
+            self.fx_panel.sound.close()
         event.accept()

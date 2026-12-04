@@ -44,6 +44,7 @@ from studio.rendering.snapshot_export import (
     pillow_supports_static_webp,
 )
 from studio.ui.playback_controls import (
+    PlaybackAudioControl,
     PlaybackButton,
     PlaybackSpeedSpinBox,
     PlaybackStepButton,
@@ -457,6 +458,10 @@ class _LayoutMixin:
         self.step_button.setEnabled(False)
         self.step_button.clicked.connect(self.viewport.step_animation)
         anim_bar.addWidget(self.step_button)
+
+        self.audio_control = PlaybackAudioControl(self)
+        self.audio_control.audioChanged.connect(self._on_audio_changed)
+        anim_bar.addWidget(self.audio_control)
 
         anim_bar.addWidget(QLabel(" Speed: "))
         self.speed_spin = PlaybackSpeedSpinBox()

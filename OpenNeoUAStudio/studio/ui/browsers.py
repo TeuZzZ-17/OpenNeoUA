@@ -68,6 +68,8 @@ class EntityListMixin:
         self._loaded_entity_set = None
         self._loaded_entity_key = None
         self._entity_loading = False
+        self._entity_model_active = False
+        self._loaded_entity_choice = None
         self._set_combo = self.entity_browser.set_combo
         self.entity_browser.selected.connect(self._entity_selected)
         self.entity_browser.tree.installEventFilter(self)
@@ -82,6 +84,10 @@ class EntityListMixin:
         self._entity_visual_states.clear()
         self.entity_state.clear()
         self._current_entity = None
+        self._entity_model_active = False
+        self._loaded_entity_choice = None
+        if hasattr(self, "_sync_animation_controls"):
+            self._sync_animation_controls()
 
     def _entity_set_changed(self, number):
         from studio.ui.widgets import loading_resources
@@ -148,8 +154,12 @@ class EntityListMixin:
             return False
         skip_warning = self._skip_model_switch_warning
         previous_loading = self._entity_loading
+        previous_active = self._entity_model_active
+        previous_choice = self._loaded_entity_choice
         self._entity_loading = True
         self._skip_model_switch_warning = True
+        self._entity_model_active = True
+        self._loaded_entity_choice = choice
         # Another state of the entity already on screen keeps the user's camera.
         entity = self._current_entity
         same_entity = (
@@ -160,6 +170,7 @@ class EntityListMixin:
                   if same_entity and viewport is not None
                   and hasattr(viewport, "preserved_camera")
                   else nullcontext())
+        opened = False
         try:
             with camera:
                 if choice.base_name:
@@ -186,13 +197,36 @@ class EntityListMixin:
             self.entity_browser.set_visual_state(self._current_entity,
                 choice.label.split(' — ')[-1] if self._current_entity.kind == 'building' else choice.label.split(' — ')[0])
             self._refresh_dirty_resource_rows()
+            if hasattr(self, "_sync_animation_controls"):
+                self._sync_animation_controls()
+            opened = True
             return True
         except (OSError, ValueError, RuntimeError) as exc:
             QMessageBox.warning(self, "Entity unavailable", str(exc))
             return False
         finally:
+            if not opened:
+                self._entity_model_active = previous_active
+                self._loaded_entity_choice = previous_choice
+                if hasattr(self, "_sync_animation_controls"):
+                    self._sync_animation_controls()
             self._skip_model_switch_warning = skip_warning
             self._entity_loading = previous_loading
+
+    def _active_entity_sound_target(self):
+        if not getattr(self, "_entity_model_active", False):
+            return None
+        entity = getattr(self, "_current_entity", None)
+        choice = getattr(self, "_loaded_entity_choice", None)
+        if entity is None or choice is None:
+            return None
+        state = choice.state or (
+            choice.label.split(" — ")[-1] if entity.kind == "building"
+            else choice.label.split(" — ")[0]).casefold()
+        from studio.assets.entity_audio import entity_sound_target
+        return entity_sound_target(
+            entity.kind, entity.object_id, state, entity.values,
+            source_paths=(entity.source, choice.path))
 
 
 # ----------------------------------------------------------------------------
@@ -541,16 +575,33 @@ class GameObjectBrowser(QWidget):
                 available = current_available
             elif hasattr(window, "_resolve_setbas_base"):
                 from studio.assets.catalog import visual_choices
+                from studio.assets.entity_audio import entity_sound_target
                 from studio.assets.family import family_object_has_animation
                 choices = visual_choices(obj, self.set_number)
                 available = False
-                for choice in choices:
+                remembered = self._visual_states.get((self.set_number, obj.kind, obj.object_id))
+                chosen = next((c for c in choices if c.label == remembered), None) if remembered else None
+                for choice in ([chosen] if chosen is not None else choices):
+                    state = choice.state or (
+                        choice.label.split(" — ")[-1] if obj.kind == "building"
+                        else choice.label.split(" — ")[0]).casefold()
+                    if entity_sound_target(
+                            obj.kind, obj.object_id, state, obj.values,
+                            source_paths=(obj.source, choice.path)) is not None:
+                        available = True
+                        break
                     if not choice.base_name or window._setbas is None:
                         continue
                     family, target, _offset = window._resolve_setbas_base(choice.base_name)
                     if target is not None:
                         available = family_object_has_animation(family, target)
                         break
+            elif hasattr(window, "_open_game_object"):
+                from studio.assets.entity_audio import entity_sound_target
+                state = "intact" if obj.kind == "building" else "normal"
+                available = entity_sound_target(
+                    obj.kind, obj.object_id, state, obj.values,
+                    source_paths=(obj.source,)) is not None
             else:
                 available = False
             action.setEnabled(bool(available))
@@ -571,7 +622,9 @@ class GameObjectBrowser(QWidget):
         panel = getattr(window, "fx_panel", None)
         if panel is not None and window._is_fx_tab_active():
             return panel.play_button, bool(panel.document.items)
-        return window.play_button, window.viewport.has_animation
+        has_sound = (hasattr(window, "_has_entity_state_sound")
+                     and window._has_entity_state_sound())
+        return window.play_button, bool(window.viewport.has_animation or has_sound)
 
     def _toggle_playback(self, window):
         if hasattr(window, "_toggle_list_animation"):

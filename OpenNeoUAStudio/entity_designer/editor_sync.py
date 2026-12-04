@@ -332,16 +332,77 @@ class _EditorSyncMixin:
         if hasattr(self, "toolbar_reset_view_button"):
             self.toolbar_reset_view_button.setEnabled(enabled)
 
+    def _entity_sound_controller(self):
+        controller = getattr(self, "_entity_sound", None)
+        if controller is None:
+            from studio.assets.entity_audio import EntityStateSoundController
+            from studio.ui.playback_controls import studio_audio_state
+            controller = EntityStateSoundController()
+            if hasattr(self, "speed_spin"):
+                controller.player.set_speed(self.speed_spin.value())
+            if hasattr(self, "audio_control"):
+                controller.set_audio(self.audio_control.effective_gain(), self.audio_control.is_muted())
+            else:
+                state = studio_audio_state()
+                controller.set_audio(state.effective_gain(), state.muted)
+            self._entity_sound = controller
+        return controller
+
+    def _on_audio_changed(self, gain: float, muted: bool) -> None:
+        controller = getattr(self, "_entity_sound", None)
+        if controller is not None:
+            controller.set_audio(gain, muted)
+
+    def _active_entity_sound_target(self):
+        if self._is_fx_tab_active() or self._is_fire_area_tab_active():
+            return None
+        context = getattr(self, "_active_entity_audio_context", None)
+        if context is None:
+            return None
+        kind, object_id, values, source_paths = context
+        state = getattr(self, "_model_state", "normal") or "normal"
+        if (state == "normal" and self._is_cockpit_tab_active()
+                and hasattr(self, "_cockpit_requested_vp")):
+            _vp, state_name = self._cockpit_requested_vp()
+            if state_name == "vp_wait":
+                state = "wait"
+        from studio.assets.entity_audio import entity_sound_target
+        return entity_sound_target(
+            kind, object_id, state, values, source_paths=source_paths)
+
+    def _has_entity_state_sound(self) -> bool:
+        return self._active_entity_sound_target() is not None
+
+    def _sync_entity_state_sound(self) -> None:
+        target = self._active_entity_sound_target()
+        playing = bool(hasattr(self, "play_button") and self.play_button.isChecked())
+        if not playing and getattr(self, "_entity_sound", None) is None:
+            return
+        if target is None and getattr(self, "_entity_sound", None) is None:
+            return
+        self._entity_sound_controller().sync(playing, target)
+
     def _toggle_play(self, playing: bool) -> None:
         """Use AssetViewport's shared VANM playback implementation."""
 
+        if self._is_fx_tab_active() or self._is_fire_area_tab_active():
+            self._play_before_fx_tab = bool(playing)
         self.viewport.play_animation(playing)
         self.play_button.setText("Pause" if playing else "Play")
-        self.statusBar().showMessage(
-            "Animation playing." if playing else "Animation paused.", 3500)
+        self._sync_entity_state_sound()
+        if playing:
+            message = ("Animation playing." if self.viewport.has_animation
+                       else "Playing state sound.")
+        else:
+            message = ("Animation paused." if self.viewport.has_animation
+                       else "Sound paused.")
+        self.statusBar().showMessage(message, 3500)
 
     def _on_animation_speed_changed(self, speed: float) -> None:
         self.viewport.set_animation_speed(speed)
+        controller = getattr(self, "_entity_sound", None)
+        if controller is not None:
+            controller.set_speed(speed)
         self.statusBar().showMessage(
             f"Animation speed set to {speed:.2f}x.", 3000)
 
@@ -358,6 +419,16 @@ class _EditorSyncMixin:
 
         if not hasattr(self, "play_button"):
             return
+        in_fx_scene = self._is_fx_tab_active() or self._is_fire_area_tab_active()
+        was_fx_scene = getattr(self, "_was_fx_scene_tab", False)
+        if in_fx_scene and not was_fx_scene:
+            self._play_before_fx_tab = self.play_button.isChecked()
+        elif not in_fx_scene and was_fx_scene:
+            with QSignalBlocker(self.play_button):
+                self.play_button.setChecked(
+                    bool(getattr(self, "_play_before_fx_tab", False)))
+        self._was_fx_scene_tab = in_fx_scene
+
         has_anim = self.viewport.has_animation
         if self._is_fx_tab_active():
             unit = self.fx_panel.unit
@@ -381,20 +452,24 @@ class _EditorSyncMixin:
                 if not getattr(self, "_fx_reloading", False):
                     with QSignalBlocker(self.play_button):
                         self.play_button.setChecked(True)
-        self.play_button.setEnabled(has_anim)
+        has_sound = self._has_entity_state_sound()
+        can_play = has_anim or has_sound
+        self.play_button.setEnabled(can_play)
         self.step_button.setEnabled(has_anim)
-        self.speed_spin.setEnabled(has_anim)
-        if not has_anim:
+        self.speed_spin.setEnabled(can_play)
+        if not can_play:
             with QSignalBlocker(self.play_button):
                 self.play_button.setChecked(False)
             self.play_button.setText("Play")
             self.viewport.play_animation(False)
+            self._sync_entity_state_sound()
             if self.statusBar().currentMessage() == "Animation playing.":
                 self.statusBar().clearMessage()
             return
         self.play_button.setText(
             "Pause" if self.play_button.isChecked() else "Play")
-        self.viewport.play_animation(self.play_button.isChecked())
+        self.viewport.play_animation(self.play_button.isChecked() and has_anim)
+        self._sync_entity_state_sound()
 
     def _sync_all(self):
         self._sync_move_strength_context()

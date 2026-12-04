@@ -215,6 +215,8 @@ class FxSoundPlayer:
         self.muted = False
         # audio.volume of OpenNeoUA.ini (0..127), the master gain of every sample.
         self.master_volume = MAX_VOLUME
+        # Studio UI slider gain (0.0..1.0); defaults to 1.0 when used headless without UI.
+        self.user_gain = 1.0
         # Preview speed: the sounds are played at (sample rate + pitch) times
         # this factor, so slow motion lowers them like a slowed tape.
         self.speed = 1.0
@@ -223,6 +225,7 @@ class FxSoundPlayer:
         self._folder = None
         self._files: dict[tuple, Path | None] = {}
         self._active: list[tuple[SoundEvent, object]] = []
+        self._last_now = 0.0
 
     # -- files -----------------------------------------------------------------------
 
@@ -266,7 +269,7 @@ class FxSoundPlayer:
     # -- playback --------------------------------------------------------------------
 
     def _voice_gain(self, event: SoundEvent, now: float) -> float:
-        gain = sound_volume(event.spec.volume) * sound_volume(self.master_volume)
+        gain = sound_volume(event.spec.volume) * sound_volume(self.master_volume) * self.user_gain
         fade_in = event.spec.fade[0]
         if event.loops and fade_in > 0:
             gain *= temporal_envelope(now - event.start, 0.0, float(fade_in), 0.0)
@@ -291,6 +294,7 @@ class FxSoundPlayer:
     def step(self, events, previous: float, now: float) -> None:
         """Advance from ``previous`` to ``now`` (ms): start and end sounds."""
 
+        self._last_now = now
         for event in events:
             if previous < event.start <= now:
                 self._start(event, now)
@@ -329,6 +333,18 @@ class FxSoundPlayer:
         if abs(speed - self.speed) > 1e-9:
             self.speed = speed
             self.stop_all()
+
+    def set_user_gain(self, gain: float) -> None:
+        """Set UI volume multiplier (0.0..1.0) and update active voices live."""
+
+        clamped = max(0.0, min(1.0, float(gain)))
+        if abs(clamped - self.user_gain) <= 1e-9:
+            return
+        self.user_gain = clamped
+        for event, voice in list(self._active):
+            set_volume = getattr(voice, "set_volume", None)
+            if set_volume is not None:
+                set_volume(self._voice_gain(event, self._last_now))
 
     def set_muted(self, muted: bool) -> None:
         self.muted = bool(muted)

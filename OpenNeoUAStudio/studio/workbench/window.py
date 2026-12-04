@@ -174,6 +174,7 @@ class AssemblyWindow(
         self._snapshot_zoom_reference: float | None = None
         self._snapshot_view_action_state: dict[QAction, bool] | None = None
         self._skip_model_switch_warning = False
+        self._entity_sound = None
         self._bundle_targets: dict[str, tuple[Path, Path]] = {}
         # Last successfully written standalone BASE per owner.  Subsequent
         # Overwrite / Export Asset Family operations build on this verified
@@ -437,6 +438,7 @@ class AssemblyWindow(
             event.ignore()
             return
         self._cancel_live_transforms()
+        self._close_entity_sound()
         event.accept()
 
     # -- UI scaffolding --------------------------------------------------------
@@ -717,6 +719,7 @@ class AssemblyWindow(
             return
 
         self._cancel_live_transforms()
+        self._clear_entity_sound_context()
         for dialog in list(self._preview_windows):
             try:
                 dialog.close()
