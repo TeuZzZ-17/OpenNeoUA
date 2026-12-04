@@ -415,6 +415,12 @@ void NC_STACK_ypabact::Renew()
     ypabact_ResetDamagedFX(this);
     _regen_fx_next_time = 0;
     _drain_fx_next_time = 0;
+    _supportEscortCmdID = 0;
+    _supportMoving = false;
+    _supportHasAnchor = false;
+    _supportAnchor = vec3d(0.0, 0.0, 0.0);
+    _supportHoldRadius = 0.0f;
+    _supportWanderTime = 0;
     _energy_visual_state_time = -1;
     _energy_visual_state = UNIT_ENERGY_VISUAL_NONE;
     ClearActiveDebuff();

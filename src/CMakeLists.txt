@@ -202,6 +202,7 @@ set(SOURCES
     game/ypabact_ai.cpp
     game/ypabact_ai_combat.cpp
     game/ypabact_ai_targets.cpp
+    game/ypabact_ai_support.cpp
     game/ypabact_ai_path.cpp
     game/ypabact_user.cpp
     game/ypabact_physics.cpp

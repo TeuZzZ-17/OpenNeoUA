@@ -33,17 +33,15 @@
 !/Scripts/
 /Scripts/*
 !/Scripts/Startup.cfg
-!/Scripts/spectator_vehicle.cfg
+!/Scripts/Spectator_Vehicle.cfg
 !/Scripts/Buffs.cfg
 !/Scripts/Debuffs.cfg
 !/Scripts/Ground_Decals.cfg
-!/Scripts/Clouds.cfg
+!/Scripts/Fields.cfg
 !/Scripts/SuperItems.cfg
 !/Scripts/Graphic_Profiles/
 /Scripts/Graphic_Profiles/*
-!/Scripts/Graphic_Profiles/Super Classic 1995.cfg
 !/Scripts/Graphic_Profiles/OpenNeoUA.cfg
-!/Scripts/Graphic_Profiles/Classic 1998.cfg
 !/Scripts/FX_Profiles/
 /Scripts/FX_Profiles/*
 !/Scripts/FX_Profiles/*.cfg
@@ -79,39 +77,34 @@
 !/Graphics/
 !/Collisions/
 !/Filters/
-!/Database/
-!/Models/
-/Models/*
-!/Models/3ds/
-!/Models/Sector/
-!/Models/Base/
-/Models/Base/*
-!/Models/Base/New/
-
-# Lavoro in corso: texture con provenienza non verificata (derivate dall'aspetto di quelle originali).
-# Non pubblicare finche' non sono rifatte con pixel interamente nostri.
-/Models/Sector/Sulg_Power/Station/
 # Foglio icone OpenNeoUA: righe 2-5 derivate da sprite originali (ricolorazioni). Non pubblicare finche' non sono ridisegnate.
 /Graphics/UnitIcons/
-# Radar_Organ rimossa dal repo (scelta utente, 17/11/2026): resta solo su disco per il gioco locale.
-/Models/Base/New/Sulgogar/Sulg_Radar_Organ/
-# Stesse texture derivate: bloccate per nome ovunque finiscano (anche copie in altre cartelle).
+
+# ============================================================
+# MODELLI
+# Tutto pubblicato tranne originali rifiniti, alfa e sperimentali.
+# ============================================================
+
+!/Models/
+/Models/Base/Original_Refined/
+/Models/Base/Alpha_Models/
+/Models/Base/Experimental/
+# Le cartelle REMAP contengono copie dei remap originali del gioco.
+/Models/**/[Rr][Ee][Mm][Aa][Pp]/
+
+# Texture Sulg ricavate da FBAGGER/BODEN del Set3 originale: mai pubblicarle.
+# Le rigenera sul PC del giocatore OpenNeoUAStudio/tools/build_sulg_terrain_textures.py dal suo Set.BAS.
+# Bloccate per nome ovunque finiscano (anche copie in altre cartelle).
+/Models/Sector/Set3/Textures/
 [Ss][Gg][Gg][Rr][Nn][Dd].*
 [Ss][Gg][Ss][Kk][Ii][Nn].*
 [Ss][Gg][Tt][Oo][Rr][Nn].*
 [Ss][Gg][Aa][Ss][Hh]1.*
+[Ss][Gg][Mm][Ii][Xx].*
 [Ss][Gg][Tt][0-9][0-9][HhVv].*
 
-# Texture locali con palette del gioco incorporata o provenienza non verificata.
-/Models/Base/New/Sulgogar/Sulg_Spawner_Globe/Textures/**/[Ss][Gg][Cc][Oo][Rr][Ee].*
-/Models/Base/New/Sulgogar/Sulg_Spawner_Globe/Textures/**/[Ss][Gg][Pp].*
-/Models/Base/New/Sulgogar/Sulg_Spawner_Globe/Textures/**/[Ss][Gg][Vv][Aa][Pp].*
-/Models/Base/New/Sulgogar/Sulg_Spawner_Globe/Textures/**/[Ss][Ss][Cc][Hh][Ii][Tt].*
-/Models/Base/New/Sulgogar/Sulg_Spawner_Globe/Textures/**/[Ss][Ss][Dd][Ii][Mm].*
+# Provenienza non ancora verificata.
 /Models/Base/New/Sulgogar/Sulg_Spore_Mortar/Textures/**/[Ss][Mm][Gg][Ll][Oo][Ww].*
-/Models/Base/New/Sulgogar/Sulg_Venom_Missile/Textures/**/[Ss][Vv][Gg].*
-/Models/3ds/Textures/**/[Ss]moke.[Pp][Nn][Gg]
-/Models/3ds/Textures/**/[Ss]peck.[Pp][Nn][Gg]
 
 # ============================================================
 # FILE ROOT
@@ -150,7 +143,3 @@
 !/Mc2Res/
 /Mc2Res/*
 !/Mc2Res/Disk640.PNG
-
-# Local Set3 model textures. Keep derived game assets out of Git.
-/Models/Sector/Set3/Textures/
-/Models/Base/New/Sulgogar/Sulg_Spore_Mortar/Textures/Set3/SGSKIN.ILBM

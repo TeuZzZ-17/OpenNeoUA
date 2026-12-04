@@ -54,7 +54,7 @@ Each parameter is one line: marker, `name = value`, em dash, short description. 
 - [Bruch (Bruch.cfg)](#bruch-bruchcfg)
 - [Buffs (Buffs.cfg)](#buffs-buffscfg)
 - [Debuffs (Debuffs.cfg)](#debuffs-debuffscfg)
-- [Clouds (Clouds.cfg)](#clouds-cloudscfg)
+- [Fields (Fields.cfg)](#fields-fieldscfg)
 - [SuperItems (SuperItems.cfg)](#superitems-superitemscfg)
 - [Ground Decals (Ground_Decals.cfg)](#ground-decals-ground_decalscfg)
 - [Startup and Game Config (Startup.cfg)](#startup-and-game-config-startupcfg)
@@ -305,13 +305,13 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 Mobile Power turns a vehicle into an energy source for itself and nearby allies.
 
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `power = 130` — Amount of mobile energy generated for this vehicle and nearby allied units.
+- 🟢 `power = 100` — Mobile energy given to nearby allies (and drained from nearby enemies), on the same 0-255 scale as Building `power`: at the generator it works like a power station of the same value in the unit's sector, then it fades as set by `power_falloff`. Scaled by `game.powerstation_energy_multiplier` like every power source.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `power_radius = 2400` — Radius within which the vehicle supplies energy to itself and nearby allies.
+- 🟢 `power_radius_xyz = 1500|60|1500` — Size of the Power area, in the generator's own frame. `X` and `Z` are the half-axes of the horizontal ellipse where allies get energy (height does not matter). `Y` only shapes the Power Field: its column runs from the ground under the generator up to `Y` above it. `X` and `Z` must be greater than 0 and `Y` 0 or more; absent or invalid = no mobile Power.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `power_falloff = 1` — 1 reduces Power effect strength with distance; 0 keeps it uniform within power_radius.
+- 🟢 `power_falloff = 1` — 1 reduces Power effect strength with distance; 0 keeps it uniform within the power_radius_xyz ellipse.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `power_cloud_id = 3` — ID of the visual/audio Cloud associated with this Vehicle mobile Power. -1, absent or unknown ID = no Power Cloud.
+- 🟢 `power_field_id = 3` — ID of the visual/audio Field associated with this Vehicle mobile Power. The Field fills the power_radius_xyz volume, so its `spawn_radius_xyz` and `spawn_offset_xyz` are ignored. -1, absent or unknown ID = no Power Field.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `damaged_force_malus = -50%` — Force modifier while damaged. Example: -50% reduces force by 50%.
 ------------------------------------------------------------------------------------------------------------------------
@@ -488,6 +488,17 @@ A vehicle can expose up to four Weapon slots. Player and AI switching policies a
 ------------------------------------------------------------------------------------------------------------------------
 - 🔵 `job_reconnoitre = 6` — AI suitability score for scouting and reconnaissance.
 ------------------------------------------------------------------------------------------------------------------------
+- 🟢 `job_support = 6` — AI suitability score for the support role. Above 0 together with a live mobile power generator (its own `power` or a mounted `gun_type = power` module), an AI Host Station builds the unit only for support and it escorts allied squads instead of following normal orders. 0, absent, or no generator = classic behavior. Player units always keep classic behavior.
+------------------------------------------------------------------------------------------------------------------------
+
+Support role rules (AI Host Stations only):
+
+- The Host Station asks for one support unit per squad on its own land that has none, at the pace of the level's defence effort (`robo_ep_defense`); 0 = it never builds supports.
+- The support follows one squad (damaged squads first, then the nearest) and keeps its generator within half of the smaller `power_radius_xyz` X/Z axis from the squad centre.
+- It never enters enemy land: when the squad leaves own land it waits at the nearest own sector edge.
+- An armed support fights only enemies on own land near its squad; staying with the squad comes first.
+- With no squad to follow it waits around its Host Station, at the same distance and outside the station's hull, and does not engage.
+- If the generator is destroyed the unit becomes a normal unit and the Host Station can give it other jobs.
 
 AI fight affinities extend the broad flyer/tank targeting families to the newer model classes. When omitted, the legacy affinity is used.
 
@@ -538,7 +549,7 @@ Three-stage attack loop replacing the old sector/bact pairs: attack, retreat whe
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `gun_type = radar` — Rotates continuously through 360 degrees around its mount without pitching; it does not search or attack. Speed is `maxrot` in radians per second (a turn takes about 6.283 / maxrot seconds); zero, negative or non-finite stops it. `gun_*_angle` limits do not restrict the scan. `radar` still sets the visibility range.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `gun_type = power` — Compatible with power and power_radius. The gun does not attack but supplies energy to nearby units.
+- 🟢 `gun_type = power` — Compatible with power and power_radius_xyz. The gun does not attack but supplies energy to nearby units.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `gun_type = spawner` — Passive gun that uses the vehicle spawn settings. It is immobile unless `maxrot` is explicitly authored; only then does it rotate continuously around its mount. It does not aim or fire. With a valid spawn setup, it can show the world cooldown bar. When the spawner dies, every unit it spawned and that is still alive dies with it, with no exception (invulnerable, spawn-protected, or still spawning); their at-death spawns are cancelled.
 ------------------------------------------------------------------------------------------------------------------------
@@ -610,7 +621,7 @@ Universal Unit Guns extend the Host Station gun system so guns and functional mo
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `unit_act_gun = 0` — Selects the mounted gun being defined (0, 1, ...). Repeat the `unit_gun_*` lines for each gun.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `unit_gun_icon = Graphics/StatusIcons/mobile_flak.svg` — Optional Data-relative icon assigned to gun 0 and shown on the parent unit.
+- 🟢 `unit_gun_icon = Graphics/StatusIcons/mobile_flak.svg` — Optional Data-relative status icon shown on the parent unit for a mounted gun/module. After `unit_act_gun` it belongs to that gun; before any `unit_act_gun` it is the default for every gun without its own icon. The icon disappears when its gun/module is destroyed.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `unit_gun_pos_xyz = 0.0|-200.0|55.0` — Mounted gun local `X|Y|Z` position. Format: `x|y|z`.
 ------------------------------------------------------------------------------------------------------------------------
@@ -1960,14 +1971,14 @@ A unit can carry any number of different Debuffs at once and they never cancel o
 - 🟢 `end` — Ends the new_debuff profile.
 ------------------------------------------------------------------------------------------------------------------------
 
-## Clouds (Clouds.cfg)
+## Fields (Fields.cfg)
 
-Cloud profiles are reusable volumes of floating meshes defined with `new_cloud <id>` in scripts loaded by Startup.cfg (Clouds.cfg is the organizational file). Levels link them with `cloud_id`, SuperItems with `fallout_cloud_id` and mobile Power Vehicles with `power_cloud_id`. An absent or unknown link activates no Cloud.
+Field profiles are reusable volumes of floating meshes defined with `new_field <id>` in scripts loaded by Startup.cfg (Fields.cfg is the organizational file). Levels link them with `field_id`, SuperItems with `fallout_field_id` and mobile Power Vehicles with `power_field_id`. An absent or unknown link activates no Field.
 
 At least one of `vp`, `3ds` or `base` is required and `count` must be positive, otherwise the profile is ignored. `count` is capped at 512 and `loop_sound_volume` is clamped to 0-127. Reversed lifetimes are swapped; if neither is positive both become 1000 ms. A duplicate ID replaces the earlier profile.
 
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `new_cloud 1` — Reusable Cloud profile linked by its numeric ID.
+- 🟢 `new_field 1` — Reusable Field profile linked by its numeric ID.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `name = radiations` — Profile name; links use the numeric ID.
 ------------------------------------------------------------------------------------------------------------------------
@@ -1983,9 +1994,9 @@ At least one of `vp`, `3ds` or `base` is required and `count` must be positive, 
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `count = 135` — Number of 3DS meshes maintained within the configured player-centered spawn volume. Values above 512 are clamped to 512.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `spawn_radius_xyz = 1950|720|1950` — Random `X|Y|Z` spawn radius around the player/viewer. Format: `x|y|z`.
+- 🟢 `spawn_radius_xyz = 1950|720|1950` — Random `X|Y|Z` spawn radius around the player/viewer. Format: `x|y|z`. Ignored when the Field is a mobile Power aura (`power_radius_xyz` sets the volume).
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `spawn_offset_xyz = 0|260|0` — `X|Y|Z` offset of the spawn volume relative to the viewer. Format: `x|y|z`.
+- 🟢 `spawn_offset_xyz = 0|260|0` — `X|Y|Z` offset of the spawn volume relative to the viewer. Format: `x|y|z`. Ignored when the Field is a mobile Power aura.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `lifetime_minmax = 5000~9000` — Minimum and maximum mesh lifetime in milliseconds (format `min~max`).
 ------------------------------------------------------------------------------------------------------------------------
@@ -2015,7 +2026,7 @@ SuperItem profiles are defined with `new_superitem <id>` in scripts loaded by St
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `name = stoudson_nuclear` — Profile and bomb display name; underscores are displayed as spaces. Linking uses the numeric ID.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `fallout_cloud_id = 1` — ID of the Cloud activated after the SuperItem wave passes. -1, absent or unknown ID = no fallout Cloud.
+- 🟢 `fallout_field_id = 1` — ID of the Field activated after the SuperItem wave passes. -1, absent or unknown ID = no fallout Field.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `wave_vp = 283` — Legacy VP used for the expanding wave front; final fallback for wave_3ds/wave_base.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2232,7 +2243,7 @@ end
 OpenNeoUA uses .cfg files as the modern script/Game Config layout while retaining the original .scr entrypoints only where vanilla levels or data reference them.
 
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `Data/Scripts/Startup.cfg` — Canonical OpenNeoUA script entrypoint. The engine prefers this file and it loads Buffs, Debuffs, Ground_Decals, Clouds, SuperItems, Weapons, Buildings, Bruch and Vehicles. If it is absent, the engine falls back to the real vanilla Data/Scripts/Startup.scr.
+- 🟢 `Data/Scripts/Startup.cfg` — Canonical OpenNeoUA script entrypoint. The engine prefers this file and it loads Buffs, Debuffs, Ground_Decals, Fields, SuperItems, Weapons, Buildings, Bruch and Vehicles. If it is absent, the engine falls back to the real vanilla Data/Scripts/Startup.scr.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `Data/Scripts/Multiplayer.cfg` — Standard multiplayer Game Config. Loads Startup.cfg and directly contains the definitions/overrides formerly split across Net_bldg.scr, Net_robo.scr and Netrflak.scr.
 ------------------------------------------------------------------------------------------------------------------------
@@ -3288,7 +3299,7 @@ Level-side settings override broader defaults where explicitly documented. This 
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `superitem_id = 1` — ID of the new_superitem profile linked by the level begin_item block. -1, absent or unknown ID = vanilla SuperItem.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `cloud_id = 1` — ID of the new_cloud profile active in the level. -1, absent or unknown = no Cloud.
+- 🟢 `field_id = 1` — ID of the new_field profile active in the level. -1, absent or unknown = no Field.
 ------------------------------------------------------------------------------------------------------------------------
 - 🔵 `lua_script = level_intro.lua` — Optional per-level Lua script, loaded from Data/res/. If absent or unloadable, the level runs with vanilla behavior and no errors. Tutorial levels (EventLoopID 1..3) use lessonN.lua instead. The engine calls init(ts) on level start, update(ts, delta) on every game tick, and makesave() to persist a custom string into saves.
 ------------------------------------------------------------------------------------------------------------------------
@@ -3644,5 +3655,5 @@ OpenNeoUA Studio resolves Bruch IDs for entity and sector effect previews using 
 
 ### Levels
 
-- **Level Info:** Ambient sound, Clouds (with an animated map preview) and Briefing text edit `ambient_sound`, `cloud_id` and `begin_briefing_text`. Studio escapes a briefing line that is only `end`.
+- **Level Info:** Ambient sound, Fields (with an animated map preview) and Briefing text edit `ambient_sound`, `field_id` and `begin_briefing_text`. Studio escapes a briefing line that is only `end`.
 - **Locations tab:** red OpenNeoUA-only marker, polygon editing with the chosen map color, text color, Undo/Redo and an animated/audio preview.

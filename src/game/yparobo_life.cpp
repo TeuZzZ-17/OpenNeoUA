@@ -957,6 +957,7 @@ void NC_STACK_yparobo::Renew()
     _roboConqDelay = 0;
     _roboDangerDelay = 0;
     _roboExploreDelay = 0;
+    _roboSupportDelay = 0;
     _roboPositionDelay = 0;
     _roboBuildSpare = 0;
 

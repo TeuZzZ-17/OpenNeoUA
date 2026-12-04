@@ -180,7 +180,8 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
         {
             v2++;
 
-            int v8 = _world->TestVehicle(node->_vehicleID, arg->job, arg->tgt_bact);
+            int v8 = _world->TestVehicle(node->_vehicleID, arg->job, arg->tgt_bact,
+                                         node->GetLiveSupportGenerator() == nullptr);
 
             Common::Point tmp = _cellId.AbsDistance( node->_cellId );
             if ( tmp.x < 2 && tmp.y < 2 )
@@ -812,6 +813,47 @@ void NC_STACK_yparobo::buildRobo()
     {
         _roboVehicleDuty = 0;
     }
+}
+
+// One support unit for every squad on own land that has none yet. Paced by the level's
+// defence effort (robo_ep_defense): 0 = this Host Station never builds supports.
+void NC_STACK_yparobo::buildSupport(update_msg *arg)
+{
+    _roboSupportDelay -= arg->frameTime;
+    if ( _roboSupportDelay > 0 || !_roboEpDefense )
+        return;
+    _roboSupportDelay = _roboTimeScale * (100 - _roboEpDefense) / 100;
+
+    int squads = 0;
+    int supports = 0;
+    for (NC_STACK_ypabact *unit : _kidList)
+    {
+        if ( unit->_status == BACT_STATUS_DEAD || unit->_status == BACT_STATUS_BEAM ||
+             (unit->_status_flg & BACT_STFLAG_DEATH1) ||
+             unit->_bact_type == BACT_TYPES_GUN || unit->_bact_type == BACT_TYPES_MISSLE )
+            continue;
+        if ( unit->IsActiveSupportUnit() )
+            ++supports;
+        else if ( unit->_pSector && unit->_pSector->owner == _owner )
+            ++squads;
+    }
+    if ( supports >= squads )
+        return;
+
+    robo_loct1 loct;
+    loct.tgt_pos = _position;
+    loct.energ = 10;
+    loct.aggr = 60;
+    loct.forbidden = 0;
+    loct.want = 1024;
+    loct.good = 9;
+    loct.job = 7;
+    loct.tgType = BACT_TGT_TYPE_CELL;
+    loct.bad = 32;
+    loct.distance = 0;
+    loct.tgt_bact = nullptr;
+    loct.command_id = 0;
+    AllocForce(&loct);
 }
 
 void NC_STACK_yparobo::buildReconnoitre()

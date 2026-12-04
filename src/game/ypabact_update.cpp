@@ -224,6 +224,11 @@ void NC_STACK_ypabact::Update(update_msg *arg)
     }
 
     _tForm.Pos = GetBodyPosition();
+    // Carrier Genesis: a mounted gun collides on its real mount point but is drawn
+    // on the carrier's scaled one, so it grows together with the carrier.
+    if ( _isUnitGunChild && _parent && _parent != this &&
+         _parent->_status == BACT_STATUS_CREATE && (_status_flg & BACT_STFLAG_SCALE) )
+        _tForm.Pos = _parent->_position + (_tForm.Pos - _parent->_position) * _scale.x;
     if ( _heliLandingVisualOffsetY != 0.0f )
         _tForm.Pos.y += _heliLandingVisualOffsetY;
 

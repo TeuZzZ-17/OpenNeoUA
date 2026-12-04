@@ -1237,8 +1237,26 @@ void NC_STACK_base::GenerateMeshCoordsCache(GFX::TMesh *mesh)
         std::vector<tUtV> &cache = mesh->CoordsCache[i].Coords;
         cache.resize( mesh->Vertexes.size() );
 
+        // Bad data (polygon with more corners than the animation outline) must not crash:
+        // reuse the last outline point instead.
         for(uint32_t j = 0; j < cache.size(); ++j)
-            cache[j] = srcCoords.at( mesh->Vertexes[j].TexCoordId );
+        {
+            const size_t id = mesh->Vertexes[j].TexCoordId;
+            if ( id < srcCoords.size() )
+                cache[j] = srcCoords[id];
+            else
+            {
+                if ( !srcCoords.empty() )
+                    cache[j] = srcCoords.back();
+                static bool warned = false;
+                if ( !warned )
+                {
+                    warned = true;
+                    ypa_log_out("WARNING: animated texture outline has %u points but a polygon needs point %u; check the model's .ANM files.\n",
+                                 (unsigned)srcCoords.size(), (unsigned)id);
+                }
+            }
+        }
     }
 }
 

@@ -1053,6 +1053,13 @@ public:
 
     bool IsParentMyRobo() const;
 
+    // Support role (ypabact_ai_support.cpp): job_support > 0 with a live mobile power
+    // generator, owned by an AI Host Station. It escorts allied squads on own land.
+    NC_STACK_ypabact *GetLiveSupportGenerator();
+    bool IsActiveSupportUnit();
+    void UpdateSupportAI();
+    bool SupportAllowsEnemyTarget(NC_STACK_ypabact *enemy);
+
     void CopyWaypointsStuff(NC_STACK_ypabact *bact);
 
     World::RefBactList &GetKidList() { return _kidList; }
@@ -1239,6 +1246,12 @@ public:
     int32_t _particle_fx_emitter_id = 0;
     int32_t _regen_fx_next_time = 0;
     int32_t _drain_fx_next_time = 0;
+    uint32_t _supportEscortCmdID = 0;   // commander of the squad this support escorts
+    bool _supportMoving = false;        // hysteresis: closing in on the anchor
+    bool _supportHasAnchor = false;     // escorting a squad (false = waiting at the Host Station)
+    vec3d _supportAnchor;               // where the generator should stay
+    float _supportHoldRadius = 0.0f;    // half of the smaller power_radius_xyz X/Z axis
+    int32_t _supportWanderTime = 0;
     int32_t _energy_visual_state_time = -1;
     uint8_t _energy_visual_state = 0;
     float _damaged_force_malus;

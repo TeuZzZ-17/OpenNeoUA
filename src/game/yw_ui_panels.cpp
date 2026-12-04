@@ -666,6 +666,7 @@ void ypaworld_func64__sub7__sub2__sub1__sub0(NC_STACK_ypaworld *yw, CmdStream *c
             const int vsGun = jobMarkers(resolvedJob(World::VEHICLE_COMBAT_CLASS_GUN, v4->job_fighthelicopter));
             const int capture = jobMarkers(v4->job_conquer);
             const int recon = jobMarkers(v4->job_reconnoitre);
+            const int support = jobMarkers(v4->job_support);
             const bool hasFineJobs =
                 v4->job_fightplane_defined || v4->job_fightcruiser_defined ||
                 v4->job_fightglider_defined ||
@@ -678,7 +679,7 @@ void ypaworld_func64__sub7__sub2__sub1__sub0(NC_STACK_ypaworld *yw, CmdStream *c
             // Legacy-only Vehicle data keeps the original six-row layout
             // exactly. As soon as any fine job is authored, expose the extended
             // twelve-row class view (six additional specific combat classes).
-            int v30 = -(yw->_downScreenBorder + (hasFineJobs ? 13 : 7) * yw->_fontH);
+            int v30 = -(yw->_downScreenBorder + (hasFineJobs ? 14 : 7) * yw->_fontH);
 
             const SDL_Color factionTextColor = yw_GetFactionUiTextColor(yw);
             FontUA::set_txtColor(cur, factionTextColor.r,
@@ -712,6 +713,13 @@ void ypaworld_func64__sub7__sub2__sub1__sub0(NC_STACK_ypaworld *yw, CmdStream *c
             sub_449970(yw, cur, v29_4, v30, Locale::Text::Advanced(Locale::ADV_CAPTURE), capture, v6);
             v30 += yw->_fontH;
             sub_449970(yw, cur, v29_4, v30, Locale::Text::Advanced(Locale::ADV_RECON), recon, v6);
+
+            // Extended view only: the legacy six-row layout stays untouched.
+            if ( hasFineJobs )
+            {
+                v30 += yw->_fontH;
+                sub_449970(yw, cur, v29_4, v30, Locale::Text::OpenUA(Locale::OUA_SUPPORT), support, v6);
+            }
         }
     }
 }

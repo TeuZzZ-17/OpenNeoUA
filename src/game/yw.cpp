@@ -314,7 +314,7 @@ size_t NC_STACK_ypaworld::Deinit()
     _debuffProfiles.clear();
     _decalProfiles.clear();
     _superItemDefs.clear();
-    _cloudProfiles.clear();
+    _fieldProfiles.clear();
     _debugBlastRings.clear();
     ClearProceduralEnergyFX();
     ClearGroundDecals();

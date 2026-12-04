@@ -228,6 +228,10 @@ void NC_STACK_yparobo::AI_doWish(update_msg *arg)
         break;
     }
 
+    // Support has the lowest priority: only when no other vehicle wish took the dock.
+    if ( !_roboVehicleDuty && !(_roboState & ROBOSTATE_DOCKINUSE) )
+        buildSupport(arg);
+
     switch (_roboVehicleDuty)
     {
     case ROBOSTATE_BUILDCONQUER:

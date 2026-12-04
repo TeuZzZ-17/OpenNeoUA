@@ -131,20 +131,20 @@ void NC_STACK_ypaworld::InitSuperItems()
         _superItemSoundCarriers[i].reset(new TSndCarrier());
         _superItemWaveSoundCarriers[i].reset(new TSndCarrier());
 
-        if ( profile.fallout_cloud_id >= 0 )
+        if ( profile.fallout_field_id >= 0 )
         {
             World::TAtmosphericFXProfile falloutProfile;
-            if ( FindCloudProfile(profile.fallout_cloud_id, falloutProfile) )
+            if ( FindFieldProfile(profile.fallout_field_id, falloutProfile) )
             {
                 _superItemFalloutAtmosphericFXProfiles[i] = std::move(falloutProfile);
                 _superItemFalloutSoundCarriers[i].reset(new TSndCarrier());
-                ypa_log_out("OpenNeoUA: SuperItem #%u loaded fallout cloud %d.\n",
-                            (unsigned)i, profile.fallout_cloud_id);
+                ypa_log_out("OpenNeoUA: SuperItem #%u loaded fallout field %d.\n",
+                            (unsigned)i, profile.fallout_field_id);
             }
             else
             {
-                ypa_log_out("WARNING: SuperItem #%u fallout cloud %d is unavailable; fallout visuals disabled for this bomb.\n",
-                            (unsigned)i, profile.fallout_cloud_id);
+                ypa_log_out("WARNING: SuperItem #%u fallout field %d is unavailable; fallout visuals disabled for this bomb.\n",
+                            (unsigned)i, profile.fallout_field_id);
             }
         }
     }

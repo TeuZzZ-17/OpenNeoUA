@@ -632,7 +632,10 @@ void StatusIconCollectMountedUnitGunIcons(const std::vector<World::TRoboGun> &gu
 {
     for (const World::TRoboGun &gun : guns)
     {
-        if ( gun.robo_gun_type <= 0 )
+        // A module's icon lives only as long as the module: Die() clears gun_obj.
+        if ( gun.robo_gun_type <= 0 || !gun.gun_obj ||
+             (gun.gun_obj->_status_flg & (BACT_STFLAG_DEATH1 | BACT_STFLAG_DEATH2)) ||
+             gun.gun_obj->_status == BACT_STATUS_DEAD )
             continue;
 
         if ( !gun.icon.empty() )

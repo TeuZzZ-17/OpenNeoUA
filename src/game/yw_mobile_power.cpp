@@ -131,7 +131,18 @@ bool yw_IsValidMobilePowerGenerator(NC_STACK_ypaworld *yw, NC_STACK_ypabact *uni
     }
 
     const World::TVhclProto &proto = *yw->FindVhclProto(unit->GetRuntimeVehicleID());
-    return proto.power > 0 && proto.power_radius > 0.0;
+    return proto.power > 0 && proto.power_radius_xyz.x > 0.0 && proto.power_radius_xyz.z > 0.0;
+}
+
+// Distance of a world-axis offset inside the generator's X/Z ellipse: 1 = on the edge.
+// Gameplay and FX share it, so the crosses always fill exactly the healing area.
+static float yw_MobilePowerEllipseDistance(const NC_STACK_ypabact *generator,
+                                           const vec3d &radius, const vec3d &worldOffset)
+{
+    const vec3d local = generator->_rotation.Transform(worldOffset);
+    const double nx = local.x / radius.x;
+    const double nz = local.z / radius.z;
+    return (float)sqrt(nx * nx + nz * nz);
 }
 
 bool NC_STACK_ypaworld::IsValidMobilePowerGenerator(NC_STACK_ypabact *unit)
@@ -169,7 +180,7 @@ void NC_STACK_ypaworld::UpdateMobilePowerFX()
     std::map<int32_t, int32_t> activeCounts;
     std::map<int32_t, NC_STACK_ypabact *> generators;
     std::map<int32_t, const World::TAtmosphericFXProfile *> profiles;
-    std::map<int32_t, float> radii;
+    std::map<int32_t, vec3d> radii;
 
     // Match the mechanical Mobile Power traversal exactly: mounted power
     // modules live in _kidList and must be visible to the FX system too.
@@ -195,16 +206,16 @@ void NC_STACK_ypaworld::UpdateMobilePowerFX()
                               ? generator->_mimic_disguise_vehicleID
                               : generator->_vehicleID;
         const World::TVhclProto &proto = _vhclProtos[protoId];
-        if ( proto.power_cloud_id < 0 )
+        if ( proto.power_field_id < 0 )
             continue;
 
-        auto cacheIt = _mobilePowerFXProfileCache.find(proto.power_cloud_id);
+        auto cacheIt = _mobilePowerFXProfileCache.find(proto.power_field_id);
         if ( cacheIt == _mobilePowerFXProfileCache.end() )
         {
             World::TAtmosphericFXProfile parsed;
-            if ( !FindCloudProfile(proto.power_cloud_id, parsed) )
+            if ( !FindFieldProfile(proto.power_field_id, parsed) )
                 parsed = World::TAtmosphericFXProfile();
-            cacheIt = _mobilePowerFXProfileCache.emplace(proto.power_cloud_id,
+            cacheIt = _mobilePowerFXProfileCache.emplace(proto.power_field_id,
                                                           std::move(parsed)).first;
         }
 
@@ -214,7 +225,7 @@ void NC_STACK_ypaworld::UpdateMobilePowerFX()
         const int32_t gid = generator->_gid;
         generators[gid] = generator;
         profiles[gid] = &cacheIt->second;
-        radii[gid] = proto.power_radius;
+        radii[gid] = proto.power_radius_xyz;
     }
 
     for (auto it = _transientVPs.begin(); it != _transientVPs.end(); )
@@ -234,10 +245,9 @@ void NC_STACK_ypaworld::UpdateMobilePowerFX()
             continue;
         }
 
-        const float radius = radiusIt->second;
-        const double dx = it->followLocalOffset.x;
-        const double dz = it->followLocalOffset.z;
-        if ( dx * dx + dz * dz > (double)radius * (double)radius )
+        const vec3d &offset = it->followLocalOffset;
+        if ( yw_MobilePowerEllipseDistance(genIt->second, radiusIt->second,
+                                           vec3d(offset.x, 0.0, offset.z)) > 1.0f )
         {
             it = _transientVPs.erase(it);
             continue;
@@ -252,16 +262,33 @@ void NC_STACK_ypaworld::UpdateMobilePowerFX()
         const int32_t gid = entry.first;
         NC_STACK_ypabact *generator = entry.second;
         const World::TAtmosphericFXProfile &profile = *profiles[gid];
-        const float radius = radii[gid];
+        const vec3d radius = radii[gid];
 
         int32_t spawnNeeded = profile.count - activeCounts[gid];
+
+        // power_radius_xyz owns the whole volume: the Field's spawn radius and offset are
+        // ignored. The column runs from the ground under the generator up to Y above it
+        // (y grows downwards), so it works the same for an airship and a ground unit.
+        double groundDepth = 0.0;
+        if ( spawnNeeded > 0 )
+        {
+            ypaworld_arg136 ray;
+            ray.stPos = vec3d(generator->_position.x, -50000.0, generator->_position.z);
+            ray.vect = vec3d::OY(100000.0);
+            ray.flags = 0;
+            ypaworld_func136(&ray);
+            if ( ray.isect && ray.isectPos.y > generator->_position.y )
+                groundDepth = ray.isectPos.y - generator->_position.y;
+        }
+        const double columnMid = (groundDepth - radius.y) * 0.5;
+        const double columnHalf = (groundDepth + radius.y) * 0.5;
+
         for (int32_t i = 0; i < spawnNeeded; ++i)
         {
-            vec3d local = yw_RandomPointInDisk(radius);
-            // Mobile Power owns the X/Z domain. Profile X/Z radius and offsets
-            // are intentionally ignored so power_radius remains the single
-            // source of truth for both mechanics and visuals.
-            local.y = profile.spawn_offset.y + yw_RandomFloatSigned(profile.spawn_radius.y);
+            const vec3d disk = yw_RandomPointInDisk(1.0f);
+            vec3d local = generator->_rotation.Transpose().Transform(
+                vec3d(disk.x * radius.x, 0.0, disk.z * radius.z));
+            local.y = columnMid + yw_RandomFloatSigned((float)columnHalf);
 
             vec3d velocity = profile.velocity;
             velocity.x += yw_RandomFloatSigned(profile.velocity_random.x);
@@ -308,7 +335,7 @@ void NC_STACK_ypaworld::UpdateMobilePowerFX()
                 carrier.Position = generator->_position;
                 carrier.Vector = vec3d(0.0, 0.0, 0.0);
                 if ( !carrier.Sounds.empty() )
-                    carrier.Sounds[0].ZoneRadius = radius;
+                    carrier.Sounds[0].ZoneRadius = std::max(radius.x, radius.z);
                 SFXEngine::SFXe.UpdateSoundCarrier(&carrier);
             }
         }
@@ -347,16 +374,15 @@ void yw_AddMobilePowerInfluenceFromGenerator(NC_STACK_ypaworld *yw,
     {
         const World::TVhclProto &proto = yw->_vhclProtos[generator->GetRuntimeVehicleID()];
 
-        float dx = target->_position.x - generator->_position.x;
-        float dz = target->_position.z - generator->_position.z;
-        float distSq = dx * dx + dz * dz;
-        float radiusSq = proto.power_radius * proto.power_radius;
+        // Height does not matter for gameplay: only the X/Z ellipse.
+        vec3d delta = target->_position - generator->_position;
+        delta.y = 0.0;
+        const float dist = yw_MobilePowerEllipseDistance(generator, proto.power_radius_xyz, delta);
 
-        if ( distSq <= radiusSq )
+        if ( dist <= 1.0f )
         {
-            const float dist = sqrt(distSq);
             const float factor = proto.power_falloff
-                ? World::ComputeSpatialFalloff(dist, proto.power_radius)
+                ? World::ComputeSpatialFalloff(dist, 1.0f)
                 : 1.0f;
 
             int addPower = (int)(proto.power * factor + 0.5f);

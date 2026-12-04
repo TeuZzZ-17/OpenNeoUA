@@ -173,7 +173,7 @@ public:
     virtual int Handle(ScriptParser::Parser &parser, const std::string &p1, const std::string &p2) override;
     virtual bool IsScope(ScriptParser::Parser &parser, const std::string &word, const std::string &opt) override;
 protected:
-    // Validates the block that just ended (new_cloud) and stores it.
+    // Validates the block that just ended (new_field) and stores it.
     void Finish();
 
     std::map<int32_t, TAtmosphericFXProfile> &_profiles;

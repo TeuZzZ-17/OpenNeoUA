@@ -82,7 +82,7 @@ bool LevelDataParser::IsScope(ScriptParser::Parser &parser, const std::string &w
     _o._levelUnitLimitType = _o._defaultUnitLimitType;
     _o._levelUnitLimitArg = _o._defaultUnitLimitArg;
     _o._luaScriptName = "";
-    _m.CloudId = -1;
+    _m.FieldId = -1;
     return true;
 }
 
@@ -200,10 +200,10 @@ int LevelDataParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         // Whole line: p2 stops at the first space, which would cut "santa maria.wav" to "santa".
         _m.AmbientSoundStr = parser.FullLineValue();
     }
-    else if ( !StriCmp(p1, "cloud_id") )
+    else if ( !StriCmp(p1, "field_id") )
     {
         const long value = parser.stol(p2, nullptr, 0);
-        _m.CloudId = value >= 0 && value <= std::numeric_limits<int32_t>::max()
+        _m.FieldId = value >= 0 && value <= std::numeric_limits<int32_t>::max()
             ? (int32_t)value
             : -1;
     }

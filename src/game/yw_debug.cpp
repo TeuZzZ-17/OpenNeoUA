@@ -834,8 +834,10 @@ void NC_STACK_ypaworld::debug_draw_coll_spheres()
 
     // Single horizontal (XZ) ground ring. Used for large gameplay range radii so the
     // screen does not get cluttered with full wire spheres for every effect.
-    auto drawFlatRing = [&](const vec3d &center, float radius, uint8_t r, uint8_t g, uint8_t b) {
-        if (radius < 0.01f)
+    // basis maps local X/Z to world (identity = axis-aligned circle).
+    auto drawFlatEllipse = [&](const vec3d &center, const mat3x3 &basis, float rx, float rz,
+                               uint8_t r, uint8_t g, uint8_t b) {
+        if (rx < 0.01f || rz < 0.01f)
             return;
 
         int px0 = 0, py0 = 0;
@@ -843,7 +845,7 @@ void NC_STACK_ypaworld::debug_draw_coll_spheres()
         for (int i = 0; i <= SEGS; i++)
         {
             float a = 2.0f * M_PI * i / SEGS;
-            vec3d p = center + vec3d(cosf(a) * radius, 0.0, sinf(a) * radius);
+            vec3d p = center + basis.Transform(vec3d(cosf(a) * rx, 0.0, sinf(a) * rz));
             int sx = 0, sy = 0;
             if (project(p, sx, sy))
             {
@@ -858,6 +860,10 @@ void NC_STACK_ypaworld::debug_draw_coll_spheres()
                 hasPrev = false;
             }
         }
+    };
+
+    auto drawFlatRing = [&](const vec3d &center, float radius, uint8_t r, uint8_t g, uint8_t b) {
+        drawFlatEllipse(center, mat3x3::Ident(), radius, radius, r, g, b);
     };
 
     auto drawBeamTube = [&](const vec3d &start, const vec3d &end, float radius, uint8_t r, uint8_t g, uint8_t b) {
@@ -1066,15 +1072,12 @@ void NC_STACK_ypaworld::debug_draw_coll_spheres()
         // --- GAMEPLAY RANGE RADII (single horizontal ring, distinct colors) ---
         // Drawn flat to keep the overlay readable. Each only appears if its value is set.
 
-        // Blue = power_radius (mobile/static power influence). Read from the vehicle proto.
-        if ( unit->_bact_type != BACT_TYPES_MISSLE &&
-             unit->_bact_type != BACT_TYPES_ROBO &&
-             unit->_bact_type != BACT_TYPES_GUN &&
-             FindVhclProto(unit->GetRuntimeVehicleID()) )
+        // Blue = power_radius_xyz X/Z ellipse of a live mobile power generator.
+        if ( IsValidMobilePowerGenerator(unit) )
         {
             const World::TVhclProto &proto = *FindVhclProto(unit->GetRuntimeVehicleID());
-            if ( proto.power > 0 && proto.power_radius > 0.01f )
-                drawFlatRing(pos, proto.power_radius, 60, 120, 230);
+            drawFlatEllipse(pos, unit->_rotation.Transpose(), proto.power_radius_xyz.x,
+                            proto.power_radius_xyz.z, 60, 120, 230);
         }
 
         // Yellow = spawn trigger radius.

@@ -1620,12 +1620,22 @@ std::string externalVariantTextureFolder()
 }
 }
 
-std::string IFFile::ExternalAnimationVariantKey()
+std::string IFFile::ExternalAnimationVariantKey(const std::string &filename)
 {
     const std::string textures = externalVariantTextureFolder();
-    if (textures.empty())
+    if (!textures.empty())
+        return textures + "/Set" + std::to_string(currentResourceSetId());
+
+    // A loose animation beside the BASE belongs to that model only: two models may ship
+    // different files with the same name (Genesis GNS<poly>.ANM), so key it by folder.
+    if (g_externalBaseResourceRoots.empty())
         return {};
-    return textures + "/Set" + std::to_string(currentResourceSetId());
+    const std::string &root = g_externalBaseResourceRoots.back();
+    const std::string lowerName = setLooseLower(setLooseFileName(setLooseNormalizeSlashes(filename)));
+    const ExternalBaseDirIndex &index = getExternalBaseDirIndex(root);
+    if (index.byRelPathLower.count(lowerName) || index.byRelPathLower.count("textures/" + lowerName))
+        return root;
+    return {};
 }
 
 namespace

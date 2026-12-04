@@ -707,19 +707,32 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     {
         _vhcl->power = ClampSectorPower(parser.stol(p2, nullptr, 0));
     }
-    else if ( !StriCmp(p1, "power_radius") )
+    else if ( !StriCmp(p1, "power_radius_xyz") )
     {
-        float radius = parser.stof(p2, 0);
-        _vhcl->power_radius = radius > 0.0 ? radius : 0.0;
+        // X and Z must be positive, Y may be 0; anything invalid switches the generator off.
+        _vhcl->power_radius_xyz = vec3d(0.0, 0.0, 0.0);
+        std::string axis[3];
+        if ( ReadTuple(p1, p2, 3, axis) )
+        {
+            const float nan = std::numeric_limits<float>::quiet_NaN();
+            const float rx = ParseFiniteFloatOrFallback(parser, axis[0], nan);
+            const float ry = ParseFiniteFloatOrFallback(parser, axis[1], nan);
+            const float rz = ParseFiniteFloatOrFallback(parser, axis[2], nan);
+            if ( std::isfinite(rx) && std::isfinite(ry) && std::isfinite(rz) &&
+                 rx > 0.0f && ry >= 0.0f && rz > 0.0f )
+                _vhcl->power_radius_xyz = vec3d(rx, ry, rz);
+            else
+                ypa_log_out("WARNING: invalid power_radius_xyz '%s': mobile power disabled.\n", p2.c_str());
+        }
     }
     else if ( !StriCmp(p1, "power_falloff") )
     {
         _vhcl->power_falloff = StrGetBool(p2) ? 1 : 0;
     }
-    else if ( !StriCmp(p1, "power_cloud_id") )
+    else if ( !StriCmp(p1, "power_field_id") )
     {
         const long value = parser.stol(p2, nullptr, 0);
-        _vhcl->power_cloud_id = value >= 0 && value <= std::numeric_limits<int32_t>::max()
+        _vhcl->power_field_id = value >= 0 && value <= std::numeric_limits<int32_t>::max()
             ? (int32_t)value
             : -1;
     }
@@ -1452,6 +1465,10 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         _vhcl->job_conquer = parser.stoi(p2);
         _vhcl->job_conquer_defined = true;
     }
+    else if ( !StriCmp(p1, "job_support") )
+    {
+        _vhcl->job_support = parser.stoi(p2);
+    }
     else if ( !StriCmp(p1, "gun_side_angle") )
     {
         _vhcl->initParams.Add(NC_STACK_ypagun::GUN_ATT_SIDEANGLE, (int32_t)parser.stol(p2, nullptr, 0));
@@ -1937,9 +1954,9 @@ bool VhclProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &w
         _vhcl->particle_fx = TParticleFXConfig();
         _vhcl->unit_gun_icon.clear();
         _vhcl->power = 0;
-        _vhcl->power_radius = 0.0;
+        _vhcl->power_radius_xyz = vec3d(0.0, 0.0, 0.0);
         _vhcl->power_falloff = 1;
-        _vhcl->power_cloud_id = -1;
+        _vhcl->power_field_id = -1;
         _vhcl->spy_ui_radius = 0.0f;
         _vhcl->zoom_steps = -1;
         _vhcl->damaged_force_malus = 0.0;
@@ -2027,6 +2044,7 @@ bool VhclProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &w
         _vhcl->job_fighttank = 0;
         _vhcl->job_reconnoitre = 0;
         _vhcl->job_conquer = 0;
+        _vhcl->job_support = 0;
 
         for (auto &x : _vhcl->sndFX)
             InitSoundFXDefaults(x, 120);

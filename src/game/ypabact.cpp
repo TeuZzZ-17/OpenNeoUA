@@ -1114,7 +1114,8 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
         }
 
         // A mounted gun is born with its carrier: while the carrier is in Genesis the gun
-        // shares its remaining time and scale and sits on the scaled mount point.
+        // shares its remaining time and scale. Its body (collision) stays on the real mount
+        // point like the carrier's full-size shape; only the drawing uses the scaled one (Update).
         const bool carrierGenesis = _status == BACT_STATUS_CREATE && gunObj->_status == BACT_STATUS_CREATE;
         if ( carrierGenesis )
         {
@@ -1126,7 +1127,7 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
         }
 
         bact_arg80 posArg;
-        posArg.pos = _position + _rotation.Transpose().Transform(carrierGenesis ? gun.pos * _scale.x : gun.pos);
+        posArg.pos = _position + _rotation.Transpose().Transform(gun.pos);
         posArg.field_C = 4;
 
         gunObj->_owner = _owner;
