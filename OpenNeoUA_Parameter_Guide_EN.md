@@ -2257,6 +2257,10 @@ OpenNeoUA uses .cfg files as the modern script/Game Config layout while retainin
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `Data/Scripts/Inet_ypa.scr` — Vanilla Internet multiplayer compatibility entrypoint that forwards to Multiplayer_Internet.cfg.
 ------------------------------------------------------------------------------------------------------------------------
+- 🟢 `OpenNeoUA` / `OpenNeoUA.exe` (Launcher CLI) — Launches the classic Launcher UI by default. Supports `--play` (starts `bin/OpenNeoUA_Engine` immediately), `--studio` (opens OpenNeoUA Studio with `ONUA_DATA` set), `--data <folder>` (selects and remembers the `Data` folder), `--version` (prints the `VERSION` file), and `--help`.
+------------------------------------------------------------------------------------------------------------------------
+- 🟢 `bin/OpenNeoUA_Engine` (Startup path flags) — Accepts `--gamedir <folder>` (sets the working directory to the game root) and `--data <folder>` (resolves the parent game root when pointing at `Data/`). When launched directly from `bin/` with no flags, automatically steps up to `..` if `../Data/OpenNeoUA.ini` exists.
+------------------------------------------------------------------------------------------------------------------------
 
 ## OpenNeoUA.ini
 
@@ -3656,3 +3660,4 @@ OpenNeoUA Studio resolves Bruch IDs for entity and sector effect previews using 
 
 - **Level Info:** Ambient sound, Fields (with an animated map preview) and Briefing text edit `ambient_sound`, `field_id` and `begin_briefing_text`. Studio escapes a briefing line that is only `end`.
 - **Locations tab:** red OpenNeoUA-only marker, polygon editing with the chosen map color, text color, Undo/Redo and an animated/audio preview.
+- **Launcher integration (`ONUA_DATA`):** when started from the OpenNeoUA Launcher (or with `ONUA_DATA` set), Studio opens that `Data` folder automatically ahead of the remembered installation, falling back to `../Data` next to `OpenNeoUAStudio/` when no installation is saved.

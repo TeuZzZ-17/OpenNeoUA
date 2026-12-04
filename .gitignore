@@ -1,100 +1,146 @@
 # ============================================================
-# IGNORA TUTTO DI DEFAULT
+# IGNORE EVERYTHING BY DEFAULT (WHITELIST REPOSITORY)
 # ============================================================
 
 /*
 
 # ============================================================
+# ROOT FILES
+# ============================================================
+
+!/.gitignore
+!/README.md
+!/License.txt
+!/OpenNeoUA_Parameter_Guide_EN.md
+!/VERSION
+!/build_openneoua.sh
+!/OpenNeoUA_Tools.bat
+
+# ============================================================
+# OPENNEOUA STUDIO
+# ============================================================
+
+!/OpenNeoUAStudio/
+/OpenNeoUAStudio/build/
+/OpenNeoUAStudio/dist/
+/OpenNeoUAStudio/work/
+/OpenNeoUAStudio/docs/
+/OpenNeoUAStudio/.pytest_cache/
+/OpenNeoUAStudio/.pytest-tmp/
+/OpenNeoUAStudio/.ruff_cache/
+/OpenNeoUAStudio/.venv/
+/OpenNeoUAStudio/.codex/
+/OpenNeoUAStudio/AGENTS.md
+/OpenNeoUAStudio/ARCHITECTURE.md
+/OpenNeoUAStudio/desktop.ini
+/OpenNeoUAStudio/studio_mcp/swatches.png
+/OpenNeoUAStudio/**/__pycache__/
+/OpenNeoUAStudio/**/*.py[cod]
+/OpenNeoUAStudio/**/*.pyo
+/OpenNeoUAStudio/**/*.log
+/OpenNeoUAStudio/**/*.exe
+/OpenNeoUAStudio/**/*.exe.bak
+/OpenNeoUAStudio/**/*.exe.new
+
+# ============================================================
+# DATA ROOT
+# ============================================================
+
+!/Data/
+/Data/*
+
+# ============================================================
 # WIRELESS
 # ============================================================
 
-!/Wireless/
-/Wireless/*
-!/Wireless/New/
+!/Data/Wireless/
+/Data/Wireless/*
+!/Data/Wireless/New/
 
 # ============================================================
 # SOUNDS
 # ============================================================
 
-!/Sounds/
-/Sounds/*
-!/Sounds/New/
-!/Sounds/Ambient/
-!/Sounds/Speech/
-/Sounds/Speech/*
-!/Sounds/Speech/Voicepacks/
-/Sounds/Speech/Voicepacks/*
-!/Sounds/Speech/Voicepacks/UserCreated/
+!/Data/Sounds/
+/Data/Sounds/*
+!/Data/Sounds/New/
+!/Data/Sounds/Ambient/
+!/Data/Sounds/Speech/
+/Data/Sounds/Speech/*
+!/Data/Sounds/Speech/Voicepacks/
+/Data/Sounds/Speech/Voicepacks/*
+!/Data/Sounds/Speech/Voicepacks/UserCreated/
 
 # ============================================================
 # SCRIPTS
 # ============================================================
 
-!/Scripts/
-/Scripts/*
-!/Scripts/Startup.cfg
-!/Scripts/Spectator_Vehicle.cfg
-!/Scripts/Buffs.cfg
-!/Scripts/Debuffs.cfg
-!/Scripts/Ground_Decals.cfg
-!/Scripts/Fields.cfg
-!/Scripts/SuperItems.cfg
-!/Scripts/Graphic_Profiles/
-/Scripts/Graphic_Profiles/*
-!/Scripts/Graphic_Profiles/OpenNeoUA.cfg
-!/Scripts/FX_Profiles/
-/Scripts/FX_Profiles/*
-!/Scripts/FX_Profiles/*.cfg
+!/Data/Scripts/
+/Data/Scripts/*
+!/Data/Scripts/Startup.cfg
+!/Data/Scripts/Spectator_Vehicle.cfg
+!/Data/Scripts/Buffs.cfg
+!/Data/Scripts/Debuffs.cfg
+!/Data/Scripts/Ground_Decals.cfg
+!/Data/Scripts/Fields.cfg
+!/Data/Scripts/SuperItems.cfg
+!/Data/Scripts/Graphic_Profiles/
+/Data/Scripts/Graphic_Profiles/*
+!/Data/Scripts/Graphic_Profiles/OpenNeoUA.cfg
+!/Data/Scripts/FX_Profiles/
+/Data/Scripts/FX_Profiles/*
+!/Data/Scripts/FX_Profiles/*.cfg
 
 # ============================================================
 # LOCALE
 # ============================================================
 
-!/Locale/
-/Locale/*
-!/Locale/OpenNeoUA.lng
+!/Data/Locale/
+/Data/Locale/*
+!/Data/Locale/OpenNeoUA.lng
 
 # ============================================================
 # ENV
 # ============================================================
 
-!/Env/
-/Env/*
-!/Env/Diagnostics/
-/Env/Diagnostics/*
-!/Env/menu_font.txt
-!/Env/visual_filter.txt
-!/Env/visual_filter_strength.txt
+!/Data/Env/
+/Data/Env/*
+!/Data/Env/Diagnostics/
+/Data/Env/Diagnostics/*
+!/Data/Env/menu_font.txt
+!/Data/Env/visual_filter.txt
+!/Data/Env/visual_filter_strength.txt
 
 # ============================================================
-# CARTELLE INTERAMENTE VERSIONATE
+# ENGINE SOURCE AND DATA FOLDERS
 # ============================================================
 
-!/src/
-!/svg/
-!/Res/
-/Res/Cursors/Classic/
-!/Graphics/
-!/Collisions/
-!/Filters/
-# Foglio icone OpenNeoUA: righe 2-5 derivate da sprite originali (ricolorazioni). Non pubblicare finche' non sono ridisegnate.
-/Graphics/UnitIcons/
+!/Data/src/
+/Data/src/**/__pycache__/
+/Data/src/**/*.py[cod]
+!/Data/svg/
+!/Data/Res/
+/Data/Res/Cursors/Classic/
+!/Data/Graphics/
+!/Data/Collisions/
+!/Data/Filters/
+# OpenNeoUA icon sheet: rows 2-5 derived from original sprites (recolored). Keep out until redrawn.
+/Data/Graphics/UnitIcons/
 
 # ============================================================
-# MODELLI
-# Tutto pubblicato tranne originali rifiniti, alfa e sperimentali.
+# MODELS
+# Everything published except refined originals, alpha and experimental.
 # ============================================================
 
-!/Models/
-/Models/Base/Original_Refined/
-/Models/Base/Alpha_Models/
-/Models/Base/Experimental/
-# Le cartelle REMAP contengono copie dei remap originali del gioco.
-/Models/**/[Rr][Ee][Mm][Aa][Pp]/
+!/Data/Models/
+/Data/Models/Base/Original_Refined/
+/Data/Models/Base/Alpha_Models/
+/Data/Models/Base/Experimental/
+# REMAP folders hold copies of original game remaps.
+/Data/Models/**/[Rr][Ee][Mm][Aa][Pp]/
 
-# Texture Sulg ricavate da FBAGGER/BODEN del Set3 originale: mai pubblicarle.
-# Bloccate per nome ovunque finiscano (anche copie in altre cartelle).
-/Models/Sector/Set3/Textures/
+# Sulg textures derived from original Set3 FBAGGER/BODEN: never publish.
+/Data/Models/Sector/Set3/Textures/
 [Ss][Gg][Gg][Rr][Nn][Dd].*
 [Ss][Gg][Ss][Kk][Ii][Nn].*
 [Ss][Gg][Tt][Oo][Rr][Nn].*
@@ -102,43 +148,37 @@
 [Ss][Gg][Mm][Ii][Xx].*
 [Ss][Gg][Tt][0-9][0-9][HhVv].*
 
-# Provenienza non ancora verificata.
-/Models/Base/New/Sulgogar/Sulg_Spore_Mortar/Textures/**/[Ss][Mm][Gg][Ll][Oo][Ww].*
+# Unverified provenance.
+/Data/Models/Base/New/Sulgogar/Sulg_Spore_Mortar/Textures/**/[Ss][Mm][Gg][Ll][Oo][Ww].*
 
 # ============================================================
-# FILE ROOT
+# DATA CONFIG
 # ============================================================
 
-!/README.md
-!/License.txt
-!/OpenNeoUA_Parameter_Guide_EN.md
-!/OpenNeoUA.ini
+!/Data/OpenNeoUA.ini
 
 # ============================================================
-# FONTS
-# Solo font redistribuibili usati da OpenNeoUA.
-# Tutti gli altri file della cartella restano ignorati.
+# FONTS (redistributable fonts only)
 # ============================================================
 
-!/Fonts/
-/Fonts/*
+!/Data/Fonts/
+/Data/Fonts/*
+!/Data/Fonts/LiberationMono-Regular.ttf
+!/Data/Fonts/LiberationSans-Regular.ttf
+!/Data/Fonts/LiberationSerif-Regular.ttf
+!/Data/Fonts/PressStart2P.ttf
+!/Data/Fonts/textar.ttf
+!/Data/Fonts/Xolonium-Bold.otf
+!/Data/Fonts/Xolonium-Regular.otf
 
-!/Fonts/LiberationMono-Regular.ttf
-!/Fonts/LiberationSans-Regular.ttf
-!/Fonts/LiberationSerif-Regular.ttf
-!/Fonts/PressStart2P.ttf
-!/Fonts/textar.ttf
-!/Fonts/Xolonium-Bold.otf
-!/Fonts/Xolonium-Regular.otf
+# Generated Workshop background (original game assets remain ignored).
+!/Data/Levels/
+/Data/Levels/*
+!/Data/Levels/Bg/
+/Data/Levels/Bg/*
+!/Data/Levels/Bg/Workshop.png
 
-# Generated Workshop background (the original game assets remain ignored).
-!/Levels/
-/Levels/*
-!/Levels/Bg/
-/Levels/Bg/*
-!/Levels/Bg/Workshop.png
-
-# Generated loading screen (the original game assets in Mc2Res remain ignored).
-!/Mc2Res/
-/Mc2Res/*
-!/Mc2Res/Disk640.PNG
+# Generated loading screen (original game assets in Mc2Res remain ignored).
+!/Data/Mc2Res/
+/Data/Mc2Res/*
+!/Data/Mc2Res/Disk640.PNG
