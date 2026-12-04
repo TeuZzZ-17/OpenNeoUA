@@ -427,7 +427,13 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
 
                 if ( _tankCollisionWay > 0.0 )
                 {
-                    _tankCollisionWay -= ( _position.XZ() - _old_pos.XZ() ).length();
+                    vec2d fwdXZ = _rotation.AxisZ().XZ();
+                    if ( fwdXZ.normalise() > 1e-4 )
+                    {
+                        const double forwardStep = (_position.XZ() - _old_pos.XZ()).dot(fwdXZ);
+                        if ( forwardStep > 0.0 )
+                            _tankCollisionWay -= forwardStep;
+                    }
 
                     if ( _tankCollisionWay <= 0.0 )
                         _tankCollisionWay = 0;

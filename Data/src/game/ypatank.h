@@ -50,6 +50,7 @@ public:
     virtual void CorrectPositionOnLand() override;
     virtual int AlignVehicleAI(float dtime, vec3d *pNormal);
     virtual int AlignVehicleUser(float dtime, const vec3d &oldDir);
+    virtual void UpdateGroundVisualPose(float dtime) override;
 
     NC_STACK_ypatank();
     virtual ~NC_STACK_ypatank() {};
@@ -73,12 +74,19 @@ public:
 
     vec3d TankTip(vec3d v);
 
-    // Walkable ground under one end of the hull (world space).
-    struct GroundSupportProbe
+    // 5-point ground support sample under the hull footprint (world space).
+    struct GroundSupportSample
     {
-        bool hit = false;
-        vec3d point;
-        vec3d normal;
+        bool valid = false;
+        bool centerHit = false;
+        int cornerHits = 0;
+        bool hasFrontHit = false;
+        bool hasRearHit = false;
+        vec3d centerPoint;
+        vec3d normal = vec3d::OY(1.0);
+        // Corner hits in order: FL, FR, RL, RR
+        bool cornerValid[4] = { false, false, false, false };
+        vec3d cornerPoint[4];
     };
     //Data
 public:
@@ -87,17 +95,18 @@ public:
 protected:
     void BeginUnitCollisionAvoidance(float angle, bool right, bool mustPass);
     bool UpdateGroundSupportProfile();
-    bool ProbeGroundSupport(float overeof, GroundSupportProbe *front, GroundSupportProbe *rear);
-    float GroundSupportLift(float overeof, const GroundSupportProbe &front, const GroundSupportProbe &rear) const;
-    vec3d GroundSupportNormal(const vec3d &normal, const GroundSupportProbe &front, const GroundSupportProbe &rear) const;
+    void GetGroundSupportFootprint(float *frontZ, float *rearZ, float *halfWidth, float *frontRise, float *rearRise);
+    bool SampleGroundSupport(float overeof, GroundSupportSample *out);
+    float ComputeGroundSupportTargetY(float overeof, const GroundSupportSample &sample, const mat3x3 &visualRot) const;
 
-    // Hull ends used for ground support, actor-local (from the collision
-    // profile or the visual model): z of each end and its height above the
-    // hull bottom. Rebuilt when the source model changes.
+    // Hull footprint used for ground support, actor-local (from the collision
+    // profile or the visual model): z of each end, half-width and height above
+    // the hull bottom. Rebuilt when the source model changes.
     const void *_groundSupportSource = nullptr;
     bool  _groundSupportValid = false;
     float _groundSupportFrontZ = 0.0f;
     float _groundSupportRearZ = 0.0f;
+    float _groundSupportHalfWidth = 0.0f;
     float _groundSupportFrontRise = 0.0f;
     float _groundSupportRearRise = 0.0f;
 

@@ -1021,6 +1021,8 @@ public:
     void ChangeEscapeFlag(bool escape);
 
     virtual bool IsGroundUnit() const { return false; };
+    virtual void UpdateGroundVisualPose(float dtime) {}
+    mat3x3 GetGroundVisualRotation() const;
 
     bool IsNeedsWaypoints() const;
     bool IsAnyKidWithoutSecondUnitTarget() const;
@@ -1186,6 +1188,11 @@ public:
     bool _fallDamageConsumed = false;
     bool _handbrakeHeld = false;
     float _heliLandingVisualOffsetY = 0.0f; // OpenNeoUA: render/camera-only smoothing of the vanilla heli ground snap
+    bool _groundVisualPoseActive = false;
+    float _groundVisualOffsetY = 0.0f;
+    double _groundVisualLastPhysY = 0.0;
+    vec3d _groundVisualLastPos;
+    vec3d _groundVisualUp = vec3d::OY(1.0);
     // OpenNeoUA: presentation envelope for Weapon recoil.
     // The logical position remains authoritative for attached guns; only the
     // presentation offset returns to zero after kick/hold/return.

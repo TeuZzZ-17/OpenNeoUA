@@ -108,7 +108,9 @@ int main()
     Check(hs2Sectors >= 35.0f && hs2Sectors <= 70.0f, "host station volume 220 stays audible at 2 sectors");
     Check(World::ComputeSmartMixLimiterGain(1.0f, 1.0f) == 1.0f, "single sound untouched by soft limiter");
     const float crowdedGain = World::ComputeSmartMixLimiterGain(6.0f, 6.0f);
-    Check(crowdedGain > 0.15f && crowdedGain < 0.6f, "crowded mix gently compressed by soft limiter");
+    Check(crowdedGain > 0.8f && crowdedGain < 1.0f, "small crowd only lightly compressed by soft limiter");
+    const float hugeGain = World::ComputeSmartMixLimiterGain(33.5f, 22.35f);
+    Check(hugeGain >= 0.5f && hugeGain < 0.6f, "huge battle mix never drops below the soft limiter floor");
     const float atkGain = World::SmoothMixGain(1.0f, 0.5f, 0.025f);
     const float relGain = World::SmoothMixGain(0.5f, 1.0f, 0.025f);
     Check(atkGain < 0.75f && relGain < 0.6f, "mix smoothing attacks fast and releases smoothly");

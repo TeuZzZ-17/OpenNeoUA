@@ -565,51 +565,7 @@ void NC_STACK_ypacar::User_layer(update_msg *arg)
 
 int NC_STACK_ypacar::AlignVehicleAI(float dtime, vec3d *pNormal)
 {
-    float v5;
-
-    if ( getBACT_viewer() )
-        v5 = _viewer_overeof;
-    else
-        v5 = _overeof;
-
-    ypaworld_arg136 arg136;
-    arg136.stPos = _rotation.AxisY() * v5 + _position - vec3d::OY(50.0);
-    arg136.vect = vec3d::OY( _overeof + 110.0 );
-    arg136.flags = 0;
-
-    TraceWorldCollision(&arg136);
-
-    if ( !arg136.isect )
-        return ALIGN_NONE;
-
-    vec3d normal = arg136.skel->polygons[ arg136.polyID ].Normal();
-
-    if ( normal.y < 0.6 )
-    {
-        if (pNormal)
-            *pNormal = normal;
-        return ALIGN_NORMAL;
-    }
-
-    vec3d vaxis = _rotation.AxisY() * normal;
-
-    if ( vaxis.normalise() > 0.0 )
-    {
-        float v56 = clp_acos( _rotation.AxisY().dot( normal ) );
-        float v45 = _maxrot * 2.0 * dtime;
-
-        if ( v56 > v45 )
-            v56 = v45;
-
-        if ( fabs(v56) < 0.01 )
-            v56 = 0.0;
-
-        _rotation *= mat3x3::AxisAngle(vaxis, v56);
-    }
-
-    _position = arg136.isectPos - _rotation.AxisY() * v5;
-
-    return ALIGN_DONE;
+    return NC_STACK_ypatank::AlignVehicleAI(dtime, pNormal);
 }
 
 vec3d NC_STACK_ypacar::CarTip(float dtime, const vec3d &oldDir, vec3d rot)

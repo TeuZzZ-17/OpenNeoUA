@@ -664,15 +664,15 @@ inline float ComputeSmartMixLimiterGain(float linearSum, float squareSum)
         return 1.0f;
 
     const float rms = std::sqrt(squareSum);
-    const float load = 0.7f * rms + 0.3f * linearSum;
-    constexpr float threshold = 1.25f;
+    const float load = 0.85f * rms + 0.15f * linearSum;
+    constexpr float threshold = 2.5f;
     if ( load <= threshold )
         return 1.0f;
 
     const float excess = load - threshold;
-    const float targetOut = threshold + std::tanh(excess * 0.45f) * 0.65f;
+    const float targetOut = threshold + std::tanh(excess * 0.35f) * 1.5f;
     const float gain = targetOut / load;
-    return gain < 0.15f ? 0.15f : (gain > 1.0f ? 1.0f : gain);
+    return gain < 0.5f ? 0.5f : (gain > 1.0f ? 1.0f : gain);
 }
 
 // Asymmetric attack/release smoothing so mix gain changes never click or pump.

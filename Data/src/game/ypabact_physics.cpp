@@ -352,14 +352,9 @@ void NC_STACK_ypabact::HandleShapeWorldCollision(const Collision::Contact &conta
     if ((_status_flg & BACT_STFLAG_LAND) &&
         (_bact_type == BACT_TYPES_TANK || _bact_type == BACT_TYPES_CAR))
     {
-        vec3d normal = contact.normal; normal.y = 0;
-        if (normal.normalise() < 1e-6) return;
-        // Keep the original recoil attenuation, projected onto the tank's
-        // signed drive axis, so a wall impact gives a short backward bounce.
-        const vec3d reflected = contact.incomingVelocity - normal *
-            (2.0 * contact.incomingVelocity.dot(normal));
+        // Stop cleanly at steep walls/obstacles instead of bouncing backward.
         _fly_dir = _rotation.AxisZ();
-        _fly_dir_length = reflected.dot(_fly_dir) * (25.0 / (speed + 10.0));
+        _fly_dir_length = 0.0f;
         _thraction = 0;
     }
     else

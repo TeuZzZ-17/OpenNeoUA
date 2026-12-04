@@ -19,6 +19,22 @@ bool ypabact_IsTintableVisualBase(NC_STACK_ypabact *bact, NC_STACK_base *base)
            (bact->_spawn_visual.vp && base == bact->_spawn_visual.vp->Bas);
 }
 
+mat3x3 NC_STACK_ypabact::GetGroundVisualRotation() const
+{
+    if ( !_groundVisualPoseActive )
+        return _rotation;
+
+    vec3d vaxis = _rotation.AxisY() * _groundVisualUp;
+    const float len = vaxis.length();
+    if ( len > 1e-6f )
+    {
+        const float angle = clp_acos(_groundVisualUp.dot(_rotation.AxisY()));
+        if ( angle > 1e-5f )
+            return _rotation * mat3x3::AxisAngle(vaxis / len, angle);
+    }
+    return _rotation;
+}
+
 void NC_STACK_ypabact::Update(update_msg *arg)
 {
     // Use an actor-local copy. Squad members must still receive world time;
@@ -152,6 +168,8 @@ void NC_STACK_ypabact::Update(update_msg *arg)
     if ( (_isUnitGunChild || _isDummy) && _parent && _parent != this )
     {
         _heliLandingVisualOffsetY = _parent->_heliLandingVisualOffsetY;
+        if ( _parent->IsGroundUnit() )
+            _groundVisualOffsetY = _parent->_groundVisualOffsetY;
     }
     else if ( _bact_type == BACT_TYPES_BACT && _heliLandingVisualOffsetY != 0.0f )
     {
@@ -201,6 +219,8 @@ void NC_STACK_ypabact::Update(update_msg *arg)
 
     sub_481F94(this);
 
+    UpdateGroundVisualPose(arg->frameTime * 0.001f);
+
     if ( _oflags & BACT_OFLAG_VIEWER )
     {
         if ( IsCockpitCameraActive() )
@@ -212,11 +232,15 @@ void NC_STACK_ypabact::Update(update_msg *arg)
 
         if ( _bact_type == BACT_TYPES_BACT )
             bact_cam.Pos.y += _heliLandingVisualOffsetY;
+        else if ( IsGroundUnit() && _groundVisualPoseActive )
+            bact_cam.Pos.y += _groundVisualOffsetY;
 
         if ( IsAlternativeViewActive() )
             bact_cam.SclRot = GetAlternativeViewRotation();
         else if ( _oflags & BACT_OFLAG_EXTRAVIEW )
             bact_cam.SclRot = _viewer_rotation;
+        else if ( IsGroundUnit() && _groundVisualPoseActive )
+            bact_cam.SclRot = GetGroundVisualRotation();
         else
             bact_cam.SclRot = _rotation;
 
@@ -231,11 +255,14 @@ void NC_STACK_ypabact::Update(update_msg *arg)
         _tForm.Pos = _parent->_position + (_tForm.Pos - _parent->_position) * _scale.x;
     if ( _heliLandingVisualOffsetY != 0.0f )
         _tForm.Pos.y += _heliLandingVisualOffsetY;
+    if ( _groundVisualOffsetY != 0.0f )
+        _tForm.Pos.y += _groundVisualOffsetY;
 
+    const mat3x3 renderRot = (IsGroundUnit() && _groundVisualPoseActive) ? GetGroundVisualRotation() : _rotation;
     if ( _status_flg & BACT_STFLAG_SCALE )
-        _tForm.SclRot = _rotation.Transpose() * mat3x3::Scale( _scale );
+        _tForm.SclRot = renderRot.Transpose() * mat3x3::Scale( _scale );
     else
-        _tForm.SclRot = _rotation.Transpose();
+        _tForm.SclRot = renderRot.Transpose();
 
     int numbid = arg->units_count;
 

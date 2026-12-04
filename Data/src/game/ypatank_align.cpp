@@ -374,12 +374,15 @@ bool NC_STACK_ypatank::UpdateGroundSupportProfile()
     // overhangs never touch the ground.
     const float middle = (top + bottom) * 0.5f;
     float front = -1e30f, rear = 1e30f;
+    float minX = 1e30f, maxX = -1e30f;
     for (const vec3d &p : points)
     {
         if ( p.y < middle )
             continue;
         front = std::max(front, (float)p.z);
         rear = std::min(rear, (float)p.z);
+        minX = std::min(minX, (float)p.x);
+        maxX = std::max(maxX, (float)p.x);
     }
 
     const float length = front - rear;
@@ -399,176 +402,403 @@ bool NC_STACK_ypatank::UpdateGroundSupportProfile()
             rearLow = std::max(rearLow, (float)p.y);
     }
 
-    _groundSupportFrontZ = front;
-    _groundSupportRearZ = rear;
+    // Pull probes slightly inward so they sit under tracks/wheels rather than overhanging tips.
+    _groundSupportFrontZ = front * 0.85f;
+    _groundSupportRearZ = rear * 0.85f;
+    _groundSupportHalfWidth = std::max(1.0f, 0.5f * (maxX - minX) * 0.75f);
     _groundSupportFrontRise = bottom - frontLow;
     _groundSupportRearRise = bottom - rearLow;
     _groundSupportValid = true;
     return true;
 }
 
-// Ground under both hull ends. The hull bottom lies on the overeof line, so an
-// end sits `rise` above it; only walkable ground counts, walls stay with the
-// vanilla collision code. The search starts at most half a hull above the end,
-// so a nearby roof can never lift the tank.
-bool NC_STACK_ypatank::ProbeGroundSupport(float overeof, GroundSupportProbe *front, GroundSupportProbe *rear)
+void NC_STACK_ypatank::GetGroundSupportFootprint(float *frontZ, float *rearZ, float *halfWidth, float *frontRise, float *rearRise)
 {
-    *front = GroundSupportProbe();
-    *rear = GroundSupportProbe();
-
-    if ( !UpdateGroundSupportProfile() )
-        return false;
-
-    const float up = std::max(overeof, 0.5f * (_groundSupportFrontZ - _groundSupportRearZ));
-    const float down = up + overeof + 100.0f;
-
-    auto probe = [&](float z, float rise, GroundSupportProbe *out)
+    if ( UpdateGroundSupportProfile() )
     {
-        const vec3d end = _position + _rotation.AxisY() * (overeof - rise) + _rotation.AxisZ() * z;
+        *frontZ = _groundSupportFrontZ;
+        *rearZ = _groundSupportRearZ;
+        *halfWidth = _groundSupportHalfWidth;
+        *frontRise = _groundSupportFrontRise;
+        *rearRise = _groundSupportRearRise;
+        return;
+    }
 
+    const float halfLen = std::max(10.0f, _radius * 0.75f);
+    *frontZ = halfLen;
+    *rearZ = -halfLen;
+    *halfWidth = std::max(8.0f, _radius * 0.6f);
+    *frontRise = 0.0f;
+    *rearRise = 0.0f;
+}
+
+// 5-point ground support sample under the hull footprint (centre + 4 corners).
+bool NC_STACK_ypatank::SampleGroundSupport(float overeof, GroundSupportSample *out)
+{
+    *out = GroundSupportSample();
+
+    float frontZ = 0.0f, rearZ = 0.0f, halfWidth = 0.0f, frontRise = 0.0f, rearRise = 0.0f;
+    GetGroundSupportFootprint(&frontZ, &rearZ, &halfWidth, &frontRise, &rearRise);
+
+    vec3d fwdXZ(_rotation.AxisZ().x, 0.0, _rotation.AxisZ().z);
+    if ( fwdXZ.normalise() < 1e-4 )
+        fwdXZ = vec3d(0.0, 0.0, 1.0);
+
+    vec3d rightXZ(fwdXZ.z, 0.0, -fwdXZ.x);
+    if ( rightXZ.x * _rotation.AxisX().x + rightXZ.z * _rotation.AxisX().z < 0.0 )
+        rightXZ = -rightXZ;
+
+    const float up = std::max(60.0f, overeof + 50.0f);
+    const float down = std::max(140.0f, overeof + 110.0f);
+
+    ypaworld_arg136 centerArg;
+    centerArg.stPos = vec3d(_position.x, _position.y + overeof - up, _position.z);
+    centerArg.vect = vec3d::OY(up + down);
+    centerArg.flags = 0;
+
+    TraceWorldCollision(&centerArg);
+
+    vec3d centerNormal = vec3d::OY(1.0);
+    if ( centerArg.isect && centerArg.skel &&
+         centerArg.polyID >= 0 && (size_t)centerArg.polyID < centerArg.skel->polygons.size() )
+    {
+        out->centerHit = true;
+        out->centerPoint = centerArg.isectPos;
+        centerNormal = centerArg.skel->polygons[centerArg.polyID].Normal();
+        if ( centerNormal.y < 0.0 )
+            centerNormal = -centerNormal;
+    }
+
+    const float cornerX[4] = { -halfWidth, halfWidth, -halfWidth, halfWidth };
+    const float cornerZ[4] = { frontZ, frontZ, rearZ, rearZ };
+    const float halfLen = std::max(10.0f, 0.5f * (frontZ - rearZ));
+    const float maxStepUp = halfLen * 1.15f + 25.0f;
+
+    vec3d cornerNormalSum(0.0, 0.0, 0.0);
+    int cornerNormalCount = 0;
+
+    for (int i = 0; i < 4; ++i)
+    {
+        const vec3d probeXZ = _position + rightXZ * cornerX[i] + fwdXZ * cornerZ[i];
         ypaworld_arg136 arg;
-        arg.stPos = end - vec3d::OY(up);
+        arg.stPos = vec3d(probeXZ.x, _position.y + overeof - up, probeXZ.z);
         arg.vect = vec3d::OY(up + down);
         arg.flags = 0;
 
         TraceWorldCollision(&arg);
 
-        if ( !arg.isect || !arg.skel )
-            return;
+        if ( !arg.isect || !arg.skel ||
+             arg.polyID < 0 || (size_t)arg.polyID >= arg.skel->polygons.size() )
+            continue;
 
-        const vec3d normal = arg.skel->polygons[ arg.polyID ].Normal();
-        if ( normal.y < 0.6 )
-            return;
+        vec3d polyNormal = arg.skel->polygons[arg.polyID].Normal();
+        if ( polyNormal.y < 0.45 )
+            continue;
 
-        out->hit = true;
-        out->point = arg.isectPos;
-        out->normal = normal;
-    };
+        if ( out->centerHit &&
+             (arg.isectPos.y < out->centerPoint.y - maxStepUp ||
+              arg.isectPos.y > out->centerPoint.y + maxStepUp) )
+            continue;
 
-    probe(_groundSupportFrontZ, _groundSupportFrontRise, front);
-    probe(_groundSupportRearZ, _groundSupportRearRise, rear);
-    return front->hit || rear->hit;
-}
+        out->cornerValid[i] = true;
+        out->cornerPoint[i] = arg.isectPos;
+        out->cornerHits++;
+        if ( i < 2 )
+            out->hasFrontHit = true;
+        else
+            out->hasRearHit = true;
 
-// Raise needed so that neither hull end is under the ground plane it was
-// probed on. Zero on flat ground and on any single plane.
-float NC_STACK_ypatank::GroundSupportLift(float overeof, const GroundSupportProbe &front, const GroundSupportProbe &rear) const
-{
-    float lift = 0.0f;
+        cornerNormalSum += polyNormal;
+        cornerNormalCount++;
+    }
 
-    auto check = [&](const GroundSupportProbe &probe, float z, float rise)
+    if ( !out->centerHit && !(out->hasFrontHit && out->hasRearHit) )
+        return false;
+
+    auto avgPair = [&](int a, int b, vec3d *avgOut) -> bool
     {
-        if ( !probe.hit || probe.normal.y < 0.6 )
-            return;
-
-        const vec3d end = _position + _rotation.AxisY() * (overeof - rise) + _rotation.AxisZ() * z;
-        const float groundY = probe.point.y -
-                              (probe.normal.x * (end.x - probe.point.x) +
-                               probe.normal.z * (end.z - probe.point.z)) / probe.normal.y;
-
-        if ( std::isfinite(groundY) )
-            lift = std::max(lift, (float)end.y - groundY);
+        if ( out->cornerValid[a] && out->cornerValid[b] )
+        {
+            *avgOut = (out->cornerPoint[a] + out->cornerPoint[b]) * 0.5;
+            return true;
+        }
+        if ( out->cornerValid[a] )
+        {
+            *avgOut = out->cornerPoint[a];
+            return true;
+        }
+        if ( out->cornerValid[b] )
+        {
+            *avgOut = out->cornerPoint[b];
+            return true;
+        }
+        return false;
     };
 
-    check(front, _groundSupportFrontZ, _groundSupportFrontRise);
-    check(rear, _groundSupportRearZ, _groundSupportRearRise);
+    vec3d frontAvg, rearAvg, leftAvg, rightAvg;
+    const bool hasFront = avgPair(0, 1, &frontAvg);
+    const bool hasRear = avgPair(2, 3, &rearAvg);
+    const bool hasLeft = avgPair(0, 2, &leftAvg);
+    const bool hasRight = avgPair(1, 3, &rightAvg);
 
-    // Never more than the centre ground ray can still find next frame.
-    const float limit = std::min(std::max(overeof, 0.5f * (_groundSupportFrontZ - _groundSupportRearZ)),
-                                 overeof + 50.0f);
-    return std::min(lift, limit);
+    vec3d fitted = vec3d::OY(1.0);
+    bool haveFitted = false;
+
+    if ( hasFront && hasRear && hasLeft && hasRight )
+    {
+        const vec3d pitch = frontAvg - rearAvg;
+        const vec3d roll = rightAvg - leftAvg;
+        vec3d crossN = roll * pitch;
+        if ( crossN.y < 0.0 )
+            crossN = -crossN;
+        if ( crossN.normalise() > 1e-4 )
+        {
+            fitted = crossN;
+            haveFitted = true;
+        }
+    }
+
+    if ( !haveFitted && hasFront && hasRear && out->centerHit )
+    {
+        vec3d chord = frontAvg - rearAvg;
+        if ( chord.normalise() > 1e-4 )
+        {
+            vec3d support = centerNormal - chord * centerNormal.dot(chord);
+            if ( support.y < 0.0 )
+                support = -support;
+            if ( support.normalise() > 1e-4 )
+            {
+                fitted = support;
+                haveFitted = true;
+            }
+        }
+    }
+
+    if ( !haveFitted )
+    {
+        if ( out->centerHit )
+            fitted = centerNormal;
+        else if ( cornerNormalCount > 0 && cornerNormalSum.normalise() > 1e-4 )
+            fitted = cornerNormalSum;
+    }
+
+    out->normal = fitted;
+    out->valid = true;
+    return true;
 }
 
-// Pitch the hull along the chord between the ground under both ends, keeping
-// the roll of the centre polygon: the tank starts to tilt when its nose meets a
-// slope instead of when its centre does. Same normal on any single plane.
-vec3d NC_STACK_ypatank::GroundSupportNormal(const vec3d &normal, const GroundSupportProbe &front, const GroundSupportProbe &rear) const
+float NC_STACK_ypatank::ComputeGroundSupportTargetY(float overeof, const GroundSupportSample &sample, const mat3x3 &visualRot) const
 {
-    if ( !front.hit || !rear.hit )
-        return normal;
+    double baseGroundY = 0.0;
+    if ( sample.centerHit )
+    {
+        baseGroundY = sample.centerPoint.y;
+    }
+    else
+    {
+        double sumY = 0.0;
+        int count = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            if ( sample.cornerValid[i] )
+            {
+                sumY += sample.cornerPoint[i].y;
+                count++;
+            }
+        }
+        baseGroundY = count > 0 ? (sumY / count) : (_position.y + overeof);
+    }
 
-    vec3d chord = front.point - rear.point;
-    const float chordLength = chord.length();
-    if ( !(chordLength > 1.0f) )
-        return normal;
-    chord /= chordLength;
+    const float baseChassisY = (float)(baseGroundY - overeof);
+    float targetY = baseChassisY;
 
-    vec3d support = normal - chord * normal.dot(chord);
-    const float supportLength = support.length();
-    if ( !(supportLength > 0.0001f) )
-        return normal;
-    support /= supportLength;
+    float frontZ = _groundSupportFrontZ, rearZ = _groundSupportRearZ;
+    float halfWidth = _groundSupportHalfWidth;
+    float frontRise = _groundSupportFrontRise, rearRise = _groundSupportRearRise;
+    if ( !_groundSupportValid )
+    {
+        const float halfLen = std::max(10.0f, _radius * 0.75f);
+        frontZ = halfLen;
+        rearZ = -halfLen;
+        halfWidth = std::max(8.0f, _radius * 0.6f);
+        frontRise = 0.0f;
+        rearRise = 0.0f;
+    }
 
-    if ( support.y < 0.6 )
-        return normal;
+    const float cornerX[4] = { -halfWidth, halfWidth, -halfWidth, halfWidth };
+    const float cornerZ[4] = { frontZ, frontZ, rearZ, rearZ };
+    const float cornerRise[4] = { frontRise, frontRise, rearRise, rearRise };
 
-    return support;
+    for (int i = 0; i < 4; ++i)
+    {
+        if ( !sample.cornerValid[i] )
+            continue;
+
+        const double cornerOffsetY =
+            visualRot.AxisY().y * (overeof - cornerRise[i]) +
+            visualRot.AxisZ().y * cornerZ[i] +
+            visualRot.AxisX().y * cornerX[i];
+
+        const float reqChassisY = (float)(sample.cornerPoint[i].y - cornerOffsetY);
+        if ( std::isfinite(reqChassisY) )
+            targetY = std::min(targetY, reqChassisY);
+    }
+
+    const float maxLift = std::min(overeof + 22.0f, 32.0f);
+    targetY = std::max(targetY, baseChassisY - maxLift);
+    return targetY;
+}
+
+void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
+{
+    const float dt = (dtime > 0.0f && std::isfinite(dtime)) ? std::min(dtime, 0.1f) : 0.0f;
+    auto slerpUnitVec = [](const vec3d &from, const vec3d &to, float t) -> vec3d
+    {
+        if ( t >= 1.0f )
+            return to;
+        if ( t <= 0.0f )
+            return from;
+        const float dot = std::max(-1.0f, std::min(1.0f, (float)from.dot(to)));
+        const float theta = clp_acos(dot);
+        if ( theta < 1e-5f )
+            return to;
+        const float sinTheta = sinf(theta);
+        if ( sinTheta < 1e-5f )
+            return to;
+        vec3d res = from * (sinf((1.0f - t) * theta) / sinTheta) + to * (sinf(t * theta) / sinTheta);
+        res.normalise();
+        return res;
+    };
+
+    if ( !(_status_flg & BACT_STFLAG_LAND) ||
+         _status == BACT_STATUS_DEAD ||
+         _status == BACT_STATUS_CREATE ||
+         _status == BACT_STATUS_BEAM ||
+         CollisionsDisabled() )
+    {
+        if ( _groundVisualPoseActive )
+        {
+            if ( dt > 0.0f )
+            {
+                const float alpha = 1.0f - expf(-dt / 0.06f);
+                _groundVisualOffsetY *= (1.0f - alpha);
+                _groundVisualUp = slerpUnitVec(_groundVisualUp, _rotation.AxisY(), alpha);
+            }
+            else
+            {
+                _groundVisualOffsetY = 0.0f;
+                _groundVisualUp = _rotation.AxisY();
+            }
+
+            if ( fabs(_groundVisualOffsetY) < 0.05f && _groundVisualUp.dot(_rotation.AxisY()) > 0.9999 )
+            {
+                _groundVisualOffsetY = 0.0f;
+                _groundVisualUp = _rotation.AxisY();
+                _groundVisualPoseActive = false;
+            }
+        }
+        return;
+    }
+
+    const float v5 = getBACT_viewer() ? _viewer_overeof : _overeof;
+
+    if ( !_groundVisualPoseActive || (_position - _groundVisualLastPos).length() > 180.0 )
+    {
+        _groundVisualPoseActive = true;
+        _groundVisualOffsetY = 0.0f;
+        _groundVisualLastPhysY = _position.y;
+        _groundVisualLastPos = _position;
+        _groundVisualUp = _rotation.AxisY();
+    }
+
+    GroundSupportSample sample;
+    const bool haveSample = SampleGroundSupport(v5, &sample);
+    const vec3d targetUp = (haveSample && sample.normal.y >= 0.45) ? sample.normal : _rotation.AxisY();
+
+    if ( dt > 0.0f )
+    {
+        const float poseMult = ypatank_FixedTickGroundPoseRotMult();
+        const float tauRot = std::max(0.03f, 0.55f / poseMult);
+        _groundVisualUp = slerpUnitVec(_groundVisualUp, targetUp, 1.0f - expf(-dt / tauRot));
+    }
+    else
+    {
+        _groundVisualUp = targetUp;
+    }
+
+    const mat3x3 visualRot = GetGroundVisualRotation();
+    float targetWorldY = (float)_position.y;
+    if ( haveSample && sample.valid )
+        targetWorldY = std::min(targetWorldY, ComputeGroundSupportTargetY(v5, sample, visualRot));
+
+    double currentWorldY = _groundVisualLastPhysY + _groundVisualOffsetY;
+    if ( dt > 0.0f )
+    {
+        const float tauY = (targetWorldY < currentWorldY) ? 0.035f : 0.095f;
+        currentWorldY += (targetWorldY - currentWorldY) * (1.0 - exp(-dt / tauY));
+    }
+    else
+    {
+        currentWorldY = targetWorldY;
+    }
+
+    _groundVisualOffsetY = std::max(-35.0f, std::min(14.0f, (float)(currentWorldY - _position.y)));
+    _groundVisualLastPhysY = _position.y;
+    _groundVisualLastPos = _position;
 }
 
 int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
 {
-    float v5;
-
-    if ( getBACT_viewer() )
-        v5 = _viewer_overeof;
-    else
-        v5 = _overeof;
+    const float v5 = getBACT_viewer() ? _viewer_overeof : _overeof;
 
     ypaworld_arg136 arg136;
-    arg136.stPos = _rotation.AxisY() * v5 + _position - vec3d::OY(50.0);
-    arg136.vect = vec3d::OY( _overeof + 110.0 );
+    arg136.stPos = vec3d(_position.x, _position.y + v5 - 50.0, _position.z);
+    arg136.vect = vec3d::OY(_overeof + 110.0);
     arg136.flags = 0;
 
     TraceWorldCollision(&arg136);
 
-    if ( !arg136.isect )
+    if ( !arg136.isect || !arg136.skel ||
+         arg136.polyID < 0 || (size_t)arg136.polyID >= arg136.skel->polygons.size() )
         return ALIGN_NONE;
 
-    vec3d normal = arg136.skel->polygons[ arg136.polyID ].Normal();
+    vec3d normal = arg136.skel->polygons[arg136.polyID].Normal();
 
     if ( normal.y < 0.6 )
     {
-        if (pNormal)
+        if ( pNormal )
             *pNormal = normal;
         return ALIGN_NORMAL;
     }
 
-    bool fixedTickGroundPose = ypatank_UseFixedTickGroundPose();
-
-    GroundSupportProbe supportFront, supportRear;
-    ProbeGroundSupport(v5, &supportFront, &supportRear);
-    normal = GroundSupportNormal(normal, supportFront, supportRear);
-
+    const bool fixedTickGroundPose = ypatank_UseFixedTickGroundPose();
     if ( !fixedTickGroundPose && (_tankFlags & FLAG_TANK_TIP) )
         normal = TankTip(normal);
 
     vec3d vaxis = _rotation.AxisY() * normal;
-
     float v46 = vaxis.length();
 
-    if ( v46 > 0.0 )
+    if ( v46 > 1e-6f )
     {
-        float v57 = clp_acos( normal.dot( _rotation.AxisY() ) );
+        float v57 = clp_acos(normal.dot(_rotation.AxisY()));
 
-        float poseRotMult = fixedTickGroundPose ? ypatank_FixedTickGroundPoseRotMult() : 2.0f;
-        float v47 = _maxrot * poseRotMult * dtime;
-
-        if ( v57 > v47 )
-            v57 = v47;
-
-        if ( !fixedTickGroundPose )
+        if ( dtime > 0.0f )
         {
-            if ( fabs(v57) < 0.01 )
+            const float poseRotMult = fixedTickGroundPose ? ypatank_FixedTickGroundPoseRotMult() : 2.0f;
+            const float v47 = _maxrot * poseRotMult * dtime;
+            if ( v57 > v47 )
+                v57 = v47;
+
+            if ( !fixedTickGroundPose && fabs(v57) < 0.01 )
                 v57 = 0.0;
         }
 
         vaxis /= v46;
-
         _rotation *= mat3x3::AxisAngle(vaxis, v57);
     }
 
-    _position = arg136.isectPos - _rotation.AxisY() * v5;
-    _position.y -= GroundSupportLift(v5, supportFront, supportRear);
+    // Update ONLY vertical Y so tilting never drifts X/Z into neighboring units.
+    _position.y = arg136.isectPos.y - v5;
 
     return ALIGN_DONE;
 }
@@ -956,12 +1186,6 @@ int NC_STACK_ypatank::AlignVehicleUser(float dtime, const vec3d &oldDir)
             else
                 _position.y = (arg136.isectPos.y + arg136_1.isectPos.y + arg136_2.isectPos.y) * 0.33333334 - v5;
         }
-
-        // The three probes sit inside vwr_radius: a longer hull still needs
-        // its ends kept above the ground.
-        GroundSupportProbe supportFront, supportRear;
-        if ( ProbeGroundSupport(v5, &supportFront, &supportRear) )
-            _position.y -= GroundSupportLift(v5, supportFront, supportRear);
     }
     else
     {

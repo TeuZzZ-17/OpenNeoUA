@@ -405,6 +405,11 @@ void NC_STACK_ypabact::Renew()
     _recoilVisualHoldEndTime = 0;
     _recoilVisualReturnEndTime = 0;
     _heliLandingVisualOffsetY = 0.0f;
+    _groundVisualPoseActive = false;
+    _groundVisualOffsetY = 0.0f;
+    _groundVisualLastPhysY = 0.0;
+    _groundVisualLastPos = vec3d(0.0, 0.0, 0.0);
+    _groundVisualUp = vec3d::OY(1.0);
     _recoilAiRecoveryEndTime = 0;
     _recoilPlayerRecoveryEndTime = 0;
     _recoilPushVel = vec3d(0.0, 0.0, 0.0);
