@@ -670,9 +670,13 @@ void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
         return res;
     };
 
-    // The viewed vehicle (cockpit / first person) keeps the original fixed camera
-    // and body pose: the render-only suspension is never applied to it.
-    if ( _oflags & BACT_OFLAG_VIEWER )
+    // The viewed vehicle (cockpit / first person, including mounted unit_gun turrets)
+    // keeps the original fixed camera and body pose: the render-only suspension is
+    // never applied to it.
+    const bool viewerOnThisOrChild =
+        (_oflags & BACT_OFLAG_VIEWER) ||
+        (_world && _world->_viewerBact && _world->_viewerBact->_parent == this);
+    if ( viewerOnThisOrChild )
     {
         _groundVisualPoseActive = false;
         _groundVisualOffsetY = 0.0f;
