@@ -232,15 +232,11 @@ void NC_STACK_ypabact::Update(update_msg *arg)
 
         if ( _bact_type == BACT_TYPES_BACT )
             bact_cam.Pos.y += _heliLandingVisualOffsetY;
-        else if ( IsGroundUnit() && _groundVisualPoseActive )
-            bact_cam.Pos.y += _groundVisualOffsetY;
 
         if ( IsAlternativeViewActive() )
             bact_cam.SclRot = GetAlternativeViewRotation();
         else if ( _oflags & BACT_OFLAG_EXTRAVIEW )
             bact_cam.SclRot = _viewer_rotation;
-        else if ( IsGroundUnit() && _groundVisualPoseActive )
-            bact_cam.SclRot = GetGroundVisualRotation();
         else
             bact_cam.SclRot = _rotation;
 
