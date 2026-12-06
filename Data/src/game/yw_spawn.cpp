@@ -425,20 +425,29 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnVehiclePrototype(ypaworld_arg146 *vhcl
         if ( requestedVhcl.is_mimic )
             bacto->_vp_tint.ApplyTarget(requestedVhcl.mimic_tint);
         bacto->_vp_rotation = vhcl.visual_rotation;
-        if (!vhcl.collision_shape.empty() &&
-            (bacto->_bact_type == BACT_TYPES_TANK || bacto->_bact_type == BACT_TYPES_CAR ||
-             bacto->_bact_type == BACT_TYPES_BACT || bacto->_bact_type == BACT_TYPES_FLYER ||
-             bacto->_bact_type == BACT_TYPES_UFO || bacto->_bact_type == BACT_TYPES_GUN ||
-             bacto->_bact_type == BACT_TYPES_ROBO))
+        auto loadVhclShape = [&](const std::string &path, const char *keyName) -> std::shared_ptr<Collision::Shape>
         {
+            if (path.empty())
+                return nullptr;
             if (!_collisionScene) _collisionScene.reset(new Collision::Scene(*this));
-            auto shape = _collisionScene->LoadShared(vhcl.collision_shape);
+            auto shape = _collisionScene->LoadShared(path);
             if (shape &&
                 (shape->visualScale - vhcl.visual_scale).length() < 1e-5 &&
                 (shape->visualRotation - vhcl.visual_rotation).length() < 1e-5)
-                bacto->_collisionShape = shape;
-            else if (shape)
-                ypa_log_out("WARNING: collision_shape %s does not match the visual scale/rotation; regenerate in Studio. Existing collision retained.\n", vhcl.collision_shape.c_str());
+                return shape;
+            if (shape)
+                ypa_log_out("WARNING: %s %s does not match the visual scale/rotation; regenerate in Studio. Existing collision retained.\n", keyName, path.c_str());
+            return nullptr;
+        };
+        if (bacto->_bact_type == BACT_TYPES_TANK || bacto->_bact_type == BACT_TYPES_CAR ||
+            bacto->_bact_type == BACT_TYPES_BACT || bacto->_bact_type == BACT_TYPES_FLYER ||
+            bacto->_bact_type == BACT_TYPES_UFO || bacto->_bact_type == BACT_TYPES_GUN ||
+            bacto->_bact_type == BACT_TYPES_ROBO)
+        {
+            bacto->_collisionShapeNormal = loadVhclShape(vhcl.collision_shape, "collision_shape");
+            bacto->_collisionShapeWait = loadVhclShape(vhcl.collision_shape_wait, "collision_shape_wait");
+            bacto->_collisionShapeFire = loadVhclShape(vhcl.collision_shape_fire, "collision_shape_fire");
+            bacto->SyncActiveCollisionShape();
         }
         bacto->_vp_spin_strength = vhcl.visual_spin;
         bacto->_vp_trail_scale = vec3d(1.0, 1.0, 1.0);

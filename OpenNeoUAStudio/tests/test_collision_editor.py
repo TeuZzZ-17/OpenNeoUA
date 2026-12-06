@@ -4285,7 +4285,7 @@ class CollisionEditorTests(unittest.TestCase):
         preview = build_editable_overwrite_preview(
             "new_vehicle", 1, window.project, window._changed_script_tabs())
         self.assertIn(
-            "collision_shape = Data/Collisions/WeaselFF.collision",
+            "collision_shape_normal = Data/Collisions/WeaselFF.collision",
             preview)
 
     def test_139b_overwrite_blocks_generated_shape_until_it_is_exported(self):

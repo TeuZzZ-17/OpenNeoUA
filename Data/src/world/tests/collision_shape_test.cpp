@@ -1728,16 +1728,21 @@ void RoboFluxGroundRegression()
     mount.gun_obj = &gun;
     host._roboGuns.push_back(mount);
 
-    const double clearance = world._collisionScene->RoboGroundPenetration(&host);
-    Check(fabs(clearance - (5.0 + gunShape->tolerance)) < .01,
-          "flux floor includes the lowered attached gun, not only the Robo hull");
+    Check(fabs(world._collisionScene->RoboGroundPenetration(&host)) < .01,
+          "flux floor checks only the Robo hull, not lowered attached guns");
+
+    // When the Robo's own hull penetrates the floor, flux bounces/lifts it smoothly.
+    host._position = origin + vec3d(0, 25, 0);
+    const double hullClearance = world._collisionScene->RoboGroundPenetration(&host);
+    Check(hullClearance > 0.0,
+          "RoboGroundPenetration reports penetration when the Robo hull itself enters the floor");
     host._height = 10;
-    host._old_pos = origin + vec3d(1,0,0);
+    host._old_pos = host._position + vec3d(1,0,0);
     host.checkCollisions(.02f);
     Check(host._target_dir.y < -0.7 && (host._status_flg & BACT_STFLAG_UPWRD),
-          "flux height probe begins rising before the lower gun reaches the floor");
+          "flux height probe begins rising when the Robo hull reaches the floor");
     host._height = 100;
-    host._old_pos = origin;
+    host._old_pos = host._position;
 
     host._fly_dir = vec3d(0,1,0);
     host._fly_dir_length = 5;
@@ -1747,33 +1752,38 @@ void RoboFluxGroundRegression()
     update_msg update{};
     update.frameTime = 20;
     host.UpdateUnitGuns(&update);
-    Check(fabs(world._collisionScene->RoboGroundPenetration(&host)) < .01 &&
-          host._fly_dir.y < 0 && (host._status_flg & BACT_STFLAG_UPWRD),
-          "flux Robo bounces upward without allowing its gun through the ground");
+    Check(host._fly_dir.y < 0 && (host._status_flg & BACT_STFLAG_UPWRD),
+          "flux Robo bounces upward when its hull contacts the ground");
     Check(fabs(gun._position.y - (host._position.y + 35.0)) < .01,
           "mounted gun follows the corrected flux position in the same frame");
 
-    host._roboWFlags = 0;
-    host._position = origin;
-    Check(world._collisionScene->RoboGroundPenetration(&host) > 5.0,
-          "ground query is independent of the opt-in flux switch");
-    // A shape-less gun still contributes its legacy physical radius.
-    gun._collisionShape.reset();
-    gun._radius = 12;
-    Check(world._collisionScene->RoboGroundPenetration(&host) >= 7,
-          "legacy mounted gun radius also constrains the Robo ground clearance");
-    host.UpdateUnitGuns(&update);
-    Check(host._position == origin,
-          "flux floor correction does not change opt-out Host Stations");
-
-    host._roboWFlags = 1;
-    host._roboYPos = origin.y;
-    update.gTime = 0;
-    host.wallow(&update);
-    host.UpdateUnitGuns(&update);
-    Check(world._collisionScene->RoboGroundPenetration(&host) < .01 &&
-          host._roboYPos < origin.y,
-          "player-controlled flux wallow also stays above the mounted gun");
+    // Per-state collision shape switching (normal / wait / fire)
+    {
+        auto waitShape = Shape({Box(vec3d(0,0,0), 4, 2, 4)});
+        auto fireShape = Shape({Box(vec3d(0,0,0), 6, 6, 6)});
+        host._collisionShapeNormal = hostShape;
+        host._collisionShapeWait = waitShape;
+        host._collisionShapeFire = fireShape;
+        host._vp_active = 1;
+        host.SyncActiveCollisionShape();
+        Check(host._collisionShape == hostShape,
+              "normal state selects _collisionShapeNormal");
+        host._vp_active = 6;
+        host.SyncActiveCollisionShape();
+        Check(host._collisionShape == waitShape,
+              "wait state selects _collisionShapeWait when configured");
+        host._vp_active = 7;
+        host.SyncActiveCollisionShape();
+        Check(host._collisionShape == fireShape,
+              "fire state selects _collisionShapeFire when configured");
+        host._collisionShapeFire.reset();
+        host.SyncActiveCollisionShape();
+        Check(host._collisionShape == hostShape,
+              "missing per-state shape falls back to _collisionShapeNormal");
+        host._collisionShapeWait.reset();
+        host._vp_active = 1;
+        host.SyncActiveCollisionShape();
+    }
     world._collisionScene.reset();
 
     {

@@ -615,6 +615,16 @@ class _EditorLayoutMixin:
         shape_layout = QVBoxLayout(shape_box)
         shape_layout.setContentsMargins(6, 4, 6, 4)
         shape_layout.setSpacing(4)
+        self.collision_shape_state_combo = QComboBox()
+        self.collision_shape_state_combo.addItem("Normal (default)", "normal")
+        self.collision_shape_state_combo.addItem("Wait (idle/landed)", "wait")
+        self.collision_shape_state_combo.addItem("Fire", "fire")
+        self.collision_shape_state_combo.setToolTip(
+            "Select which vehicle state's collision_shape to view, bake, or edit. "
+            "Wait and Fire are optional and fall back to Normal when unset.")
+        self.collision_shape_state_combo.currentIndexChanged.connect(
+            self._on_collision_shape_state_changed)
+        shape_layout.addWidget(self.collision_shape_state_combo)
         self.collision_shape_quality = QComboBox()
         self.collision_shape_quality.addItem("Low quality", "low")
         self.collision_shape_quality.addItem("Normal quality", "normal")

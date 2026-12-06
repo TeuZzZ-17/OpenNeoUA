@@ -1337,7 +1337,9 @@ struct TVhclProto
 
     rbcolls coll;                           // OpenNeoUA: universal compound collision spheres (coll_*)
     bool disable_collision = false;         // Opt-in: no physical contacts for this actor.
-    std::string collision_shape;            // Optional baked convex vehicle body; absent keeps existing collisions.
+    std::string collision_shape;            // Optional baked convex vehicle body (normal/default); absent keeps existing collisions.
+    std::string collision_shape_wait;       // Optional baked convex vehicle body for wait/landed state; absent falls back to collision_shape.
+    std::string collision_shape_fire;       // Optional baked convex vehicle body for fire state; absent falls back to collision_shape.
     // OpenNeoUA custom: 1 removes the Genesis of this Vehicle both when it is created
     // (plasma, scale-in, genesis sound) and when it dies (death plasma);
     // at_death removes only the death plasma while keeping normal creation Genesis. Missing/0 = vanilla.

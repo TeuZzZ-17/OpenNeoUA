@@ -559,11 +559,35 @@ void NC_STACK_ypabact::setBACT_yourLastSeconds(int ls)
     _yls_time = ls;
 }
 
+void NC_STACK_ypabact::SyncActiveCollisionShape(NC_STACK_base *targetVP)
+{
+    std::shared_ptr<Collision::Shape> selected = _collisionShapeNormal;
+    if ( _collisionShapeWait &&
+         ((targetVP && targetVP == _vp_wait && _vp_wait != _vp_normal) ||
+          _vp_active == 6 ||
+          (_status_flg & BACT_STFLAG_LAND)) )
+    {
+        selected = _collisionShapeWait;
+    }
+    else if ( _collisionShapeFire &&
+              ((targetVP && targetVP == _vp_fire && _vp_fire != _vp_normal) ||
+               _vp_active == 7) )
+    {
+        selected = _collisionShapeFire;
+    }
+
+    if ( !selected )
+        selected = _collisionShapeNormal;
+
+    _collisionShape = std::move(selected);
+}
+
 void NC_STACK_ypabact::SetVP(NC_STACK_base *vp)
 {
     Common::DeleteAndNull(&_current_vp);
     if (vp)
         _current_vp = vp->GenRenderInstance();
+    SyncActiveCollisionShape(vp);
 }
 
 void NC_STACK_ypabact::setBACT_aggression(int aggr)

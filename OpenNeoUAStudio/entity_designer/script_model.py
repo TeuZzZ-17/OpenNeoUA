@@ -628,6 +628,18 @@ class CollisionProject:
     collision_shape_owners: tuple[str, ...] | None = None
     collision_shape_components: tuple[str, ...] | None = None
     collision_shape_warnings: tuple[str, ...] = ()
+    collision_shape_wait: CollisionShape | None = None
+    collision_shape_wait_path: str = ""
+    collision_shape_wait_file_path: str = ""
+    collision_shape_wait_owners: tuple[str, ...] | None = None
+    collision_shape_wait_components: tuple[str, ...] | None = None
+    collision_shape_wait_warnings: tuple[str, ...] = ()
+    collision_shape_fire: CollisionShape | None = None
+    collision_shape_fire_path: str = ""
+    collision_shape_fire_file_path: str = ""
+    collision_shape_fire_owners: tuple[str, ...] | None = None
+    collision_shape_fire_components: tuple[str, ...] | None = None
+    collision_shape_fire_warnings: tuple[str, ...] = ()
     # Editor-only focus state. It is kept in undo/redo snapshots so adding a
     # new sphere while isolated does not make the visibility controls forget
     # that the user is still working in isolation mode.
@@ -676,6 +688,16 @@ class CollisionProject:
             self.collision_shape_file_path, self.collision_shape_owners,
             self.collision_shape_components,
             self.collision_shape_warnings,
+            self.collision_shape_wait, self.collision_shape_wait_path,
+            self.collision_shape_wait_file_path,
+            self.collision_shape_wait_owners,
+            self.collision_shape_wait_components,
+            self.collision_shape_wait_warnings,
+            self.collision_shape_fire, self.collision_shape_fire_path,
+            self.collision_shape_fire_file_path,
+            self.collision_shape_fire_owners,
+            self.collision_shape_fire_components,
+            self.collision_shape_fire_warnings,
             self.sphere_isolation_active,
             self.fire_area,
             self.type_icon, self.type_icon_cell, self.wireframe,
@@ -705,6 +727,16 @@ class CollisionProject:
          self.collision_shape_owners,
          self.collision_shape_components,
          self.collision_shape_warnings,
+         self.collision_shape_wait, self.collision_shape_wait_path,
+         self.collision_shape_wait_file_path,
+         self.collision_shape_wait_owners,
+         self.collision_shape_wait_components,
+         self.collision_shape_wait_warnings,
+         self.collision_shape_fire, self.collision_shape_fire_path,
+         self.collision_shape_fire_file_path,
+         self.collision_shape_fire_owners,
+         self.collision_shape_fire_components,
+         self.collision_shape_fire_warnings,
          self.sphere_isolation_active, self.fire_area,
          self.type_icon, self.type_icon_cell, self.wireframe) = state
         self.gun_points = [GunPoint(*values) for values in gun_points]
@@ -1123,13 +1155,18 @@ def import_collision_block(
 
 
 def import_collision_shape_reference(
-        text: str, block: ScriptBlock) -> str:
+        text: str, block: ScriptBlock, state: str = "normal") -> str:
     """Read the final active collision_shape path from one script block."""
 
+    target_keys = (
+        {"collision_shape", "collision_shape_normal"}
+        if state == "normal"
+        else {f"collision_shape_{state}"}
+    )
     value = ""
     for _line, key, raw, _indent in _generic_parameter_rows(
             text.splitlines(), block):
-        if key == "collision_shape":
+        if key in target_keys:
             value = raw.strip()
     return "" if value.casefold() in {"", "0"} else value
 
@@ -1494,7 +1531,8 @@ _SCRIPT_TAB_KEYS = {
     _SCRIPT_TAB_BRIEFING: {"briefing_size", "briefing_xyz"},
     _SCRIPT_TAB_COLLISION: {
         "radius", "overeof", "coll_num", "coll_act", "collision_shape",
-        "coll_xyz", "coll_radius",
+        "collision_shape_normal", "collision_shape_wait",
+        "collision_shape_fire", "coll_xyz", "coll_radius",
     },
     _SCRIPT_TAB_FIRE: {"fire_x", "fire_y", "fire_z", "num_weapons"},
     _SCRIPT_TAB_GUN: set(_GUN_POINT_KEYS),
@@ -1530,7 +1568,8 @@ _MANAGED_SCRIPT_FAMILIES = (
         "OpenNeoUA collision",
         frozenset({
             "coll_num", "coll_act", "coll_xyz",
-            "coll_radius", "collision_shape",
+            "coll_radius", "collision_shape", "collision_shape_normal",
+            "collision_shape_wait", "collision_shape_fire",
         }),
         frozenset({"compound collisions", "openneoua collision"})),
     _ManagedScriptFamily(
@@ -2068,17 +2107,32 @@ def _collision_tab_data_lines(project: CollisionProject) -> list[str]:
                 f"coll_xyz = {_tuple_text(sphere.x, sphere.y, sphere.z)}",
                 f"coll_radius = {_number(sphere.radius)}",
             ])
-    if project.collision_shape_path:
-        path = project.collision_shape_path.replace("\\", "/").strip()
+    if project.target_category == VEHICLE:
+        shape_entries = [
+            ("collision_shape_normal", project.collision_shape_path),
+            ("collision_shape_wait", project.collision_shape_wait_path),
+            ("collision_shape_fire", project.collision_shape_fire_path),
+        ]
+    else:
+        shape_entries = [
+            ("collision_shape", project.collision_shape_path),
+        ]
+    shape_lines: list[str] = []
+    for key, raw_path in shape_entries:
+        if not raw_path:
+            continue
+        path = raw_path.replace("\\", "/").strip()
         if (not path.casefold().startswith("data/")
                 or not path.casefold().endswith(".collision")
                 or ".." in path.split("/")
                 or any(character.isspace() for character in path)):
             raise CollisionScriptError(
                 "Collision Shape path must be a space-free Data/... .collision path.")
+        shape_lines.append(f"{key} = {path}")
+    if shape_lines:
         if lines:
             lines.append("")
-        lines.append(f"collision_shape = {path}")
+        lines.extend(shape_lines)
     return lines
 
 
@@ -2638,7 +2692,13 @@ def plan_script_update(
     ]
     gun_rows = [row for row in rows if row[1] in _script_tab_keys(kind, _SCRIPT_TAB_GUN)]
     coll_rows = [row for row in rows if row[1].startswith("coll_")]
-    shape_rows = [row for row in rows if row[1] == "collision_shape"]
+    shape_rows = [
+        row for row in rows
+        if row[1] in {
+            "collision_shape", "collision_shape_normal",
+            "collision_shape_wait", "collision_shape_fire",
+        }
+    ]
     indent = next(
         (row[3] for row in rows if row[3]),
         re.match(r"^(\s*)", lines[block.start_line]).group(1) + "    ",

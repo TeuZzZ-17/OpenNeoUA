@@ -133,11 +133,15 @@ class _TabBaselineMixin:
                 for sphere in project.compound)
             shape_path = (
                 project.collision_shape_path.replace("\\", "/").strip())
+            wait_path = (
+                project.collision_shape_wait_path.replace("\\", "/").strip())
+            fire_path = (
+                project.collision_shape_fire_path.replace("\\", "/").strip())
             return (
                 bool(project.overeof_enabled),
                 authored_number(project.overeof)
                 if project.overeof_enabled else None,
-                legacy, compound, shape_path,
+                legacy, compound, shape_path, wait_path, fire_path,
             )
         if group == _SCRIPT_TAB_FIRE:
             if not project.fire_points_enabled:
@@ -257,6 +261,10 @@ class _TabBaselineMixin:
                 baseline.collision_shape_path = import_collision_shape_reference(
                     text, block)
                 if baseline.target_category == VEHICLE:
+                    baseline.collision_shape_wait_path = import_collision_shape_reference(
+                        text, block, "wait")
+                    baseline.collision_shape_fire_path = import_collision_shape_reference(
+                        text, block, "fire")
                     baseline.overeof_enabled, baseline.overeof = (
                         import_overeof_block(text, block))
             if baseline.target_category in {VEHICLE, BUILDING}:
@@ -486,6 +494,28 @@ class _TabBaselineMixin:
                 baseline.collision_shape_components)
             self.project.collision_shape_warnings = (
                 baseline.collision_shape_warnings)
+            self.project.collision_shape_wait = baseline.collision_shape_wait
+            self.project.collision_shape_wait_path = (
+                baseline.collision_shape_wait_path)
+            self.project.collision_shape_wait_file_path = (
+                baseline.collision_shape_wait_file_path)
+            self.project.collision_shape_wait_owners = (
+                baseline.collision_shape_wait_owners)
+            self.project.collision_shape_wait_components = (
+                baseline.collision_shape_wait_components)
+            self.project.collision_shape_wait_warnings = (
+                baseline.collision_shape_wait_warnings)
+            self.project.collision_shape_fire = baseline.collision_shape_fire
+            self.project.collision_shape_fire_path = (
+                baseline.collision_shape_fire_path)
+            self.project.collision_shape_fire_file_path = (
+                baseline.collision_shape_fire_file_path)
+            self.project.collision_shape_fire_owners = (
+                baseline.collision_shape_fire_owners)
+            self.project.collision_shape_fire_components = (
+                baseline.collision_shape_fire_components)
+            self.project.collision_shape_fire_warnings = (
+                baseline.collision_shape_fire_warnings)
         elif tab_index == self.fire_points_tab_index:
             self.project.fire_points_enabled = baseline.fire_points_enabled
             self.project.fire_x = baseline.fire_x

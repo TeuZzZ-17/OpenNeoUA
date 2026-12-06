@@ -206,6 +206,7 @@ void NC_STACK_ypabact::Update(update_msg *arg)
     UpdateLaser(arg); // OpenNeoUA custom: process this frame's laser fire request (must run after AI_layer1 firing)
     UpdateConfiguredPush(arg);
     UpdateRecoilPush(arg);
+    SyncActiveCollisionShape();
     ResolveShapeMovement(shapeOldPosition, shapeOldRotation, arg->frameTime);
     if (_status == BACT_STATUS_CREATE &&
         (!_genesisGroundChecked || _position != genesisStartPosition))

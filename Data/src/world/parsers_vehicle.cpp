@@ -63,12 +63,28 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         _vhcl->air_dead = StrGetBool(p2);
         return ScriptParser::RESULT_OK;
     }
-    if ( !StriCmp(p1, "collision_shape") )
+    if ( !StriCmp(p1, "collision_shape") || !StriCmp(p1, "collision_shape_normal") )
     {
         _vhcl->collision_shape.clear();
         if (p2.empty() || p2 == "0") return ScriptParser::RESULT_OK;
         if (!uaNormalizeDataAssetPath(p2, &_vhcl->collision_shape, false))
             ypa_log_out("WARNING: invalid collision_shape %s; existing collision retained.\n", p2.c_str());
+        return ScriptParser::RESULT_OK;
+    }
+    if ( !StriCmp(p1, "collision_shape_wait") )
+    {
+        _vhcl->collision_shape_wait.clear();
+        if (p2.empty() || p2 == "0") return ScriptParser::RESULT_OK;
+        if (!uaNormalizeDataAssetPath(p2, &_vhcl->collision_shape_wait, false))
+            ypa_log_out("WARNING: invalid collision_shape_wait %s; fallback to default collision_shape.\n", p2.c_str());
+        return ScriptParser::RESULT_OK;
+    }
+    if ( !StriCmp(p1, "collision_shape_fire") )
+    {
+        _vhcl->collision_shape_fire.clear();
+        if (p2.empty() || p2 == "0") return ScriptParser::RESULT_OK;
+        if (!uaNormalizeDataAssetPath(p2, &_vhcl->collision_shape_fire, false))
+            ypa_log_out("WARNING: invalid collision_shape_fire %s; fallback to default collision_shape.\n", p2.c_str());
         return ScriptParser::RESULT_OK;
     }
     TRoboProto *robo = _vhcl->RoboProto;
@@ -1947,6 +1963,8 @@ bool VhclProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &w
         _vhcl->visual_base = TExternalVisualSet();
         _vhcl->visual_scale = vec3d(1.0, 1.0, 1.0);
         _vhcl->collision_shape.clear();
+        _vhcl->collision_shape_wait.clear();
+        _vhcl->collision_shape_fire.clear();
         _vhcl->visual_rotation = vec3d(0.0, 0.0, 0.0);
         _vhcl->visual_spin = vec3d(0.0, 0.0, 0.0);
         _vhcl->visual_tint = TVisualTint();

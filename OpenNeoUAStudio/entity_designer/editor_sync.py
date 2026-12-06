@@ -201,12 +201,23 @@ class _EditorSyncMixin:
                 "source_model", "source_base",
                 "collision_shape", "collision_shape_file_path",
                 "collision_shape_owners", "collision_shape_components",
-                "collision_shape_warnings", "model_scale_x", "model_scale_y", "model_scale_z",
+                "collision_shape_warnings",
+                "collision_shape_wait", "collision_shape_wait_file_path",
+                "collision_shape_wait_owners", "collision_shape_wait_components",
+                "collision_shape_wait_warnings",
+                "collision_shape_fire", "collision_shape_fire_file_path",
+                "collision_shape_fire_owners", "collision_shape_fire_components",
+                "collision_shape_fire_warnings",
+                "model_scale_x", "model_scale_y", "model_scale_z",
                 "model_rotation_x", "model_rotation_y", "model_rotation_z"):
             setattr(baseline, name, getattr(self.project, name))
         # File export does not apply a linked unit's shape path or sphere removal to its script.
         if self._active_model_reference is None:
             baseline.collision_shape_path = self.project.collision_shape_path
+            baseline.collision_shape_wait_path = (
+                self.project.collision_shape_wait_path)
+            baseline.collision_shape_fire_path = (
+                self.project.collision_shape_fire_path)
             if not self.project.spheres():
                 baseline.legacy = None
                 baseline.compound = []
@@ -555,6 +566,9 @@ class _EditorSyncMixin:
             "Laser weapons use collision spheres, not collision shapes."
             if self._is_laser_weapon() else "")
         self.properties_tab_strip.refresh()
+        if hasattr(self, "collision_shape_state_combo"):
+            self.collision_shape_state_combo.setVisible(vehicle_mode)
+            self.collision_shape_state_combo.setEnabled(vehicle_mode)
         self._sync_fire_area()
 
         cockpit_enabled = vehicle_mode and self.project.cockpit_camera_enabled

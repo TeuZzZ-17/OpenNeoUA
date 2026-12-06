@@ -21,6 +21,7 @@
 #include "world/analyzer.h"
 #include "system/inivals.h"
 #include "game/yw_game_ui_internal.h"
+#include "world/collision_shape.h"
 
 void buy_list_update_sub(NC_STACK_ypaworld *yw, int a2, GuiList *lstvw, CmdStream *cur,
                          uint32_t a5, const std::string &a6, int a7, int remaining)
@@ -1291,16 +1292,24 @@ bool ypaworld_IsAttachedGunUnderTerrain(NC_STACK_ypaworld *yw, const NC_STACK_yp
     if ( bact->IsCockpitCameraActive() )
         testY = std::max(testY, bact->GetCockpitCameraPosition().y);
 
+    double clearance = 12.0;
+    if ( bact->HasCollisionShape() )
+        clearance = std::max(clearance,
+            Collision::DownExtent(*bact->_collisionShape, bact->_rotation) + bact->_collisionShape->tolerance);
+    else
+        clearance = std::max(clearance,
+            std::max(double(bact->_overeof), double(bact->_radius) * 0.5));
+
     const double topY = (bact->_parent ? std::min(gunPos.y, bact->_parent->_position.y) : gunPos.y) - 1000.0;
 
     ypaworld_arg136 arg136 = {};
     arg136.stPos = vec3d(gunPos.x, topY, gunPos.z);
-    arg136.vect = vec3d::OY(std::max(2000.0, (testY - topY) + 1000.0));
+    arg136.vect = vec3d::OY(std::max(2000.0, (testY + clearance - topY) + 1000.0));
     arg136.flags = 0;
 
     yw->ypaworld_func136(&arg136);
 
-    return arg136.isect && testY >= arg136.isectPos.y;
+    return arg136.isect && (testY + clearance) >= arg136.isectPos.y;
 }
 
 NC_STACK_ypabact * ypaworld_GetAttachedGunParent(NC_STACK_ypaworld *yw, NC_STACK_ypabact *gun)

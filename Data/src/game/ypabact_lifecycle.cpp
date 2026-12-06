@@ -298,6 +298,9 @@ void NC_STACK_ypabact::Renew()
     _debugIgnoredByAI = false;
     if (_world && _world->_collisionScene) _world->_collisionScene->Forget(this);
     _collisionShape.reset();
+    _collisionShapeNormal.reset();
+    _collisionShapeWait.reset();
+    _collisionShapeFire.reset();
     _disableCollision = false;
     _disable_genesis = 0;
     _air_dead = false;

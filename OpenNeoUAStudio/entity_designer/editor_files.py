@@ -704,21 +704,35 @@ class _ScriptFilesMixin:
 
         fallback_name = (
             "Weapon" if target_category == WEAPON else "Vehicle")
-        shape = None
-        shape_file_path = ""
-        if shape_path:
-            shape_file = _resolve_data_asset_path(
-                shape_path, script_path, chosen_asset, chosen_set)
-            if shape_file is None:
-                warnings.append(
-                    f"collision_shape file was not found: {shape_path}")
-            else:
-                try:
-                    shape = read_collision_shape(shape_file)
-                    shape_file_path = str(shape_file)
-                except (OSError, ValueError) as exc:
+        def load_shape_ref(path_value: str, key_name: str):
+            loaded_shape = None
+            loaded_file_path = ""
+            if path_value:
+                shape_file = _resolve_data_asset_path(
+                    path_value, script_path, chosen_asset, chosen_set)
+                if shape_file is None:
                     warnings.append(
-                        f"collision_shape could not be read: {exc}")
+                        f"{key_name} file was not found: {path_value}")
+                else:
+                    try:
+                        loaded_shape = read_collision_shape(shape_file)
+                        loaded_file_path = str(shape_file)
+                    except (OSError, ValueError) as exc:
+                        warnings.append(
+                            f"{key_name} could not be read: {exc}")
+            return loaded_shape, loaded_file_path
+
+        shape, shape_file_path = load_shape_ref(shape_path, "collision_shape")
+        shape_wait_path = (
+            import_collision_shape_reference(text, block, "wait")
+            if target_category == VEHICLE else "")
+        shape_wait, shape_wait_file_path = load_shape_ref(
+            shape_wait_path, "collision_shape_wait")
+        shape_fire_path = (
+            import_collision_shape_reference(text, block, "fire")
+            if target_category == VEHICLE else "")
+        shape_fire, shape_fire_file_path = load_shape_ref(
+            shape_fire_path, "collision_shape_fire")
 
         self.project = CollisionProject(
             name=block.name or f"{fallback_name}_{block.object_id}",
@@ -762,6 +776,12 @@ class _ScriptFilesMixin:
             collision_shape=shape,
             collision_shape_path=shape_path,
             collision_shape_file_path=shape_file_path,
+            collision_shape_wait=shape_wait,
+            collision_shape_wait_path=shape_wait_path,
+            collision_shape_wait_file_path=shape_wait_file_path,
+            collision_shape_fire=shape_fire,
+            collision_shape_fire_path=shape_fire_path,
+            collision_shape_fire_file_path=shape_fire_file_path,
         )
         imported_gun_schemes = gun_point_families_in_block(text, block)
         if len(imported_gun_schemes) == 1:

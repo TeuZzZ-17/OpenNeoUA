@@ -1050,20 +1050,6 @@ size_t NC_STACK_yparobo::checkCollisions(float a2)
             for (const World::TRoboColl &sphere : _roboColls.roboColls)
                 bottom = std::max(bottom,
                     _rotation.Transform(sphere.coll_pos).y + sphere.robo_coll_radius);
-
-        // The legacy height probe starts rising before any mounted gun touches
-        // the floor, rather than waiting for the final collision correction.
-        for (const World::TRoboGun &mount : _roboGuns)
-        {
-            NC_STACK_ypabact *gun = mount.gun_obj;
-            if (!gun || gun->IsDestroyed()) continue;
-            const double gunDown = gun->HasCollisionShape()
-                ? Collision::DownExtent(*gun->_collisionShape, gun->_rotation) +
-                    gun->_collisionShape->tolerance
-                : std::max(double(gun->_overeof), double(gun->GetCollisionBroadRadius()));
-            bottom = std::max(bottom,
-                _rotation.Transpose().Transform(mount.pos).y + gunDown);
-        }
     }
     // The native 0.66 trigger on a 1.5-height ray must precede body contact.
     if (bottom > 0.0)

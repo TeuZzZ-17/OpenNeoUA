@@ -357,6 +357,15 @@ void NC_STACK_ypabact::HandleShapeWorldCollision(const Collision::Contact &conta
         _fly_dir_length = 0.0f;
         _thraction = 0;
     }
+    else if ((_bact_type == BACT_TYPES_BACT || _bact_type == BACT_TYPES_FLYER) &&
+             ((_status_flg & BACT_STFLAG_LAND) ||
+              (_bact_type == BACT_TYPES_BACT && contact.normal.y <= -0.6 &&
+               _thraction <= _mass * 9.80665 + 1e-3)))
+    {
+        _status_flg |= BACT_STFLAG_LAND;
+        _fly_dir_length = 0.0f;
+        _thraction = _mass * 9.80665;
+    }
     else
     {
         _fly_dir = contact.incomingVelocity / speed;

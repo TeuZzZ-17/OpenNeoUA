@@ -1280,13 +1280,6 @@ double Scene::RoboGroundPenetration(NC_STACK_yparobo *robo, double extraMargin)
     };
 
     checkBody(robo, robo->_position, robo->_rotation, true);
-    for (const World::TRoboGun &mount : robo->_roboGuns)
-    {
-        if (!mount.gun_obj) continue;
-        const vec3d gunPosition = robo->_position +
-            robo->_rotation.Transpose().Transform(mount.pos);
-        checkBody(mount.gun_obj, gunPosition, mount.gun_obj->_rotation, false);
-    }
     return std::max(0.0, penetration);
 }
 

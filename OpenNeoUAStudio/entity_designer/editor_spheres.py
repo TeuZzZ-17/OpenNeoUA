@@ -1253,6 +1253,25 @@ class _SpheresMixin:
         self.viewport.set_cockpit_preview_active(cockpit_active)
         if hasattr(self, "toolbar_view_preset_combo"):
             self.toolbar_view_preset_combo.setEnabled(not cockpit_active)
+        if (self.properties_tabs.currentIndex() == self.ground_tab_index
+                and hasattr(self, "toolbar_model_state_combo")):
+            wait_idx = self.toolbar_model_state_combo.findData("wait")
+            if wait_idx >= 0 and self.toolbar_model_state_combo.currentIndex() != wait_idx:
+                self.toolbar_model_state_combo.setCurrentIndex(wait_idx)
+        elif hasattr(self, "toolbar_model_state_combo"):
+            desired_state = (
+                self._active_collision_shape_state()
+                if shape_tab_active and hasattr(self, "_active_collision_shape_state")
+                else "normal"
+            )
+            target_idx = self.toolbar_model_state_combo.findData(desired_state)
+            if target_idx < 0:
+                target_idx = self.toolbar_model_state_combo.findData("normal")
+            if target_idx >= 0 and self.toolbar_model_state_combo.currentIndex() != target_idx:
+                self.toolbar_model_state_combo.setCurrentIndex(target_idx)
+            if shape_tab_active and hasattr(self, "_refresh_collision_geometry_widget"):
+                self._refresh_collision_geometry_widget()
+                self._sync_collision_shape_status()
         self._update_reset_view_controls()
         if hasattr(self, "transform_box"):
             self.transform_box.setVisible(

@@ -538,7 +538,18 @@ void NC_STACK_ypabact::User_layer(update_msg *arg)
 
 
 
-                    Recoil(&arg88);
+                    if ( _bact_type == BACT_TYPES_BACT &&
+                         arg88.pos1.y >= 0.6 &&
+                         _thraction <= _mass * 9.80665 + 1e-3 )
+                    {
+                        _status_flg |= BACT_STFLAG_LAND;
+                        _fly_dir_length = 0.0f;
+                        _thraction = _mass * 9.80665;
+                    }
+                    else
+                    {
+                        Recoil(&arg88);
+                    }
 
                     v50 = 1;
                 }

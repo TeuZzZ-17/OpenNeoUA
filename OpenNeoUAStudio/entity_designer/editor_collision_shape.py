@@ -135,8 +135,42 @@ class _CollisionShapeMixin:
                 return int(match.group(1))
         return 0
 
+    def _active_collision_shape_state(self) -> str:
+        if (self.project.target_category == VEHICLE
+                and hasattr(self, "collision_shape_state_combo")):
+            state = self.collision_shape_state_combo.currentData()
+            if state in ("normal", "wait", "fire"):
+                return state
+        return "normal"
+
+    @staticmethod
+    def _shape_slot_attr(state: str, suffix: str = "") -> str:
+        prefix = "collision_shape" if state == "normal" else f"collision_shape_{state}"
+        return f"{prefix}{suffix}"
+
+    def _get_shape_slot(self, field: str = "", state: str | None = None):
+        target_state = state or self._active_collision_shape_state()
+        return getattr(self.project, self._shape_slot_attr(target_state, field))
+
+    def _set_shape_slot(self, field: str, value, state: str | None = None) -> None:
+        target_state = state or self._active_collision_shape_state()
+        setattr(self.project, self._shape_slot_attr(target_state, field), value)
+
+    def _on_collision_shape_state_changed(self, _index: int = 0) -> None:
+        state = self._active_collision_shape_state()
+        if hasattr(self, "toolbar_model_state_combo"):
+            idx = self.toolbar_model_state_combo.findData(state)
+            if idx < 0:
+                idx = self.toolbar_model_state_combo.findData("normal")
+            if idx >= 0 and self.toolbar_model_state_combo.currentIndex() != idx:
+                self.toolbar_model_state_combo.setCurrentIndex(idx)
+        self._refresh_collision_geometry_widget()
+        self._shape_preview_settings()
+        self._sync_collision_shape_status()
+        self._sync_collision_generation_controls()
+
     def _collision_shape_warnings(self) -> list[str]:
-        shape = self.project.collision_shape
+        shape = self._get_shape_slot()
         if shape is None:
             return []
         warnings = []
@@ -150,8 +184,8 @@ class _CollisionShapeMixin:
         if any(abs(a - b) > 1e-5
                for a, b in zip(rotation, shape.rotation)):
             warnings.append("visual rotation differs from generation metadata")
-        owners = self.project.collision_shape_owners
-        selected_keys = self.project.collision_shape_components
+        owners = self._get_shape_slot("_owners")
+        selected_keys = self._get_shape_slot("_components")
         if self.family is not None and selected_keys is None:
             warnings.append(
                 "source selection not stored; geometry revision unverified")
@@ -184,14 +218,15 @@ class _CollisionShapeMixin:
                 and getattr(self, "_active_vehicle_model", "").strip().casefold() == "laser")
 
     def _sync_collision_shape_status(self) -> None:
-        shape = self.project.collision_shape
+        shape = self._get_shape_slot()
+        shape_path = self._get_shape_slot("_path")
         self.viewport.set_collision_shape(shape)
         self.collision_geometry_widget.set_shape(shape)
         if shape is None:
-            if self.project.collision_shape_path:
+            if shape_path:
                 self.collision_shape_status.setText(
                     "Script references a shape file that is not loaded: "
-                    f"{self.project.collision_shape_path}")
+                    f"{shape_path}")
             else:
                 self.collision_shape_status.setText("No collision shape loaded.")
             self.export_collision_shape_button.setEnabled(False)
@@ -200,8 +235,8 @@ class _CollisionShapeMixin:
         enabled_count = sum(hull.enabled for hull in shape.hulls)
         quality = f"{shape.quality.capitalize()} quality" if shape.quality else "Quality unknown"
         details = f"Shape loaded: {enabled_count}/{len(shape.hulls)} active parts — {quality}"
-        if self.project.collision_shape_path:
-            details += f" — {Path(self.project.collision_shape_path).name}"
+        if shape_path:
+            details += f" — {Path(shape_path).name}"
         warnings = self._collision_shape_warnings()
         scale_warning = (
             "visual scale differs from generation metadata" in warnings)
@@ -223,15 +258,15 @@ class _CollisionShapeMixin:
     def _sync_collision_overwrite_button(self) -> None:
         """Overwrite needs a shape and the .collision file it belongs to."""
 
-        shape = self.project.collision_shape
+        shape = self._get_shape_slot()
         self.overwrite_collision_shape_button.setEnabled(
             shape is not None and any(h.enabled for h in shape.hulls)
-            and bool(self.project.collision_shape_file_path)
+            and bool(self._get_shape_slot("_file_path"))
             and self._collision_bake_process is None
             and not self._is_laser_weapon())
 
     def _collision_shape_components_changed(self) -> None:
-        shape = self.project.collision_shape
+        shape = self._get_shape_slot()
         if shape is None or self.collision_geometry_widget._shape is not shape:
             return
         keys = self.collision_geometry_widget.enabled_shape_keys()
@@ -243,17 +278,18 @@ class _CollisionShapeMixin:
             for index, hull in enumerate(shape.hulls))
         if hulls == shape.hulls:
             return
+        state = self._active_collision_shape_state()
         self._push_undo()
-        self.project.collision_shape = replace(shape, hulls=hulls)
+        self._set_shape_slot("", replace(shape, hulls=hulls), state)
         baseline = CollisionProject()
         baseline.restore(self._export_baseline)
-        if self.project.collision_shape == baseline.collision_shape:
+        if self._get_shape_slot("", state) == getattr(baseline, self._shape_slot_attr(state)):
             # Returning to the saved hull state also restores its existing file reference.
-            self.project.collision_shape_file_path = baseline.collision_shape_file_path
-            self.project.collision_shape_path = baseline.collision_shape_path
+            self._set_shape_slot("_file_path", getattr(baseline, self._shape_slot_attr(state, "_file_path")), state)
+            self._set_shape_slot("_path", getattr(baseline, self._shape_slot_attr(state, "_path")), state)
         else:
-            self.project.collision_shape_file_path = ""
-            self.project.collision_shape_path = ""
+            self._set_shape_slot("_file_path", "", state)
+            self._set_shape_slot("_path", "", state)
         self._set_modified(self.project.snapshot() != self._export_baseline)
         self._sync_all()
 
@@ -267,7 +303,7 @@ class _CollisionShapeMixin:
         self.viewport.set_ground_alignment(
             self.project.target_category == VEHICLE,
             self.project.overeof_enabled, self.project.overeof)
-        self.viewport.set_collision_shape(self.project.collision_shape)
+        self.viewport.set_collision_shape(self._get_shape_slot())
 
     def _current_collision_geometry_source_key(self):
         if self.family is None:
@@ -392,14 +428,15 @@ class _CollisionShapeMixin:
             self.collision_shape_quality.setEnabled(not process_running)
             self.import_collision_shape_button.setEnabled(
                 shape_allowed and self._current_set_bas_path() is not None and not process_running)
+            active_shape = self._get_shape_slot()
             self.export_collision_shape_button.setEnabled(
-                self.project.collision_shape is not None
-                and any(h.enabled for h in self.project.collision_shape.hulls)
+                active_shape is not None
+                and any(h.enabled for h in active_shape.hulls)
                 and not process_running and shape_allowed)
             self.export_collision_shape_action.setEnabled(
                 self.export_collision_shape_button.isEnabled())
             self.delete_collision_shape_button.setEnabled(
-                self.project.collision_shape is not None and not process_running and shape_allowed)
+                active_shape is not None and not process_running and shape_allowed)
             self._sync_collision_overwrite_button()
             self.collision_shape_progress.setVisible(
                 process_running and not self._collision_bake_cancelled)
@@ -642,17 +679,18 @@ class _CollisionShapeMixin:
                 self, "Collision shape generation failed",
                 f"Worker response could not be validated: {exc}")
             return False
+        state = self._active_collision_shape_state()
         self._push_undo()
-        self.project.collision_shape = shape
-        self.project.collision_shape_path = ""
-        self.project.collision_shape_file_path = ""
+        self._set_shape_slot("", shape, state)
+        self._set_shape_slot("_path", "", state)
+        self._set_shape_slot("_file_path", "", state)
         selected_parts = tuple(context.get("owners", ()))
-        self.project.collision_shape_owners = tuple(sorted({
+        self._set_shape_slot("_owners", tuple(sorted({
             part["model_owner"] for part in selected_parts
-        }))
-        self.project.collision_shape_components = tuple(
-            part["owner"] for part in selected_parts)
-        self.project.collision_shape_warnings = bake_warnings
+        })), state)
+        self._set_shape_slot("_components", tuple(
+            part["owner"] for part in selected_parts), state)
+        self._set_shape_slot("_warnings", bake_warnings, state)
         self.project.compound.clear()
         self.project.sphere_isolation_active = False
         self._selected = -1
@@ -665,15 +703,16 @@ class _CollisionShapeMixin:
 
     def delete_collision_shape(self) -> None:
         if (self._collision_bake_process is not None
-                or self.project.collision_shape is None):
+                or self._get_shape_slot() is None):
             return
+        state = self._active_collision_shape_state()
         self._push_undo()
-        self.project.collision_shape = None
-        self.project.collision_shape_path = ""
-        self.project.collision_shape_file_path = ""
-        self.project.collision_shape_owners = None
-        self.project.collision_shape_components = None
-        self.project.collision_shape_warnings = ()
+        self._set_shape_slot("", None, state)
+        self._set_shape_slot("_path", "", state)
+        self._set_shape_slot("_file_path", "", state)
+        self._set_shape_slot("_owners", None, state)
+        self._set_shape_slot("_components", None, state)
+        self._set_shape_slot("_warnings", (), state)
         self._shape_preview_settings()
         self._sync_all()
         self._set_modified()
@@ -705,14 +744,15 @@ class _CollisionShapeMixin:
                     data_root.parent).as_posix()
             except ValueError:
                 pass
+        state = self._active_collision_shape_state()
         self._push_undo()
-        self.project.collision_shape = shape
-        self.project.collision_shape_path = script_path
-        self.project.collision_shape_file_path = str(
-            source.resolve(strict=False))
-        self.project.collision_shape_owners = None
-        self.project.collision_shape_components = None
-        self.project.collision_shape_warnings = ()
+        self._set_shape_slot("", shape, state)
+        self._set_shape_slot("_path", script_path, state)
+        self._set_shape_slot("_file_path", str(
+            source.resolve(strict=False)), state)
+        self._set_shape_slot("_owners", None, state)
+        self._set_shape_slot("_components", None, state)
+        self._set_shape_slot("_warnings", (), state)
         self._shape_preview_settings()
         self._sync_all()
         self._mark_collision_shape_exported()
@@ -729,17 +769,22 @@ class _CollisionShapeMixin:
     def export_collision_shape(self) -> None:
         if self.collision_geometry_widget._selection_timer.isActive():
             self.collision_geometry_widget._flush_selection_changed()
-        shape = self.project.collision_shape
+        state = self._active_collision_shape_state()
+        shape = self._get_shape_slot("", state)
         if shape is None:
             return
         default_name = _collision_shape_export_filename(self.project)
+        stem = Path(default_name).stem
+        if not stem.casefold().endswith(f"_{state}"):
+            default_name = f"{stem}_{state}.collision"
         data_root = _data_root_for_path(
             self._active_base_path, self._active_script_path)
+        file_path = self._get_shape_slot("_file_path", state)
         if data_root is not None:
             initial = (find_existing_path(data_root, "Collisions")
                        or data_root / "Collisions") / default_name
-        elif self.project.collision_shape_file_path:
-            initial = Path(self.project.collision_shape_file_path)
+        elif file_path:
+            initial = Path(file_path)
         else:
             initial = self._last_directory / default_name
         path, _ = QFileDialog.getSaveFileName(
@@ -757,8 +802,8 @@ class _CollisionShapeMixin:
 
         if self.collision_geometry_widget._selection_timer.isActive():
             self.collision_geometry_widget._flush_selection_changed()
-        shape = self.project.collision_shape
-        file_path = self.project.collision_shape_file_path
+        shape = self._get_shape_slot()
+        file_path = self._get_shape_slot("_file_path")
         if shape is None or not file_path:
             return
         answer = QMessageBox.question(
@@ -787,10 +832,11 @@ class _CollisionShapeMixin:
                     root.parent).as_posix()
             except ValueError:
                 pass
+        state = self._active_collision_shape_state()
         self._push_undo()
-        self.project.collision_shape_file_path = str(
-            target.resolve(strict=False))
-        self.project.collision_shape_path = canonical
+        self._set_shape_slot("_file_path", str(
+            target.resolve(strict=False)), state)
+        self._set_shape_slot("_path", canonical, state)
         self._sync_all()
         self._mark_collision_shape_exported()
         self._last_directory = target.parent
