@@ -42,6 +42,8 @@ static constexpr int SETTINGS_CHANGE_MENU_FONT             = 0x200000;
 static constexpr int SETTINGS_CHANGE_INTERFACE_STYLE       = 0x800000;
 static constexpr int SETTINGS_CHANGE_HIDE_MAP_BORDER_WALLS = 0x1000000;
 static constexpr int SETTINGS_CHANGE_RETRO_CURSORS         = 0x2000000;
+static constexpr int SETTINGS_CHANGE_WEAPON_VS_WEAPON_COLLISION = 0x4000000;
+static constexpr int SETTINGS_CHANGE_ROBO_DEATH_SLOWMO          = 0x8000000;
 static constexpr int SETTINGS_CHANGE_RESTART_REQUIRED_GRAPHICS =
     SETTINGS_CHANGE_BLENDING | SETTINGS_CHANGE_MENU_FONT;
 static constexpr int MENU_MSGBOX_RESTORE_DEFAULT_KEYS = 1;
@@ -63,6 +65,8 @@ static constexpr int OPTIONS_RESET_FX_NUMBER = 16;
 static constexpr int OPTIONS_RESET_SOUND_VOLUME = 127;
 static constexpr int OPTIONS_RESET_MUSIC_VOLUME = 60;
 static constexpr int OPTIONS_RESET_AMBIENT_VOLUME = 100;
+static constexpr bool OPTIONS_RESET_WEAPON_COLLISION = false;
+static constexpr bool OPTIONS_RESET_ROBO_DEATH_SLOWMO = true;
 
 // ---- globals defined in the core file ----
 extern int vertMenuSpace;

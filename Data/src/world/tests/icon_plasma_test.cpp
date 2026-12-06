@@ -188,10 +188,16 @@ int main()
     ai._bact_type = BACT_TYPES_MISSLE; source.Residue(2);
     CHECK(!ai.CanCreditPlasmaCurrencyFrom(&source)); ai._bact_type = BACT_TYPES_BACT;
     System::IniConf::GamePlasmaCurrencyEnable.Value = false;
+    System::IniConf::GameAiPlasmaRecovery.Value = false;
     ai._energy = 100; world._userRobo = &player;
+    CHECK(!ai.CanCreditPlasmaCurrencyFrom(&source) && !ai.CanRecoverPlasmaEnergyFrom(&source));
+    System::IniConf::GameAiPlasmaRecovery.Value = true;
     CHECK(!ai.CanCreditPlasmaCurrencyFrom(&source) && ai.CanRecoverPlasmaEnergyFrom(&source));
+    System::IniConf::GamePlasmaCurrencyEnable.Value = true;
+    CHECK(ai.CanCreditPlasmaCurrencyFrom(&source) && ai.CanRecoverPlasmaEnergyFrom(&source));
     world._isNetGame = true;
     CHECK(!ai.CanCollectPlasmaFrom(&source) && player.CanRecoverPlasmaEnergyFrom(&source));
+    System::IniConf::GameAiPlasmaRecovery.Value = false;
 
     // ramp_up_overheat_icon normalizes Data/ and Data-relative SVG paths, loads via StatusIconLoad, and renders on unit_gun children.
     CHECK(ScriptParser::Parser::ParseStringList({"modify_weapon 1", "ramp_up_overheat_icon = Data/Graphics/StatusIcons/overheat.svg", "end"}, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));

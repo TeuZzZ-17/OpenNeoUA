@@ -709,9 +709,8 @@ bool NC_STACK_ypabact::CanRecoverPlasmaEnergyFrom(const NC_STACK_ypabact *source
     if ( _oflags & BACT_OFLAG_USERINPT )
         return true;
 
-    // With Plasma currency enabled, owned AI units collect only for credits.
-    // The disabled-feature and multiplayer paths retain their energy rules.
-    if ( _world->IsPlasmaCurrencyEnabled() )
+    // Friendly AI plasma energy healing is opt-in and independent of Plasma currency.
+    if ( !System::IniConf::GameAiPlasmaRecovery.Get<bool>() )
         return false;
 
     if ( _world->_isNetGame || source->_bact_type == BACT_TYPES_ROBO )

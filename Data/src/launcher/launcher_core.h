@@ -51,17 +51,13 @@ bool SaveTheme(const fs::path &exeDir, Theme theme);
 // The OpenNeoUA.ini keys the launcher edits. Defaults match the shipped OpenNeoUA.ini.
 struct QuickSettings
 {
-    int vsync = 2;               // gfx.vsync 0~2
-    int maxFps = 240;            // gfx.maxfps 30~1000
-    bool dynamicLights = true;   // gfx.dynamic_lights
-    int shadowDistance = 4052;   // gfx.shadow_distance 0~12000
-    double bloom = 0.60;         // gfx.bloom 0.00~1.00
-    bool mipmaps = true;         // gfx.mipmaps
-    bool retroInterface = true;  // ui.retro_interface
-    bool retroCursors = true;    // ui.retro_cursors
-    bool cockpitCamera = true;   // game.cockpit_camera
-    bool playAsOtherFactions = true; // game.play_as_other_factions
-    bool crashDiagnostics = false;   // game.crash_diagnostics
+    int vsync = 2;                    // gfx.vsync 0~2
+    int maxFps = 240;                 // gfx.maxfps 30~1000
+    bool windowed = false;            // gfx.windowed
+    bool playAsOtherFactions = true;  // game.play_as_other_factions
+    bool briefingTextRender = false;  // game.briefing_text_render
+    bool debugControls = true;        // game.new.debug
+    bool crashDiagnostics = false;    // game.crash_diagnostics
 };
 
 // Brings every value inside its allowed range.

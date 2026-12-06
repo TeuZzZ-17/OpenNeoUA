@@ -121,9 +121,10 @@ int NC_STACK_ypaworld::LevelCommonLoader(TLevelDescription *mapp, int levelID, i
     /* Set hidden fractions to default world's*/
     _hiddenFractions = _worldHiddenFractions;
 
-    if ( _gfxMode != GFX::Engine.GetGfxMode() || _GameShell->IsWindowedFlag() != GFX::Engine.GetGfxMode().windowed )
+    const bool levelWindowed = _GameShell->IsWindowedFlag() || System::IniConf::GfxWindowed.Get<bool>();
+    if ( _gfxMode != GFX::Engine.GetGfxMode() || levelWindowed != GFX::Engine.GetGfxMode().windowed )
     {
-        GFX::Engine.SetResolution(_gfxMode, _GameShell->IsWindowedFlag());
+        GFX::Engine.SetResolution(_gfxMode, levelWindowed);
 
         GFX::Engine.setWDD_cursor( (_preferences & World::PREF_SOFTMOUSE) != 0 );
 

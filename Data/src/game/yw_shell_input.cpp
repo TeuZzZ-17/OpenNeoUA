@@ -998,6 +998,26 @@ void UserData::GameShellUiHandleInput()
             confHideMapBorderWalls = false;
             _settingsChangeOptions |= SETTINGS_CHANGE_HIDE_MAP_BORDER_WALLS;
         }
+        else if ( r.code == 1324 ) // Weapon Collision checkbox (checked)
+        {
+            confWeaponVsWeaponCollision = true;
+            _settingsChangeOptions |= SETTINGS_CHANGE_WEAPON_VS_WEAPON_COLLISION;
+        }
+        else if ( r.code == 1325 ) // Weapon Collision checkbox (unchecked)
+        {
+            confWeaponVsWeaponCollision = false;
+            _settingsChangeOptions |= SETTINGS_CHANGE_WEAPON_VS_WEAPON_COLLISION;
+        }
+        else if ( r.code == 1326 ) // Host Station Death Slow-Mo checkbox (checked)
+        {
+            confRoboDeathSlowMo = true;
+            _settingsChangeOptions |= SETTINGS_CHANGE_ROBO_DEATH_SLOWMO;
+        }
+        else if ( r.code == 1327 ) // Host Station Death Slow-Mo checkbox (unchecked)
+        {
+            confRoboDeathSlowMo = false;
+            _settingsChangeOptions |= SETTINGS_CHANGE_ROBO_DEATH_SLOWMO;
+        }
         else if ( r.code == 1124 )
         {
             if ( (_settingsChangeOptions & 1) &&  _gfxMode != p_YW->_gfxMode && _gfxMode )

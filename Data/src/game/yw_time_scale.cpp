@@ -149,6 +149,12 @@ TimedGameplayScaleProfile yw_GetRoboDeathScaleProfile()
     return profile;
 }
 
+bool yw_IsRoboDeathSlowMoEnabled()
+{
+    const TimedGameplayScaleProfile profile = yw_GetRoboDeathScaleProfile();
+    return profile.durationMs > 0 && profile.scale < 1.0f;
+}
+
 bool yw_IsKamikazeFireHeld(NC_STACK_ypaworld *yw, TInputState *inpt)
 {
     return yw && inpt &&
@@ -230,10 +236,6 @@ float yw_GetActiveGameplayTimeScale(NC_STACK_ypaworld *yw)
     float fireScale = 1.0f;
     if ( yw_GetActiveKamikazeFireTimeScale(yw, &fireScale, nullptr) )
         scale = std::min(scale, fireScale);
-
-    // Optional GEM slow motion: same scale as the debug slow motion.
-    if ( yw_IsGemUnlockSlowMotionEnabled() && yw->IsGemPopupVisible() )
-        scale = std::min(scale, DEBUG_GAMEPLAY_TIME_SCALE);
 
     // Debug acceleration uses the same clock. Authored slow-motion effects
     // still take priority when they are active.

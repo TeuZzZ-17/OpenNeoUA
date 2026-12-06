@@ -71,11 +71,7 @@ bool NC_STACK_ypaworld::IsGemPopupVisible(int32_t *outVehicleId) const
     if ( _upgradeId == -1 )
         return false;
 
-    // With the optional slow motion the game clock runs slower, so the popup
-    // lifetime shrinks by the same factor to last the configured real time.
-    uint32_t duration = GetGemUnlockDuration();
-    if ( yw_IsGemUnlockSlowMotionEnabled() )
-        duration = (uint32_t)(duration * DEBUG_GAMEPLAY_TIME_SCALE);
+    const uint32_t duration = GetGemUnlockDuration();
 
     if ( (uint32_t)_timeStamp - _upgradeTimeStamp >= duration )
         return false;
@@ -105,10 +101,6 @@ bool NC_STACK_ypaworld::IsGemPopupVisible(int32_t *outVehicleId) const
     return true;
 }
 
-bool yw_IsGemUnlockSlowMotionEnabled()
-{
-    return System::IniConf::GameGemUnlockSlowMotion.Get<bool>();
-}
 
 void NC_STACK_ypaworld::PlayConfiguredGemUnlockSound()
 {

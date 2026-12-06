@@ -351,6 +351,8 @@ enum OPENUA_STRING
 
     // Unit info panel: job_support row. Appended to preserve existing IDs.
     OUA_SUPPORT,
+    OUA_WEAPON_COLLISION,
+    OUA_HS_DEATH_SLOWMO,
     OUA_STRING_MAX
 };
 

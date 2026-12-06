@@ -308,7 +308,7 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
             // Only reinforce an existing idle commander at the dock if it is reasonably
             // close to the Host Station, avoiding cross-map trickle reinforcements.
             const float distToCmd = (selectedCommander->_position.XZ() - _position.XZ()).length();
-            if ( distToCmd <= World::CVSectorLength * 3.5f )
+            if ( !_roboNewAI || distToCmd <= World::CVSectorLength * 3.5f )
             {
                 bact_arg81 arg81_3;
                 arg81_3.enrg_type = 1;
@@ -685,10 +685,13 @@ void NC_STACK_yparobo::buildDefense()
             loct.tgt_pos = arg132.tgt.pbact->_position;
 
             int v9 = v18;
-            if ( !isStaticTurret && v9 >= 40000 )
-                v9 = 40000;
-            else if ( isStaticTurret )
-                v9 = std::min(v9, std::max(120000, _energy_max / 2));
+            if ( _roboNewAI )
+            {
+                if ( !isStaticTurret && v9 >= 40000 )
+                    v9 = 40000;
+                else if ( isStaticTurret )
+                    v9 = std::min(v9, std::max(120000, _energy_max / 2));
+            }
 
             loct.energ = v9;
             loct.tgType = BACT_TGT_TYPE_UNIT;

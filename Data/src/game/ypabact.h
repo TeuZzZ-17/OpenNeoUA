@@ -1579,5 +1579,6 @@ protected:
 };
 
 void sb_0x4874c4(NC_STACK_ypabact *bact, int a2, int a3, float a4);
+bool ypabact_IsNewAiEnabled();
 
 #endif // YBACT_H_INCLUDED

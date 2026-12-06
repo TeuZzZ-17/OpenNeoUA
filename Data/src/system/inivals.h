@@ -6,8 +6,6 @@
 
 namespace System
 {
-static constexpr const char *DEFAULT_GRAPHIC_PROFILE_NAME = "Classic 1998";
-
 class IniConf
 {
 public:
@@ -34,6 +32,7 @@ public:
     static Common::Ini::Key GfxSolidFont;
     static Common::Ini::Key GfxVsync;
     static Common::Ini::Key GfxMaxFps;
+    static Common::Ini::Key GfxWindowed;
     static Common::Ini::Key GfxNewSky;
     static Common::Ini::Key GfxSkyDistance;
     static Common::Ini::Key GfxSkyLength;
@@ -285,7 +284,6 @@ public:
     static Common::Ini::Key GameAmbientSoundVolume;
     static Common::Ini::Key GameGemUnlockSound;
     static Common::Ini::Key GameGemUnlockDuration;
-    static Common::Ini::Key GameGemUnlockSlowMotion;
     static Common::Ini::Key GameGemUnlockPopupY;
     static Common::Ini::Key GameRoboDeathTimeScale;
     static Common::Ini::Key GameRoboDeathTimeScaleDuration;
@@ -295,6 +293,7 @@ public:
     static Common::Ini::Key GamePlasmaDeathMagnetSpeed;
     static Common::Ini::Key GamePlasmaCurrencyEnable;
     static Common::Ini::Key GamePlasmaCurrencyGain;
+    static Common::Ini::Key GameAiPlasmaRecovery;
     static Common::Ini::Key GamePlasmaSndPickupSample;
     static Common::Ini::Key GamePlasmaSndPickupVolume;
     static Common::Ini::Key GamePlasmaSndPickupPitch;

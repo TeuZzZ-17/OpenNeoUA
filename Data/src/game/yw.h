@@ -798,7 +798,6 @@ public:
     NC_STACK_button *video_button;
     NC_STACK_button *atmosphere_button = nullptr;
     bool atmospherePageActive = false;
-    bool resetGraphicProfilePending = false;
     std::array<int, ATMOPT_COUNT> atmosphereValues = {};
     std::array<int, ATMOPT_COUNT> atmosphereSavedValues = {};
     std::vector<TGraphicProfile> atmosphereGraphicProfiles;
@@ -852,6 +851,8 @@ public:
     bool confPlayAsOtherFactions;
     bool confHideMapBorderWalls = false;
     bool confRetroCursors = false;
+    bool confWeaponVsWeaponCollision = false;
+    bool confRoboDeathSlowMo = false;
     // OpenNeoUA: optional modern cockpit camera. The original first-person viewer remains
     // the default; OpenNeoUA.ini may opt into cockpit mode for the current session.
     bool cockpitCameraRuntimeMode = false;
@@ -1165,10 +1166,7 @@ public:
     static bool IsHasSGM(const std::string &username, int id);
     static bool IsHasRestartForLevel(const std::string &username, int id);
 
-    bool IsWindowedFlag()
-    {
-        return (GFXFlags & World::GFX_FLAG_WINDOWED) != 0;
-    }
+    bool IsWindowedFlag() const;
 
 protected:
     bool LoadSample(int sampleID, const std::string &file);

@@ -222,10 +222,10 @@ void NC_STACK_ypabact::FightWithBact(bact_arg75 *arg)
                     _status_flg |= BACT_STFLAG_FIGHT_P;
 
                 bact_arg79 arg79;
-                // CheckFireAI already approved this target. Fire along the
-                // actual target vector; using only the vehicle nose caused a
+                // CheckFireAI already approved this target. Under game.new_ai, fire along
+                // the actual target vector; using only the vehicle nose caused a
                 // small angular error to become a guaranteed long-range miss.
-                arg79.direction = v40;
+                arg79.direction = ypabact_IsNewAiEnabled() ? v40 : _rotation.AxisZ();
                 arg79.tgType = BACT_TGT_TYPE_UNIT;
                 arg79.target.pbact = arg->target.pbact;
                 arg79.tgt_pos = arg->pos;
@@ -251,17 +251,24 @@ void NC_STACK_ypabact::FightWithBact(bact_arg75 *arg)
             if ( v45 < ypabact_GetMinigunRange() && HasMinigun() &&
                  v40.dot(_rotation.AxisZ()) > ypabact_GetMinigunAiFireAlignment() )
             {
-                ypaworld_arg136 sight;
-                sight.stPos = _position;
-                sight.vect = arg->target.pbact->_position - _position;
-                sight.flags = 0;
-                // The short world trace only samples the start/end collision
-                // cells and can miss an intermediate building on a long MGUN
-                // line. Use the existing full stepped trace so AI fire is
-                // gated by every terrain/building cell between shooter and
-                // target.
-                _world->ypaworld_func149(&sight);
-                minigunHasLineOfSight = !sight.isect;
+                if ( ypabact_IsNewAiEnabled() )
+                {
+                    ypaworld_arg136 sight;
+                    sight.stPos = _position;
+                    sight.vect = arg->target.pbact->_position - _position;
+                    sight.flags = 0;
+                    // The short world trace only samples the start/end collision
+                    // cells and can miss an intermediate building on a long MGUN
+                    // line. Use the existing full stepped trace so AI fire is
+                    // gated by every terrain/building cell between shooter and
+                    // target.
+                    _world->ypaworld_func149(&sight);
+                    minigunHasLineOfSight = !sight.isect;
+                }
+                else
+                {
+                    minigunHasLineOfSight = true;
+                }
             }
 
             if ( minigunHasLineOfSight )

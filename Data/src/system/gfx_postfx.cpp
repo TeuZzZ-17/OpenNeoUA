@@ -336,6 +336,12 @@ void GFXEngine::ApplyAtmosphereFromConfig()
 
     _atmosphereStrength = ParseAtmosphereValue(
         System::IniConf::GfxAtmosphereStrength.Get<std::string>(), 0.5f, 0.0f, 1.0f);
+    if (_atmosphereStrength <= 0.0f)
+    {
+        FreeAtmosphereShader();
+        ypa_log_out("Atmospheric pass: disabled (gfx.atmosphere_strength is 0)\n");
+        return;
+    }
     _atmosphereExposure = ParseAtmosphereValue(
         System::IniConf::GfxAtmosphereExposure.Get<std::string>(), 1.7f, 0.25f, 2.0f);
     _atmosphereContrast = ParseAtmosphereValue(

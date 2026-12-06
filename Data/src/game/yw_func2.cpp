@@ -28,6 +28,7 @@
 #include "nucleus/IFFile.h"
 #include "world/gunrotation.h"
 #include "game/yw_shell_menus.h"
+#include "game/yw_impl.h"
 #include "game/model_preview.h"
 
 void LayoutSaveLoadActionButtons(UserData *usr, bool deleteVisible)
@@ -564,13 +565,6 @@ void UserData::sb_0x46aa8c()
 {
     NC_STACK_ypaworld *yw = p_YW;
 
-    // Commit the staged graphics reset through the existing advanced-page path.
-    if (resetGraphicProfilePending)
-    {
-        ShowAtmosphereOptionsMenu();
-        AtmosphereOptionsSave();
-    }
-
     bool forceChange = false;
     Common::Point resolution;
 
@@ -739,10 +733,15 @@ void UserData::sb_0x46aa8c()
 
     if ( _settingsChangeOptions & 0x400 )
     {
-        if ( confGFXFlags & World::GFX_FLAG_WINDOWED )
+        const bool windowed = (confGFXFlags & World::GFX_FLAG_WINDOWED) != 0;
+        if ( windowed )
             GFXFlags |= World::GFX_FLAG_WINDOWED;
         else
             GFXFlags &= ~World::GFX_FLAG_WINDOWED;
+
+        System::IniConf::GfxWindowed.Value = windowed;
+        if ( !SaveKeyToOpenNeoUAIni("gfx.windowed", windowed ? "yes" : "no") )
+            ypa_log_out("WARNING: Could not save gfx.windowed to OpenNeoUA.ini\n");
 
         forceChange = true;
     }
@@ -851,6 +850,39 @@ void UserData::sb_0x46aa8c()
 
         if ( !SaveKeyToOpenNeoUAIni("ui.retro_cursors", confRetroCursors ? "yes" : "no") )
             ypa_log_out("WARNING: Could not save ui.retro_cursors to OpenNeoUA.ini\n");
+    }
+
+    if ( _settingsChangeOptions & SETTINGS_CHANGE_WEAPON_VS_WEAPON_COLLISION )
+    {
+        System::IniConf::GameWeaponVsWeaponCollision.Value = confWeaponVsWeaponCollision;
+
+        if ( !SaveKeyToOpenNeoUAIni("game.weapon_vs_weapon_collision", confWeaponVsWeaponCollision ? "yes" : "no") )
+            ypa_log_out("WARNING: Could not save game.weapon_vs_weapon_collision to OpenNeoUA.ini\n");
+    }
+
+    if ( _settingsChangeOptions & SETTINGS_CHANGE_ROBO_DEATH_SLOWMO )
+    {
+        if ( confRoboDeathSlowMo )
+        {
+            if ( !yw_IsRoboDeathSlowMoEnabled() )
+            {
+                System::IniConf::GameRoboDeathTimeScale.Value = std::string("0.3");
+                System::IniConf::GameRoboDeathTimeScaleDuration.Value = std::string("2000");
+
+                if ( !SaveKeyToOpenNeoUAIni("game.robo_death_time_scale", "0.3") ||
+                     !SaveKeyToOpenNeoUAIni("game.robo_death_time_scale_duration", "2000") )
+                    ypa_log_out("WARNING: Could not save game.robo_death_time_scale* to OpenNeoUA.ini\n");
+            }
+        }
+        else
+        {
+            System::IniConf::GameRoboDeathTimeScale.Value = std::string("1.0");
+            System::IniConf::GameRoboDeathTimeScaleDuration.Value = std::string("0");
+
+            if ( !SaveKeyToOpenNeoUAIni("game.robo_death_time_scale", "1.0") ||
+                 !SaveKeyToOpenNeoUAIni("game.robo_death_time_scale_duration", "0") )
+                ypa_log_out("WARNING: Could not save game.robo_death_time_scale* to OpenNeoUA.ini\n");
+        }
     }
 
     if ( _settingsChangeOptions & SETTINGS_CHANGE_INTERFACE_STYLE )
@@ -1242,6 +1274,16 @@ void UserData::sub_46A3C0()
 
     v10.butID = 1196;
     v10.field_4 = confRetroCursors ? 1 : 2;
+    video_button->SetState(&v10);
+
+    confWeaponVsWeaponCollision = System::IniConf::GameWeaponVsWeaponCollision.Get<bool>();
+    v10.butID = 1197;
+    v10.field_4 = confWeaponVsWeaponCollision ? 1 : 2;
+    video_button->SetState(&v10);
+
+    confRoboDeathSlowMo = yw_IsRoboDeathSlowMoEnabled();
+    v10.butID = 1198;
+    v10.field_4 = confRoboDeathSlowMo ? 1 : 2;
     video_button->SetState(&v10);
     UpdateGfxOptionTexts();
     UpdateMenuFontText();

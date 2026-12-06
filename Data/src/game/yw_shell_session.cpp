@@ -597,6 +597,16 @@ void NC_STACK_ypaworld::UpdateGameShell()
     v16.field_4 = _GameShell->confRetroCursors ? 1 : 2;
     _GameShell->video_button->SetState(&v16);
 
+    _GameShell->confWeaponVsWeaponCollision = System::IniConf::GameWeaponVsWeaponCollision.Get<bool>();
+    v16.butID = 1197; // Weapon Collision checkbox
+    v16.field_4 = _GameShell->confWeaponVsWeaponCollision ? 1 : 2;
+    _GameShell->video_button->SetState(&v16);
+
+    _GameShell->confRoboDeathSlowMo = yw_IsRoboDeathSlowMoEnabled();
+    v16.butID = 1198; // Host Station Death Slow-Mo checkbox
+    v16.field_4 = _GameShell->confRoboDeathSlowMo ? 1 : 2;
+    _GameShell->video_button->SetState(&v16);
+
     _GameShell->confGenesisListOrder = System::IniConf::UiGenesisListOrder.Get<std::string>();
 
     _GameShell->video_button->SetText(1156, _GameShell->p_YW->_gfxMode.name);
@@ -1187,11 +1197,14 @@ size_t NC_STACK_ypaworld::LoadSettings(const std::string &fileName, const std::s
     if ( updateGameShell && (sdfMask & World::SDF_ALL) == World::SDF_ALL &&
          !_GameShell->hasModernSettings )
     {
+        const bool keepGfxWindowed = System::IniConf::GfxWindowed.Get<bool>();
         ypa_log_out("OpenNeoUA: initializing current Options and input defaults for original profile %s.\n", userName.c_str());
         _GameShell->InputConfigRestoreDefault();
         _GameShell->sub_46D2B4();
         _GameShell->ShowOptionsMenu();
         _GameShell->ResetOptionsToDefaults();
+        if ( keepGfxWindowed )
+            _GameShell->confGFXFlags |= World::GFX_FLAG_WINDOWED;
         _GameShell->sb_0x46aa8c();
         _GameShell->hasModernSettings = true;
     }
@@ -1312,7 +1325,7 @@ size_t NC_STACK_ypaworld::SetGameShellVideoMode(bool windowed)
 {
     UserData *usr = _GameShell;
 
-    if (System::IniConf::MenuWindowed.Get<bool>())
+    if (System::IniConf::MenuWindowed.Get<bool>() || System::IniConf::GfxWindowed.Get<bool>())
         windowed = true;
 
     if ( _shellGfxMode == GFX::Engine.GetGfxMode() && windowed == GFX::Engine.GetGfxMode().windowed )

@@ -141,12 +141,19 @@ int NC_STACK_yparobo::yparobo_func70__sub6__sub2(const Common::Point &sc)
 
         if ( cll.PurposeType != cellArea::PT_NONE && _owner == cll.owner )
         {
-            if ( cll.PurposeType == cellArea::PT_POWERSTATION )
-                v14 += 220.0f;
-            else if ( cll.PurposeType == cellArea::PT_GATEOPENED )
-                v14 += 120.0f;
+            if ( _roboNewAI )
+            {
+                if ( cll.PurposeType == cellArea::PT_POWERSTATION )
+                    v14 += 220.0f;
+                else if ( cll.PurposeType == cellArea::PT_GATEOPENED )
+                    v14 += 120.0f;
+                else
+                    v14 += 30.0f;
+            }
             else
-                v14 += 30.0f;
+            {
+                v14 += 10.0f;
+            }
         }
     }
 
@@ -188,7 +195,7 @@ int NC_STACK_yparobo::yparobo_func70__sub6__sub3(const Common::Point &sc)
             int v11 = cll.GetEnergy();
             v27 += (255 - v11) * 0.05 + 10.0;
         }
-        else if ( cll.owner != 0 )
+        else if ( _roboNewAI && cll.owner != 0 )
         {
             v27 -= 80.0f;
         }
@@ -197,13 +204,16 @@ int NC_STACK_yparobo::yparobo_func70__sub6__sub3(const Common::Point &sc)
             v27 *= 0.7;
     }
 
-    for ( NC_STACK_ypabact *bct : cell.unitsList )
+    if ( _roboNewAI )
     {
-        if ( bct->_owner != _owner && bct->_owner != 0 &&
-             bct->_status != BACT_STATUS_DEAD && !bct->IsIgnoredByAI() &&
-             bct->_bact_type != BACT_TYPES_MISSLE )
+        for ( NC_STACK_ypabact *bct : cell.unitsList )
         {
-            v27 -= 200.0f;
+            if ( bct->_owner != _owner && bct->_owner != 0 &&
+                 bct->_status != BACT_STATUS_DEAD && !bct->IsIgnoredByAI() &&
+                 bct->_bact_type != BACT_TYPES_MISSLE )
+            {
+                v27 -= 200.0f;
+            }
         }
     }
 
@@ -417,29 +427,32 @@ float NC_STACK_yparobo::sub_4F4C6C(NC_STACK_ypabact *bact)
     if ( bact->_pSector->owner == _owner )
         v8 += 100.0;
 
-    float infraBonus = 0.0f;
-    for (int i = -1; i <= 1; i++)
+    if ( _roboNewAI )
     {
-        for (int j = -1; j <= 1; j++)
+        float infraBonus = 0.0f;
+        for (int i = -1; i <= 1; i++)
         {
-            Common::Point pt = bact->_cellId + Common::Point(i, j);
-            if ( !_world->IsGamePlaySector(pt) )
-                continue;
+            for (int j = -1; j <= 1; j++)
+            {
+                Common::Point pt = bact->_cellId + Common::Point(i, j);
+                if ( !_world->IsGamePlaySector(pt) )
+                    continue;
 
-            const cellArea &cll = _world->SectorAt(pt);
-            if ( cll.owner != _owner )
-                continue;
+                const cellArea &cll = _world->SectorAt(pt);
+                if ( cll.owner != _owner )
+                    continue;
 
-            if ( cll.PurposeType == cellArea::PT_POWERSTATION )
-                infraBonus = std::max(infraBonus, 180.0f);
-            else if ( cll.PurposeType == cellArea::PT_GATEOPENED )
-                infraBonus = std::max(infraBonus, 100.0f);
-            else if ( cll.PurposeType == cellArea::PT_BUILDINGS )
-                infraBonus = std::max(infraBonus, 90.0f);
+                if ( cll.PurposeType == cellArea::PT_POWERSTATION )
+                    infraBonus = std::max(infraBonus, 180.0f);
+                else if ( cll.PurposeType == cellArea::PT_GATEOPENED )
+                    infraBonus = std::max(infraBonus, 100.0f);
+                else if ( cll.PurposeType == cellArea::PT_BUILDINGS )
+                    infraBonus = std::max(infraBonus, 90.0f);
+            }
         }
+        v8 += infraBonus;
+        v8 += std::min(80.0f, std::max(0.0f, (float)bact->_energy / 500.0f));
     }
-    v8 += infraBonus;
-    v8 += std::min(80.0f, std::max(0.0f, (float)bact->_energy / 500.0f));
 
     return v8;
 }
@@ -595,7 +608,7 @@ int NC_STACK_yparobo::sub_4F4E48(const Common::Point &cellId)
                     if ( !gun->IsRoboGun() )
                         v16 = 1.0;
                 }
-                else if ( canSeeCell && bct->_owner != _owner && bct->_owner != 0 &&
+                else if ( _roboNewAI && canSeeCell && bct->_owner != _owner && bct->_owner != 0 &&
                           bct->_status != BACT_STATUS_DEAD && !bct->IsIgnoredByAI() &&
                           bct->_bact_type != BACT_TYPES_MISSLE )
                 {
@@ -671,7 +684,7 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
                         (targetCell.PurposeType == cellArea::PT_POWERSTATION ||
                          targetCell.PurposeType == cellArea::PT_GATEOPENED)) ? 2 : 1;
 
-                    if ( CountCommandersTargeting(this, BACT_TGT_TYPE_CELL, 0, pt) < maxSquads )
+                    if ( !_roboNewAI || CountCommandersTargeting(this, BACT_TGT_TYPE_CELL, 0, pt) < maxSquads )
                     {
                         _roboConqValue = v12;
                         _roboConqCellID = _roboConqCellIndex;
@@ -751,7 +764,7 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
 
         if ( v22 > _roboDangerValue )
         {
-            if ( CountCommandersTargeting(this, BACT_TGT_TYPE_UNIT, v91, cellId) < 2 )
+            if ( !_roboNewAI || CountCommandersTargeting(this, BACT_TGT_TYPE_UNIT, v91, cellId) < 2 )
             {
                 _roboDangerValue = v22;
                 _roboDangerCommandID = v91;
@@ -775,7 +788,7 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
             v6 = 0;
     }
 
-    if ( (_roboState & ROBOSTATE_DANGER) && _energy < (int)(_energy_max * 0.45f) )
+    if ( _roboNewAI && (_roboState & ROBOSTATE_DANGER) && _energy < (int)(_energy_max * 0.45f) )
         v6 = 1;
 
     if ( _roboEpChangePlace && v6 )

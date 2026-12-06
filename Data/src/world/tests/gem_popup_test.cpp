@@ -1,5 +1,5 @@
-// Checks when the classic GEM popup is visible: vanilla 10 s lifetime, vehicle/weapon/building
-// selection, and the shorter game-clock lifetime used by the optional slow motion.
+// Checks when the classic GEM popup is visible: vanilla 10 s lifetime and
+// vehicle/weapon/building selection.
 #include "game/yw.h"
 #include "system/inivals.h"
 #include "../parsers.h"
@@ -43,15 +43,6 @@ int main()
     world._upgradeWeaponId = 0;
     world._upgradeBuildId = 5;
     check(world.IsGemPopupVisible(&vehicle) && vehicle == 0, "building GEM visible without vehicle");
-
-    // Slow motion: the game clock runs at 20%, so the popup lasts 2000 game ms (10000 real ms).
-    System::IniConf::GameGemUnlockSlowMotion.Value = true;
-    world._timeStamp = 2999;
-    check(world.IsGemPopupVisible(), "slow motion popup still visible");
-    world._timeStamp = 3000;
-    check(!world.IsGemPopupVisible(), "slow motion popup ends on the scaled lifetime");
-    System::IniConf::GameGemUnlockSlowMotion.Value = false;
-
 
     // Popup anchor: vanilla -0.5 by default, valid values are clamped, invalid ones keep the default.
     check(world.GetGemPopupY() == -0.5f, "default popup position is vanilla");

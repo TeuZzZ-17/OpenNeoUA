@@ -425,7 +425,7 @@ std::string Text::OpenUA(uint32_t id)
         case OUA_ADVANCED_GRAPHICS_SETTINGS:  fallback = "Advanced Graphics Settings"; break;
         case OUA_SKY_HORIZON_DISTANCE:           fallback = "Horizon Distance"; break;
         case OUA_SKY_HEIGHT:                       fallback = "Sky Height"; break;
-        case OUA_ORIGINAL_VIDEO:                  fallback = "Original Video"; break;
+        case OUA_ORIGINAL_VIDEO:                  fallback = "Classic Low-Res"; break;
         case OUA_VIDEO_FILTER_INTENSITY:          fallback = "Video Filter"; break;
         case OUA_SHADOW_DISTANCE:                 fallback = "Shadow Distance"; break;
         case OUA_SHADOW_ANGLE:                    fallback = "Shadow Angle"; break;
@@ -475,6 +475,8 @@ std::string Text::OpenUA(uint32_t id)
         case OUA_DB_MGUN: fallback = "Machine gun"; break;
         case OUA_DB_DURATION: fallback = "Duration"; break;
         case OUA_DB_DESCRIPTION: fallback = "Description"; break;
+        case OUA_WEAPON_COLLISION: fallback = "Weapon Collision"; break;
+        case OUA_HS_DEATH_SLOWMO: fallback = "HS Death Slowdown"; break;
         default: break;
     }
 

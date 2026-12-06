@@ -72,6 +72,7 @@ void SetAiBomberIni(const char *bomber) {
 }
 }
 int main() {
+    System::IniConf::GameNewAI.Value = true;
     auto w=std::unique_ptr<TestWorld>(new TestWorld);
     w->_mapSize=Common::Point(6,6); w->_cells.Resize(w->_mapSize);
     for(auto &cell:w->_cells) { cell.height=0; cell.owner=2; cell.SectorType=1; cell.type_id=0; cell.AddToViewMask(1); }
@@ -135,6 +136,13 @@ int main() {
     Flyer legacy; legacy.Bind(*w,&enemy);
     RunMs(legacy,12000);
     Check(legacy._unstuckPhase==NC_STACK_ypaflyer::UNSTUCK_NONE && legacy._thraction>0,"profile-free flyer never runs the escape");
+
+    // 8b) With game.new_ai = no, even a collision-profile flyer stays in vanilla behavior.
+    System::IniConf::GameNewAI.Value=false;
+    Flyer vanillaAi; vanillaAi.Bind(*w,&enemy); vanillaAi._collisionShape=shape;
+    RunMs(vanillaAi,6000);
+    Check(vanillaAi._unstuckPhase==NC_STACK_ypaflyer::UNSTUCK_NONE,"game.new_ai = no disables flyer unstuck");
+    System::IniConf::GameNewAI.Value=true;
 
     // 9) Kamikaze ramming is intentional contact, not a stuck state.
     w->_weaponProtos[1]._weaponFlags=World::TWeapProto::WEAPON_FLAGS_KAMIKAZE; w->_weaponProtos[1].trigger_radius=360;

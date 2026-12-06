@@ -86,6 +86,7 @@
 !/Data/Scripts/Graphic_Profiles/
 /Data/Scripts/Graphic_Profiles/*
 !/Data/Scripts/Graphic_Profiles/OpenNeoUA.cfg
+!/Data/Scripts/Graphic_Profiles/Vanilla.cfg
 !/Data/Scripts/FX_Profiles/
 /Data/Scripts/FX_Profiles/*
 !/Data/Scripts/FX_Profiles/*.cfg

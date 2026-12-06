@@ -95,26 +95,14 @@ const ManagedKey kKeys[] = {
      [](const QuickSettings &s) { return Number(s.vsync); }},
     {"gfx.maxfps", [](QuickSettings &s, const std::string &v) { ParseInt(v, &s.maxFps); },
      [](const QuickSettings &s) { return Number(s.maxFps); }},
-    {"gfx.dynamic_lights", [](QuickSettings &s, const std::string &v) { ParseBool(v, &s.dynamicLights); },
-     [](const QuickSettings &s) { return std::string(YesNo(s.dynamicLights)); }},
-    {"gfx.shadow_distance", [](QuickSettings &s, const std::string &v) { ParseInt(v, &s.shadowDistance); },
-     [](const QuickSettings &s) { return Number(s.shadowDistance); }},
-    {"gfx.bloom", [](QuickSettings &s, const std::string &v) { ParseDouble(v, &s.bloom); },
-     [](const QuickSettings &s) {
-         char buffer[32];
-         std::snprintf(buffer, sizeof(buffer), "%.2f", s.bloom);
-         return std::string(buffer);
-     }},
-    {"gfx.mipmaps", [](QuickSettings &s, const std::string &v) { ParseBool(v, &s.mipmaps); },
-     [](const QuickSettings &s) { return std::string(YesNo(s.mipmaps)); }},
-    {"ui.retro_interface", [](QuickSettings &s, const std::string &v) { ParseBool(v, &s.retroInterface); },
-     [](const QuickSettings &s) { return std::string(YesNo(s.retroInterface)); }},
-    {"ui.retro_cursors", [](QuickSettings &s, const std::string &v) { ParseBool(v, &s.retroCursors); },
-     [](const QuickSettings &s) { return std::string(YesNo(s.retroCursors)); }},
-    {"game.cockpit_camera", [](QuickSettings &s, const std::string &v) { ParseBool(v, &s.cockpitCamera); },
-     [](const QuickSettings &s) { return std::string(YesNo(s.cockpitCamera)); }},
+    {"gfx.windowed", [](QuickSettings &s, const std::string &v) { ParseBool(v, &s.windowed); },
+     [](const QuickSettings &s) { return std::string(YesNo(s.windowed)); }},
     {"game.play_as_other_factions", [](QuickSettings &s, const std::string &v) { ParseBool(v, &s.playAsOtherFactions); },
      [](const QuickSettings &s) { return std::string(YesNo(s.playAsOtherFactions)); }},
+    {"game.briefing_text_render", [](QuickSettings &s, const std::string &v) { ParseBool(v, &s.briefingTextRender); },
+     [](const QuickSettings &s) { return std::string(YesNo(s.briefingTextRender)); }},
+    {"game.new.debug", [](QuickSettings &s, const std::string &v) { ParseBool(v, &s.debugControls); },
+     [](const QuickSettings &s) { return std::string(YesNo(s.debugControls)); }},
     {"game.crash_diagnostics", [](QuickSettings &s, const std::string &v) { ParseBool(v, &s.crashDiagnostics); },
      [](const QuickSettings &s) { return std::string(YesNo(s.crashDiagnostics)); }},
 };
@@ -324,8 +312,6 @@ QuickSettings ClampSettings(QuickSettings s)
 {
     s.vsync = std::max(0, std::min(2, s.vsync));
     s.maxFps = std::max(30, std::min(1000, s.maxFps));
-    s.shadowDistance = std::max(0, std::min(12000, s.shadowDistance));
-    s.bloom = std::max(0.0, std::min(1.0, s.bloom));
     return s;
 }
 

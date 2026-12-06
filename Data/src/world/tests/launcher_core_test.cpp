@@ -67,20 +67,21 @@ int main()
              "; Header comment\r\n"
              "gfx.vsync = 1 ; keep inline comment\r\n"
              "gfx.maxfps = 144\r\n"
-             "gfx.dynamic_lights = no\r\n"
-             "gfx.bloom = 0.25\r\n"
+             "gfx.windowed = yes\r\n"
+             "game.briefing_text_render = no\r\n"
              "custom.unrelated = 42\r\n");
 
     Launcher::QuickSettings loaded = Launcher::LoadQuickSettings(iniPath);
     assert(loaded.vsync == 1);
     assert(loaded.maxFps == 144);
-    assert(loaded.dynamicLights == false);
-    assert(loaded.bloom > 0.24 && loaded.bloom < 0.26);
+    assert(loaded.windowed == true);
+    assert(loaded.briefingTextRender == false);
 
     loaded.vsync = 2;
     loaded.maxFps = 9999; // clamped to 1000
-    loaded.dynamicLights = true;
-    loaded.bloom = 0.85;
+    loaded.windowed = false;
+    loaded.briefingTextRender = true;
+    loaded.debugControls = false;
     loaded.crashDiagnostics = true;
     std::string err;
     assert(Launcher::SaveQuickSettings(iniPath, loaded, &err));
@@ -89,8 +90,9 @@ int main()
     assert(saved.find("; Header comment\r\n") != std::string::npos);
     assert(saved.find("gfx.vsync = 2 ; keep inline comment\r\n") != std::string::npos);
     assert(saved.find("gfx.maxfps = 1000\r\n") != std::string::npos);
-    assert(saved.find("gfx.dynamic_lights = yes\r\n") != std::string::npos);
-    assert(saved.find("gfx.bloom = 0.85\r\n") != std::string::npos);
+    assert(saved.find("gfx.windowed = no\r\n") != std::string::npos);
+    assert(saved.find("game.briefing_text_render = yes\r\n") != std::string::npos);
+    assert(saved.find("game.new.debug = no\r\n") != std::string::npos);
     assert(saved.find("custom.unrelated = 42\r\n") != std::string::npos);
     assert(saved.find("game.crash_diagnostics = yes\r\n") != std::string::npos);
 

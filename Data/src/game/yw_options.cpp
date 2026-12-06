@@ -25,7 +25,13 @@
 #include "nucleus/IFFile.h"
 #include "world/gunrotation.h"
 #include "game/yw_shell_menus.h"
+#include "game/yw_impl.h"
 #include "system/framepacer.h"
+
+bool UserData::IsWindowedFlag() const
+{
+    return (GFXFlags & World::GFX_FLAG_WINDOWED) != 0 || System::IniConf::GfxWindowed.Get<bool>();
+}
 
 std::string BlendingLabel(int v)
 {
@@ -350,7 +356,6 @@ void NC_STACK_ypaworld::SetFarView(bool farvw)
 // Go to options menu
 void UserData::ShowOptionsMenu()
 {
-    resetGraphicProfilePending = false;
     atmospherePageActive = false;
     if (atmosphere_button)
         atmosphere_button->HideScreen();
@@ -365,6 +370,8 @@ void UserData::ShowOptionsMenu()
     confPlayAsOtherFactions = System::IniConf::GamePlayAsOtherFactions.Get<bool>();
     confHideMapBorderWalls = System::IniConf::GfxHideMapBorderWalls.Get<bool>();
     confRetroCursors = System::IniConf::UiRetroCursors.Get<bool>();
+    confWeaponVsWeaponCollision = System::IniConf::GameWeaponVsWeaponCollision.Get<bool>();
+    confRoboDeathSlowMo = yw_IsRoboDeathSlowMoEnabled();
     confInterfaceStyle = interfaceStyle;
     confMaxFps = System::NormalizeFrameRateLimit(System::IniConf::GfxMaxFps.Get<int32_t>());
     confGenesisListOrder = NormalizeGenesisListOrder(System::IniConf::UiGenesisListOrder.Get<std::string>());
@@ -400,6 +407,14 @@ void UserData::ShowOptionsMenu()
     state.field_4 = confRetroCursors ? 1 : 2;
     video_button->SetState(&state);
 
+    state.butID = 1197;
+    state.field_4 = confWeaponVsWeaponCollision ? 1 : 2;
+    video_button->SetState(&state);
+
+    state.butID = 1198;
+    state.field_4 = confRoboDeathSlowMo ? 1 : 2;
+    video_button->SetState(&state);
+
     if ( NC_STACK_button::Slider *ambientSlider = video_button->GetSliderData(1191) )
     {
         ambientSlider->value = confAmbientSoundVolume;
@@ -421,13 +436,11 @@ void UserData::ShowOptionsMenu()
     video_listvw.selectedEntry = _gfxModeIndex;
 }
 
-// Restore the main page and stage the default profile for the advanced page.
+// Restore the main Options page to its factory defaults.
 // Values are staged exactly like ordinary UI edits: Back cancels them;
-// Save Settings persists them through
-// the existing USER.TXT/OpenNeoUA.ini paths.
+// Save Settings persists them through the existing USER.TXT/OpenNeoUA.ini paths.
 void UserData::ResetOptionsToDefaults()
 {
-    resetGraphicProfilePending = true;
     const std::vector<GFX::GfxMode> &modes = GFX::GFXEngine::Instance.GetAvailableModes();
 
     // OpenNeoUA reset profile prefers 800x600. On an unusual display that does
@@ -478,6 +491,8 @@ void UserData::ResetOptionsToDefaults()
     confPlayAsOtherFactions = OPTIONS_RESET_PLAY_AS;
     confHideMapBorderWalls = OPTIONS_RESET_HIDE_MAP_BORDER_WALLS;
     confRetroCursors = OPTIONS_RESET_RETRO_CURSORS;
+    confWeaponVsWeaponCollision = OPTIONS_RESET_WEAPON_COLLISION;
+    confRoboDeathSlowMo = OPTIONS_RESET_ROBO_DEATH_SLOWMO;
 
     const bool defaultRetroInterface = OPTIONS_RESET_RETRO_INTERFACE;
     confInterfaceStyle = defaultRetroInterface ? GFX::VirtualUIStyle::RETRO : GFX::VirtualUIStyle::SMOOTH;
@@ -494,7 +509,9 @@ void UserData::ResetOptionsToDefaults()
                               SETTINGS_CHANGE_AMBIENT_VOLUME |
                               SETTINGS_CHANGE_INTERFACE_STYLE |
                               SETTINGS_CHANGE_HIDE_MAP_BORDER_WALLS |
-                              SETTINGS_CHANGE_RETRO_CURSORS;
+                              SETTINGS_CHANGE_RETRO_CURSORS |
+                              SETTINGS_CHANGE_WEAPON_VS_WEAPON_COLLISION |
+                              SETTINGS_CHANGE_ROBO_DEATH_SLOWMO;
 
     NC_STACK_button::button_66arg state;
 
@@ -536,6 +553,14 @@ void UserData::ResetOptionsToDefaults()
 
     state.butID = 1196;
     state.field_4 = confRetroCursors ? 1 : 2;
+    video_button->SetState(&state);
+
+    state.butID = 1197;
+    state.field_4 = confWeaponVsWeaponCollision ? 1 : 2;
+    video_button->SetState(&state);
+
+    state.butID = 1198;
+    state.field_4 = confRoboDeathSlowMo ? 1 : 2;
     video_button->SetState(&state);
 
     if ( NC_STACK_button::Slider *slider = video_button->GetSliderData(1159) )
@@ -793,8 +818,9 @@ void UserData::AtmosphereOptionsToConfig()
     const std::array<int, ATMOPT_COUNT> &v = atmosphereValues;
     const auto text = [&v](int option) { return AtmosphereOptionStorageValue(option, v[option]); };
 
-    // Keep the framebuffer and world-only atmosphere path active internally.
-    System::IniConf::GfxAtmosphereFx.Value = true;
+    // Toggle atmosphere, fog, dark and VHS passes directly from their configured strengths
+    // so presets like Vanilla (strength 0) disable them cleanly instead of forcing them on.
+    System::IniConf::GfxAtmosphereFx.Value = (v[ATMOPT_ATMOSPHERE_STRENGTH] > 0);
     System::IniConf::GfxVisualFilterStrength.Value = text(ATMOPT_VISUAL_FILTER_STRENGTH);
     System::IniConf::GfxAtmosphereStrength.Value = text(ATMOPT_ATMOSPHERE_STRENGTH);
     System::IniConf::GfxAtmosphereExposure.Value = text(ATMOPT_EXPOSURE);
@@ -812,12 +838,12 @@ void UserData::AtmosphereOptionsToConfig()
         p_YW->setYW_skyHeight(v[ATMOPT_SKY_HEIGHT]);
     }
 
-    System::IniConf::GfxHorizonFogEnable.Value = true;
+    System::IniConf::GfxHorizonFogEnable.Value = (v[ATMOPT_FOG_STRENGTH] > 0);
     System::IniConf::GfxHorizonFogStart.Value = text(ATMOPT_FOG_START);
     System::IniConf::GfxHorizonFogLength.Value = text(ATMOPT_FOG_LENGTH);
     System::IniConf::GfxHorizonFogStrength.Value = text(ATMOPT_FOG_STRENGTH);
 
-    System::IniConf::GfxHorizonDarkEnable.Value = true;
+    System::IniConf::GfxHorizonDarkEnable.Value = (v[ATMOPT_DARK_STRENGTH] > 0);
     System::IniConf::GfxHorizonDarkStart.Value = text(ATMOPT_DARK_START);
     System::IniConf::GfxHorizonDarkLength.Value = text(ATMOPT_DARK_LENGTH);
     System::IniConf::GfxHorizonDarkStrength.Value = text(ATMOPT_DARK_STRENGTH);
@@ -838,7 +864,7 @@ void UserData::AtmosphereOptionsToConfig()
     GFX::Engine.SetVisualFilterStrength(v[ATMOPT_VISUAL_FILTER_STRENGTH] / 100.0f);
     GFX::Engine.ApplyAtmosphereFromConfig();
     GFX::Engine.ReloadHorizonConfig();
-    GFX::Engine.SetVhsFilterEnabled(true);
+    GFX::Engine.SetVhsFilterEnabled(v[ATMOPT_VHS_STRENGTH] > 0);
 }
 
 void UserData::AtmosphereOptionsSave()
@@ -866,16 +892,13 @@ void UserData::AtmosphereOptionsSave()
             ypa_log_out("WARNING: Could not save %s to OpenNeoUA.ini\n", key);
     }
 
-    // These are infrastructure switches now enabled by safe internal defaults.
-    // Removing them keeps OpenNeoUA.ini focused on artistic values while preserving
-    // backward compatibility for users who deliberately add the keys again.
     RemoveKeyFromOpenNeoUAIni("gfx.color_effects");
-    RemoveKeyFromOpenNeoUAIni("gfx.atmosphere_fx");
     // Retired: sector count is now derived automatically from gfx.skydistance.
     RemoveKeyFromOpenNeoUAIni("gfx.render_sectors");
 
-    SaveKeyToOpenNeoUAIni("gfx.horizon_fog_enable", "yes");
-    SaveKeyToOpenNeoUAIni("gfx.horizon_dark_enable", "yes");
+    SaveKeyToOpenNeoUAIni("gfx.atmosphere_fx", atmosphereValues[ATMOPT_ATMOSPHERE_STRENGTH] > 0 ? "yes" : "no");
+    SaveKeyToOpenNeoUAIni("gfx.horizon_fog_enable", atmosphereValues[ATMOPT_FOG_STRENGTH] > 0 ? "yes" : "no");
+    SaveKeyToOpenNeoUAIni("gfx.horizon_dark_enable", atmosphereValues[ATMOPT_DARK_STRENGTH] > 0 ? "yes" : "no");
 
     // Force the final saved state into the current session even when the user
     // opened the page and pressed Save without moving a slider.
@@ -924,12 +947,6 @@ void UserData::ShowAtmosphereOptionsMenu()
     DetectMatchingGraphicProfile();
     atmosphereSavedGraphicProfileName = atmosphereGraphicProfileName;
     atmospherePageActive = true;
-    if (resetGraphicProfilePending)
-    {
-        const std::string name = System::DEFAULT_GRAPHIC_PROFILE_NAME;
-        ApplyGraphicProfile({name, "Data/Scripts/Graphic_Profiles/" + name + ".cfg"});
-        resetGraphicProfilePending = false;
-    }
     video_button->HideScreen();
     atmosphere_button->ShowScreen();
 }
@@ -1368,18 +1385,16 @@ bool UserData::ApplyGraphicProfile(const TGraphicProfile &profile)
     AtmosphereOptionsLoad(false);
     UpdatePaletteThemeText();
 
-    // Infrastructure switches stay enabled by the same safe internal defaults
-    // used by manual Advanced Graphics Settings editing.
-    System::IniConf::GfxAtmosphereFx.Value = true;
-    System::IniConf::GfxHorizonFogEnable.Value = true;
-    System::IniConf::GfxHorizonDarkEnable.Value = true;
+    System::IniConf::GfxAtmosphereFx.Value = (atmosphereValues[ATMOPT_ATMOSPHERE_STRENGTH] > 0);
+    System::IniConf::GfxHorizonFogEnable.Value = (atmosphereValues[ATMOPT_FOG_STRENGTH] > 0);
+    System::IniConf::GfxHorizonDarkEnable.Value = (atmosphereValues[ATMOPT_DARK_STRENGTH] > 0);
 
     GFX::Engine.SetVisualFilter(PaletteThemeStorageValue(confPaletteTheme));
     GFX::Engine.SetVisualFilterStrength(
         atmosphereValues[ATMOPT_VISUAL_FILTER_STRENGTH] / 100.0f);
     GFX::Engine.ApplyAtmosphereFromConfig();
     GFX::Engine.ReloadHorizonConfig();
-    GFX::Engine.SetVhsFilterEnabled(true);
+    GFX::Engine.SetVhsFilterEnabled(atmosphereValues[ATMOPT_VHS_STRENGTH] > 0);
 
     atmosphereGraphicProfileName = profile.Name;
     _settingsChangeOptions |= SETTINGS_CHANGE_PALETTE_THEME;

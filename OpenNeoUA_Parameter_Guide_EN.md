@@ -840,7 +840,7 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `spy_ui_radius_sound = sounds/new/spy_ui.wav` — UFO classes only: optional sound played every time Spy Mode is enabled or disabled. Empty/absent/unloadable = silent.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `zoom_steps = 4` — UFO classes only, player side: maximum number of 1.25x optical zoom-in steps. 0 locks zoom to 1x; absent/invalid keeps the OpenNeoUA limit.
+- 🟢 `zoom_steps = 4` — UFO classes only, player side: maximum number of 1.25x optical zoom-in steps. 0, absent, or invalid locks zoom to 1x (vanilla).
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `zoom_step_sound = sounds/new/spy_zoom.wav` — UFO classes only: optional one-shot played whenever an optical zoom step is actually applied. No sound is played when input is received at an already reached zoom limit. Empty/absent/unloadable = silent.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2297,6 +2297,8 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 ### AI
 
 ------------------------------------------------------------------------------------------------------------------------
+- 🟢 `game.new_ai = yes` — Enables OpenNeoUA Host Station construction timing and tactical/strategic AI improvements (direct-LOS checks, unit tactical retreat and close-attacker switch, AI flyer unstuck, and Host Station strategic limits and scoring). Absent or no = vanilla AI behavior.
+------------------------------------------------------------------------------------------------------------------------
 - 🟢 `game.ai_robo_player_behavior = yes` — Enables manual movement behavior for the player's Host Station instead of teleport-style movement. Also enables the optional flux and twist parameters for the player's Host Station.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `game.ai_target_acquisition_range = 2160` — Maximum automatic target-acquisition distance for AI. 0 = vanilla behavior. Positive values are also applied to the player-side acquisition path. Maximum: 2160.
@@ -2311,7 +2313,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 ### Combat and physics
 
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `game.weapon_vs_weapon_collision = yes` — Enables weapon-versus-weapon collisions only: a projectile can hit another hostile or neutral projectile (it does not affect hits on units, buildings or terrain). Projectiles owned by the same faction do not collide with one another.
+- 🟢 `game.weapon_vs_weapon_collision = yes` — Enables weapon-versus-weapon collisions only: a projectile can hit another hostile or neutral projectile (it does not affect hits on units, buildings or terrain). Projectiles owned by the same faction do not collide with one another. Also exposed in the Options menu.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `game.recoil_kick_time = 0` — Global time in milliseconds for recoil to reach maximum displacement. 0 = immediate kick. Range: 0-5000.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2379,9 +2381,9 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `game.robo_mobile_build_energy_cost_multiplier = 0.33` — Multiplier for the mobile Host Station build/life battery cost. Absent/invalid = 0.33.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `game.robo_death_time_scale = 0.3` — Time scale applied when a Host Station is destroyed. 1.0 (runtime default) disables the slow motion; suggested range 0.05-1.0.
+- 🟢 `game.robo_death_time_scale = 0.3` — Time scale applied when a Host Station is destroyed. 1.0 (runtime default) disables the slow motion; suggested range 0.05-1.0. Also exposed as a toggle in the Options menu (which preserves custom INI values when enabled).
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `game.robo_death_time_scale_duration = 2000` — Duration in milliseconds of the Host Station destruction slow-motion effect. 0 or absent = disabled.
+- 🟢 `game.robo_death_time_scale_duration = 2000` — Duration in milliseconds of the Host Station destruction slow-motion effect. 0 or absent = disabled. Also exposed as a toggle in the Options menu.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `game.robo_death_time_scale_max_distance = 0` — Maximum XZ distance from the player at which a Host Station death can trigger slow motion. 0 = unlimited distance.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2392,8 +2394,6 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 - 🟢 `game.gem_unlock_duration = 2000` — GEM popup duration in milliseconds. Default: 10000 (vanilla). 0 = hide the popup. Does not slow game time.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `game.gem_unlock_sound` — Optional sound played when a GEM is unlocked. Set a licensed sound path starting with Data/. Empty = no sound (as in the original game).
-------------------------------------------------------------------------------------------------------------------------
-- 🟢 `game.gem_unlock_slow_motion = yes` — When yes, gameplay time slows down (same scale as the debug slow motion, 80% slower) while the GEM popup is on screen; the on-screen time stays game.gem_unlock_duration. Default: no = no slowdown (as in the original game). Ignored in network games.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `game.gem_unlock_popup_y = -0.04` — Vertical anchor of the GEM popup: -1 = top edge, 0 = screen center, 1 = bottom edge (the vehicle panel extends above and below this point). Default: -0.5 = original game position; -0.04 = almost centered. Invalid values keep the default.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2420,6 +2420,8 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 - 🟢 `game.plasma_currency_enable = yes` — Enables the global Plasma reserve in single-player. Absent or no = disabled and vanilla behavior.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `game.plasma_currency_gain = 0.1%` — Plasma added to the global reserve when collected. With %, grants a fraction of the collected Plasma; without %, adds a fixed amount.
+------------------------------------------------------------------------------------------------------------------------
+- 🟢 `game.ai_plasma_recovery = no` — Allows friendly AI units in single-player to recover energy by collecting death plasma, independent of `game.plasma_currency_enable`. Absent or no = vanilla behavior (only the player-controlled unit heals from plasma).
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `game.plasma_death_duration_mult = 10` — Multiplies how long Plasma dropped by dead units remains in single-player. 1.0/absent/0/negative/invalid = vanilla duration. Netgame always uses vanilla behavior.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2460,6 +2462,8 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 - 🟢 `gfx.color_effects = 1` — Draws the 3D scene into its own image and finishes it with `res/clreff.ps` (palette flashes, visual filter). 0 = drawn straight to the window, no post-processing effects. If the shader cannot be built, 0 is used.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `gfx.maxfps = 60` — FPS limit. Safe default: 60. The FPS/Hz menu can expose values up to 240.
+------------------------------------------------------------------------------------------------------------------------
+- 🟢 `gfx.windowed = yes` — Runs the entire game (menus, briefing and gameplay) in windowed mode. no, absent or invalid = uses the player profile setting. Also synchronized with the launcher and in-game Options menu.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `gfx.ground_decal_limit = 256` — Maximum number of active Ground Decals. 0 disables them; negative/invalid = 256; values above 10000 are clamped to 10000; `no_limit` = no limit.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2683,8 +2687,6 @@ Base configuration file of the engine. OpenNeoUA.ini is loaded after it and wins
 
 ### Game and menu
 
-------------------------------------------------------------------------------------------------------------------------
-- 🔵 `game.newai = on` — on enables the newer Host Station AI for construction timing.
 ------------------------------------------------------------------------------------------------------------------------
 - 🔵 `game.timeline = 600000` — Time scale of the Host Station AI in milliseconds: higher values make it build more slowly.
 ------------------------------------------------------------------------------------------------------------------------
@@ -3180,7 +3182,7 @@ Graphic Profiles are editable .cfg files in Data/Scripts/Graphic_Profiles/ (lega
 
 In the menu the on/off keys (`gfx.video_filter_mode`, `gfx.dynamic_lights`, `gfx.mipmaps` and `gfx.antialias`) are checkboxes under the sliders. Profiles also store `gfx.antialias`, which the menu saves in Nucleus.ini (see Nucleus.ini, Graphics). The lighting and filtering options change only the image, never gameplay, saves or netplay.
 
-Original Video (`gfx.video_filter_mode = 1`) reduces the final composed frame, UI included, keeping the display resolution and aspect ratio: a 4:3 frame uses 320x240 and other aspect ratios adjust the width. Menu saves go to OpenNeoUA.ini while the editable preset values stay in the .cfg files. An older preset without `video_filter_mode` selects VHS mode.
+Classic Low-Res (`gfx.video_filter_mode = 1`) reduces the final composed frame, UI included, keeping the display resolution and aspect ratio: a 4:3 frame uses 320x240 and other aspect ratios adjust the width. Menu saves go to OpenNeoUA.ini while the editable preset values stay in the .cfg files. An older preset without `video_filter_mode` selects VHS mode.
 
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `gfx.palette_filter = Black_Sect_Anvil.pal` — Full-screen palette filter loaded from Data/Filters. Standard disables the filter.
@@ -3215,7 +3217,7 @@ Original Video (`gfx.video_filter_mode = 1`) reduces the final composed frame, U
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `game.world_ui_max_distance = 5700` — Maximum distance for supported world-space unit UI. Menu range: 100-20000.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `gfx.video_filter_mode = 0` — Final-frame filter: 0 = existing VHS, 1 = Original Video (240-line reduction with bilinear enlargement, without VHS noise or distortion). Missing/invalid values use 0. Classic selects 1.
+- 🟢 `gfx.video_filter_mode = 0` — Final-frame filter: 0 = existing VHS, 1 = Classic Low-Res (240-line reduction with bilinear enlargement, without VHS noise or distortion). Missing/invalid values use 0. Classic selects 1.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `gfx.vhs_filter_strength = 0.60` — Selected video-filter strength: 0.00 bypasses it; 1.00 applies it fully. Classic uses 1.00. The legacy key name is retained for compatibility.
 ------------------------------------------------------------------------------------------------------------------------

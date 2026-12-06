@@ -8,10 +8,16 @@
 #include <queue>
 #include "game/ypabact_internal.h"
 #include "game/ypabact_ai_parts.h"
+#include "system/inivals.h"
+
+bool ypabact_IsNewAiEnabled()
+{
+    return System::IniConf::GameNewAI.Get<bool>();
+}
 
 bool NC_STACK_ypabact::HasDirectFireLineOfSight(const vec3d &from, const vec3d &to) const
 {
-    if ( !_world )
+    if ( !ypabact_IsNewAiEnabled() || !_world )
         return true;
 
     const vec3d path = to - from;
@@ -445,7 +451,8 @@ void NC_STACK_ypabact::AI_layer2(update_msg *arg)
                     }
                 }
             }
-            else if ( _secndTtype == BACT_TGT_TYPE_UNIT && _secndT.pbact &&
+            else if ( ypabact_IsNewAiEnabled() &&
+                      _secndTtype == BACT_TGT_TYPE_UNIT && _secndT.pbact &&
                       _aggr >= 50 && !(_status_flg & BACT_STFLAG_ESCAPE) &&
                       enemy && enemy != _secndT.pbact && !laserHold && SupportAllowsEnemyTarget(enemy) )
             {
@@ -473,7 +480,8 @@ void NC_STACK_ypabact::AI_layer2(update_msg *arg)
         }
 
         // Individual tactical retreat-to-heal for non-kamikaze AI mobile units.
-        if ( _bact_type != BACT_TYPES_GUN && _bact_type != BACT_TYPES_ROBO &&
+        if ( ypabact_IsNewAiEnabled() &&
+             _bact_type != BACT_TYPES_GUN && _bact_type != BACT_TYPES_ROBO &&
              _bact_type != BACT_TYPES_MISSLE && _aggr < 100 && _energy_max > 0 &&
              !ypabact_IsKamikazeArmed(this) && _pSector )
         {

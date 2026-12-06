@@ -485,7 +485,7 @@ void NC_STACK_ypaflyer::AI_layer3(update_msg *arg)
 
         // Con ostacolo davanti e nessun progresso, dopo qualche secondo parte lo sblocco.
         // L'impatto voluto del kamikaze e lo stordimento non contano come incastro.
-        const bool unstuckAllowed = !kamikazeRamming && !IsActiveDebuffStunning();
+        const bool unstuckAllowed = ypabact_IsNewAiEnabled() && HasCollisionShape() && !kamikazeRamming && !IsActiveDebuffStunning();
         if ( unstuckAllowed )
             UpdateUnstuck(v18 > 0 || (_status_flg & (BACT_STFLAG_DODGE_LEFT | BACT_STFLAG_DODGE_RIGHT)));
         else

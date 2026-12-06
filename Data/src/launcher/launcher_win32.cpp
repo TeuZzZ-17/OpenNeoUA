@@ -41,15 +41,11 @@ enum ControlId
     ID_SETTINGS_CARD_TITLE = 1008,
     ID_VSYNC_COMBO = 1010,
     ID_MAXFPS_EDIT = 1011,
-    ID_SHADOW_EDIT = 1012,
-    ID_BLOOM_EDIT = 1013,
-    ID_DYNLIGHTS_CHK = 1020,
-    ID_MIPMAPS_CHK = 1021,
-    ID_RETROUI_CHK = 1022,
-    ID_RETROCUR_CHK = 1023,
-    ID_COCKPIT_CHK = 1024,
-    ID_ALLFACTIONS_CHK = 1025,
-    ID_CRASHDIAG_CHK = 1026,
+    ID_WINDOWED_CHK = 1020,
+    ID_ALLFACTIONS_CHK = 1021,
+    ID_BRIEFINGTEXT_CHK = 1022,
+    ID_DEBUGCONTROLS_CHK = 1023,
+    ID_CRASHDIAG_CHK = 1024,
     ID_SAVE_BTN = 1030,
     ID_PLAY_BTN = 1031,
     ID_STUDIO_BTN = 1032,
@@ -322,14 +318,10 @@ struct WindowState
     HWND statusLabel = nullptr;
     HWND vsyncCombo = nullptr;
     HWND maxFpsEdit = nullptr;
-    HWND shadowEdit = nullptr;
-    HWND bloomEdit = nullptr;
-    HWND dynLightsChk = nullptr;
-    HWND mipmapsChk = nullptr;
-    HWND retroUiChk = nullptr;
-    HWND retroCurChk = nullptr;
-    HWND cockpitChk = nullptr;
+    HWND windowedChk = nullptr;
     HWND allFactionsChk = nullptr;
+    HWND briefingTextChk = nullptr;
+    HWND debugControlsChk = nullptr;
     HWND crashDiagChk = nullptr;
     HWND playBtn = nullptr;
 
@@ -403,18 +395,11 @@ void RefreshFromDataDir(WindowState &st)
 
     SendMessageW(st.vsyncCombo, CB_SETCURSEL, (WPARAM)qs.vsync, 0);
     SetControlText(st.maxFpsEdit, std::to_string(qs.maxFps));
-    SetControlText(st.shadowEdit, std::to_string(qs.shadowDistance));
 
-    char bloomBuf[32];
-    std::snprintf(bloomBuf, sizeof(bloomBuf), "%.2f", qs.bloom);
-    SetControlText(st.bloomEdit, bloomBuf);
-
-    SetChecked(st.dynLightsChk, qs.dynamicLights);
-    SetChecked(st.mipmapsChk, qs.mipmaps);
-    SetChecked(st.retroUiChk, qs.retroInterface);
-    SetChecked(st.retroCurChk, qs.retroCursors);
-    SetChecked(st.cockpitChk, qs.cockpitCamera);
+    SetChecked(st.windowedChk, qs.windowed);
     SetChecked(st.allFactionsChk, qs.playAsOtherFactions);
+    SetChecked(st.briefingTextChk, qs.briefingTextRender);
+    SetChecked(st.debugControlsChk, qs.debugControls);
     SetChecked(st.crashDiagChk, qs.crashDiagnostics);
 
     InvalidateRect(st.statusLabel, nullptr, TRUE);
@@ -426,14 +411,10 @@ QuickSettings ReadUiSettings(const WindowState &st)
     const LRESULT sel = SendMessageW(st.vsyncCombo, CB_GETCURSEL, 0, 0);
     qs.vsync = (sel >= 0 && sel <= 2) ? (int)sel : 2;
     qs.maxFps = std::atoi(ToUtf8(GetControlText(st.maxFpsEdit)).c_str());
-    qs.shadowDistance = std::atoi(ToUtf8(GetControlText(st.shadowEdit)).c_str());
-    qs.bloom = std::atof(ToUtf8(GetControlText(st.bloomEdit)).c_str());
-    qs.dynamicLights = IsChecked(st.dynLightsChk);
-    qs.mipmaps = IsChecked(st.mipmapsChk);
-    qs.retroInterface = IsChecked(st.retroUiChk);
-    qs.retroCursors = IsChecked(st.retroCurChk);
-    qs.cockpitCamera = IsChecked(st.cockpitChk);
+    qs.windowed = IsChecked(st.windowedChk);
     qs.playAsOtherFactions = IsChecked(st.allFactionsChk);
+    qs.briefingTextRender = IsChecked(st.briefingTextChk);
+    qs.debugControls = IsChecked(st.debugControlsChk);
     qs.crashDiagnostics = IsChecked(st.crashDiagChk);
     return ClampSettings(qs);
 }
@@ -544,7 +525,7 @@ void CreateControls(HWND hwnd, WindowState &st, HINSTANCE hInst)
     st.statusLabel = makeCtrl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 40, 154, 600, 28, ID_STATUS_LABEL);
     SendMessageW(st.statusLabel, WM_SETFONT, (WPARAM)st.smallFont, TRUE);
 
-    // Card 2: Quick Settings (24, 206, 632, 256)
+    // Card 2: Quick Settings (24, 206, 632, 218)
     HWND settingsTitle = makeCtrl(L"STATIC", L"Quick Settings (OpenNeoUA.ini)", SS_LEFT | SS_NOPREFIX,
                                   40, 216, 320, 20, ID_SETTINGS_CARD_TITLE);
     SendMessageW(settingsTitle, WM_SETFONT, (WPARAM)st.sectionFont, TRUE);
@@ -558,29 +539,21 @@ void CreateControls(HWND hwnd, WindowState &st, HINSTANCE hInst)
     makeCtrl(L"STATIC", L"Max FPS:", SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE, 356, 248, 115, 26, 0);
     st.maxFpsEdit = makeEdit(L"240", ES_NUMBER, 476, 248, 100, 26, ID_MAXFPS_EDIT);
 
-    makeCtrl(L"STATIC", L"Shadow dist.:", SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE, 40, 284, 105, 26, 0);
-    st.shadowEdit = makeEdit(L"4052", ES_NUMBER, 148, 284, 100, 26, ID_SHADOW_EDIT);
+    st.windowedChk = makeChk(L"Windowed Mode", 40, 290, 290, 22, ID_WINDOWED_CHK);
+    st.briefingTextChk = makeChk(L"Text-Only Briefing Units", 40, 318, 290, 22, ID_BRIEFINGTEXT_CHK);
+    st.crashDiagChk = makeChk(L"Crash Diagnostics", 40, 346, 290, 22, ID_CRASHDIAG_CHK);
 
-    makeCtrl(L"STATIC", L"Bloom (0..1):", SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE, 356, 284, 115, 26, 0);
-    st.bloomEdit = makeEdit(L"0.60", 0, 476, 284, 100, 26, ID_BLOOM_EDIT);
+    st.allFactionsChk = makeChk(L"Play All Factions", 356, 290, 280, 22, ID_ALLFACTIONS_CHK);
+    st.debugControlsChk = makeChk(L"Debug Controls (F1-F12)", 356, 318, 280, 22, ID_DEBUGCONTROLS_CHK);
 
-    st.dynLightsChk = makeChk(L"Dynamic Lights", 40, 326, 290, 22, ID_DYNLIGHTS_CHK);
-    st.mipmapsChk = makeChk(L"Mipmaps (16x Anisotropic)", 40, 354, 290, 22, ID_MIPMAPS_CHK);
-    st.retroUiChk = makeChk(L"Retro Interface", 40, 382, 290, 22, ID_RETROUI_CHK);
-    st.retroCurChk = makeChk(L"Retro Cursors", 40, 410, 290, 22, ID_RETROCUR_CHK);
-
-    st.cockpitChk = makeChk(L"Cockpit Camera", 356, 326, 280, 22, ID_COCKPIT_CHK);
-    st.allFactionsChk = makeChk(L"Play All Factions", 356, 354, 280, 22, ID_ALLFACTIONS_CHK);
-    st.crashDiagChk = makeChk(L"Crash Diagnostics", 356, 382, 280, 22, ID_CRASHDIAG_CHK);
-
-    makeBtn(L"Save Settings", 504, 418, 136, 30, ID_SAVE_BTN);
+    makeBtn(L"Save Settings", 504, 380, 136, 30, ID_SAVE_BTN);
 
     // Footer actions
-    st.playBtn = makeBtn(L"Play OpenNeoUA", 24, 478, 290, 44, ID_PLAY_BTN, st.boldUiFont);
-    makeBtn(L"Open Studio", 328, 478, 196, 44, ID_STUDIO_BTN);
+    st.playBtn = makeBtn(L"Play OpenNeoUA", 24, 440, 290, 44, ID_PLAY_BTN, st.boldUiFont);
+    makeBtn(L"Open Studio", 328, 440, 196, 44, ID_STUDIO_BTN);
 
     const std::wstring verText = ToWide("v" + st.version);
-    HWND verLbl = makeCtrl(L"STATIC", verText.c_str(), SS_RIGHT | SS_NOPREFIX, 532, 492, 124, 20, ID_VERSION_LABEL);
+    HWND verLbl = makeCtrl(L"STATIC", verText.c_str(), SS_RIGHT | SS_NOPREFIX, 532, 454, 124, 20, ID_VERSION_LABEL);
     SendMessageW(verLbl, WM_SETFONT, (WPARAM)st.smallFont, TRUE);
 }
 
@@ -736,13 +709,11 @@ LRESULT CALLBACK LauncherWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             RECT dataCard{st->S(24), st->S(82), st->S(656), st->S(192)};
             DrawRoundedCard(hdc, dataCard, st->S(8), pal.cardBg, pal.cardBorder);
 
-            RECT settingsCard{st->S(24), st->S(206), st->S(656), st->S(462)};
+            RECT settingsCard{st->S(24), st->S(206), st->S(656), st->S(424)};
             DrawRoundedCard(hdc, settingsCard, st->S(8), pal.cardBg, pal.cardBorder);
 
             DrawEditBox(*st, hdc, 40, 119, 416, 28, pal.inputBg, pal.inputBorder);
             DrawEditBox(*st, hdc, 476, 248, 100, 26, pal.inputBg, pal.inputBorder);
-            DrawEditBox(*st, hdc, 148, 284, 100, 26, pal.inputBg, pal.inputBorder);
-            DrawEditBox(*st, hdc, 476, 284, 100, 26, pal.inputBg, pal.inputBorder);
 
             EndPaint(hwnd, &ps);
             return 0;
@@ -1065,7 +1036,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow)
         ReleaseDC(nullptr, screenDc);
 
     const int width = MulDiv(680, screenDpi > 0 ? screenDpi : 96, 96);
-    const int height = MulDiv(548, screenDpi > 0 ? screenDpi : 96, 96);
+    const int height = MulDiv(510, screenDpi > 0 ? screenDpi : 96, 96);
     RECT rc{0, 0, width, height};
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     AdjustWindowRect(&rc, style, FALSE);

@@ -27,6 +27,7 @@ Common::Ini::Key IniConf::GfxBlending("gfx.blending", Common::Ini::KT_DIGIT, (in
 Common::Ini::Key IniConf::GfxSolidFont("gfx.solidfont", Common::Ini::KT_BOOL, false);
 Common::Ini::Key IniConf::GfxVsync("gfx.vsync", Common::Ini::KT_DIGIT, (int32_t)1);
 Common::Ini::Key IniConf::GfxMaxFps("gfx.maxfps", Common::Ini::KT_DIGIT, (int32_t)60);
+Common::Ini::Key IniConf::GfxWindowed("gfx.windowed", Common::Ini::KT_BOOL, false);
 Common::Ini::Key IniConf::GfxNewSky("gfx.newsky", Common::Ini::KT_BOOL, false);
 Common::Ini::Key IniConf::GfxSkyDistance("gfx.skydistance", Common::Ini::KT_DIGIT, (int32_t)3000);
 Common::Ini::Key IniConf::GfxSkyLength("gfx.skylength", Common::Ini::KT_DIGIT, (int32_t)500);
@@ -262,8 +263,8 @@ Common::Ini::Key IniConf::GameBriefingTextRender("game.briefing_text_render", Co
 // first-person control keeps the original Urban Assault viewer behavior.
 Common::Ini::Key IniConf::GameCockpitCamera("game.cockpit_camera", Common::Ini::KT_BOOL, false);
 
-// Yparobo keys
-Common::Ini::Key IniConf::GameNewAI("game.newai",    Common::Ini::KT_BOOL, true);
+// Yparobo / AI keys
+Common::Ini::Key IniConf::GameNewAI("game.new_ai", Common::Ini::KT_BOOL, false);
 // OpenNeoUA: frame-rate independent gameplay timing is always enabled.
 // This multiplier remains configurable for tank ground-pose response.
 // 2.0 is near vanilla alignment; 5.5 is the balanced default; 10.0 is very reactive.
@@ -367,8 +368,6 @@ Common::Ini::Key IniConf::GameAmbientSoundVolume("game.ambient_sound_volume", Co
 Common::Ini::Key IniConf::GameGemUnlockSound("game.gem_unlock_sound", Common::Ini::KT_STRING, std::string());
 // OpenNeoUA: display lifetime of the GEM-unlock popup. Missing/invalid values preserve the vanilla 10000 ms.
 Common::Ini::Key IniConf::GameGemUnlockDuration("game.gem_unlock_duration", Common::Ini::KT_WORD, std::string("10000"));
-// OpenNeoUA: 1 slows gameplay (debug slow-motion scale) while the GEM popup is on screen. Default 0 = vanilla.
-Common::Ini::Key IniConf::GameGemUnlockSlowMotion("game.gem_unlock_slow_motion", Common::Ini::KT_BOOL, false);
 // OpenNeoUA: vertical anchor of the GEM popup, -1 = top edge, 0 = center, 1 = bottom edge. Default: vanilla -0.5.
 Common::Ini::Key IniConf::GameGemUnlockPopupY("game.gem_unlock_popup_y", Common::Ini::KT_WORD, std::string("-0.5"));
 // OpenNeoUA: Host Station destruction slowdown. Defaults disable the feature and
@@ -391,6 +390,9 @@ Common::Ini::Key IniConf::GamePlasmaCurrencyEnable("game.plasma_currency_enable"
 // Plasma currency gain: explicit % scales the residual value; a bare value grants
 // that fixed absolute currency amount. Default 100% preserves the existing scale.
 Common::Ini::Key IniConf::GamePlasmaCurrencyGain("game.plasma_currency_gain", Common::Ini::KT_WORD, std::string("100%"));
+// OpenNeoUA: friendly AI recovery from enemy/death plasma energy, independent of Plasma currency.
+// Disabled by default so only the player-controlled unit heals from plasma (vanilla rule).
+Common::Ini::Key IniConf::GameAiPlasmaRecovery("game.ai_plasma_recovery", Common::Ini::KT_BOOL, false);
 // OpenNeoUA: one positional pickup sound shared by every pickup-capable vehicle.
 // An empty or unloadable sample falls back to the vanilla World.ini plasma sample.
 // Distance attenuation deliberately stays on the legacy sound path (Radius == 0).
@@ -515,6 +517,7 @@ void IniConf::Init()
         , &GfxSolidFont
         , &GfxVsync
         , &GfxMaxFps
+        , &GfxWindowed
         , &GfxNewSky
         , &GfxSkyDistance
         , &GfxSkyLength
@@ -741,7 +744,6 @@ void IniConf::Init()
         , &GameAmbientSoundVolume
         , &GameGemUnlockSound
         , &GameGemUnlockDuration
-        , &GameGemUnlockSlowMotion
         , &GameGemUnlockPopupY
         , &GameRoboDeathTimeScale
         , &GameRoboDeathTimeScaleDuration
@@ -751,6 +753,7 @@ void IniConf::Init()
         , &GamePlasmaDeathMagnetSpeed
         , &GamePlasmaCurrencyEnable
         , &GamePlasmaCurrencyGain
+        , &GameAiPlasmaRecovery
         , &GamePlasmaSndPickupSample
         , &GamePlasmaSndPickupVolume
         , &GamePlasmaSndPickupPitch
@@ -858,31 +861,6 @@ bool IniConf::ReadFromNucleusIni()
     if ( !Common::Ini::ParseIniFile(uaDataFirstNucleusIniPath(), &_varList) )
         return false;
 
-    // Classic 1998 is the default baseline for Advanced Graphics Settings.
-    // Older installations can fall back to their OpenNeoUA/Classic profiles.
-    // A user's OpenNeoUA.ini remains the
-    // higher-priority layer, so existing saved/custom values still win.
-    bool graphicsProfileLoaded = Common::Ini::ParseIniFileOverlay(
-        std::string("Data/Scripts/Graphic_Profiles/") + DEFAULT_GRAPHIC_PROFILE_NAME + ".cfg", &_varList);
-
-    if (!graphicsProfileLoaded)
-        graphicsProfileLoaded = Common::Ini::ParseIniFileOverlay(
-            "Data/Scripts/Graphic_Profiles/OpenNeoUA.cfg", &_varList);
-
-    // Compatibility with profiles created before .cfg became the native extension.
-    if (!graphicsProfileLoaded)
-        graphicsProfileLoaded = Common::Ini::ParseIniFileOverlay(
-            "Data/Scripts/Graphic_Profiles/OpenNeoUA.txt", &_varList);
-
-    if (!graphicsProfileLoaded)
-    {
-        graphicsProfileLoaded = Common::Ini::ParseIniFileOverlay(
-            "Data/Scripts/Graphic_Profiles/Classic.cfg", &_varList);
-        if (!graphicsProfileLoaded)
-            Common::Ini::ParseIniFileOverlay(
-                "Data/Scripts/Graphic_Profiles/Classic.txt", &_varList);
-    }
-
     // Built-in defaults: a copy of the shipped OpenNeoUA.ini, embedded at build time.
     // A key missing from the user's OpenNeoUA.ini takes its value from here, so the
     // shipped configuration is the engine default (also for keys that only enable a
@@ -896,7 +874,7 @@ bool IniConf::ReadFromNucleusIni()
     GameDeformationGroundLimit.Value = std::string("");
     GameDeformationBuildingLimit.Value = std::string("");
 
-    // OpenNeoUA custom settings are the user layer above Nucleus + the default profile.
+    // OpenNeoUA custom settings are the user layer above Nucleus + embedded defaults.
     Common::Ini::ParseIniFileOverlay(uaDataFirstOpenNeoUAIniPath(), &_varList);
 
     // Command-line/global overrides must remain the final authority.
