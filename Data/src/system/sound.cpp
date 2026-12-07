@@ -677,6 +677,9 @@ void SFXEngine::SoundCarrierProcessSounds(TSndCarrier *smpls, float distance)
                     }
                     else if ( smartEffectFalloff )
                     {
+                        if ( snd.IsLoop() )
+                            snd.ResultVol = (int16_t)World::ClampSmartLoopSoundVolume(snd.ResultVol);
+
                         const float smartFactor = World::ComputeSmartSoundFalloff(
                             distance, (float)snd.ResultVol, smartFalloffScale);
                         if ( smartFactor <= 0.0f )

@@ -106,6 +106,11 @@ int main()
     Check(World::ComputeSmartSoundFalloff(10000.0f, 220.0f, 1.0f) == 0.0f, "host station volume 220 stops well before map edge");
     const float hs2Sectors = std::min(127.0f, 220.0f * World::ComputeSmartSoundFalloff(2400.0f, 220.0f, 1.0f));
     Check(hs2Sectors >= 35.0f && hs2Sectors <= 70.0f, "host station volume 220 stays audible at 2 sectors");
+    Check(World::ClampSmartLoopSoundVolume(220) == 220, "loop volume below the cap is untouched");
+    Check(World::ClampSmartLoopSoundVolume(1000) == 250, "vanilla host station loop volume 1000 capped to 250");
+    const float vanillaHsLoop = (float)World::ClampSmartLoopSoundVolume(1000);
+    Check(World::ComputeSmartSoundFalloff(10000.0f, vanillaHsLoop, 1.0f) == 0.0f,
+          "capped vanilla host station loop stops before 10000");
     Check(World::ComputeSmartMixLimiterGain(1.0f, 1.0f) == 1.0f, "single sound untouched by soft limiter");
     const float crowdedGain = World::ComputeSmartMixLimiterGain(6.0f, 6.0f);
     Check(crowdedGain > 0.8f && crowdedGain < 1.0f, "small crowd only lightly compressed by soft limiter");

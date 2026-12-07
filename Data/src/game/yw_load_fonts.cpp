@@ -117,7 +117,13 @@ static void FontReadGlyphs(FSMgr::FileHandle *fil, Store store)
 // of TYPE_NS. A missing or broken file leaves the vanilla icons untouched.
 static void FontLoadOpenUASheet(TileMap *tileset)
 {
-    FSMgr::FileHandle *fil = uaOpenFileAlloc("data:Graphics/UnitIcons/H_FINDER_OpenNeoUA.FON", "r");
+    // Optional sheet (not distributed with the source): check quietly so a
+    // missing file does not log an open failure.
+    const std::string sheetPath = "data:Graphics/UnitIcons/H_FINDER_OpenNeoUA.FON";
+    if ( !uaFileExist(sheetPath) )
+        return;
+
+    FSMgr::FileHandle *fil = uaOpenFileAlloc(sheetPath, "r");
     if ( !fil )
         return;
 

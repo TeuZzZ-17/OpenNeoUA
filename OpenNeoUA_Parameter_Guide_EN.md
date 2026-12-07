@@ -2063,7 +2063,7 @@ SuperItem profiles are defined with `new_superitem <id>` in scripts loaded by St
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `snd_detonate_sample = sounds/new/detonate.wav` — One-shot sound played at the SuperItem center when detonation begins.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `snd_detonate_volume = 800` — Detonation sound volume.
+- 🟢 `snd_detonate_volume = 250` — Detonation sound volume.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `snd_detonate_pitch = 0~500` — Detonation sound pitch. Single value = fixed; `min~max` = random pitch selected on each playback.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2097,7 +2097,7 @@ SuperItem profiles are defined with `new_superitem <id>` in scripts loaded by St
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `snd_wave_sample = sounds/new/wave.wav` — Looping sound attached to the wave front and positioned at the point on the front nearest the listener.
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `snd_wave_volume = 800` — Wave sound volume.
+- 🟢 `snd_wave_volume = 250` — Wave sound volume.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `snd_wave_pitch = 0~500` — Wave sound pitch. Single value = fixed; `min~max` = random pitch selected on each playback.
 ------------------------------------------------------------------------------------------------------------------------
@@ -2438,7 +2438,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 ### Audio and effect falloff
 
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `game.smart_effect_falloff = yes` — Enables smooth power-based distance attenuation for sounds, palette flashes and camera shakes: stronger effects (`volume` or `mag0`/`mag1`) naturally reach farther and fade smoothly to 0 without hard cutoffs. `no` or absent = legacy vanilla distance attenuation (`shk_*_mute`, 2400/6000 cutoffs).
+- 🟢 `game.smart_effect_falloff = yes` — Enables smooth power-based distance attenuation for sounds, palette flashes and camera shakes: stronger effects (`volume` or `mag0`/`mag1`) naturally reach farther and fade smoothly to 0 without hard cutoffs. Looping sounds count as volume 250 at most (one-shot sounds are not capped). `no` or absent = legacy vanilla distance attenuation (`shk_*_mute`, 2400/6000 cutoffs).
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `game.smart_falloff_scale = 1.0` — Global reach multiplier for `game.smart_effect_falloff`. Range 0.1-10; `2.0` doubles all effect distances, `0.5` halves them. Missing or invalid = 1.
 ------------------------------------------------------------------------------------------------------------------------

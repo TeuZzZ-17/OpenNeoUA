@@ -15,20 +15,34 @@ A **legitimate copy of the original Urban Assault** is still required to supply 
 
 ---
 
+## Getting OpenNeoUA
+
+There are no prebuilt releases yet: the repository holds source code and OpenNeoUA data only.
+
+1. Download the repository (`git clone https://github.com/TeuZzZ-17/OpenNeoUA.git`, or **Code → Download ZIP** on GitHub).
+2. Build it (see [Building from Source](#building-from-source)): this creates `OpenNeoUA.exe`, `bin/` and `OpenNeoUAStudio.exe`.
+3. Add your original game data (see [Quick Start](#quick-start-setting-up-your-game-data)).
+
+Unit, weapon and building scripts (`Vehicles.cfg`, `Weapons.cfg`, `Buildings.cfg`, `Bruch.cfg`) and the OpenNeoUA unit icon sheet are derived from original game files, so they are not distributed. Without them the engine uses the original game's units and icons.
+
+---
+
 ## Folder Layout
+
+Files marked *(built)* are created by the build and are not in the repository.
 
 ```text
 OpenNeoUA/
-├── OpenNeoUA.exe                  # Unified Launcher (the only executable in root)
+├── OpenNeoUA.exe                  # Unified Launcher (the only executable in root) (built)
 ├── OpenNeoUA_Tools.bat            # Windows all-in-one build, deploy & Git cleanup tool
 ├── VERSION                        # Shared version string read by Launcher
 ├── OpenNeoUA_Parameter_Guide_EN.md
 ├── README.md
 ├── License.txt
-├── bin/                           # Engine binary + runtime MinGW64 DLLs (Windows)
+├── bin/                           # Engine binary + runtime MinGW64 DLLs (Windows) (built)
 │   ├── OpenNeoUA_Engine.exe
 │   └── *.dll
-├── OpenNeoUAStudio/               # Integrated OpenNeoUA Studio (source + OpenNeoUAStudio.exe)
+├── OpenNeoUAStudio/               # Integrated OpenNeoUA Studio (source; OpenNeoUAStudio.exe is built)
 └── Data/                          # Game data, engine C++ source (src/), scripts & custom assets
     ├── OpenNeoUA.ini
     ├── Scripts/
@@ -45,9 +59,9 @@ OpenNeoUA/
 3. Copy the original game's support folders and config into `OpenNeoUA\Data\`: `LEVELS`, `LOCALE`, `ENV`, `SAVE`, `HELP`, `MUSIC`, and `NUCLEUS.INI` (plus `DUNGEON.TTF` into `Data\Fonts\` if supplied).
    - **Recommended SET layout:** `Data\Sets\Set1\`, `Data\Sets\Set2\`, ... (legacy `Data\Set1\` is also supported).
    - **Important:** When merging folders, keep the OpenNeoUA repository files (such as `Data\Scripts\Startup.cfg`, `Data\OpenNeoUA.ini`, `Data\Models\`, `Data\src\`) intact.
-4. Run **`OpenNeoUA.exe`** from the `OpenNeoUA\` root folder:
+4. Run **`OpenNeoUA.exe`** (created by the build) from the `OpenNeoUA\` root folder:
    - Check the **Game Data** status line (or click **Browse...** if your assembled `Data` folder lives elsewhere).
-   - Adjust **Quick Settings** (`VSync`, `Max FPS`, `Shadow Distance`, `Bloom`, `Dynamic Lights`, `Mipmaps`, `Retro Interface/Cursors`, `Cockpit Camera`, `Play All Factions`, `Crash Diagnostics`) if desired.
+   - Adjust **Quick Settings** (`VSync`, `Max FPS`, `Windowed Mode`, `Text-Only Briefing Units`, `Crash Diagnostics`, `Play All Factions`, `Debug Controls (F1-F12)`) if desired; more options are in the in-game **Options** menu.
    - Click **Play OpenNeoUA** to start the game, or **Open Studio** to launch OpenNeoUA Studio already pointed at your active `Data` folder.
 
 Launcher CLI shortcuts are also available: `OpenNeoUA --play`, `OpenNeoUA --studio`, `OpenNeoUA --data <folder>`, `OpenNeoUA --version`.
@@ -105,7 +119,7 @@ All vanilla (🔵), OpenNeoUA-new (🟢), and extended (🔵🟢) parameters for
 ## Troubleshooting
 
 If startup or a level fails, inspect **`OpenNeoUA\Data\Env\ypa_log.txt`** (rewritten on each launch):
-- `missing include ...; skipped` — missing optional mod `.cfg` is normal on vanilla; missing original `.scr` means original UA data is incomplete.
+- `missing include ...; skipped` — normal for `Vehicles.cfg`, `Weapons.cfg`, `Buildings.cfg` and `Bruch.cfg` (not distributed, see [Getting OpenNeoUA](#getting-openneoua)); missing original `.scr` means original UA data is incomplete.
 - `PARSE ERROR` or `include ... failed` — syntax or asset reference error in the reported script and line.
 - `no host robo for squad` — check earlier log errors, `Data\Scripts\Startup.cfg`, original `STARTUP.SCR`, and the level's models.
 - Missing files under `Levels`, `Locale`, or `Sets` — verify original UA files were copied directly into `Data\` without `Data\Data\` nesting.

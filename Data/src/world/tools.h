@@ -655,6 +655,16 @@ inline float ComputeSmartSoundFalloff(float distance, float volume, float scale)
     return ComputeSmartEffectFalloff(distance, volume / 100.0f, scale, 250.0f, 4000.0f);
 }
 
+// Looping sounds play nonstop, so with smart falloff their volume (and with it
+// their reach) is capped: vanilla host stations use 1000, which would cover the
+// whole map at full volume. One-shot sounds keep their full volume.
+constexpr int SMART_LOOP_SOUND_MAX_VOLUME = 250;
+
+inline int ClampSmartLoopSoundVolume(int volume)
+{
+    return volume > SMART_LOOP_SOUND_MAX_VOLUME ? SMART_LOOP_SOUND_MAX_VOLUME : volume;
+}
+
 // Soft-knee bus limiter for overlapping world SFX channels: leaves a single
 // loud sound untouched (1.0 up to threshold) and compresses crowded mixes smoothly.
 inline float ComputeSmartMixLimiterGain(float linearSum, float squareSum)
