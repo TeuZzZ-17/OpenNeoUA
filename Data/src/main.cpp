@@ -449,6 +449,30 @@ int32_t FrameClockDelta(int32_t measured)
     return std::max(1, std::min(measured, 256));
 }
 
+// Frame-rate cap while nobody is watching. A window in the background or the
+// pause screen needs few frames, and running them at full speed only burns
+// CPU and GPU (the game clock follows real time, so speed does not change).
+// A network game keeps at least 30 frames so its sync stays responsive.
+int IdleFrameRateLimit()
+{
+    const bool netGame = GameScreenMode == GAME_SCREEN_MODE_GAME && ypaworld && ypaworld->_isNetGame;
+
+    switch ( System::GetWindowActivity() )
+    {
+    case System::WindowActivity::Hidden:
+        return netGame ? 30 : 10;
+    case System::WindowActivity::Unfocused:
+        return 30;
+    default:
+        break;
+    }
+
+    if ( GameScreenMode == GAME_SCREEN_MODE_GAME && ypaworld && ypaworld->_gamePaused )
+        return 30;
+
+    return 0;
+}
+
 } // namespace
 
 int ProcessNextFrame()
@@ -880,7 +904,10 @@ int main(int argc, char *argv[])
     ypaworld->CreateNewGuiElements();
 
     while ( ProcessNextFrame() && !System::ProcessEvents() )
+    {
+        System::Frames.SetIdleFrameRateLimit(IdleFrameRateLimit());
         System::Frames.EndFrame();
+    }
 
     CrashDiag::DisarmWatchdog();
     CrashDiag::SetPhase("Shutdown");

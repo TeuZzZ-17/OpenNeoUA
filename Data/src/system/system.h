@@ -63,6 +63,15 @@ namespace System
     // True when the game window covers the whole display.
     bool IsFullscreenWindow();
 
+    // What the player can see of the game window right now.
+    enum class WindowActivity
+    {
+        Active,     // Focused: the player is using it.
+        Unfocused,  // Visible but another program has the input focus.
+        Hidden,     // Minimized, hidden or fully covered: nothing is shown.
+    };
+    WindowActivity GetWindowActivity();
+
     std::vector<std::string>& GetCmdLineArray();
     void AddCmdLine(const std::string &);
     int32_t FindCmdLineArg(const std::string &);

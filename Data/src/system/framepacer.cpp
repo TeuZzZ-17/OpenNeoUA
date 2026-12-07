@@ -93,6 +93,11 @@ void FramePacer::SetFrameRateLimit(int fps)
     _deadline = 0;
 }
 
+void FramePacer::SetIdleFrameRateLimit(int fps)
+{
+    _idlePeriod = (fps > 0 && fps <= 1000) ? SDL_GetPerformanceFrequency() / (uint64_t)fps : 0;
+}
+
 void FramePacer::SleepUntil(uint64_t counter) const
 {
     const double ticksPerMs = (double)SDL_GetPerformanceFrequency() / 1000.0;
@@ -117,16 +122,17 @@ void FramePacer::EndFrame()
     const uint64_t frequency = SDL_GetPerformanceFrequency();
     uint64_t now = SDL_GetPerformanceCounter();
 
-    if ( _period )
+    const uint64_t period = std::max(_period, _idlePeriod);
+    if ( period )
     {
         // Resynchronize on the first frame and after a stall longer than one
         // frame; otherwise keep the fixed cadence.
-        if ( _deadline == 0 || (int64_t)(now - _deadline) > (int64_t)_period )
+        if ( _deadline == 0 || (int64_t)(now - _deadline) > (int64_t)period )
             _deadline = now;
         else
             SleepUntil(_deadline);
 
-        _deadline += _period;
+        _deadline += period;
         now = SDL_GetPerformanceCounter();
     }
 

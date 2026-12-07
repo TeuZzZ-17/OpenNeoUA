@@ -27,6 +27,10 @@ public:
     // The limit last given to SetFrameRateLimit (0 = unlimited).
     int FrameRateLimit() const { return _limitFps; }
 
+    // Lower cap used while nobody is watching (window in background, pause
+    // screen); the slower of this and the normal limit wins. 0 = none.
+    void SetIdleFrameRateLimit(int fps);
+
     // Frame-time statistics over the last FrameHistory frames (debug overlay).
     struct FrameStats
     {
@@ -42,6 +46,7 @@ private:
     void SleepUntil(uint64_t counter) const;
 
     uint64_t _period = 0;        // Performance-counter ticks per frame; 0 = no limit.
+    uint64_t _idlePeriod = 0;    // Same for the idle cap; 0 = none.
     uint64_t _deadline = 0;      // Counter value at which the next frame may start.
     uint64_t _fpsWindowStart = 0;
     uint64_t _lastFrameEnd = 0;  // Counter value at the previous EndFrame.

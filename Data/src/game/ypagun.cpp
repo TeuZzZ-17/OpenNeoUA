@@ -160,7 +160,8 @@ size_t NC_STACK_ypagun::SetParameters(IDVList &stak)
 }
 
 // game.gun_fall_tolerance, 0..10: how far the first surface under a building turret may drop
-// below its normal mount height before the turret loses its base. 0, absent or invalid = vanilla.
+// below the support found by its first check before the turret loses its base.
+// 0, absent or invalid = vanilla.
 static float ypagun_GetFallToleranceExtra()
 {
     constexpr float unitsPerStep = 60.0f;
@@ -192,8 +193,15 @@ bool NC_STACK_ypagun::CheckPedestal()
     arg136.vect.x = 0;
 
     // Host Station Robo-Guns and levitating guns keep the vanilla ray length.
-    const float reach = _height +
-        ((_gunFlags & (GUN_FLAGS_ROBO | GUN_FLAGS_LEVITATE)) ? 0.0f : ypagun_GetFallToleranceExtra());
+    const float tolerance =
+        (_gunFlags & (GUN_FLAGS_ROBO | GUN_FLAGS_LEVITATE)) ? 0.0f : ypagun_GetFallToleranceExtra();
+
+    // The tolerance counts from the support really found under the turret, not from
+    // the end of the vanilla ray: otherwise the ray reaches the terrain or a low ruin
+    // once the platform is destroyed and the turret stays in the air.
+    float reach = _height + tolerance;
+    if ( tolerance > 0.0f && _pedestalDistance >= 0.0f )
+        reach = std::min(_height, _pedestalDistance) + tolerance;
 
     if ( _gunFlags & GUN_FLAGS_FALLDOWN )
         arg136.vect.y = -reach;
@@ -204,6 +212,9 @@ bool NC_STACK_ypagun::CheckPedestal()
     arg136.flags = 0;
 
     TraceWorldCollision(&arg136);
+
+    if ( arg136.isect && tolerance > 0.0f && _pedestalDistance < 0.0f && reach > 0.0f )
+        _pedestalDistance = std::max(0.0f, arg136.tVal * reach);
 
     return arg136.isect;
 }
@@ -921,6 +932,7 @@ size_t NC_STACK_ypagun::SetPosition(bact_arg80 *arg)
     }
 
     _old_pos = _position;
+    _pedestalDistance = -1.0f; // new mount point: measure its support again
 
     if (HasCollisionShape() && _world->_collisionScene)
         _world->_collisionScene->UpdateActor(this);
@@ -962,6 +974,7 @@ void NC_STACK_ypagun::Renew()
 
     _gunFlags = 0;
     _gunDownTime = 0;
+    _pedestalDistance = -1.0f;
 
     setBACT_extraViewer(true);
 

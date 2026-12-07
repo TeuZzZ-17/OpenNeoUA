@@ -346,7 +346,10 @@ int ypaworld_func64__sub4(NC_STACK_ypaworld *yw, base_64arg *arg)
 
     if ( !yw->_gamePaused )
     {
-        if ( arg->field_8->HotKeyID == 32 || arg->field_8->KbdLastHit == Input::KC_PAUSE )
+        // Leaving the window (alt-tab, minimize) pauses too, so the battle
+        // does not go on without the player.
+        if ( arg->field_8->HotKeyID == 32 || arg->field_8->KbdLastHit == Input::KC_PAUSE ||
+             System::GetWindowActivity() != System::WindowActivity::Active )
         {
             yw->_gamePaused = true;
             yw->_gamePausedTimeStamp = arg->TimeStamp;

@@ -491,6 +491,19 @@ bool IsFullscreenWindow()
     return window && (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
 }
 
+WindowActivity GetWindowActivity()
+{
+    if ( !window )
+        return WindowActivity::Active;
+
+    const SDL_WindowFlags flags = SDL_GetWindowFlags(window);
+    if ( flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN | SDL_WINDOW_OCCLUDED) )
+        return WindowActivity::Hidden;
+    if ( !(flags & SDL_WINDOW_INPUT_FOCUS) )
+        return WindowActivity::Unfocused;
+    return WindowActivity::Active;
+}
+
 SDL_Window *GetWindow()
 {
     return window;

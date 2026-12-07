@@ -35,6 +35,7 @@ public:
         _gunFireCount = 0;
         _gunFlags = 0;
         _gunDownTime = 0;
+        _pedestalDistance = -1.0f;
     };
     virtual ~NC_STACK_ypagun() {};
 
@@ -121,6 +122,7 @@ public:
     int _gunFireCount;
     uint8_t _gunFlags;
     int _gunDownTime;
+    float _pedestalDistance; // support distance from the first pedestal check, -1 = not measured
 };
 
 #endif // YGUN_H_INCLUDED
