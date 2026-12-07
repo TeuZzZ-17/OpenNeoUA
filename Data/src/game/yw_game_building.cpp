@@ -159,7 +159,7 @@ void NC_STACK_ypaworld::sb_0x456384(const Common::Point &cellId, int ownerid2, i
                         // Keep debuff inheritance consistent with normal vehicle
                         // production so post-infection buildings cannot spawn
                         // clean attached actors.
-                        gun_obj->InheritActiveDebuffFromParent(robo);
+                        gun_obj->InheritActiveStatusFromParent(robo);
 
                         if ( _isNetGame && i < 8 )
                         {

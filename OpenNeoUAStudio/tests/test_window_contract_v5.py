@@ -302,6 +302,9 @@ class WindowContractV5Tests(unittest.TestCase):
                     window, "can_export_sklt", return_value=True), patch.object(
                     window, "_standalone_sklt_source", return_value=ref.path):
                 window._sync_geometry_save_controls()
+                self.assertFalse(window.overwrite_action.isEnabled())   # no changes yet
+                window._geom_dirty["root"] = obj
+                window._sync_geometry_save_controls()
 
             self.assertTrue(window.overwrite_action.isEnabled())
             self.assertFalse(window.save_asset_family_action.isEnabled())

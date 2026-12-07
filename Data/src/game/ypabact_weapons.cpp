@@ -436,7 +436,7 @@ bool ypabact_IsValidMissileMultiTarget(NC_STACK_ypabact *launcher, NC_STACK_ypab
     if ( !launcher || !target || launcher == target || target->_isDummy || !launcher->getBACT_pWorld() )
         return false;
 
-    if ( !launcher->IsPrimaryWeaponElevationAllowed(target->_position - launcher->_position) )
+    if ( !launcher->IsAIWeaponElevationAllowed(target->_position - launcher->_position, nullptr, false) )
         return false;
 
     if ( !target->CanBeSeenByAIOrRadar() )
@@ -594,8 +594,8 @@ std::vector<NC_STACK_ypabact *> ypabact_CollectMissileMultiTargets(NC_STACK_ypab
     }
 
     if ( !launcher->getBACT_inputting() && wproto.HasAIFireTriggerArea() && !wproto.IsBombLike() )
-        candidates.erase(std::remove_if(candidates.begin(), candidates.end(), [launcher](const TMissileMultiTargetCandidate &c) {
-            return !launcher->IsPrimaryWeaponElevationAllowed(c.target->_position - launcher->_position, true);
+        candidates.erase(std::remove_if(candidates.begin(), candidates.end(), [launcher, &wproto](const TMissileMultiTargetCandidate &c) {
+            return !launcher->IsAIWeaponElevationAllowed(c.target->_position - launcher->_position, &wproto, true);
         }), candidates.end());
 
     std::sort(candidates.begin(), candidates.end(), [](const TMissileMultiTargetCandidate &a, const TMissileMultiTargetCandidate &b) {
@@ -993,10 +993,30 @@ int ypabact_GetAuthoredPercentEnergyCost(int energyMax, float percent)
         : 0;
 }
 
-void NC_STACK_ypabact::GetPrimaryWeaponElevationLimits(double *minPitch, double *maxPitch) const
+namespace {
+bool ypabact_HasPrimaryWeaponScope(NC_STACK_ypaworld *world, size_t vehicleID)
+{
+    return world && vehicleID < world->GetVhclProtos().size() &&
+        world->GetVhclProtos().at(vehicleID).scope_angle_min_max_set;
+}
+
+bool ypabact_IsPitchInsideElevationLimits(const NC_STACK_ypabact *bact, const vec3d &direction, bool applyScope)
+{
+    const vec3d local = bact->_rotation.Transform(direction == vec3d() ? bact->_rotation.AxisZ() : direction);
+    if ( !std::isfinite(local.x) || !std::isfinite(local.y) || !std::isfinite(local.z) )
+        return false;
+    const double pitch = std::atan2(-local.y, local.z);
+    double minPitch, maxPitch;
+    bact->GetPrimaryWeaponElevationLimits(&minPitch, &maxPitch, applyScope);
+    constexpr double EndpointTolerance = 0.0000001; // Inclusive bounds despite roundoff.
+    return pitch >= minPitch - EndpointTolerance && pitch <= maxPitch + EndpointTolerance;
+}
+}
+
+void NC_STACK_ypabact::GetPrimaryWeaponElevationLimits(double *minPitch, double *maxPitch, bool applyScope) const
 {
     // Scope values narrow the existing reticle travel; they are not degrees.
-    const World::TVhclProto *proto = _world && _vehicleID < _world->GetVhclProtos().size()
+    const World::TVhclProto *proto = applyScope && ypabact_HasPrimaryWeaponScope(_world, _vehicleID)
         ? &_world->GetVhclProtos().at(_vehicleID) : nullptr;
     float corW, corH;
     GFX::Engine.getAspectCorrection(corW, corH, true);
@@ -1004,29 +1024,58 @@ void NC_STACK_ypabact::GetPrimaryWeaponElevationLimits(double *minPitch, double 
         const double travel = reference < 0.0f ? -USER_GROUND_AIM_MIN : USER_GROUND_AIM_MAX;
         return std::atan(reference * 0.01 * travel * corH);
     };
-    *minPitch = referencePitch(proto && proto->scope_angle_min_max_set ? proto->scope_angle_min_max[0] : -100.0f);
-    *maxPitch = referencePitch(proto && proto->scope_angle_min_max_set ? proto->scope_angle_min_max[1] : 100.0f);
+    *minPitch = referencePitch(proto ? proto->scope_angle_min_max[0] : -100.0f);
+    *maxPitch = referencePitch(proto ? proto->scope_angle_min_max[1] : 100.0f);
 }
 
 bool NC_STACK_ypabact::IsPrimaryWeaponElevationAllowed(const vec3d &direction, bool useNativeLimits) const
 {
     if ( !IsGroundUnit() )
         return true;
-    const bool hasScope = _world && _vehicleID < _world->GetVhclProtos().size() &&
-        _world->GetVhclProtos().at(_vehicleID).scope_angle_min_max_set;
     // Only configured forward AI volumes request the full reticle limits.
     // Legacy AI can retain its original, wider fire-control checks.
-    if ( !hasScope && !useNativeLimits )
+    if ( !ypabact_HasPrimaryWeaponScope(_world, _vehicleID) && !useNativeLimits )
         return true;
+    return ypabact_IsPitchInsideElevationLimits(this, direction, true);
+}
 
-    const vec3d local = _rotation.Transform(direction == vec3d() ? _rotation.AxisZ() : direction);
-    if ( !std::isfinite(local.x) || !std::isfinite(local.y) || !std::isfinite(local.z) )
-        return false;
-    const double pitch = std::atan2(-local.y, local.z);
+bool NC_STACK_ypabact::UsesAIScopeClamp(const World::TWeapProto *weapon) const
+{
+    // A beam cannot leave at another pitch and still hit; artillery solves its own arc.
+    return IsGroundUnit() && !getBACT_inputting() && ypabact_HasPrimaryWeaponScope(_world, _vehicleID) &&
+           !(weapon && (weapon->IsLaser() || weapon->IsArtilleryShell()));
+}
+
+bool NC_STACK_ypabact::IsAIWeaponElevationAllowed(const vec3d &direction, const World::TWeapProto *weapon,
+                                                  bool useNativeLimits) const
+{
+    if ( !UsesAIScopeClamp(weapon) )
+        return IsPrimaryWeaponElevationAllowed(direction, useNativeLimits);
+    // Acquisition behaves as without a scope; LaunchMissile() clamps the shot pitch.
+    return !useNativeLimits || ypabact_IsPitchInsideElevationLimits(this, direction, false);
+}
+
+vec3d NC_STACK_ypabact::ClampAIScopeDirection(const vec3d &direction) const
+{
+    vec3d local = _rotation.Transform(direction);
+    const double length = local.length();
+    if ( !(length > 0.000001) || !std::isfinite(length) )
+        return direction;
+
     double minPitch, maxPitch;
     GetPrimaryWeaponElevationLimits(&minPitch, &maxPitch);
-    constexpr double EndpointTolerance = 0.0000001; // Inclusive bounds despite roundoff.
-    return pitch >= minPitch - EndpointTolerance && pitch <= maxPitch + EndpointTolerance;
+    const double pitch = std::atan2(-local.y, local.z);
+    if ( pitch >= minPitch && pitch <= maxPitch )
+        return direction;
+
+    // Nearest allowed barrel pitch, keeping the side aim; a target behind uses the hull heading.
+    const double clamped = std::max(minPitch, std::min(pitch, maxPitch));
+    if ( local.z > 0.000001 )
+        local.y = -local.z * std::tan(clamped);
+    else
+        local = vec3d(0.0, -std::sin(clamped), std::cos(clamped));
+    local.normalise();
+    return _rotation.Transpose().Transform(local * length);
 }
 
 bool NC_STACK_ypabact::IsPlayerPrimaryWeaponElevationAllowed() const

@@ -19,7 +19,7 @@ from studio.formats.sklt import SkltModel
 from studio.rendering.geometry import GeometryClipboard, GeometryClipboardPolygon
 from studio.formats.setbas import decode_texture
 from studio.formats.images import load_png_matching_palette, parse_ilbm_file, TextureConvertError
-from studio.ui.widgets import checker_thumbnail as _checker_thumbnail, crop_uv_region, TexturePickerDialog
+from studio.ui.widgets import checker_thumbnail as _checker_thumbnail, TexturePickerDialog
 
 
 class _UvTextureFilesMixin:
@@ -140,14 +140,13 @@ class _UvTextureFilesMixin:
                         0 <= frame.texcoords_id < len(animation.texcoord_groups)):
                     continue
                 image = self._texture_thumbnail_for_picker(animation.bitmap_names[frame.frame_id])
-                cropped = crop_uv_region(image, [animation.texcoord_groups[frame.texcoords_id]])
-                if not cropped.isNull():
-                    frames.append((cropped, frame.duration_ms))
+                if image is not None and not image.isNull():
+                    frames.append((image, frame.duration_ms,
+                                   [animation.texcoord_groups[frame.texcoords_id]]))
             return frames
         image = self._texture_thumbnail_for_picker(name)
         groups = list(self.uv_editor.loop_uvs().values())
-        cropped = crop_uv_region(image, groups)
-        return [(cropped, 180)] if not cropped.isNull() else []
+        return [(image, 180, groups)] if image is not None and not image.isNull() else []
 
     def _choose_model_texture(self, names: list[str], current: str,
                               binding_kind: str = "ilbm") -> str | None:

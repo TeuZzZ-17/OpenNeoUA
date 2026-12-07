@@ -5,6 +5,8 @@
 #include "game/ypamissile.h"
 #include "game/ypabact_internal.h"
 #include "nucleus/base.h"
+#include "common/env.h"
+#include "system/fsmgr.h"
 #include "../parsers.h"
 #include "../collision_shape.h"
 #include <cstdio>
@@ -132,6 +134,29 @@ int main() {
         auto *spawned=w.ypaworld_func147(&request);
         Check(spawned && spawned->CollisionsDisabled()==disabled, "weapon factory copies current collision switch");
         if (spawned) spawned->Delete();
+    }
+    {
+        // A weapon collision_shape must survive the projectile's first SetVP (launch -> NORMAL):
+        // SyncActiveCollisionShape() re-selects from the Normal slot.
+        FSMgr::iDir::setBaseDir("");
+        Common::Env.SetPrefix("data", "Data");
+        auto &wp = w._weaponProtos[1];
+        wp.disable_collision = false;
+        Check(Parse(w, {"modify_weapon 1", "collision_shape = Data/Collisions/Taraboom_Shrapnel_normal.collision", "end"}) &&
+              !wp.collision_shape.empty(), "weapon collision_shape parses");
+        ypaworld_arg146 request; request.vehicle_id=1; request.pos=vec3d(2400,-100,-2400);
+        auto *spawned = w.ypaworld_func147(&request);
+        Check(spawned && spawned->HasCollisionShape(), "weapon collision_shape loads on the projectile");
+        if (spawned) spawned->SetVP(spawned->_vp_normal);
+        Check(spawned && spawned->HasCollisionShape(), "weapon collision_shape survives SetVP");
+        if (spawned) {   // the old factory filled only _collisionShape: the first SetVP dropped it
+            auto normal = spawned->_collisionShapeNormal; spawned->_collisionShapeNormal.reset();
+            spawned->SetVP(spawned->_vp_normal);
+            Check(!spawned->HasCollisionShape(), "without the Normal slot SetVP drops the shape (old bug)");
+            spawned->_collisionShapeNormal = normal;
+        }
+        if (spawned) spawned->Delete();
+        wp.collision_shape.clear();
     }
 
     Actor<> a, b; a.Bind(w); b.Bind(w);

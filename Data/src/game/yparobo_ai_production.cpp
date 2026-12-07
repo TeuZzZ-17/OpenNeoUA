@@ -375,7 +375,7 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
 
         newUnit->_owner = _owner;
         newUnit->_host_station = this;
-        newUnit->InheritActiveDebuffFromParent(this);
+        newUnit->InheritActiveStatusFromParent(this);
 
         int v69 = getBACT_bactCollisions();
         newUnit->setBACT_bactCollisions(v69);

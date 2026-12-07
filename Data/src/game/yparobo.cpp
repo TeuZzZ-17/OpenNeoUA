@@ -408,7 +408,7 @@ void NC_STACK_yparobo::InitForce(NC_STACK_ypabact *unit)
     newUnit->_owner = _owner;
     newUnit->_commandID = unit->_commandID;
     newUnit->_host_station = this;
-    newUnit->InheritActiveDebuffFromParent(this);
+    newUnit->InheritActiveStatusFromParent(this);
 
     int v20 = getBACT_bactCollisions();
     newUnit->setBACT_bactCollisions(v20);

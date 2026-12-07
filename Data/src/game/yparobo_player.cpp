@@ -719,7 +719,7 @@ void NC_STACK_yparobo::doUserCommands(update_msg *arg)
                 newbact->setBACT_bactCollisions(v67);
 
                 newbact->_host_station = this;
-                newbact->InheritActiveDebuffFromParent(this);
+                newbact->InheritActiveStatusFromParent(this);
                 _roboEnergyLife -= arg->energy;
 
                 _world->SetCmdrIdToSelect(newbact->_commandID); // Select it for add next units
@@ -773,7 +773,7 @@ void NC_STACK_yparobo::doUserCommands(update_msg *arg)
                 newbact2->setBACT_bactCollisions(v67);
 
                 newbact2->_host_station = this;
-                newbact2->InheritActiveDebuffFromParent(this);
+                newbact2->InheritActiveStatusFromParent(this);
                 _roboEnergyLife -= arg->energy;
 
                 _world->HistoryAktCreate(newbact2);

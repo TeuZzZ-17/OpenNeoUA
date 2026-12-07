@@ -120,12 +120,12 @@ int main()
             Check(proto.ground_decal_id == 2 && fx != proto.chain_fx.end() &&
                   fx->ground_decal_smoke.enabled, "live Mykonian impact uses smoking electric decal");
         }
-        // Laser burn strip: decal 5 and the weapon that paints it.
+        // Laser burn decal 5 and the weapon that uses it.
         const auto burn = world._decalProfiles.find(5);
         const auto &burnLaser = world.GetWeaponsProtos()[114];
         Check(burn != world._decalProfiles.end() &&
               burn->second.fx.ground_decal_texture == "Graphics/GroundDecals/Laser_Burn.png" &&
-              burnLaser.laser_burn_decal_frequency == 5 && burnLaser.ground_decal_id == 5 &&
+              burnLaser.ground_decal_id == 5 &&
               std::count_if(burnLaser.chain_fx.begin(), burnLaser.chain_fx.end(), isDecal) == 1,
               "live laser burn decal and weapon 114");
         const auto &decalVehicle = world.GetVhclProtos()[1];

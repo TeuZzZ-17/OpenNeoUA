@@ -751,6 +751,36 @@ void NC_STACK_ypabact::ApplyBuff(const World::TVehicleBuffConfig &buff, int dura
     RebuildActiveBuffAggregate();
 }
 
+// A child gets each Buff of its parent as its own entry: permanent stays permanent, a timed Buff
+// keeps the parent's remaining time, Deflect starts with full charges. A profile the child already
+// has is refreshed like any re-applied Buff.
+void NC_STACK_ypabact::InheritActiveBuffFromParent(NC_STACK_ypabact *parent)
+{
+    if ( !parent || parent == this ||
+         parent->getBACT_pWorld() != getBACT_pWorld() ||
+         parent->_buff_list.empty() ||
+         parent->_energy <= 0 ||
+         parent->_status == BACT_STATUS_DEAD ||
+         (parent->_status_flg & (BACT_STFLAG_DEATH1 | BACT_STFLAG_DEATH2)) ||
+         !ypabact_CanUseGameplayStatusMechanics(this, true) )
+        return;
+
+    for (const TActiveBuffState &parentEntry : parent->_buff_list)
+    {
+        int duration = 0;
+        if ( parentEntry.expire_time != 0 )
+        {
+            duration = parentEntry.expire_time - parent->_clock;
+            if ( duration <= 0 )
+                continue;
+        }
+
+        World::TVehicleBuffConfig config = parentEntry.config;
+        config.deflect_charges = parentEntry.deflect_max;
+        ApplyBuff(config, duration);
+    }
+}
+
 void NC_STACK_ypabact::UpdateActiveBuff(update_msg *)
 {
     bool changed = false;

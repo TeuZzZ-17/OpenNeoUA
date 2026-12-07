@@ -334,7 +334,7 @@ NC_STACK_ypabact *ypabact_CreateCarrierSpawnedUnit(NC_STACK_ypabact *carrier, co
     unit->_carrier_spawn_root_gid = carrier->_carrier_spawn_root_gid ? carrier->_carrier_spawn_root_gid : carrier->_gid;
     unit->_carrier_spawn_root_vehicle = carrier->_carrier_spawn_root_vehicle > 0 ? carrier->_carrier_spawn_root_vehicle : carrier->_vehicleID;
 
-    unit->InheritActiveDebuffFromParent(carrier);
+    unit->InheritActiveStatusFromParent(carrier);
     unit->InheritSpawnOrders(carrier);
 
     if ( unit->_spawn_units )
@@ -546,7 +546,7 @@ NC_STACK_ypabact *ypabact_CreateSpawnAtDeathUnit(NC_STACK_ypabact *parent, const
     else
         unit->setBACT_bactCollisions(parent->getBACT_bactCollisions());
 
-    unit->InheritActiveDebuffFromParent(parent);
+    unit->InheritActiveStatusFromParent(parent);
 
     // The dead unit's orders mean nothing to a unit of another side: it keeps its own AI.
     if ( foreign )

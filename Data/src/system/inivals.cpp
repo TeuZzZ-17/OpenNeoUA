@@ -470,6 +470,16 @@ Common::Ini::Key IniConf::UiStatusIconDamaged("ui.status_icon_damaged", Common::
 Common::Ini::Key IniConf::UiStatusIconSpawn("ui.status_icon_spawn", Common::Ini::KT_STRING);
 Common::Ini::Key IniConf::UiStatusIconRadar("ui.status_icon_radar", Common::Ini::KT_STRING);
 Common::Ini::Key IniConf::UiStatusIconPower("ui.status_icon_power", Common::Ini::KT_STRING);
+Common::Ini::Key IniConf::UiStatusIconFlak("ui.status_icon_flak", Common::Ini::KT_STRING);
+Common::Ini::Key IniConf::UiStatusIconRadarMinRadius("ui.status_icon_radar_min_radius", Common::Ini::KT_DIGIT, (int32_t)4);
+Common::Ini::Key IniConf::UiStatusIconOwner0("ui.status_icon_owner_0", Common::Ini::KT_STRING);
+Common::Ini::Key IniConf::UiStatusIconOwner1("ui.status_icon_owner_1", Common::Ini::KT_STRING);
+Common::Ini::Key IniConf::UiStatusIconOwner2("ui.status_icon_owner_2", Common::Ini::KT_STRING);
+Common::Ini::Key IniConf::UiStatusIconOwner3("ui.status_icon_owner_3", Common::Ini::KT_STRING);
+Common::Ini::Key IniConf::UiStatusIconOwner4("ui.status_icon_owner_4", Common::Ini::KT_STRING);
+Common::Ini::Key IniConf::UiStatusIconOwner5("ui.status_icon_owner_5", Common::Ini::KT_STRING);
+Common::Ini::Key IniConf::UiStatusIconOwner6("ui.status_icon_owner_6", Common::Ini::KT_STRING);
+Common::Ini::Key IniConf::UiStatusIconOwner7("ui.status_icon_owner_7", Common::Ini::KT_STRING);
 Common::Ini::Key IniConf::UiStatusIconSprint("ui.status_icon_sprint", Common::Ini::KT_STRING);
 Common::Ini::Key IniConf::UiStatusIconHandbrake("ui.status_icon_handbrake", Common::Ini::KT_STRING);
 // Number of complete 200 ms on/off blink cycles used both when a dynamic
@@ -803,6 +813,16 @@ void IniConf::Init()
         , &UiStatusIconSpawn
         , &UiStatusIconRadar
         , &UiStatusIconPower
+        , &UiStatusIconFlak
+        , &UiStatusIconRadarMinRadius
+        , &UiStatusIconOwner0
+        , &UiStatusIconOwner1
+        , &UiStatusIconOwner2
+        , &UiStatusIconOwner3
+        , &UiStatusIconOwner4
+        , &UiStatusIconOwner5
+        , &UiStatusIconOwner6
+        , &UiStatusIconOwner7
         , &UiStatusIconSprint
         , &UiStatusIconHandbrake
         , &UiStatusIconBlinkCount

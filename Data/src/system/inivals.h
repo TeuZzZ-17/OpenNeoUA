@@ -360,6 +360,16 @@ public:
     static Common::Ini::Key UiStatusIconSpawn;
     static Common::Ini::Key UiStatusIconRadar;
     static Common::Ini::Key UiStatusIconPower;
+    static Common::Ini::Key UiStatusIconFlak;
+    static Common::Ini::Key UiStatusIconRadarMinRadius;
+    static Common::Ini::Key UiStatusIconOwner0;
+    static Common::Ini::Key UiStatusIconOwner1;
+    static Common::Ini::Key UiStatusIconOwner2;
+    static Common::Ini::Key UiStatusIconOwner3;
+    static Common::Ini::Key UiStatusIconOwner4;
+    static Common::Ini::Key UiStatusIconOwner5;
+    static Common::Ini::Key UiStatusIconOwner6;
+    static Common::Ini::Key UiStatusIconOwner7;
     static Common::Ini::Key UiStatusIconSprint;
     static Common::Ini::Key UiStatusIconHandbrake;
     static Common::Ini::Key UiStatusIconBlinkCount;

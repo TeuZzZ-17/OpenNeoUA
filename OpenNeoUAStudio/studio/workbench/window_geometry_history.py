@@ -465,9 +465,24 @@ class _GeometryHistoryMixin:
         if hasattr(self, "uv_add_vertex_button"):
             self._sync_uv_add_vertex_button()
 
+    def _owner_has_unsaved_changes(self, owner: str | None) -> bool:
+        """True when Overwrite would write something new for ``owner``."""
+
+        if owner is None:
+            return False
+        if (owner in self._geom_dirty or owner in self._pending_origin_deltas
+                or any(key[0] == owner for key in self._texture_original)
+                or any(key[0] == owner for key in self._uv_original)
+                or self._owner_vanm_uv_keys(owner)):
+            return True
+        family = self._family
+        return bool(family is not None and getattr(family, "animations", None)
+                    and self._changed_animation_names(family) & self._owner_animation_names(owner))
+
     def _sync_geometry_save_controls(self) -> None:
         family_export_enabled = self.can_save_as_geometry()
-        overwrite_enabled = self.can_overwrite_geometry()
+        overwrite_enabled = self.can_overwrite_geometry() and self._owner_has_unsaved_changes(
+            self.viewport.edit_owner or self._selected_owner)
         self.model_save_button.setEnabled(overwrite_enabled)
         self.model_save_as_button.setEnabled(family_export_enabled)
         self.save_asset_family_action.setEnabled(family_export_enabled)
@@ -538,7 +553,7 @@ class _GeometryHistoryMixin:
         self._track_origin_delta(command)
         del self._edit_undo_stack[:-100]
         self._edit_redo_stack.clear()
-        self._sync_edit_action_states()
+        self._sync_geometry_save_controls()   # also syncs the edit actions; Overwrite follows the edit
 
     def _apply_geometry_history(self, owner: str, points) -> bool:
         values = [tuple(point) for point in points]
@@ -633,10 +648,11 @@ class _GeometryHistoryMixin:
 
     def _owner_animation_names(self, owner: str | None) -> set[str]:
         fam_obj = self._owner_to_obj.get(owner) if owner else None
-        if fam_obj is None:
+        base_object = getattr(fam_obj, "base_object", None)   # standalone SKLT: no BASE blocks
+        if base_object is None:
             return set()
         names = set()
-        blocks = list(fam_obj.base_object.ades)
+        blocks = list(base_object.ades)
         while blocks:
             block = blocks.pop()
             blocks.extend(block.particle_stages)

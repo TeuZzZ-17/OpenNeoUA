@@ -3,6 +3,7 @@
 #define protected public
 #include "game/ypabact_internal.h"
 #include "game/ypagun.h"
+#include "game/ypatank.h"
 #include "game/yw.h"
 #undef protected
 #undef main
@@ -107,6 +108,47 @@ int main() {
             check((capture->observed.SclRot.Transform(vec3d(1,1,1))-vec3d(.3,.3,.3)).length()<1e-5,
                   "scale applies to each authored visual state");
         }
+    }
+    // Mounted turret tracks parent's live ground visual pose and parent recoil pitch/offset.
+    {
+        NC_STACK_ypatank hull; hull._world = &world; hull._bact_type = BACT_TYPES_TANK;
+        hull._status_flg = BACT_STFLAG_LAND; hull._clock = 1000;
+        hull._position = vec3d(500.0, 200.0, 600.0);
+        hull._rotation = mat3x3::RotateY(35.0 * C_PI_180);
+        hull._groundVisualPoseActive = true;
+        hull._groundVisualOffsetY = -8.5f;
+        hull._groundVisualUp = vec3d(0.25, 0.94, 0.22);
+        hull._groundVisualUp.normalise();
+        hull.ApplyRecoil(-hull._rotation.AxisZ(), 1.2f);
+        hull._clock = 1060;
+
+        RecoilCapture hullBody, turretBody;
+        hull._vp_normal = &hullBody; hull.SetVP(&hullBody);
+        hull._tForm.Pos = hull._position + vec3d(0.0, hull._groundVisualOffsetY, 0.0);
+        hull._tForm.SclRot = hull.GetGroundVisualRotation().Transpose();
+        baseRender_msg hullRender{};
+        hull.Render(&hullRender);
+
+        const vec3d mountLocal(15.0, -48.0, -36.0);
+        NC_STACK_ypagun turret; turret._world = &world; turret._bact_type = BACT_TYPES_GUN;
+        turret._parent = &hull; turret._gunFlags |= NC_STACK_ypagun::GUN_FLAGS_ROBO;
+        turret._isUnitGunChild = true;
+        turret._position = hull._position + hull._rotation.Transpose().Transform(mountLocal);
+        turret._rotation = mat3x3::RotateY(90.0 * C_PI_180) * hull._rotation;
+        turret._groundVisualOffsetY = -2.0f; // intentionally stale 1-frame offset
+        turret._vp_normal = &turretBody; turret.SetVP(&turretBody);
+        turret._tForm.Pos = turret._position + vec3d(0.0, turret._groundVisualOffsetY, 0.0);
+        turret._tForm.SclRot = turret._rotation.Transpose();
+        baseRender_msg turretRender{};
+        turret.Render(&turretRender);
+
+        const vec3d expectedAnchor = hullBody.observed.Pos + hullBody.observed.SclRot.Transform(mountLocal);
+        check((turretBody.observed.Pos - expectedAnchor).length() < 1e-5,
+              "mounted turret anchor locks onto parent's tilted and recoiling roof");
+        const vec3d hullUpWorld = hullBody.observed.SclRot.Transform(vec3d(0.0, 1.0, 0.0));
+        const vec3d turretUpWorld = turretBody.observed.SclRot.Transform(vec3d(0.0, 1.0, 0.0));
+        check((turretUpWorld - hullUpWorld).length() < 1e-5,
+              "mounted turret up-axis aligns with parent's tilted and pitched hull");
     }
     printf("GUN_RECOIL CHECKS=%d FAILED=%d\n",checks,failures);return failures?1:0;
 }

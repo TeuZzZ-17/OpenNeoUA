@@ -741,7 +741,11 @@ NC_STACK_ypamissile * NC_STACK_ypaworld::ypaworld_func147(ypaworld_arg146 *arg)
         if (shape &&
             (shape->visualScale - wproto.visual_scale).length() < 1e-5 &&
             (shape->visualRotation - wproto.visual_rotation).length() < 1e-5)
+        {
+            // Also the Normal slot: SetVP() -> SyncActiveCollisionShape() re-selects from it.
+            wobj->_collisionShapeNormal = shape;
             wobj->_collisionShape = shape;
+        }
         else if (shape)
             ypa_log_out("WARNING: collision_shape %s does not match the visual scale/rotation; regenerate in Studio. Existing collision retained.\n", wproto.collision_shape.c_str());
     }

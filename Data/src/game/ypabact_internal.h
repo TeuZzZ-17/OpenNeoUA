@@ -403,7 +403,7 @@ vec3d ypabact_LaserSourceOrigin(NC_STACK_ypabact *bact);
 bool ypabact_LaserWorldHit(NC_STACK_ypabact *shooter, const vec3d &origin, const vec3d &dir, float range, vec3d *outHitPoint, ypaworld_arg136 *outHit = nullptr);
 mat3x3 ypabact_LaserRotationFromDir(const vec3d &beamDir, const mat3x3 &fallback);
 // Continuous burn: stamps ground decals / craters along the path of the beam's ground contact.
-void ypabact_LaserBurnTrail( NC_STACK_ypabact *shooter, const World::TWeapProto &wproto, NC_STACK_ypabact::TLaserBeamRuntime &beam, bool worldContact);
+void ypabact_LaserCraterTrail( NC_STACK_ypabact *shooter, const World::TWeapProto &wproto, NC_STACK_ypabact::TLaserBeamRuntime &beam, bool worldContact);
 void ypabact_SpawnLaserImpactChainFX( NC_STACK_ypabact *shooter, World::TWeapProto &wproto, const NC_STACK_ypabact::TLaserBeamRuntime &beam, const vec3d &dir, bool worldContact, std::vector<vec3d> &spawnedPoints);
 float ypabact_LaserClampVisualSpacing(float spacing);
 vec3d ypabact_LaserVisualScale(const World::TWeapProto &wproto);

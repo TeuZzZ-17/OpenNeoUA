@@ -1826,6 +1826,7 @@ _LAZY_EXPORTS = {
     "UnitPhases": "entity_designer.fx_unit_look",
     "WEAPON_FLIGHT_MS": "entity_designer.fx_preview_sim",
     "WEAPON_HIT_GROUND": "entity_designer.fx_preview_sim",
+    "WEAPON_HIT_GROUND_NO_CLUSTER": "entity_designer.fx_preview_sim",
     "WEAPON_HIT_UNIT": "entity_designer.fx_preview_sim",
     "WEAPON_LAUNCH_HEIGHT": "entity_designer.fx_preview_sim",
     "WHITE": "entity_designer.fx_unit_look",

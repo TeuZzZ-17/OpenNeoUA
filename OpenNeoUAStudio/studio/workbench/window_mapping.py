@@ -193,9 +193,19 @@ class _PolygonMappingMixin:
         if self._workbench_obj is None or self._family is None \
                 or owner != self._workbench_obj.owner_path:
             return "select an editable model owner first"
-        if any(key[0] == owner for key in self._texture_original):
-            return "save or reset pending material previews first"
         return ""
+
+    @staticmethod
+    def _topology_without_texture_previews(state: dict) -> dict:
+        """Copy of a topology state with pending texture previews put back to their original names."""
+
+        baseline = copy.deepcopy(state)
+        for (_owner, block_index, slot), original in baseline.get("texture_original", {}).items():
+            texture = getattr(baseline["blocks"][block_index], slot, None)
+            if texture is not None:
+                texture.name = original
+        baseline["texture_original"] = {}
+        return baseline
 
     def _apply_material_structure(self, label: str, operation):
         reason = self._material_structure_reason()
@@ -214,9 +224,14 @@ class _PolygonMappingMixin:
         previous_undo = list(self._edit_undo_stack)
         previous_redo = list(self._edit_redo_stack)
         try:
-            self._topology_original.setdefault(owner, copy.deepcopy(before))
+            if owner not in self._topology_original:
+                self._topology_original[owner] = self._topology_without_texture_previews(before)
             self._remember_geometry_original(owner)
             result = operation()
+            # Pending texture previews become part of this edit: Undo restores them with the
+            # blocks, Reset Model restores the original names from the baseline.
+            self._texture_original = {
+                key: value for key, value in self._texture_original.items() if key[0] != owner}
             self._remap_uv_tracking(owner, before)
             self._refresh_object_material_faces(fam_obj)
             self._selected_owner = owner

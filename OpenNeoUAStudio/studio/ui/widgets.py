@@ -9,7 +9,7 @@ from functools import wraps
 from studio.rendering.playback import DEFAULT_ANIMATION_SPEED
 
 from PySide6.QtCore import (
-    QEasingCurve, QEvent, QEventLoop, QLocale, QPointF, QPropertyAnimation, QSize, Qt, QTimer, Signal,
+    QEasingCurve, QEvent, QEventLoop, QLocale, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal,
 )
 from PySide6.QtGui import (
     QAction,
@@ -20,6 +20,7 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPalette,
+    QPen,
     QPixmap,
     QPolygonF,
 )
@@ -380,6 +381,8 @@ class ResponsiveButtonGrid(QWidget):
     def event(self, event) -> bool:  # noqa: N802
         if event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange, QEvent.Type.Polish):
             self._fit_height()
+        elif event.type() == QEvent.Type.LayoutRequest and self.isVisible() and self.width() > 0:
+            self._relayout(self._best_columns(self.width()))
         return super().event(event)
 
     def resizeEvent(self, event) -> None:  # noqa: N802
@@ -618,6 +621,35 @@ def crop_uv_region(image: QImage, groups) -> QImage:
     return masked.copy(bounds) if not bounds.isEmpty() else QImage()
 
 
+def draw_uv_footprint(texture: QPixmap, groups) -> QPixmap:
+    """Whole-texture preview with UV loops drawn over it, styled like the UV editor.
+
+    A small margin keeps vertex handles on the texture border fully visible.
+    """
+    from studio.ui.uv_editor import UV_SELECTED_COLOR, UV_SELECTED_LINE_COLOR
+
+    margin = 6
+    pixmap = QPixmap(texture.width() + margin * 2, texture.height() + margin * 2)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    sx = texture.width() / 256.0
+    sy = texture.height() / 256.0
+    painter = QPainter(pixmap)
+    painter.drawPixmap(margin, margin, texture)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    for uvs in groups or ():
+        points = [QPointF(margin + u * sx, margin + v * sy) for u, v in uvs]
+        if len(points) >= 2:
+            painter.setPen(QPen(UV_SELECTED_LINE_COLOR, 1.6))
+            painter.setBrush(QColor(90, 230, 255, 60))
+            painter.drawPolygon(QPolygonF(points))
+        painter.setBrush(UV_SELECTED_COLOR)
+        painter.setPen(QPen(UV_SELECTED_COLOR.lighter(165), 1.4))
+        for point in points:
+            painter.drawRect(QRectF(point.x() - 4.0, point.y() - 4.0, 8.0, 8.0))
+    painter.end()
+    return pixmap
+
+
 def configure_stable_image_preview(label: QLabel, height: int) -> None:
     """Keep animated preview frames from changing dialog geometry.
 
@@ -638,7 +670,13 @@ def configure_stable_image_preview(label: QLabel, height: int) -> None:
 
 
 class TexturePickerDialog(QDialog):
-    """Searchable texture chooser with incremental thumbnails."""
+    """Searchable texture chooser with incremental thumbnails.
+
+    ``frame_loader(name)`` returns ``[(image, duration_ms, uv_groups), ...]``:
+    the preview shows the whole image with the UV loops drawn over it.
+    """
+
+    PREVIEW_SIZE = 256
 
     def __init__(self, names: list[str], current: str, thumbnail_loader,
                  parent=None, *, frame_loader=None,
@@ -646,7 +684,7 @@ class TexturePickerDialog(QDialog):
                  external_loader=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Choose Texture")
-        self.resize(720, 520)
+        self.resize(760, 680)
         self._thumbnail_loader = thumbnail_loader
         self._pending_items: list[QListWidgetItem] = []
         self._frame_loader = frame_loader
@@ -688,7 +726,7 @@ class TexturePickerDialog(QDialog):
         layout.addWidget(self.list, 1)
 
         self.preview = QLabel()
-        configure_stable_image_preview(self.preview, 180)
+        configure_stable_image_preview(self.preview, self.PREVIEW_SIZE + 12)
         self.preview.setVisible(frame_loader is not None)
         layout.addWidget(self.preview)
 
@@ -732,8 +770,9 @@ class TexturePickerDialog(QDialog):
         if not self._frames:
             self.preview.setText("No compatible UV preview")
             return
-        image, duration = self._frames[self._frame_index]
-        self.preview.setPixmap(checker_thumbnail(image, 180))
+        image, duration, groups = self._frames[self._frame_index]
+        self.preview.setPixmap(draw_uv_footprint(
+            checker_thumbnail(image, self.PREVIEW_SIZE), groups))
         if len(self._frames) > 1:
             self._preview_timer.start(max(1, round(duration / self._playback_speed)))
 

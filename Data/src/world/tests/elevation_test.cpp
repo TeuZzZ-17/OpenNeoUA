@@ -221,7 +221,7 @@ int main() {
         ai.weapon = 1;
         for (double reference : {-20.0, 20.0}) {
             ai.pos = actor->_position + Aim(reference) * 400;
-            Check(actor->CheckFireAI(&ai) == 0, "AI primary respects both scope limits");
+            Check(actor->CheckFireAI(&ai) == 1, "AI primary projectile beyond either scope limit fires at the nearest allowed pitch");
             ai.weapon = 0;
             Check(actor->CheckFireAI(&ai) == 1, "AI MG fallback ignores scope and keeps normal firing checks");
             ai.weapon = 1;

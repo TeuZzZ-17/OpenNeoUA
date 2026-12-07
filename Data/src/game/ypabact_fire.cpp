@@ -153,12 +153,11 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
 {
     // Gate before laser requests, cadence, energy, visuals or projectile creation.
     // Player aim and the actual target must both be inside the same scope.
-    if ( (_oflags & BACT_OFLAG_USERINPT) && !IsPlayerPrimaryWeaponElevationAllowed() )
-        return 0;
     const vec3d scopeAim = arg->tgType == BACT_TGT_TYPE_UNIT && arg->target.pbact
         ? arg->target.pbact->_position - _position
         : (arg->tgType == BACT_TGT_TYPE_CELL ? arg->tgt_pos - _position : arg->direction);
-    if ( !IsPrimaryWeaponElevationAllowed(scopeAim) )
+    if ( getBACT_inputting() &&
+         (!IsPlayerPrimaryWeaponElevationAllowed() || !IsPrimaryWeaponElevationAllowed(scopeAim)) )
         return 0;
 
     if ( IsActiveDebuffStunFireBlocked() )
@@ -207,8 +206,10 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
 
     World::TWeapProto &cooldownProto = _world->GetWeaponsProtos().at(cooldownWeapon);
 
-    if ( !getBACT_inputting() && cooldownProto.HasAIFireTriggerArea() && !cooldownProto.IsBombLike() &&
-         !IsPrimaryWeaponElevationAllowed(scopeAim, true) )
+    // AI: projectiles with a scope fire at the nearest allowed pitch (clamped below).
+    if ( !getBACT_inputting() &&
+         !IsAIWeaponElevationAllowed(scopeAim, &cooldownProto,
+                                     cooldownProto.HasAIFireTriggerArea() && !cooldownProto.IsBombLike()) )
         return 0;
 
     // Central safety gate: a Kamikaze Weapon is a mounted carrier payload,
@@ -584,6 +585,10 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
                 }
             }
         }
+
+        // The base shot leaves inside scope_angle_min_max; pattern and spread still apply.
+        if ( UsesAIScopeClamp(&wproto) )
+            wobj->_fly_dir = ClampAIScopeDirection(wobj->_fly_dir);
 
         wobj->_fly_dir = ypabact_ApplyWeaponDirectionPattern(_rotation, wobj->_fly_dir,
                                                                i, v13,
@@ -1330,11 +1335,9 @@ size_t NC_STACK_ypabact::FireMinigun(bact_arg105 *arg)
         if ( !_world->GetSectorInfo(&arg130) )
             return 1;
 
-        arg130.pos_x = tmp.x;
-        arg130.pos_z = tmp.y;
-
-        if ( !_world->GetSectorInfo(&arg130) )
-            return 1;
+        // The trace end may lie outside the map near its border. That must not
+        // discard the whole shot: the world trace and the IsSector() filter
+        // below already ignore off-map cells, so units inside the map stay hittable.
 
         // Longer configurable traces may cross more than the vanilla
         // start/middle/end sample. Include every sector in the segment's

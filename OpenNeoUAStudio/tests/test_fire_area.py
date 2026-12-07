@@ -70,6 +70,14 @@ def test_with_only_keeps_one_volume_and_uses_the_guide_default():
     assert area.with_only(fa.BOX_BELOW).box_below == (1.0, 2.0, 3.0)
 
 
+def test_dead_zone_is_always_whole_rounded_half_up():
+    assert [fa.whole_dead_zone(v) for v in (280.24793, 280.5, 280.6, 280.4, 0.49)] == [
+        280.0, 281.0, 281.0, 280.0, 0.0]
+    assert _read("new_weapon 7\n    ai_fire_trigger_cone_forward_xyz = 20|20|1400\n"
+                 "    ai_fire_trigger_dead_zone = 280.24793\nend\n").dead_zone == 280.0
+    assert fa.dragged(fa.CONE_FORWARD, (20, 20, 1400), 100.0, "dead_zone", 0.5)[1] == 101.0
+
+
 def test_writers_replace_only_the_fire_area_and_keep_nested_blocks():
     project = CollisionProject(
         name="Bomb", source_model="m", target_category=WEAPON,

@@ -46,7 +46,6 @@ enum ControlId
     ID_BRIEFINGTEXT_CHK = 1022,
     ID_DEBUGCONTROLS_CHK = 1023,
     ID_CRASHDIAG_CHK = 1024,
-    ID_SAVE_BTN = 1030,
     ID_PLAY_BTN = 1031,
     ID_STUDIO_BTN = 1032,
     ID_VERSION_LABEL = 1033,
@@ -525,7 +524,7 @@ void CreateControls(HWND hwnd, WindowState &st, HINSTANCE hInst)
     st.statusLabel = makeCtrl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 40, 154, 600, 28, ID_STATUS_LABEL);
     SendMessageW(st.statusLabel, WM_SETFONT, (WPARAM)st.smallFont, TRUE);
 
-    // Card 2: Quick Settings (24, 206, 632, 218)
+    // Card 2: Quick Settings (24, 206, 632, 174); every change is saved at once.
     HWND settingsTitle = makeCtrl(L"STATIC", L"Quick Settings (OpenNeoUA.ini)", SS_LEFT | SS_NOPREFIX,
                                   40, 216, 320, 20, ID_SETTINGS_CARD_TITLE);
     SendMessageW(settingsTitle, WM_SETFONT, (WPARAM)st.sectionFont, TRUE);
@@ -546,14 +545,12 @@ void CreateControls(HWND hwnd, WindowState &st, HINSTANCE hInst)
     st.allFactionsChk = makeChk(L"Play All Factions", 356, 290, 280, 22, ID_ALLFACTIONS_CHK);
     st.debugControlsChk = makeChk(L"Debug Controls (F1-F12)", 356, 318, 280, 22, ID_DEBUGCONTROLS_CHK);
 
-    makeBtn(L"Save Settings", 504, 380, 136, 30, ID_SAVE_BTN);
-
     // Footer actions
-    st.playBtn = makeBtn(L"Play OpenNeoUA", 24, 440, 290, 44, ID_PLAY_BTN, st.boldUiFont);
-    makeBtn(L"Open Studio", 328, 440, 196, 44, ID_STUDIO_BTN);
+    st.playBtn = makeBtn(L"Play OpenNeoUA", 24, 396, 290, 44, ID_PLAY_BTN, st.boldUiFont);
+    makeBtn(L"Open Studio", 328, 396, 196, 44, ID_STUDIO_BTN);
 
     const std::wstring verText = ToWide("v" + st.version);
-    HWND verLbl = makeCtrl(L"STATIC", verText.c_str(), SS_RIGHT | SS_NOPREFIX, 532, 454, 124, 20, ID_VERSION_LABEL);
+    HWND verLbl = makeCtrl(L"STATIC", verText.c_str(), SS_RIGHT | SS_NOPREFIX, 532, 410, 124, 20, ID_VERSION_LABEL);
     SendMessageW(verLbl, WM_SETFONT, (WPARAM)st.smallFont, TRUE);
 }
 
@@ -605,7 +602,7 @@ void DrawOwnerButton(const WindowState &st, const DRAWITEMSTRUCT *dis)
     RECT rc = dis->rcItem;
 
     // Fill behind rounded corners with parent background
-    const bool inCard = (dis->CtlID == ID_BROWSE_BTN || dis->CtlID == ID_OPEN_DATA_BTN || dis->CtlID == ID_SAVE_BTN);
+    const bool inCard = (dis->CtlID == ID_BROWSE_BTN || dis->CtlID == ID_OPEN_DATA_BTN);
     HBRUSH parentBr = inCard ? st.cardBrush : st.windowBrush;
     FillRect(hdc, &rc, parentBr);
 
@@ -709,7 +706,7 @@ LRESULT CALLBACK LauncherWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             RECT dataCard{st->S(24), st->S(82), st->S(656), st->S(192)};
             DrawRoundedCard(hdc, dataCard, st->S(8), pal.cardBg, pal.cardBorder);
 
-            RECT settingsCard{st->S(24), st->S(206), st->S(656), st->S(424)};
+            RECT settingsCard{st->S(24), st->S(206), st->S(656), st->S(380)};
             DrawRoundedCard(hdc, settingsCard, st->S(8), pal.cardBg, pal.cardBorder);
 
             DrawEditBox(*st, hdc, 40, 119, 416, 28, pal.inputBg, pal.inputBorder);
@@ -820,13 +817,19 @@ LRESULT CALLBACK LauncherWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             OpenFolder(fs::u8path(ToUtf8(GetControlText(st->dataEdit))));
             return 0;
         }
-        if (id == ID_SAVE_BTN)
+        // Quick settings save themselves: on every click or pick, and for Max FPS
+        // when the field loses focus (no half-typed numbers on disk).
+        const bool settingChanged =
+            (id >= ID_WINDOWED_CHK && id <= ID_CRASHDIAG_CHK && code == BN_CLICKED) ||
+            (id == ID_VSYNC_COMBO && code == CBN_SELCHANGE) ||
+            (id == ID_MAXFPS_EDIT && code == EN_KILLFOCUS);
+        if (settingChanged)
         {
             std::string err;
             if (!PersistUiState(*st, &err))
                 ShowErrorBox(hwnd, "OpenNeoUA", err);
-            else
-                RefreshFromDataDir(*st);
+            else if (id == ID_MAXFPS_EDIT)
+                SetControlText(st->maxFpsEdit, std::to_string(ReadUiSettings(*st).maxFps));
             return 0;
         }
         if (id == ID_PLAY_BTN)
@@ -852,6 +855,12 @@ LRESULT CALLBACK LauncherWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         }
         break;
     }
+
+    case WM_CLOSE:
+        // A Max FPS value still being typed gets no focus-out notice when the window closes.
+        if (st && GetFocus() == st->maxFpsEdit)
+            PersistUiState(*st, nullptr);
+        break;
 
     case WM_DESTROY:
         if (st)
@@ -1036,7 +1045,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow)
         ReleaseDC(nullptr, screenDc);
 
     const int width = MulDiv(680, screenDpi > 0 ? screenDpi : 96, 96);
-    const int height = MulDiv(510, screenDpi > 0 ? screenDpi : 96, 96);
+    const int height = MulDiv(466,screenDpi > 0 ? screenDpi : 96, 96);
     RECT rc{0, 0, width, height};
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     AdjustWindowRect(&rc, style, FALSE);

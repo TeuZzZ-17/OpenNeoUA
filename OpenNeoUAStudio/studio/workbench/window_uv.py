@@ -275,7 +275,7 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
         if focus:
             self.uv_editor.fit_selection()
         combo = self.uv_phase_combo
-        combo.setItemText(0, f"All UV phases · Frame {index + 1}/{len(keys)}")
+        combo.setItemText(0, f"All UV Phases · Frame {index + 1}/{len(keys)}")
         for row in range(1, combo.count()):
             numbers = labels.get(combo.itemData(row), [])
             if numbers:
@@ -397,7 +397,7 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
         return True
 
     def _show_all_phases_selecting(self, key) -> None:
-        """Keep (or return to) "All UV phases" and only highlight the phase ``key``, so no phase vanishes."""
+        """Keep (or return to) "All UV Phases" and only highlight the phase ``key``, so no phase vanishes."""
 
         self.uv_phase_combo.setCurrentIndex(0)
         self.uv_editor.set_visible_loop_key(None)
@@ -453,17 +453,7 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
             self._notify(f"Speed refused: {exc}", 7000)
         self._sync_uv_speed_control()
 
-    def _uv_still_animation_reason(self) -> str:
-        """Why the visible polygon cannot become an animation (empty text = it can)."""
-
-        if getattr(self, "_uv_timeline", None) is not None:
-            return "This polygon already plays an animation."
-        reason = self._material_structure_reason()
-        if reason:
-            return reason[:1].upper() + reason[1:] + "."
-        if len(self._uv_contexts) != 1 or self.uv_editor.loop_count() != 1:
-            return "Select exactly one still textured polygon first."
-        key, context = next(iter(self._uv_contexts.items()))
+    def _uv_still_polygon_reason(self, key, context) -> str:
         fam_obj, block, _block_index, _atts_index, poly_id = context
         if key[0] == "@VANM" or block is None:
             return "This polygon already uses a UV animation."
@@ -475,6 +465,27 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
                for element in self._fx_elements):
             return "ANM polygons keep their fixed shape: use Add ANM for animated effects."
         return ""
+
+    def _uv_has_still_texture(self) -> bool:
+        """True when the UV editor is showing non-animated ILBM polygon mapping(s)."""
+
+        return (getattr(self, "_uv_timeline", None) is None
+                and bool(self._uv_contexts)
+                and all(not self._uv_still_polygon_reason(key, context)
+                        for key, context in self._uv_contexts.items()))
+
+    def _uv_still_animation_reason(self) -> str:
+        """Why the visible polygon cannot become an animation (empty text = it can)."""
+
+        if getattr(self, "_uv_timeline", None) is not None:
+            return "This polygon already plays an animation."
+        reason = self._material_structure_reason()
+        if reason:
+            return reason[:1].upper() + reason[1:] + "."
+        if len(self._uv_contexts) != 1 or self.uv_editor.loop_count() != 1:
+            return "Select exactly one still textured polygon first."
+        key, context = next(iter(self._uv_contexts.items()))
+        return self._uv_still_polygon_reason(key, context)
 
     def _new_animation_name(self) -> str:
         """Free UVAnnn.ANM name: not in the family, in the set archive or beside the BASE."""
@@ -523,24 +534,31 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
             keys = self.uv_editor.loop_keys()
             if tuple(combo.itemData(i) for i in range(1, combo.count())) != keys:
                 combo.clear()
-                combo.addItem("All UV phases", None)
+                combo.addItem("All UV Phases", None)
                 for index, key in enumerate(keys):
                     combo.addItem(f"Phase {index + 1}", key)
             combo.setEnabled(bool(keys))
             if getattr(self, "_uv_timeline", None) is not None and keys:
                 self._refresh_uv_timeline()
             elif combo.count():
-                combo.setItemText(0, "All UV phases")
+                combo.setItemText(0, "All UV Phases")
         self._sync_uv_speed_control()
         if hasattr(self, "uv_add_phase_button"):
             timeline = getattr(self, "_uv_timeline", None)
             count = len(timeline[2]) if timeline else 0
             enabled = count > 0 and not self._material_structure_reason()
             still = not count and not self._uv_still_animation_reason()
+            still_texture = not count and self._uv_has_still_texture()
+            self.uv_add_phase_button.setText(
+                "Add UV Phase (Convert To ANM)" if still_texture else "Add UV Phase")
             self.uv_add_phase_button.setEnabled(enabled or still)
+            blocked = "" if enabled or still else (
+                self._uv_still_animation_reason() if not count
+                else self._material_structure_reason())
             self.uv_add_phase_button.setToolTip(
+                f"Unavailable: {blocked[:1].upper()}{blocked[1:].rstrip('.')}." if blocked else
                 "Make this still polygon an animation: phase 1 keeps its UVs, phase 2 is a copy on a "
-                "free area of its texture (a new UVAnnn.ANM)." if not count else
+                "free area of its texture (a new UVAnnn.ANM)." if still_texture else
                 "Copy the selected or playing frame to a free area on its texture.")
             self.uv_delete_phase_button.setEnabled(enabled and count > 1)
         add_button = getattr(self, "uv_add_vertex_button", None)

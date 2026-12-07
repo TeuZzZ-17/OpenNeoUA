@@ -254,7 +254,6 @@ bool WeaponProtoParser::IsScope(ScriptParser::Parser &parser, const std::string 
         _wpn->laser_chain_energy_mult = 1.0;
         _wpn->laser_fade_in = 0.0f;
         _wpn->laser_fade_out = 0.0f;
-        _wpn->laser_burn_decal_frequency = 0.0f;
         _wpn->ai_fire_trigger_box_below = vec3d();
         _wpn->ai_fire_trigger_box_forward = vec3d();
         _wpn->ai_fire_trigger_cone_forward = vec3d();
@@ -1066,15 +1065,6 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
                 _wpn->laser_fade_out = parsed[1];
             }
         }
-    }
-    else if ( !StriCmp(p1, "laser_burn_decal_frequency") )
-    {
-        // Decals per 100 world units of beam path (fractions allowed: 0.5 = one every 200).
-        // Missing, zero, negative or non-finite = off (vanilla-safe). Positive values are
-        // kept between 0.05 and 10 so one sweep cannot flood the decal list.
-        float frequency = parser.stof(p2, 0);
-        _wpn->laser_burn_decal_frequency = std::isfinite(frequency) && frequency > 0.0f
-                              ? std::max(0.05f, std::min(frequency, 10.0f)) : 0.0f;
     }
     else if ( !StriCmp(p1, "laser_chain_max_jumps") )
     {

@@ -1060,7 +1060,7 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
                 // A Mimic tints everything mounted on it with its own mimic_tint.
                 if ( _mimic_disguise_vehicleID && _vehicleID < _world->_vhclProtos.size() )
                     gunObj->_vp_tint.ApplyTarget(_world->_vhclProtos[_vehicleID].mimic_tint);
-                gunObj->InheritActiveDebuffFromParent(this);
+                gunObj->InheritActiveStatusFromParent(this);
                 gunObj->_commandID = dword_5B1128++;
                 gunObj->_host_station = nullptr;
                 if ( !gunObj->_isDummy &&

@@ -300,7 +300,7 @@ def test_list_shows_sound_pal_and_shake_rows(app):
     assert panel.code_drawer.code.toPlainText() == effect_text(panel.document.items[2])
 
 
-def test_shake_button_sits_between_sound_and_palette_and_switches_the_shake_off(app):
+def test_shake_button_sits_before_palette_and_sound_comes_last(app):
     panel = _panel(app)
     assert panel.shake_button.isChecked()
     assert panel.damage_button.isChecked()
@@ -308,8 +308,10 @@ def test_shake_button_sits_between_sound_and_palette_and_switches_the_shake_off(
     assert panel.damage_marks() == []
     panel.shake_button.setChecked(False)
     layout = panel.mute_button.parentWidget().layout().itemAt(0).layout()
-    assert layout.indexOf(panel.shake_button) == layout.indexOf(panel.mute_button) + 1
+    assert layout.indexOf(panel.shake_button) == layout.indexOf(panel.loop_button) + 1
     assert layout.indexOf(panel.pal_button) == layout.indexOf(panel.shake_button) + 1
+    assert layout.indexOf(panel.mute_button) == layout.indexOf(panel.damage_button) + 1
+    assert layout.indexOf(panel.speed_combo) > layout.indexOf(panel.volume_slider)
     panel.set_hidden_items(set())
     panel._set_trigger(fx.WEAPON_HIT_GROUND)
     panel.seek(IMPACT_MS + 100)

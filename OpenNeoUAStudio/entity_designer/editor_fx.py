@@ -958,7 +958,7 @@ class _FxPreviewMixin:
         self.viewport.set_fx_preview(
             active=True, items=items, owner_by_vp=self._fx_owner_map,
             unit_owners={self._current_owner} if self._current_owner else set(),
-            boxes=panel.offset_boxes(), time_ms=panel.time_ms,
+            time_ms=panel.time_ms,
             show_unit=show_unit and not phased and not panel.kamikaze,
             weapon_context=panel.context == fx.CONTEXT_WEAPON,
             data_root=_data_root_for_path(

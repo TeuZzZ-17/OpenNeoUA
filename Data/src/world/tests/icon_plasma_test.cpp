@@ -231,6 +231,81 @@ int main()
     CHECK(StatusIconCollect(&world, &unitGun, &world._vhclProtos[1], gunIcons) == 1);
     CHECK(gunIcons[0] == "Graphics/StatusIcons/overheat.svg");
 
+    // Capability status icons: radar minimum radius >= 4, faction-colored owner SVG mapping, and fallback behavior.
+    {
+        auto setKey = [](Common::Ini::Key &k, const char *val) {
+            k.Value = std::string(val);
+            k.WasSet = true;
+        };
+        setKey(System::IniConf::UiStatusIconFlak, "Graphics/StatusIcons/mobile_flak.svg");
+        setKey(System::IniConf::UiStatusIconRadar, "Graphics/StatusIcons/mobile_radar.svg");
+        setKey(System::IniConf::UiStatusIconPower, "Graphics/StatusIcons/mobile_power.svg");
+        setKey(System::IniConf::UiStatusIconSpawn, "Graphics/StatusIcons/mobile_spawner.svg");
+        setKey(System::IniConf::UiStatusIconOwner4, "Graphics/StatusIcons/owner_4/");
+
+        CHECK(StatusIconLoad("Graphics/StatusIcons/mobile_spawner.svg", STATUS_ICON_SIZE, STATUS_ICON_SIZE) != nullptr);
+        for (int owner = 0; owner <= 7; ++owner)
+        {
+            const std::string base = "Graphics/StatusIcons/owner_" + std::to_string(owner) + "/";
+            CHECK(StatusIconLoad(base + "mobile_flak.svg", STATUS_ICON_SIZE, STATUS_ICON_SIZE) != nullptr);
+            CHECK(StatusIconLoad(base + "mobile_radar.svg", STATUS_ICON_SIZE, STATUS_ICON_SIZE) != nullptr);
+            CHECK(StatusIconLoad(base + "mobile_power.svg", STATUS_ICON_SIZE, STATUS_ICON_SIZE) != nullptr);
+            CHECK(StatusIconLoad(base + "mobile_spawner.svg", STATUS_ICON_SIZE, STATUS_ICON_SIZE) != nullptr);
+        }
+
+        CHECK(StatusIconFlakPath(4) == "Graphics/StatusIcons/owner_4/mobile_flak.svg");
+        CHECK(StatusIconRadarPath(4) == "Graphics/StatusIcons/owner_4/mobile_radar.svg");
+        CHECK(StatusIconPowerPath(4) == "Graphics/StatusIcons/owner_4/mobile_power.svg");
+        CHECK(StatusIconSpawnPath(4) == "Graphics/StatusIcons/owner_4/mobile_spawner.svg");
+        CHECK(StatusIconSpawnPath(6) == "Graphics/StatusIcons/mobile_spawner.svg"); // unset owner falls back to global spawner icon
+        CHECK(StatusIconFlakPath(6).empty()); // unset owner with absent local base icon disables safely
+
+        NC_STACK_ypabact tank;
+        tank._world = &world;
+        tank._owner = 4;
+        tank._vehicleID = 1;
+        tank._bact_type = BACT_TYPES_TANK;
+        tank._status = BACT_STATUS_NORMAL;
+        tank._status_flg = 0;
+        tank._energy = 1000;
+        tank._energy_max = 1000;
+        world._vhclProtos[1].unit_gun_icon = "Graphics/StatusIcons/mobile_flak.svg";
+
+        NC_STACK_ypagun activeTurret;
+        activeTurret._world = &world;
+        activeTurret._owner = 4;
+        activeTurret._status = BACT_STATUS_NORMAL;
+        activeTurret._status_flg = 0;
+        World::TRoboGun gunSlot;
+        gunSlot.robo_gun_type = 1;
+        gunSlot.gun_obj = &activeTurret;
+        tank._unitGuns.push_back(gunSlot);
+
+        System::IniConf::UiStatusIconRadarMinRadius.Value = (int32_t)4;
+        System::IniConf::UiStatusIconRadarMinRadius.WasSet = true;
+        tank._radar = 3;
+        StatusIconList capIcons;
+        CHECK(StatusIconCollect(&world, &tank, &world._vhclProtos[1], capIcons) == 1);
+        CHECK(capIcons[0] == "Graphics/StatusIcons/owner_4/mobile_flak.svg");
+
+        tank._radar = 4;
+        CHECK(StatusIconCollect(&world, &tank, &world._vhclProtos[1], capIcons) == 2);
+        CHECK(capIcons[0] == "Graphics/StatusIcons/owner_4/mobile_radar.svg");
+        CHECK(capIcons[1] == "Graphics/StatusIcons/owner_4/mobile_flak.svg");
+
+        System::IniConf::UiStatusIconRadarMinRadius.Value = (int32_t)0; // invalid <=0 falls back to 4
+        tank._radar = 3;
+        CHECK(StatusIconCollect(&world, &tank, &world._vhclProtos[1], capIcons) == 1);
+
+        // Leading-zero normalization in INI parser maps owner_04 to owner_4.
+        Common::Ini::PKeyList iniKeys = { &System::IniConf::UiStatusIconOwner4 };
+        System::IniConf::UiStatusIconOwner4.Value = std::string();
+        System::IniConf::UiStatusIconOwner4.WasSet = false;
+        Common::Ini::ParseIniTextOverlay("ui.status_icon_owner_04 = Graphics/StatusIcons/owner_4\n", &iniKeys);
+        CHECK(System::IniConf::UiStatusIconOwner4.WasSet &&
+              System::IniConf::UiStatusIconOwner4.Get<std::string>() == "Graphics/StatusIcons/owner_4");
+    }
+
     world._userRobo = world._userUnit = nullptr;
     std::printf("CHECKS %d FAILURES %d\n", checks, failures);
     return failures ? 1 : 0;

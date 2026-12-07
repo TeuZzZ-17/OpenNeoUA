@@ -126,6 +126,13 @@
 !/Data/Filters/
 # OpenNeoUA icon sheet: rows 2-5 derived from original sprites (recolored). Keep out until redrawn.
 /Data/Graphics/UnitIcons/
+# Original-derived mobile capability status icons (keep local only until redrawn; mobile_spawner.svg is original work).
+/Data/Graphics/StatusIcons/mobile_flak.svg
+/Data/Graphics/StatusIcons/mobile_power.svg
+/Data/Graphics/StatusIcons/mobile_radar.svg
+/Data/Graphics/StatusIcons/owner_*/mobile_flak.svg
+/Data/Graphics/StatusIcons/owner_*/mobile_power.svg
+/Data/Graphics/StatusIcons/owner_*/mobile_radar.svg
 
 # ============================================================
 # MODELS

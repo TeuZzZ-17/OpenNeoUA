@@ -642,6 +642,14 @@ public:
     void UpdateRecoilPush(update_msg *arg);      // integrate Weapon recoil push; render envelope is clock-driven
     void ApplyDebuff(World::TWeaponDebuffConfig &debuff, NC_STACK_ypabact *source, int16_t sourceOwner = 0);
     void InheritActiveDebuffFromParent(NC_STACK_ypabact *parent);
+    // Every Buff of the parent also covers its children (mounted guns/modules, spawned and produced units).
+    void InheritActiveBuffFromParent(NC_STACK_ypabact *parent);
+    // Children get the parent's Buffs and Debuffs: the one call used wherever a child is attached or born.
+    void InheritActiveStatusFromParent(NC_STACK_ypabact *parent)
+    {
+        InheritActiveBuffFromParent(parent);
+        InheritActiveDebuffFromParent(parent);
+    }
     void InheritSpawnOrders(NC_STACK_ypabact *parent);
     void UpdateActiveDebuff(update_msg *arg);
     void ClearActiveDebuff();
@@ -899,9 +907,14 @@ public:
     static constexpr float USER_GROUND_AIM_MIN = -0.3f;
     static constexpr float USER_GROUND_AIM_MAX = 0.8f;
     vec3d GetUserWeaponAimDirection() const;
-    void GetPrimaryWeaponElevationLimits(double *minPitch, double *maxPitch) const;
+    void GetPrimaryWeaponElevationLimits(double *minPitch, double *maxPitch, bool applyScope = true) const;
     virtual bool IsPrimaryWeaponElevationAllowed(const vec3d &direction, bool useNativeLimits = false) const;
     bool IsPlayerPrimaryWeaponElevationAllowed() const;
+    // AI projectile fire with scope_angle_min_max: the scope limits the barrel, not the target.
+    // weapon == nullptr means a missile-targeting projectile.
+    bool UsesAIScopeClamp(const World::TWeapProto *weapon) const;
+    bool IsAIWeaponElevationAllowed(const vec3d &direction, const World::TWeapProto *weapon, bool useNativeLimits) const;
+    vec3d ClampAIScopeDirection(const vec3d &direction) const;
 
     virtual TF::TForm3D *getBACT_pTransform()
     { return &_tForm; }
@@ -1488,9 +1501,9 @@ public:
         int energy_ticks = 0;
         int next_damage_time = 0;
         int next_fx_time = 0;
-        // Continuous burn (laser_burn_decal_frequency): last stamped ground point of the current strip.
-        bool burn_active = false;
-        vec3d burn_last;
+        // Laser crater trench (crater_*): last stamped ground point of the current trench.
+        bool trail_active = false;
+        vec3d trail_last;
     };
 
     // OpenNeoUA custom: laser beam runtime state (transient, per shooter/weapon/target;

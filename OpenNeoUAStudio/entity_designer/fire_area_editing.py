@@ -341,7 +341,7 @@ class FireAreaEditingMixin:
         area = self.project.fire_area
         shape = self._fire_area_edit_shape()
         if field == "dead_zone":
-            new = replace(area, dead_zone=float(value))
+            new = replace(area, dead_zone=fa.whole_dead_zone(value))
         elif field == "max_inclination":
             new = replace(area, max_inclination=float(value))
         else:

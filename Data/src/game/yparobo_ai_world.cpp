@@ -1125,7 +1125,7 @@ bool NC_STACK_yparobo::MakeSquad(const std::vector<int> &VhclIDS, vec3d pos, boo
     squad_commander->_owner = _owner;
     squad_commander->_commandID = dword_5B1128;
     squad_commander->_host_station = this;
-    squad_commander->InheritActiveDebuffFromParent(this);
+    squad_commander->InheritActiveStatusFromParent(this);
     squad_commander->_aggr = 60;
 
     setState_msg arg78;
@@ -1168,7 +1168,7 @@ bool NC_STACK_yparobo::MakeSquad(const std::vector<int> &VhclIDS, vec3d pos, boo
         next_bact->_owner = _owner;
         next_bact->_commandID = dword_5B1128;
         next_bact->_host_station = this;
-        next_bact->InheritActiveDebuffFromParent(this);
+        next_bact->InheritActiveStatusFromParent(this);
         next_bact->_aggr = 60;
 
         next_bact->SetState(&arg78);

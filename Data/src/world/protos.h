@@ -415,15 +415,6 @@ struct TDecalSizeOverride
     float size_max = 0.0f;
 };
 
-// One brush stamp of a continuous burn (laser_burn_decal_frequency): the decal is laid along `dir`
-// (travel direction, projected on the surface) and made `length` units long, so
-// consecutive stamps overlap into one strip. The width is the profile's own size.
-struct TDecalStroke
-{
-    vec3d dir;
-    float length = 0.0f;
-};
-
 // OpenNeoUA custom: terrain crater dug where a weapon hits the ground.
 // crater_radius / crater_depth in world units, crater_rim in % of the depth;
 // each one is a fixed value or "min~max". Off unless radius and depth are set.
@@ -1627,10 +1618,6 @@ struct TWeapProto
     float laser_chain_energy_mult = 1.0;       // cumulative damage multiplier per chain jump
     float laser_fade_in = 0.0f;             // world units faded in from the muzzle; 0 disables
     float laser_fade_out = 0.0f;            // world units faded out toward contact; 0 disables
-    // Continuous burn: decals per 100 world units of path while the beam's ground contact
-    // point moves (0.05..10, fractions allowed). Paints the ground_decal impact_world block
-    // as a strip, and digs crater_* along it; 0 = off.
-    float laser_burn_decal_frequency = 0.0f;
     // Optional AI acquisition volumes. Forward dimensions use muzzle-local axes;
     // cones store two full angles in degrees followed by axial depth.
     vec3d ai_fire_trigger_box_below; // X width, Y downward depth, Z horizontal length

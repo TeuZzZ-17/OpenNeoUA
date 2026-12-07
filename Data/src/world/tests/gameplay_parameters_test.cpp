@@ -39,6 +39,7 @@ struct Unit : NC_STACK_ypabact {
     size_t DebuffCount() const { return _debuff_list.size(); }
     float CombinedForceMalus() const { return _active_debuff.force_malus; }
     size_t BuffCount() const { return _buff_list.size(); }
+    int BuffExpire(size_t i) const { return _buff_list[i].expire_time; }
 };
 struct Missile : NC_STACK_ypamissile {
     using NC_STACK_ypamissile::ApplyBlastToUnits;
@@ -266,6 +267,33 @@ int main(int argc, char **argv) {
     enemy.SetBuffDeflectChargesRemaining(1);
     Check(enemy.GetBuffDeflectChargesRemaining()==1, "saved Deflect charges are restored");
     enemy.ResetBuffState(); enemy._invulnerable=false;
+
+    // Children (mounted guns, spawned units) get every Buff of their parent.
+    {
+        Unit parent, child, bare;
+        parent.Bind(world,1,40,centre+vec3d(0,0,3000));
+        child.Bind(world,1,41,centre+vec3d(0,0,3050));
+        bare.Bind(world,1,42,centre+vec3d(0,0,3100));
+        bare.InheritActiveStatusFromParent(&child);
+        Check(bare.BuffCount()==0, "parent without Buffs passes nothing");
+        World::TVehicleBuffConfig glowShield, timed;
+        glowShield.valid=timed.valid=true;
+        glowShield.profile_id=7; glowShield.deflect_charges=2; glowShield.glow_intensity=1.0f;
+        timed.profile_id=8; timed.invulnerable=true;
+        parent._clock=1000; child._clock=200;
+        parent.ApplyBuff(glowShield); parent.ApplyBuff(timed,5000);
+        parent.ConsumeBuffDeflectCharge();
+        child.InheritActiveStatusFromParent(&parent);
+        Check(child.BuffCount()==2 && child.GetBuffDeflectChargesRemaining()==2 && child.HasActiveBuff() &&
+              child._invulnerable, "child gets every parent Buff, Deflect full");
+        Check(child.BuffExpire(0)==0 && child.BuffExpire(1)==200+5000,
+              "permanent stays permanent, timed keeps the parent's remaining time");
+        Check(parent.GetBuffDeflectChargesRemaining()==1, "parent Buffs untouched");
+        Unit late; late.Bind(world,1,43,centre+vec3d(0,0,3150));
+        parent._energy=0;
+        late.InheritActiveStatusFromParent(&parent);
+        Check(late.BuffCount()==0, "dead parent passes nothing");
+    }
 
     enemy._owner=2; enemy._energy=10000; missile.SetBlast(1500,200,0);
     missile._energy=100; missile.ApplyBlastToUnits();

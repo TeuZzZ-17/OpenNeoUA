@@ -80,7 +80,7 @@ double ConeDistanceSquared(double x, double y, double z, const TFireTriggerArea 
 bool CanAcquire(NC_STACK_ypabact *shooter, const World::TWeapProto &wproto,
                 const TFireTriggerArea &box, const vec3d &pos, float radius)
 {
-    if ( !shooter->IsPrimaryWeaponElevationAllowed(pos - shooter->_position, !box.IsBelow()) )
+    if ( !shooter->IsAIWeaponElevationAllowed(pos - shooter->_position, &wproto, !box.IsBelow()) )
         return false;
     // The configured volume controls acquisition distance. Physical weapon
     // limits remain authoritative; movement thresholds do not shorten it.
@@ -188,7 +188,8 @@ bool NC_STACK_ypabact::GetAIFireTriggerArea(const World::TWeapProto &wproto, TFi
             }
             if ( aimPos )
             {
-                // Ground units follow the target within their native scope limits;
+                // Ground units follow the target within the vanilla reticle travel, narrowed by
+                // scope_angle_min_max only for Weapons that cannot clamp their shot (lasers);
                 // the weapon's ai_fire_trigger_forward_max_inclination does not apply.
                 // Aircraft keep the volume on the hull axes. Only with that key does a
                 // ground target (sector or ground unit) ahead of them tilt the volume
@@ -202,7 +203,7 @@ bool NC_STACK_ypabact::GetAIFireTriggerArea(const World::TWeapProto &wproto, TFi
                     if ( IsGroundUnit() )
                     {
                         double minPitch, maxPitch;
-                        GetPrimaryWeaponElevationLimits(&minPitch, &maxPitch);
+                        GetPrimaryWeaponElevationLimits(&minPitch, &maxPitch, !UsesAIScopeClamp(&wproto));
                         pitch = std::max(minPitch, std::min(pitch, maxPitch));
                     }
                     else

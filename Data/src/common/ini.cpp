@@ -81,15 +81,22 @@ void ParseLine(std::string line, std::vector<T> *lst)
 
     if ( splt.GetNext(&token) )
     {
-        const std::string ownerTintPrefix = "ui.wireframe_tints_owner_";
-        if ( token.size() > ownerTintPrefix.size() &&
-             !StriCmp(token.substr(0, ownerTintPrefix.size()), ownerTintPrefix) )
+        static const std::string ownerIndexPrefixes[] = {
+            "ui.wireframe_tints_owner_",
+            "ui.status_icon_owner_"
+        };
+        for (const std::string &prefix : ownerIndexPrefixes)
         {
-            const std::string suffix = token.substr(ownerTintPrefix.size());
-            if ( suffix.find_first_not_of("0123456789") == std::string::npos )
+            if ( token.size() > prefix.size() &&
+                 !StriCmp(token.substr(0, prefix.size()), prefix) )
             {
-                const size_t first = suffix.find_first_not_of('0');
-                token = ownerTintPrefix + (first == std::string::npos ? "0" : suffix.substr(first));
+                const std::string suffix = token.substr(prefix.size());
+                if ( suffix.find_first_not_of("0123456789") == std::string::npos )
+                {
+                    const size_t first = suffix.find_first_not_of('0');
+                    token = prefix + (first == std::string::npos ? "0" : suffix.substr(first));
+                }
+                break;
             }
         }
         for ( T &v : *lst )

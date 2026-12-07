@@ -86,7 +86,10 @@ class StillPolygonWindowTests(unittest.TestCase):
         family, obj = _two_polygon_family()
         window = _open_memory_window(family, obj)
         try:
+            self.assertEqual(window.uv_add_phase_button.text(), "Add UV Phase")
             window._on_polygon_picked(0)
+            self.assertEqual(window.uv_phase_combo.itemText(0), "All UV Phases")
+            self.assertEqual(window.uv_add_phase_button.text(), "Add UV Phase (Convert To ANM)")
             self.assertTrue(window.uv_add_phase_button.isEnabled(), window._uv_still_animation_reason())
             window.uv_add_phase_button.click()
             editor = window.uv_editor
@@ -99,14 +102,54 @@ class StillPolygonWindowTests(unittest.TestCase):
             self.assertFalse(editor.placement_active)
             self.assertEqual(family.animations["UVA001.ANM"].texcoord_groups[1], placed)
             self.assertIsNotNone(window._uv_timeline)
-            self.assertEqual(window.uv_phase_combo.currentIndex(), 0)  # still "All UV phases": phase 1 stays visible
+            self.assertEqual(window.uv_phase_combo.currentIndex(), 0)  # still "All UV Phases": phase 1 stays visible
+            self.assertTrue(window.uv_phase_combo.itemText(0).startswith("All UV Phases · Frame "))
+            self.assertEqual(window.uv_add_phase_button.text(), "Add UV Phase")
             self.assertEqual(window.uv_editor.loop_count(), 2)
             self.assertEqual(len({key for key, _ in window.uv_editor.selected_handles()}), 1)  # new phase highlighted
             window._undo_edit()
             self.assertNotIn("UVA001.ANM", family.animations)
             self.assertEqual(len(obj.base_object.ades[0].atts), 2)
+            self.assertEqual(window.uv_phase_combo.itemText(0), "All UV Phases")
+            self.assertEqual(window.uv_add_phase_button.text(), "Add UV Phase (Convert To ANM)")
             window._redo_edit()
             self.assertIn("UVA001.ANM", family.animations)
+            self.assertEqual(window.uv_add_phase_button.text(), "Add UV Phase")
+        finally:
+            window.close()
+
+    def test_convert_to_anm_with_a_pending_texture_preview_keeps_undo_and_reset_right(self):
+        from unittest.mock import patch
+        from PySide6.QtWidgets import QMessageBox
+        family, obj = _two_polygon_family()
+        window = _open_memory_window(family, obj)
+        key = ("root", 0, "texture")
+        try:
+            self.assertTrue(window._apply_texture_history({key: "HUBI.ILBM"}))   # Replace Texture, not saved
+            window._record_edit_command({"kind": "texture", "before": {key: "BODY.ILBM"},
+                                         "after": {key: "HUBI.ILBM"}, "label": "texture"})
+            window._on_polygon_picked(0)
+            self.assertTrue(window.uv_add_phase_button.isEnabled(), window._uv_still_animation_reason())
+            window.uv_add_phase_button.click()
+            window.uv_editor.finish_placement()
+            self.assertIn("UVA001.ANM", family.animations)
+            self.assertNotIn(key, window._texture_original)                     # folded into the edit
+            self.assertEqual(obj.base_object.ades[0].texture.name, "HUBI.ILBM")
+            window._undo_edit()                                                  # back to the still polygon
+            self.assertEqual(window._texture_original.get(key), "BODY.ILBM")
+            self.assertEqual(obj.base_object.ades[0].texture.name, "HUBI.ILBM")
+            window._undo_edit()                                                  # texture replacement undone
+            self.assertNotIn(key, window._texture_original)
+            self.assertEqual(obj.base_object.ades[0].texture.name, "BODY.ILBM")
+            window._redo_edit()
+            window._redo_edit()
+            self.assertIn("UVA001.ANM", family.animations)
+            with patch.object(QMessageBox, "warning", return_value=QMessageBox.StandardButton.Yes):
+                window._reset_model()
+            self.assertEqual([b.class_id for b in obj.base_object.ades], ["amesh.class"])
+            self.assertEqual(len(obj.base_object.ades[0].atts), 2)
+            self.assertEqual(obj.base_object.ades[0].texture.name, "BODY.ILBM")
+            self.assertNotIn(key, window._texture_original)
         finally:
             window.close()
 
@@ -248,6 +291,8 @@ class OverwriteWritesTheAnmTests(unittest.TestCase):
                 window._set_family(family)
                 window._show_model_editor()
                 window._on_polygon_picked(0)
+                self.assertFalse(window.model_save_button.isEnabled(), "nothing to overwrite yet")
+                self.assertFalse(window.overwrite_action.isEnabled())
                 window.uv_add_phase_button.click()
                 window.uv_editor.finish_placement()
                 self.assertTrue(window.model_save_button.isEnabled(), "Overwrite must be available")
@@ -263,6 +308,7 @@ class OverwriteWritesTheAnmTests(unittest.TestCase):
                 # Saved: nothing left to write.
                 self.assertFalse(family.animations["UVA001.ANM"].new_file)
                 self.assertFalse(family.animations["UVA001.ANM"].timeline_dirty)
+                self.assertFalse(window.model_save_button.isEnabled(), "saved: nothing to overwrite")
                 # A later speed edit writes the ANM again.
                 window._on_polygon_picked(0)
                 self.assertTrue(window.uv_speed_spin.isEnabled())

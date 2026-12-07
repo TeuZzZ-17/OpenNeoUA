@@ -708,9 +708,6 @@ class LaserSpec:
     spacing: float = 40.0
     fade_in: float = 0.0
     fade_out: float = 0.0
-    # laser_burn_decal_frequency: decals per 100 world units while the ground contact moves
-    # (a continuous burn strip). 0 = off; positive values are kept between 0.05 and 10.
-    burn_decal_frequency: float = 0.0
 
 
 def parse_laser(values: dict[str, str]) -> LaserSpec | None:
@@ -722,11 +719,9 @@ def parse_laser(values: dict[str, str]) -> LaserSpec | None:
         fades = (0.0, 0.0)
     fades = tuple(min(50000.0, value) for value in fades)
     spacing = _stof(values.get("laser_spacing", "40"))
-    burn = _stof(values.get("laser_burn_decal_frequency", "0"))
     return LaserSpec(
         spacing=min(max(spacing, 20.0), 500.0) if math.isfinite(spacing) and spacing > 0 else 40.0,
-        fade_in=fades[0], fade_out=fades[1],
-        burn_decal_frequency=min(max(burn, 0.05), 10.0) if math.isfinite(burn) and burn > 0 else 0.0)
+        fade_in=fades[0], fade_out=fades[1])
 
 
 @dataclass(frozen=True)

@@ -1039,6 +1039,23 @@ def test_cluster_generations_limit_how_often_children_split_again():
     assert sum(1 for e in simulation._events if e[1] == "unit") <= 400
 
 
+def test_no_cluster_detonation_hits_the_ground_with_the_parent_effects_only():
+    parent = CLUSTER_PARENT.replace("end\n", "begin_fx\n    trigger = impact_world\n"
+                                    "    mode = visual\n    duration = 300\n"
+                                    "    vp_model = 66\nend\nend\n")
+    simulation = _cluster_simulation(_cluster_weapons(parent),
+                                     trigger=fx.WEAPON_HIT_GROUND_NO_CLUSTER)
+    assert not any(t.label.startswith("Cluster") for t in simulation.tracks)
+    assert not [e for e in simulation.sound_events if e.event == "cluster"]
+    impact = simulation.tracks[0].end
+    # The flight is not stretched for the split (600 ms) and ends on terrain
+    # with the parent's own impact effects.
+    assert impact < 600
+    landed = [i for i in simulation.items_at(impact + 5) if i.kind == "visual"]
+    assert {i.vp for i in landed} == {66}
+    assert all(abs(i.position[1]) < 1e-6 for i in landed)
+
+
 def test_missing_cluster_weapon_is_reported_and_the_parent_impacts_normally():
     simulation = _cluster_simulation({28: fx.weapon_def_from_text(28, CLUSTER_PARENT)})
     assert any("cluster_weapon_id 29" in note for note in simulation.notes)
@@ -1181,19 +1198,6 @@ def test_laser_spatial_fades_apply_to_both_ends():
     assert laser.unit.laser.fade_in == 200 and laser.unit.laser.fade_out == 200
 
 
-def test_laser_burn_decal_frequency_is_read_with_the_engine_limits():
-    def frequency(text):
-        return fx.weapon_def_from_text(125, (
-            "new_weapon 125\nmodel = laser\nvp_normal = 60\n" + text + "end\n")).unit.laser.burn_decal_frequency
-    assert frequency("laser_burn_decal_frequency = 5\n") == 5
-    assert frequency("laser_burn_decal_frequency = 0.5\n") == 0.5
-    assert frequency("laser_burn_decal_frequency = 0.001\n") == 0.05
-    assert frequency("laser_burn_decal_frequency = 99999\n") == 10
-    assert frequency("laser_burn_decal_frequency = -5\n") == 0
-    assert frequency("laser_burn_decal_frequency = abc\n") == 0
-    assert frequency("") == 0
-
-
 def test_artillery_barrage_falls_from_its_vertical_height_at_the_shell_speed():
     shell = fx.weapon_def_from_text(118, (
         "new_weapon 118\n    model = artillery_shell\n"
@@ -1271,7 +1275,7 @@ def test_palette_is_applied_like_the_engine_shader(app):
     assert abs(pixel.green() - (1 - 200 / 255) * 0.5 * 255) <= 1
 
 
-def test_palette_mute_button_follows_the_sound_button_and_switches_flashes_off(app):
+def test_palette_mute_button_follows_the_shake_button_and_switches_flashes_off(app):
     from entity_designer.fx_panel import DestructionFxPanel
 
     panel = DestructionFxPanel()
@@ -1282,9 +1286,10 @@ def test_palette_mute_button_follows_the_sound_button_and_switches_flashes_off(a
     panel.seek(100)
     assert panel.palette_effects()
     layout = panel.mute_button.parentWidget().layout().itemAt(0).layout()
-    # The view-shake button sits between the sound and the palette buttons.
-    assert layout.indexOf(panel.shake_button) == layout.indexOf(panel.mute_button) + 1
+    # Shake, palette and damage come first; the sound button and its slider close the row.
     assert layout.indexOf(panel.pal_button) == layout.indexOf(panel.shake_button) + 1
+    assert layout.indexOf(panel.mute_button) == layout.indexOf(panel.damage_button) + 1
+    assert layout.indexOf(panel.volume_slider) == layout.indexOf(panel.mute_button) + 1
     panel.pal_button.setChecked(True)
     assert panel.palette_effects() == []
     # The slash of the switched-off icon is white, like the other icons.

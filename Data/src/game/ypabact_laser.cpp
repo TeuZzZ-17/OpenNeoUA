@@ -1263,108 +1263,62 @@ mat3x3 ypabact_LaserRotationFromDir(const vec3d &beamDir, const mat3x3 &fallback
     return rot;
 }
 
-// True for the ground decal blocks a burning laser paints itself as a strip.
-static bool ypabact_LaserBurnOwnsDecal(const World::TWeapProto &wproto, const World::TChainFXConfig &fx)
-{
-    return wproto.laser_burn_decal_frequency > 0.0f &&
-           fx.trigger == World::TChainFXConfig::TRIGGER_IMPACT_WORLD &&
-           fx.mode == World::TChainFXConfig::MODE_GROUND_DECAL;
-}
-
-void ypabact_LaserBurnTrail(NC_STACK_ypabact *shooter, const World::TWeapProto &wproto,
-                            NC_STACK_ypabact::TLaserBeamRuntime &beam, bool worldContact)
+void ypabact_LaserCraterTrail(NC_STACK_ypabact *shooter, const World::TWeapProto &wproto,
+                              NC_STACK_ypabact::TLaserBeamRuntime &beam, bool worldContact)
 {
     const World::TCraterConfig &craterBase = wproto.crater;
     const bool crater = craterBase.defined && !craterBase.invalid;
-    const bool burnDecals = wproto.laser_burn_decal_frequency > 0.0f;
 
-    // Not touching the world (or neither burn decals nor craters are configured): the strip ends here.
-    if ( !shooter || !worldContact || (!burnDecals && !crater) )
+    // Not touching the world (or no crater_*): the trench ends here.
+    if ( !shooter || !worldContact || !crater )
     {
-        beam.burn_active = false;
+        beam.trail_active = false;
         return;
     }
     NC_STACK_ypaworld *world = shooter->getBACT_pWorld();
     if ( !world )
         return;
 
-    std::vector<World::TChainFXConfig> decals;
-    if ( burnDecals )
-    {
-        for (const World::TChainFXConfig &fx : wproto.chain_fx)
-        {
-            if ( !ypabact_LaserBurnOwnsDecal(wproto, fx) )
-                continue;
-            decals.push_back(fx);
-            // A strip has one constant width: no random size between stamps.
-            decals.back().ground_decal_size_max = decals.back().ground_decal_size_min;
-            decals.back().ground_decal_stretch_z_max = decals.back().ground_decal_stretch_z_min;
-        }
-    }
-    if ( decals.empty() && !crater )
-    {
-        beam.burn_active = false;
-        return;
-    }
-
-    const float radius = crater ? 0.5f * (craterBase.radius_min + craterBase.radius_max) : 0.0f;
-    // Frequency is decals per 100 world units; without it, space craters by half the radius
-    // (minimum 20 units) so a laser with crater_* digs along its path even with no decal.
-    const float step = burnDecals
-        ? 100.0f / wproto.laser_burn_decal_frequency
-        : std::max(20.0f, radius * 0.5f);
+    // Craters are spaced by half the radius (minimum 20 units) along the path.
+    const float radius = 0.5f * (craterBase.radius_min + craterBase.radius_max);
+    const float step = std::max(20.0f, radius * 0.5f);
     // Overlapping craters add up (about 1.07 * radius / step at the centre): scale the
     // depth of each stamp so the trench ends up as deep as crater_depth says.
     World::TCraterConfig stampCrater = craterBase;
-    if ( crater )
-    {
-        const float scale = radius > 0.0f
-                          ? std::max(0.05f, std::min(step / (1.07f * radius), 1.0f)) : 1.0f;
-        stampCrater.depth_min *= scale;
-        stampCrater.depth_max *= scale;
-    }
+    const float scale = radius > 0.0f
+                      ? std::max(0.05f, std::min(step / (1.07f * radius), 1.0f)) : 1.0f;
+    stampCrater.depth_min *= scale;
+    stampCrater.depth_max *= scale;
 
-    const auto stamp = [&](const vec3d &point, const World::TDecalStroke *stroke)
+    const auto stamp = [&](const vec3d &point)
     {
         ypaworld_arg136 hit;
-        if ( !world->FindWorldSurfaceInSphere(point, step + 30.0f, hit) )
-            return;
-        // Decal geometry preparation can reuse temporary collision data: look the
-        // surface up again before the crater.
-        for (const World::TChainFXConfig &fx : decals)
-            world->SpawnGroundDecal(fx, hit, stroke);
-        if ( crater && !world->FindWorldSurfaceInSphere(point, step + 30.0f, hit) )
-            return;
-        if ( crater )
+        if ( world->FindWorldSurfaceInSphere(point, step + 30.0f, hit) )
             world->SpawnTerrainCrater(stampCrater, hit);
     };
 
-    if ( !beam.burn_active )
+    if ( !beam.trail_active )
     {
-        // First contact: a round stamp (no travel direction yet).
-        stamp(beam.end, nullptr);
-        beam.burn_active = true;
-        beam.burn_last = beam.end;
+        stamp(beam.end);
+        beam.trail_active = true;
+        beam.trail_last = beam.end;
         return;
     }
 
-    vec3d travel = beam.end - beam.burn_last;
+    vec3d travel = beam.end - beam.trail_last;
     float remaining = travel.normalise();
     if ( !std::isfinite(remaining) || remaining < step )
         return;
 
     // A fast sweep fills the gap with evenly spaced stamps (at most 12 per frame).
-    vec3d from = beam.burn_last;
-    World::TDecalStroke stroke;
-    stroke.dir = travel;
-    stroke.length = step * 1.6f;
+    vec3d from = beam.trail_last;
     for (int i = 0; i < 12 && remaining >= step; ++i)
     {
         from += travel * step;
         remaining -= step;
-        stamp(from, &stroke);
+        stamp(from);
     }
-    beam.burn_last = remaining >= step ? beam.end : from;
+    beam.trail_last = remaining >= step ? beam.end : from;
 }
 
 void ypabact_SpawnLaserImpactChainFX(
@@ -1375,19 +1329,8 @@ void ypabact_SpawnLaserImpactChainFX(
     if ( !shooter || wproto.chain_fx.empty() )
         return;
 
-    // With laser_burn_decal_frequency the ground decals are painted by ypabact_LaserBurnTrail.
-    std::vector<World::TChainFXConfig> otherFX;
-    const std::vector<World::TChainFXConfig> *fxList = &wproto.chain_fx;
-    if ( wproto.laser_burn_decal_frequency > 0.0f )
-    {
-        for (const World::TChainFXConfig &fx : wproto.chain_fx)
-            if ( !ypabact_LaserBurnOwnsDecal(wproto, fx) )
-                otherFX.push_back(fx);
-        fxList = &otherFX;
-    }
-
     bool relevant = false;
-    for (const World::TChainFXConfig &fx : *fxList)
+    for (const World::TChainFXConfig &fx : wproto.chain_fx)
         if ( fx.trigger == World::TChainFXConfig::TRIGGER_DETONATE ||
              (worldContact && fx.trigger == World::TChainFXConfig::TRIGGER_IMPACT_WORLD) )
             relevant = true;
@@ -1404,7 +1347,7 @@ void ypabact_SpawnLaserImpactChainFX(
     {
         // Decals need the short-lived collision polygon, not just beam.end.
         bool needsWorldHit = false;
-        for (const World::TChainFXConfig &fx : *fxList)
+        for (const World::TChainFXConfig &fx : wproto.chain_fx)
             if ( fx.trigger == World::TChainFXConfig::TRIGGER_IMPACT_WORLD &&
                  fx.mode == World::TChainFXConfig::MODE_GROUND_DECAL )
                 needsWorldHit = true;
@@ -1422,13 +1365,13 @@ void ypabact_SpawnLaserImpactChainFX(
         }
 
         shooter->StartChainFXByTrigger(World::TChainFXConfig::TRIGGER_IMPACT_WORLD,
-                                       hit, fxList, &beam.end, &rotation);
+                                       hit, &wproto.chain_fx, &beam.end, &rotation);
     }
 
     // Laser contact is the projectile-equivalent detonation event. The same
     // authored trigger works for unit and world hits without a new parser name.
     shooter->StartChainFXByTrigger(World::TChainFXConfig::TRIGGER_DETONATE,
-                                   nullptr, fxList, &beam.end, &rotation);
+                                   nullptr, &wproto.chain_fx, &beam.end, &rotation);
 }
 
 float ypabact_LaserClampVisualSpacing(float spacing)
@@ -1865,7 +1808,7 @@ void NC_STACK_ypabact::UpdateLaser(update_msg *arg)
                 beam.next_fx_time = 0;
             }
             beam.target_gid = target->_gid;
-            beam.burn_active = false;   // a unit hit ends the burn strip
+            beam.trail_active = false;   // a unit hit ends the crater trench
 
             if ( target->_owner != World::OWNER_0 && ypabact_IsLaserDamageTarget(this, target) &&
                  !ypabact_LaserTargetInList(target, directHitTargets) )
@@ -1942,16 +1885,16 @@ void NC_STACK_ypabact::UpdateLaser(update_msg *arg)
                 beam.next_fx_time = _clock + fxInterval;
             }
 
-            // Continuous burn strip (laser_burn_decal_frequency): every frame, not on the FX throttle.
+            // Crater trench (crater_*): every frame, not on the FX throttle.
             if ( compound && useWorldHit )
             {
                 TLaserBeamRuntime impactBeam = beam;
                 impactBeam.end = worldHitPoint;
-                ypabact_LaserBurnTrail(this, wproto, impactBeam, true);
-                beam.burn_active = impactBeam.burn_active;
-                beam.burn_last = impactBeam.burn_last;
+                ypabact_LaserCraterTrail(this, wproto, impactBeam, true);
+                beam.trail_active = impactBeam.trail_active;
+                beam.trail_last = impactBeam.trail_last;
             }
-            else ypabact_LaserBurnTrail(this, wproto, beam, useWorldHit);
+            else ypabact_LaserCraterTrail(this, wproto, beam, useWorldHit);
         }
     }
 

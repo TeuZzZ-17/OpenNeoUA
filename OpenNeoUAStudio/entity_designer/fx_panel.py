@@ -839,12 +839,18 @@ class DestructionFxPanel(QWidget):
                  "Projectile hits a unit: dead model, detonate and dest_fx death."),
                 ("Hits the ground", fx.WEAPON_HIT_GROUND,
                  "Projectile hits terrain: megadeth model, impact_world and "
-                 "dest_fx megadeth.")):
+                 "dest_fx megadeth."),
+                ("No cluster detonation", fx.WEAPON_HIT_GROUND_NO_CLUSTER,
+                 "Cluster weapons only: the projectile hits terrain with all its "
+                 "own effects, without splitting into its cluster.")):
             button = QPushButton(text, self.weapon_box)
             button.setCheckable(True)
             button.setToolTip(tip)
 
             button.setProperty("trigger", trigger)
+            if trigger == fx.WEAPON_HIT_GROUND_NO_CLUSTER:
+                self.no_cluster_button = button
+                button.setEnabled(False)
             self.weapon_group.addButton(button)
             weapon_row.addWidget(button)
         weapon_row.addStretch(1)
@@ -928,11 +934,25 @@ class DestructionFxPanel(QWidget):
         self.stop_button = button("Stop", "Stop and rewind")
         self.loop_button = button("Loop", "Repeat the preview", True)
         self.loop_button.setChecked(True)
-        self.mute_button = button("Mute", "Mute the preview sounds", True)
         self.shake_button = button("Shake", "Switch off the view shake (shk_*)", True)
         self.pal_button = button("Palette", "Switch off the palette flashes (pal_*)", True)
         self.damage_button = button(
             "Damage", "Hide the damage sphere and numbers of the weapon", True)
+        # Sound controls close the button row: mute, then its volume slider.
+        self.mute_button = button("Mute", "Mute the preview sounds", True)
+        self.volume_slider = QSlider(Qt.Orientation.Horizontal, bar)
+        self.volume_slider.setRange(0, 100)
+        self.volume_slider.setSingleStep(5)
+        self.volume_slider.setPageStep(10)
+        self.volume_slider.setFixedWidth(84)
+        self.volume_slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.volume_slider.setToolTip("Audio preview volume (0–100%)")
+        self.volume_slider.setAccessibleName("Audio volume")
+        self.volume_label = QLabel(bar)
+        self.volume_label.setFixedWidth(34)
+        self.volume_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        controls.addWidget(self.volume_slider)
+        controls.addWidget(self.volume_label)
         # The shared PlaybackButton is a wide accented text button; this narrow bar keeps a
         # plain play icon like its neighbours (no theme role, no fixed width).
         self.play_button.setProperty("studioRole", None)
@@ -953,7 +973,6 @@ class DestructionFxPanel(QWidget):
         self.stop_button.setAccessibleName("Stop")
         self.loop_button.setAccessibleName("Loop")
         self.mute_button.setAccessibleName("Mute sound")
-        self.mute_button.setStyleSheet("QPushButton { padding: 0px; }")
         self.mute_button.toggled.connect(self._mute_toggled)
         self.shake_button.setText("")
         self.shake_button.setIcon(_shake_icon(False))
@@ -977,8 +996,8 @@ class DestructionFxPanel(QWidget):
         self.damage_button.setAccessibleName("Hide damage marks")
         # Eight icon buttons must fit the narrow right panel.
         for icon_button in (self.restart_button, self.play_button, self.stop_button,
-                            self.loop_button, self.mute_button, self.shake_button,
-                            self.pal_button, self.damage_button):
+                            self.loop_button, self.shake_button, self.pal_button,
+                            self.damage_button, self.mute_button):
             icon_button.setMinimumWidth(24)
         self.restart_button.clicked.connect(self.restart)
         self.play_button.toggled.connect(self._play_toggled)
@@ -1000,27 +1019,6 @@ class DestructionFxPanel(QWidget):
             "font-size: 13px; font-family: monospace; color: #ffd65a;")
         controls.addWidget(self.time_label)
         layout.addLayout(controls)
-
-        audio_row = QHBoxLayout()
-        audio_row.setContentsMargins(0, 0, 0, 0)
-        audio_row.setSpacing(6)
-        audio_caption = QLabel("Audio:", bar)
-        audio_row.addWidget(audio_caption)
-        self.volume_slider = QSlider(Qt.Orientation.Horizontal, bar)
-        self.volume_slider.setRange(0, 100)
-        self.volume_slider.setSingleStep(5)
-        self.volume_slider.setPageStep(10)
-        self.volume_slider.setFixedWidth(84)
-        self.volume_slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.volume_slider.setToolTip("Audio preview volume (0–100%)")
-        self.volume_slider.setAccessibleName("Audio volume")
-        self.volume_label = QLabel(bar)
-        self.volume_label.setFixedWidth(34)
-        self.volume_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        audio_row.addWidget(self.volume_slider)
-        audio_row.addWidget(self.volume_label)
-        audio_row.addStretch(1)
-        layout.addLayout(audio_row)
 
         audio_state = studio_audio_state()
         self.volume_slider.valueChanged.connect(audio_state.set_volume)
@@ -1082,8 +1080,7 @@ class DestructionFxPanel(QWidget):
             "to explore the scene freely." if weapon else
             "Follow the unit's position during flight and falling. Disable "
             "to explore the scene freely.")
-        for widget in self.weapon_group.buttons():
-            widget.setChecked(widget.property("trigger") == self.current_trigger)
+        self._sync_cluster_button()
         self.altitude_box.setVisible(weapon or self.unit.flies)
         # Vehicles: kill height of flying units (0 = ground). Weapons: the
         # height the projectile falls from, so it can never be 0.
@@ -1122,7 +1119,18 @@ class DestructionFxPanel(QWidget):
             return
         self.origin, self.ground_y, self.unit_radius = values
         self.unit = unit
+        self._sync_cluster_button()
         self._rebuild_simulation()
+
+    def _sync_cluster_button(self) -> None:
+        """"No cluster detonation" works only for a weapon that has a cluster."""
+
+        cluster = self.unit.weapon and self.unit.cluster is not None
+        self.no_cluster_button.setEnabled(cluster)
+        if not cluster and self.current_trigger == fx.WEAPON_HIT_GROUND_NO_CLUSTER:
+            self.current_trigger = fx.WEAPON_HIT_GROUND
+        for widget in self.weapon_group.buttons():
+            widget.setChecked(widget.property("trigger") == self.current_trigger)
 
     def _set_trigger(self, trigger: str) -> None:
         self.current_trigger = trigger
@@ -1542,7 +1550,9 @@ class DestructionFxPanel(QWidget):
             shot = None
             trigger = fx.KAMIKAZE_PAYLOAD_TRIGGER
         else:
-            trigger = fx.WEAPON_HIT_GROUND if shot else self.current_trigger
+            trigger = (fx.WEAPON_HIT_GROUND
+                       if shot and self.current_trigger != fx.WEAPON_HIT_GROUND_NO_CLUSTER
+                       else self.current_trigger)
         self.simulation = fx.PreviewSimulation(
             self.document, self.context, trigger, seed=self.seed,
             origin=self.origin, ground_y=self.ground_y,
@@ -1748,9 +1758,6 @@ class DestructionFxPanel(QWidget):
 
     def preview_items(self):
         return self.simulation.items_at(self.time_ms) if self.simulation else []
-
-    def offset_boxes(self):
-        return self.simulation.offset_boxes() if self.simulation else []
 
     def required_vps(self) -> set[int]:
         """Every VP the preview can show, for owner loading."""

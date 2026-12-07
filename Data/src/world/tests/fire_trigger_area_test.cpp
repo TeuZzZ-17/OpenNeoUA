@@ -242,9 +242,19 @@ void TestTankElevation() {
         fire.pos = enemy._position;
         w._vhclProtos[0].scope_angle_min_max_set = true;
         w._vhclProtos[0].scope_angle_min_max = {{-10, 10}};
-        Check(tank.CheckFireAI(&fire) == 0, "tank volume cannot bypass the authored scope elevation limits");
+        Check(tank.CheckFireAI(&fire) == 1, "AI projectile scope clamps the shot instead of blocking acquisition");
         w._vhclProtos[0].scope_angle_min_max_set = false;
     }
+    fire.weapon = 13;
+    Check(tank.CheckFireAI(&fire) == 1, "laser fixture acquires the elevated enemy without a scope");
+    w._vhclProtos[0].scope_angle_min_max_set = true;
+    w._vhclProtos[0].scope_angle_min_max = {{-10, 10}};
+    Check(tank.CheckFireAI(&fire) == 0, "AI laser keeps the scope as a fire gate");
+    w._vhclProtos[0].scope_angle_min_max = {{15, 100}};
+    fire.weapon = 10; fire.unkn = 1; fire.pos = tank._position + vec3d(0, 40, 600);
+    Check(tank.CheckFireAI(&fire) == 1, "upward-only scope still attacks a sector point below the barrel");
+    fire.unkn = 2; fire.pos = enemy._position;
+    w._vhclProtos[0].scope_angle_min_max_set = false;
     // Compare against the real player reticle rather than a copied angle formula.
     vec3d reticleLimits[2];
     tank._gun_angle_user = tank.USER_GROUND_AIM_MIN;
@@ -278,8 +288,28 @@ void TestTankElevation() {
     tank._gun_angle_user = tank.USER_GROUND_AIM_MAX*0.1f;
     vec3d restrictedAxis = tank.GetUserWeaponAimDirection(); restrictedAxis.normalise();
     tank._gun_angle_user = userAngle;
-    Check(tank.GetAIFireTriggerArea(w._weaponProtos[10], &box) && Near(box.forward, restrictedAxis),
-          "authored scope narrows the debug elevation as well as firing permission");
+    Check(tank.GetAIFireTriggerArea(w._weaponProtos[13], &box) && Near(box.forward, restrictedAxis),
+          "authored scope narrows the laser debug elevation as well as firing permission");
+    Check(tank.GetAIFireTriggerArea(w._weaponProtos[10], &box) && Near(box.forward, reticleLimits[1]),
+          "AI projectile volume keeps the vanilla reticle travel under a scope");
+    {
+        vec3d down(0.3, 0.5, 1.0), up(0.0, -0.9, 1.0), inside(0.0, -0.05, 1.0);
+        const vec3d clampedDown = tank.ClampAIScopeDirection(down);
+        const vec3d clampedUp = tank.ClampAIScopeDirection(up);
+        double minPitch, maxPitch;
+        tank.GetPrimaryWeaponElevationLimits(&minPitch, &maxPitch);
+        Check(tank.UsesAIScopeClamp(&w._weaponProtos[10]) && !tank.UsesAIScopeClamp(&w._weaponProtos[13]),
+              "AI scope clamp covers projectiles, not lasers");
+        Check(Near((float)std::atan2(-clampedDown.y, clampedDown.z), (float)minPitch) &&
+              Near((float)std::atan2(-clampedUp.y, clampedUp.z), (float)maxPitch) &&
+              Near(clampedDown.x / clampedDown.z, down.x / down.z) &&
+              Near((float)clampedDown.length(), (float)down.length()) &&
+              Near(tank.ClampAIScopeDirection(inside), inside),
+              "AI shot leaves at the nearest scope pitch, keeping side aim and speed");
+        tank._oflags = BACT_OFLAG_USERINPT;
+        Check(!tank.UsesAIScopeClamp(&w._weaponProtos[10]), "player fire is never clamped");
+        tank._oflags = 0;
+    }
     w._vhclProtos[0].scope_angle_min_max_set = false;
 
     tank._weapon = 16;

@@ -123,6 +123,11 @@ def valid_dead_zone(value: float) -> bool:
     return math.isfinite(value) and 0.0 <= value <= MAX_DEAD_ZONE
 
 
+def whole_dead_zone(value: float) -> float:
+    """The dead zone is a whole distance: .5 and above rounds up, below rounds down."""
+    return float(math.floor(float(value) + 0.5))
+
+
 def valid_max_inclination(value: float) -> bool:
     return math.isfinite(value) and 0.0 <= value < MAX_INCLINATION_LIMIT
 
@@ -196,6 +201,8 @@ def fire_area_from_values(values: dict[str, str]) -> FireArea:
         except (ValueError, IndexError):
             continue
         if check(number):
+            if field == "dead_zone":
+                number = whole_dead_zone(number)
             area = replace(area, **{field: number})
     return area
 
@@ -389,7 +396,7 @@ def dragged(shape: str, size, dead_zone: float, key: str, delta: float):
     values = list(size)
     if key == "dead_zone":
         depth = values[_size_index(shape, "depth")]
-        return tuple(values), max(0.0, min(dead_zone + delta, depth - 1.0))
+        return tuple(values), whole_dead_zone(max(0.0, min(dead_zone + delta, depth - 1.0)))
     index = _size_index(shape, key)
     if key == "depth":
         values[index] = max(1.0, round(values[index] + delta))

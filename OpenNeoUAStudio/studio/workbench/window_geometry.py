@@ -960,6 +960,8 @@ class _GeometryEditMixin(_GeometryOpsMixin, _GeometryHistoryMixin):
             else ())
         return {
             "uv_original": {key: copy.deepcopy(value) for key, value in self._uv_original.items() if key[0] == owner},
+            # Pending texture previews are keyed by block index: they travel with the blocks.
+            "texture_original": {key: value for key, value in self._texture_original.items() if key[0] == owner},
             "fx_aliases": {key: value for key, value in self._fx_aliases.items() if key[0] == owner},
             "points": [tuple(point) for point in model.points],
             "polygons": [list(polygon) for polygon in model.polygons],
@@ -1027,6 +1029,8 @@ class _GeometryEditMixin(_GeometryOpsMixin, _GeometryHistoryMixin):
         self._fx_aliases.update(state.get("fx_aliases", {}))
         self._uv_original = {key: value for key, value in self._uv_original.items() if key[0] != owner}
         self._uv_original.update(copy.deepcopy(state.get("uv_original", {})))
+        self._texture_original = {key: value for key, value in self._texture_original.items() if key[0] != owner}
+        self._texture_original.update(state.get("texture_original", {}))
         saved_blocks = copy.deepcopy(state["blocks"])
         if len(blocks) == len(saved_blocks) and all(
                 (current.class_id or "").lower()

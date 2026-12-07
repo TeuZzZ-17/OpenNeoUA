@@ -178,7 +178,7 @@ size_t NC_STACK_ypatank::CheckFireAI(bact_arg101 *arg)
 
     // Only the primary Weapon uses this window. Keep the existing MGUN
     // fallback and independent AI minigun firing conditions unchanged.
-    if ( v22 && !IsPrimaryWeaponElevationAllowed(v34) )
+    if ( v22 && !IsAIWeaponElevationAllowed(v34, v22, false) )
         return 0;
 
     if ( !_tankExpectTgt && !(v22 && v22->IsArcGrenade()) )

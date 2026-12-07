@@ -37,10 +37,6 @@ except ImportError:  # pragma: no cover - optional acceleration only
 
 # Opacity steps used to group faded instances into shared layers.
 _ALPHA_STEPS = 20
-_BOX_EDGES = (
-    (0, 1), (1, 3), (3, 2), (2, 0), (4, 5), (5, 7), (7, 6), (6, 4),
-    (0, 4), (1, 5), (2, 6), (3, 7),
-)
 # Damage overlay: the area sphere keeps the engine's F9 blast-ring red.
 _BLAST_RING_COLOR = (255, 40, 40)
 _DAMAGE_COLOR = {DAMAGE_AREA: (255, 96, 56), DAMAGE_DIRECT: (255, 206, 70)}
@@ -252,7 +248,6 @@ class FxPreviewViewportMixin:
         self._fx_items = []
         self._fx_owner_by_vp: dict[int, str] = {}
         self._fx_unit_owners: set[str] = set()
-        self._fx_boxes = []
         self._fx_time_ms = 0.0
         self._fx_show_unit = True
         self._fx_revision = 0
@@ -289,7 +284,7 @@ class FxPreviewViewportMixin:
         self._fx_pick_inverse = QTransform()
 
     def set_fx_preview(self, *, active: bool, items=(), owner_by_vp=None,
-                       unit_owners=None, boxes=(), time_ms: float = 0.0,
+                       unit_owners=None, time_ms: float = 0.0,
                        show_unit: bool = True, data_root=None,
                        highlight: int | None = None, particles=(),
                        external_loader=None,
@@ -310,7 +305,6 @@ class FxPreviewViewportMixin:
         self._fx_particles = list(particles)
         self._fx_owner_by_vp = dict(owner_by_vp or {})
         self._fx_unit_owners = set(unit_owners or ())
-        self._fx_boxes = list(boxes)
         self._fx_time_ms = float(time_ms)
         self._fx_show_unit = bool(show_unit)
         self._fx_highlight = highlight
@@ -1089,7 +1083,6 @@ class FxPreviewViewportMixin:
             self._anim_states = saved_anim
         self._draw_fx_smoke(painter, target, camera, smokes)
         self._draw_fx_particles(painter, target, camera)
-        self._draw_fx_boxes(painter, target, camera)
         self._draw_fx_markers(painter, target, camera, markers)
         self._draw_fx_damage(painter, target, camera)
         self._draw_fx_pick_outline(painter)
@@ -1648,26 +1641,6 @@ class FxPreviewViewportMixin:
                 gradient.setColorAt(position, QColor(red, green, blue, int(round(255 * opacity * weight))))
             painter.setBrush(QBrush(gradient))
             painter.drawEllipse(middle, half, half)
-        painter.restore()
-
-    def _draw_fx_boxes(self, painter, target, camera) -> None:
-        if not self._fx_boxes:
-            return
-        painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        for source, low, high in self._fx_boxes:
-            selected = source == self._fx_highlight
-            color = QColor(255, 214, 90, 210 if selected else 120)
-            painter.setPen(QPen(color, 1.4 if selected else 1.0,
-                                Qt.PenStyle.DashLine))
-            corners = [
-                (x, y, z) for x in (low[0], high[0])
-                for y in (low[1], high[1]) for z in (low[2], high[2])]
-            points = [self._fx_project(corner, target, camera)
-                      for corner in corners]
-            for a, b in _BOX_EDGES:
-                if points[a] is not None and points[b] is not None:
-                    painter.drawLine(points[a], points[b])
         painter.restore()
 
     def _draw_fx_markers(self, painter, target, camera, markers) -> None:

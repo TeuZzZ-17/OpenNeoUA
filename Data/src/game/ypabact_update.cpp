@@ -377,6 +377,53 @@ bool ypabact_GetRandomFXSpawnCount(int configuredMin, int configuredMax, int &sp
     return spawnCount > 0;
 }
 
+static void ypabact_ApplyMountedParentVisualPose(NC_STACK_ypabact *bact, TF::TForm3D &tform)
+{
+    if ( !bact || (!bact->_isUnitGunChild && !bact->_isDummy) ||
+         !bact->_parent || bact->_parent == bact )
+        return;
+
+    NC_STACK_ypabact *parent = bact->_parent;
+    const float selfOffsetY = bact->_heliLandingVisualOffsetY + bact->_groundVisualOffsetY;
+    vec3d unoffsetPos = tform.Pos;
+    unoffsetPos.y -= selfOffsetY;
+
+    vec3d parentVisualShift(0.0, parent->_heliLandingVisualOffsetY + parent->_groundVisualOffsetY, 0.0);
+    if ( ypabact_ShouldRenderRecoilVisualOffset(parent) )
+    {
+        vec3d parentRecoilOffset;
+        ypabact_EvaluateRecoilVisual(parent, &parentRecoilOffset, nullptr);
+        parentVisualShift += parentRecoilOffset;
+    }
+
+    const bool hasGroundRot = parent->IsGroundUnit() && parent->_groundVisualPoseActive;
+    const float parentRecoilPitch = ypabact_GetRecoilVisualPitch(parent);
+    const bool hasParentRotBasis =
+        parent->_rotation.AxisX().length() > 1e-6 &&
+        parent->_rotation.AxisY().length() > 1e-6 &&
+        parent->_rotation.AxisZ().length() > 1e-6;
+
+    if ( !hasParentRotBasis || (!hasGroundRot && parentRecoilPitch == 0.0f) )
+    {
+        tform.Pos = unoffsetPos + parentVisualShift;
+        return;
+    }
+
+    mat3x3 parentVisRotT = (hasGroundRot ? parent->GetGroundVisualRotation() : parent->_rotation).Transpose();
+    if ( parentRecoilPitch != 0.0f )
+        parentVisRotT *= mat3x3::RotateX(parentRecoilPitch);
+
+    mat3x3 parentDelta = parentVisRotT;
+    parentDelta *= parent->_rotation;
+
+    const vec3d parentPivot = parent->GetBodyPosition();
+    tform.Pos = parentPivot + parentVisualShift + parentDelta.Transform(unoffsetPos - parentPivot);
+
+    mat3x3 combined = parentDelta;
+    combined *= tform.SclRot;
+    tform.SclRot = combined;
+}
+
 void NC_STACK_ypabact::Render(baseRender_msg *arg)
 {
     // OpenNeoUA invisible: a still-cloaked stealth unit is never drawn in the 3D world.
@@ -558,6 +605,8 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
                 const float visualRecoilPitch = ypabact_GetRecoilVisualPitch(this);
                 if ( visualRecoilPitch != 0.0f && ypabact_IsMainVPBase(this, body->Bas) )
                     body->Bas->TForm().SclRot *= mat3x3::RotateX(visualRecoilPitch);
+
+                ypabact_ApplyMountedParentVisualPose(this, body->Bas->TForm());
 
                 ypabact_ApplyProjectileVisualMotion(this, body->Bas);
 

@@ -107,6 +107,9 @@ WEAPON_HIT_UNIT = "hit_unit"           # weapon: detonate on a unit
 WEAPON_HIT_GROUND = "hit_ground"       # weapon: impact_world on terrain
 
 
+WEAPON_HIT_GROUND_NO_CLUSTER = "hit_ground_no_cluster"  # same, cluster never splits
+
+
 SEQUENCE_PREROLL_MS = 120.0
 
 
@@ -232,7 +235,8 @@ class PreviewSimulation:
     ``trigger`` is ``"sequence"`` (vehicle death: normal -> dead +
     air_destroyed + dest_fx death -> wreck fall -> megadeth + destroyed +
     dest_fx megadeth), ``"hit_unit"``/``"hit_ground"`` (weapon flight and
-    detonate / impact_world, with launch at the muzzle), or one single
+    detonate / impact_world, with launch at the muzzle),
+    ``"hit_ground_no_cluster"`` (terrain hit without the cluster split), or one single
     begin_fx/dest_fx trigger.
     Random choices are rolled once per seed so scrubbing always shows the
     same activation. All times are absolute ms.
@@ -290,6 +294,7 @@ class PreviewSimulation:
         self.settings = settings or EffectSettings()
         self._root = _Def(self.unit, document, self._specs, enabled)
         self._cluster_projectiles = 0
+        self._no_cluster = trigger == WEAPON_HIT_GROUND_NO_CLUSTER
         if trigger == SEQUENCE_TRIGGER and context == CONTEXT_VEHICLE:
             self._build_vehicle_sequence()
         elif trigger == KAMIKAZE_PAYLOAD_TRIGGER and context == CONTEXT_WEAPON:
@@ -297,9 +302,9 @@ class PreviewSimulation:
             self._build_event("death", 0.0, self.origin)
             self._build_event("impact_world", 0.0, self.origin)
             self._build_event("megadeth", 0.0, self.origin)
-        elif trigger in (WEAPON_HIT_UNIT, WEAPON_HIT_GROUND) \
+        elif trigger in (WEAPON_HIT_UNIT, WEAPON_HIT_GROUND, WEAPON_HIT_GROUND_NO_CLUSTER) \
                 and context == CONTEXT_WEAPON:
-            self._build_weapon_sequence(trigger == WEAPON_HIT_GROUND)
+            self._build_weapon_sequence(trigger != WEAPON_HIT_UNIT)
         else:
             self._build_event(trigger, 0.0, self.origin)
 
@@ -763,7 +768,7 @@ class PreviewSimulation:
         if unit.fixed_speed > 0:
             impact = max(height / (unit.fixed_speed * 0.001), 300.0,
                          self._decoration_window())
-        cluster = unit.cluster
+        cluster = None if self._no_cluster else unit.cluster
         if cluster is not None and cluster.trigger_time > 0:
             # A cluster that splits in flight needs a flight long enough.
             impact = max(impact, cluster.trigger_time * 1.3)
@@ -1011,7 +1016,7 @@ class PreviewSimulation:
         """The cluster ``definition`` may split with at this generation."""
 
         spec = definition.unit.cluster
-        if spec is None:
+        if spec is None or self._no_cluster:
             return None
         if generation > 0 and (spec.generations <= 0
                                or generation + 1 > spec.generations):
@@ -1621,22 +1626,6 @@ class PreviewSimulation:
                             min(1.0, puff.alpha * gain), (*rgb, 255), "particle_fx rise",
                             (smoke.base_model,) if smoke.base_model else ()))
         return items
-
-    def offset_boxes(self) -> list[tuple[int, tuple, tuple]]:
-        """Offset ranges of enabled visual blocks, for the viewport overlay."""
-
-        boxes = []
-        for source, spec in self._specs.items():
-            if self.enabled is not None and source not in self.enabled:
-                continue
-            profile = self.catalog.get(spec.bruch_id)
-            has_visual = spec.mode == MODE_VISUAL or (
-                profile and any(part.mode == MODE_VISUAL for part in profile.bruch_effects))
-            if spec.active and has_visual and spec.offset_min != spec.offset_max:
-                low = tuple(o + v for o, v in zip(self.origin, spec.offset_min))
-                high = tuple(o + v for o, v in zip(self.origin, spec.offset_max))
-                boxes.append((source, low, high))
-        return boxes
 
     def extent(self, samples: int = 16) -> tuple[tuple, float] | None:
         """Center and radius covering every item over the whole timeline."""

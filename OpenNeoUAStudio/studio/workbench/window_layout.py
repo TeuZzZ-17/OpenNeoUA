@@ -848,7 +848,7 @@ class _LayoutMixin:
         self.uv_phase_combo = QComboBox()
         self.uv_phase_combo.setMinimumWidth(85)
         self.uv_phase_combo.setToolTip(
-            "Choose which UV phase is visible. All UV phases is the default.")
+            "Choose which UV phase is visible. All UV Phases is the default.")
         self.uv_phase_combo.activated.connect(self._select_uv_phase)
         self.uv_speed_spin = QSpinBox()
         self.uv_speed_spin.setMinimumWidth(68)
