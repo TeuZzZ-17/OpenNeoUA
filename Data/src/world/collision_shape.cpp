@@ -1855,7 +1855,8 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
                 const double frameScale = impl->world._frameTime > 0
                     ? std::max(0.25, std::min(double(impl->world._frameTime) / 18.0, 2.0))
                     : 1.0;
-                const double clearanceLimit = (first.actor && GroundDrive(a)) ? (1.5 * frameScale) : 10.0;
+                const double clearanceLimit = GroundDrive(a) && (first.actor || impl->world._frameTime > 0)
+                    ? (1.5 * frameScale) : 10.0;
                 const double step = std::min((clearance + tolerance) / projection,
                                              std::max(0.0, clearanceLimit - self.clearanceUsed));
                 if (step > 1e-6)
@@ -1935,7 +1936,8 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         vec3d correction(0, 0, 0);
         for (const Contact &c : contacts)
         {
-            const double need = c.depth - tolerance - correction.dot(c.normal);
+            const double already = GroundDrive(a) ? std::max(0.0, correction.dot(c.normal)) : correction.dot(c.normal);
+            const double need = c.depth - tolerance - already;
             if (need > 0) correction += c.normal * need;
         }
         // Two units growing at the same production point can have deeply
@@ -1956,14 +1958,14 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
             if (length > remaining) correction *= remaining / length;
             self.genesisSeparationUsed += correction.length();
         }
-        const bool liveGroundUnitPair = !genesisPair && GroundDrive(a) && impl->world._frameTime > 0 &&
-            std::all_of(contacts.begin(), contacts.end(), [](const Contact &c) {
+        const bool liveGroundUnitContact = !genesisPair && GroundDrive(a) && impl->world._frameTime > 0 &&
+            std::any_of(contacts.begin(), contacts.end(), [](const Contact &c) {
                 return c.actor && GroundDrive(c.actor);
             });
-        if (liveGroundUnitPair)
+        if (liveGroundUnitContact)
         {
             const double frameScale = std::max(0.25, std::min(double(impl->world._frameTime) / 18.0, 2.0));
-            const double remaining = std::max(0.0, 6.0 * frameScale - self.unitSeparationUsed);
+            const double remaining = std::max(0.0, 3.0 * frameScale - self.unitSeparationUsed);
             const double length = correction.length();
             if (remaining <= 1e-7) break;
             if (length > remaining) correction *= remaining / length;

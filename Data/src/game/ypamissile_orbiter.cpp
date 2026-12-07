@@ -4,7 +4,8 @@
 //  Carrier side (NC_STACK_ypabact): keeps up to orbiter_count orbiters alive,
 //  replacing a spent one after orbiter_respawn_time. Firing the primary weapon at
 //  an enemy unit (AI, or the player with a locked target) starts an attack
-//  (EngageOrbiters): after orbiter_strike_first_delay the guarding orbiters are
+//  (EngageOrbiters); with orbiter_trigger_radius the nearest enemy in range starts
+//  it instead. After orbiter_strike_first_delay the guarding orbiters are
 //  launched all at once, or one every shot_time of the orbiter Weapon.
 //  Projectile side (NC_STACK_ypamissile): fade-in and guard, then a launch that
 //  turns the orbiter into a classic guided projectile (every generic projectile key
@@ -186,6 +187,41 @@ static void ypamissile_UpdateOrbiterAttack(NC_STACK_ypabact *carrier, const Worl
     carrier->_orbiter_next_launch_time = 0;
 }
 
+// Starts an attack on the enemy, or only re-aims a running one (the first delay
+// runs once per attack).
+static void ypamissile_StartOrbiterAttack(NC_STACK_ypabact *carrier, const World::TWeapProto &proto,
+                                          NC_STACK_ypabact *enemy)
+{
+    if ( !carrier->_orbiter_attack_gid )
+        carrier->_orbiter_next_launch_time = carrier->_clock +
+            ypamissile_RollInt(proto.orbiter.strike_first_delay_min, proto.orbiter.strike_first_delay_max);
+    carrier->_orbiter_attack_gid = enemy->_gid;
+}
+
+// orbiter_trigger_radius: while no attack runs and an orbiter is ready, the
+// nearest enemy within the radius starts one. Between attacks the launch clock
+// paces the search (a few times per second).
+static void ypamissile_UpdateOrbiterRadiusTrigger(NC_STACK_ypabact *carrier, const World::TWeapProto &proto)
+{
+    if ( proto.orbiter.trigger_radius <= 0.0f || carrier->_orbiter_attack_gid ||
+         carrier->_clock < carrier->_orbiter_next_launch_time )
+        return;
+
+    carrier->_orbiter_next_launch_time = carrier->_clock + 250;
+
+    bool ready = false;
+    for (NC_STACK_ypamissile *misl : carrier->_missiles_list)
+        if ( misl->IsOrbiterGuarding() )
+        {
+            ready = true;
+            break;
+        }
+
+    NC_STACK_ypabact *enemy = ready ? carrier->FindNearestEnemy(proto.orbiter.trigger_radius) : nullptr;
+    if ( ypamissile_IsOrbiterEnemy(carrier, enemy) )
+        ypamissile_StartOrbiterAttack(carrier, proto, enemy);
+}
+
 void NC_STACK_ypabact::UpdateOrbiters(update_msg *)
 {
     const World::TWeapProto *proto = ypamissile_GetOrbiterProto(this);
@@ -198,6 +234,7 @@ void NC_STACK_ypabact::UpdateOrbiters(update_msg *)
     if ( _orbiter_count < 0 )
         _orbiter_count = ypamissile_RollInt(proto->orbiter.count_min, proto->orbiter.count_max);
 
+    ypamissile_UpdateOrbiterRadiusTrigger(this, *proto);
     ypamissile_UpdateOrbiterAttack(this, *proto);
 
     // Live orbiters and the ring places they hold.
@@ -249,18 +286,16 @@ void NC_STACK_ypabact::UpdateOrbiters(update_msg *)
     // The launch sound belongs to the launch (LaunchOrbiter), not to the appearance.
 }
 
-// The only trigger: the carrier fires its primary weapon at an enemy unit. A trigger
-// during a running attack only re-aims it; the first delay runs once per attack.
+// Weapon trigger: the carrier fires its primary weapon at an enemy unit. A trigger
+// during a running attack only re-aims it. Off with orbiter_trigger_radius.
 void NC_STACK_ypabact::EngageOrbiters(NC_STACK_ypabact *enemy)
 {
     const World::TWeapProto *proto = ypamissile_GetOrbiterProto(this);
-    if ( !proto || _world->_isNetGame || !ypamissile_IsOrbiterEnemy(this, enemy) )
+    if ( !proto || _world->_isNetGame || proto->orbiter.trigger_radius > 0.0f ||
+         !ypamissile_IsOrbiterEnemy(this, enemy) )
         return;
 
-    if ( !_orbiter_attack_gid )
-        _orbiter_next_launch_time = _clock +
-            ypamissile_RollInt(proto->orbiter.strike_first_delay_min, proto->orbiter.strike_first_delay_max);
-    _orbiter_attack_gid = enemy->_gid;
+    ypamissile_StartOrbiterAttack(this, *proto, enemy);
 }
 
 // ---------------------------------------------------------------------------

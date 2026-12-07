@@ -157,6 +157,16 @@ bool ParseOrbiterParam(const std::string &p1, const std::string &p2,
         return true;
     }
 
+    if ( !StriCmp(p1, "orbiter_trigger_radius") )
+    {
+        float a = 0.0f, b = 0.0f;
+        if ( ParseScriptFloatRange(p2, a, b) && a == b && (a == 0.0f || (a >= 1.0f && a <= 20000.0f)) )
+            orbiter.trigger_radius = a;
+        else
+            ypa_log_out("WARNING: orbiter_trigger_radius = %s is invalid (0 = off, or 1..20000); previous value retained.\n", p2.c_str());
+        return true;
+    }
+
     return false;
 }
 

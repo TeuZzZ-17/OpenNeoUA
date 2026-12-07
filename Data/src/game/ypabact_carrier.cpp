@@ -330,7 +330,6 @@ NC_STACK_ypabact *ypabact_CreateCarrierSpawnedUnit(NC_STACK_ypabact *carrier, co
         return nullptr;
 
     unit->_owner = carrier->_owner;
-    unit->_host_station = carrier->_host_station;
     unit->_carrier_spawn_root_gid = carrier->_carrier_spawn_root_gid ? carrier->_carrier_spawn_root_gid : carrier->_gid;
     unit->_carrier_spawn_root_vehicle = carrier->_carrier_spawn_root_vehicle > 0 ? carrier->_carrier_spawn_root_vehicle : carrier->_vehicleID;
 
@@ -340,9 +339,15 @@ NC_STACK_ypabact *ypabact_CreateCarrierSpawnedUnit(NC_STACK_ypabact *carrier, co
     if ( unit->_spawn_units )
         unit->_spawn_last_time = unit->_clock > 0 ? unit->_clock : 1;
 
+    // A spawned unit serves the owner's Host Station like a produced one, also
+    // when the spawner is a module (no Host Station link of its own).
     NC_STACK_yparobo *carrierRobo = dynamic_cast<NC_STACK_yparobo *>(carrier);
-    if ( !unit->_host_station )
-        unit->_host_station = carrierRobo;
+    unit->_host_station = carrierRobo ? carrierRobo : ypabact_GetOwnerHostStation(carrier);
+
+    // A passive spawner module has no fighting attitude to pass on: its units
+    // get the aggression of produced units.
+    if ( carrier->_bact_type == BACT_TYPES_GUN && unit->_aggr == 0 )
+        unit->_aggr = unit->_bact_type == BACT_TYPES_UFO ? 25 : 60;
 
     unit->setBACT_bactCollisions(carrier->getBACT_bactCollisions());
 
@@ -368,11 +373,9 @@ void ypabact_AttachCarrierSpawnLeader(NC_STACK_ypabact *carrier, NC_STACK_ypabac
     if ( !world || !leader )
         return;
 
-    NC_STACK_yparobo *carrierRobo = dynamic_cast<NC_STACK_yparobo *>(carrier);
-    if ( carrierRobo )
-        carrier->AddSubject(leader);
-    else if ( carrier->_parent )
-        carrier->_parent->AddSubject(leader);
+    // Its own squad under the Host Station, never inside the carrier's squad.
+    if ( leader->_host_station )
+        leader->_host_station->AddSubject(leader);
     else
         world->ypaworld_func134(leader);
 }
@@ -484,13 +487,22 @@ NC_STACK_yparobo *ypabact_GetSpawnAtDeathOwnerRobo(NC_STACK_ypabact *parent)
     if ( ypabact_IsForeignDeathSpawn(parent) )
         return ypabact_FindSpawnAtDeathOwnerRobo(parent->getBACT_pWorld(), (uint8_t)parent->_at_death_spawn_owner);
 
-    if ( parent->_host_station &&
-         parent->_host_station != parent &&
-         parent->_host_station->_status != BACT_STATUS_DEAD &&
-         !(parent->_host_station->_status_flg & (BACT_STFLAG_DEATH1 | BACT_STFLAG_DEATH2)) )
-        return parent->_host_station;
+    return ypabact_GetOwnerHostStation(parent);
+}
 
-    return ypabact_FindSpawnAtDeathOwnerRobo(parent->getBACT_pWorld(), parent->_owner);
+// The unit's own live Host Station, otherwise the live Host Station of its owner.
+NC_STACK_yparobo *ypabact_GetOwnerHostStation(NC_STACK_ypabact *unit)
+{
+    if ( !unit )
+        return nullptr;
+
+    if ( unit->_host_station &&
+         unit->_host_station != unit &&
+         unit->_host_station->_status != BACT_STATUS_DEAD &&
+         !(unit->_host_station->_status_flg & (BACT_STFLAG_DEATH1 | BACT_STFLAG_DEATH2)) )
+        return unit->_host_station;
+
+    return ypabact_FindSpawnAtDeathOwnerRobo(unit->getBACT_pWorld(), unit->_owner);
 }
 
 void ypabact_ApplyEjectForce(NC_STACK_ypabact *unit, float force)

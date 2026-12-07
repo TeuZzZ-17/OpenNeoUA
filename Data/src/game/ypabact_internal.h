@@ -259,6 +259,7 @@ bool ypabact_FindSpawnAtDeathPosition(NC_STACK_ypabact *parent, vec3d *outPos);
 void ypabact_EnableSpawnAtDeathProtection(NC_STACK_ypabact *unit, int immunityTime);
 void ypabact_UpdateSpawnAtDeathProtection(NC_STACK_ypabact *unit);
 NC_STACK_yparobo *ypabact_GetSpawnAtDeathOwnerRobo(NC_STACK_ypabact *parent);
+NC_STACK_yparobo *ypabact_GetOwnerHostStation(NC_STACK_ypabact *unit);
 NC_STACK_ypabact *ypabact_CreateSpawnAtDeathUnit(NC_STACK_ypabact *parent, const vec3d &pos, int vehicleId);
 void ypabact_AttachSpawnAtDeathLeader(NC_STACK_ypabact *parent, NC_STACK_ypabact *leader);
 void ypabact_ApplyDebuffDeathSpawn(NC_STACK_ypabact *unit);

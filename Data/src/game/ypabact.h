@@ -593,7 +593,8 @@ public:
     bool GetCarrierSpawnCountdown(float &progress, bool &waiting);
     void UpdateRadialShot(update_msg *arg);
     // OpenNeoUA Orbiter: keep guardian projectiles alive around this unit and
-    // send them against an enemy unit this unit attacks (or, as player, hits).
+    // send them against an enemy unit this unit attacks (or, as player, hits), or
+    // against the nearest enemy within orbiter_trigger_radius.
     void UpdateOrbiters(update_msg *arg);
     void EngageOrbiters(NC_STACK_ypabact *enemy);
     NC_STACK_ypabact *FindNearestEnemy(float radius); // live enemy unit, horizontal distance; nullptr = none

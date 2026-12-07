@@ -867,6 +867,9 @@ struct TWeaponOrbiterConfig
     int strike_interval_min = 900;   // ms of dance between two strikes
     int strike_interval_max = 900;
     float strike_energy_mult = 1.0f; // damage of strike N = energy * mult^N (cascade)
+    // > 0: attacks start on the nearest enemy within this radius instead of on
+    // primary-weapon fire; 0 = weapon trigger.
+    float trigger_radius = 0.0f;
 
     bool HasRingGuard() const { return guard_speed >= 0.0f || guard_chaos >= 0.0f; }
 };

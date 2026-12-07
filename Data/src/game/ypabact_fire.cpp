@@ -223,7 +223,7 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
         return 0;
 
     // OpenNeoUA Orbiter: firing the primary weapon at an enemy unit sends the orbiters
-    // (AI, or the player with a locked target). This is their only trigger.
+    // (AI, or the player with a locked target), unless orbiter_trigger_radius is set.
     if ( weaponTarget )
         EngageOrbiters(weaponTarget);
 

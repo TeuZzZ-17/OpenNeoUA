@@ -35,6 +35,7 @@ int main()
         Check(o.strike_first_delay_max == 0 && o.strike_mode == World::TWeaponOrbiterConfig::STRIKE_ALL_AT_ONCE,
               "launch at once, no delay by default");
         Check(!o.HasRingGuard(), "classic free orbit by default");
+        Check(o.trigger_radius == 0.0f, "weapon trigger by default");
     }
 
     // Ranges, fixed values, reversed ends and invalid values.
@@ -62,6 +63,10 @@ int main()
         Check(ParseOrbiterParam("orbiter_guard_chaos_factor", "0", o) && o.guard_chaos == 0.0f, "guard chaos 0 = ordered");
         Check(ParseOrbiterParam("orbiter_strike_energy_mult", "1.5", o) && o.strike_energy_mult == 1.5f, "energy mult increasing cascade");
         Check(ParseOrbiterParam("orbiter_strike_energy_mult", "0", o) && o.strike_energy_mult == 1.5f, "energy mult 0 rejected");
+        Check(ParseOrbiterParam("orbiter_trigger_radius", "1200", o) && o.trigger_radius == 1200.0f, "trigger radius");
+        Check(ParseOrbiterParam("orbiter_trigger_radius", "800~1200", o) && o.trigger_radius == 1200.0f, "trigger radius is a single value");
+        Check(ParseOrbiterParam("orbiter_trigger_radius", "-5", o) && o.trigger_radius == 1200.0f, "negative trigger radius rejected");
+        Check(ParseOrbiterParam("orbiter_trigger_radius", "0", o) && o.trigger_radius == 0.0f, "trigger radius 0 = weapon trigger");
         Check(!ParseOrbiterParam("orbiter_strikes", "3", o), "retired orbiter_strikes not consumed");
         Check(!ParseOrbiterParam("orbiter_unknown", "1", o), "unknown key not consumed");
     }

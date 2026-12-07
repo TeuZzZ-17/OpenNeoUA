@@ -3662,6 +3662,46 @@ int main(int argc,char **argv) {
     a._position=vec3d(350,0,-300); world._timeStamp+=20;
     world._collisionScene->UpdateActor(&a); const vec3d changedWallOld=a._position; a._position.x=450;
     Check(world._collisionScene->Resolve(&a,changedWallOld,identity,0) && a._position.x<390.1,"changed building geometry invalidates terrain cache");
+    {
+        // A grounded tank wedged between other tanks or between a tank and a
+        // building wall must not slingshot or teleport in a single frame.
+        Actor<NC_STACK_ypatank> wedged, leftTank, rightTank;
+        wedged.Bind(world, 901, vec3d(395, 0, -300), cube);
+        wedged._bact_type = BACT_TYPES_TANK;
+        wedged._oflags = BACT_OFLAG_EXACTCOLL | BACT_OFLAG_BACTCOLL;
+        wedged._status_flg |= BACT_STFLAG_LAND;
+        leftTank.Bind(world, 902, vec3d(383, 0, -300), cube);
+        leftTank._bact_type = BACT_TYPES_TANK;
+        leftTank._oflags = BACT_OFLAG_BACTCOLL;
+        leftTank._status_flg |= BACT_STFLAG_LAND;
+        world._frameTime = 18;
+        world._timeStamp += 18;
+        world._collisionScene->UpdateActor(&wedged);
+        world._collisionScene->UpdateActor(&leftTank);
+        const vec3d beforeWallPinch = wedged._position;
+        world._collisionScene->Resolve(&wedged, beforeWallPinch, identity, 18);
+        Check((wedged._position - beforeWallPinch).length() <= 3.1,
+              "tank pinched between tank and wall does not teleport in one frame");
+
+        wedged._position = vec3d(200, 0, -300);
+        leftTank._position = vec3d(188, 0, -300);
+        rightTank.Bind(world, 903, vec3d(212, 0, -300), cube);
+        rightTank._bact_type = BACT_TYPES_TANK;
+        rightTank._oflags = BACT_OFLAG_BACTCOLL;
+        rightTank._status_flg |= BACT_STFLAG_LAND;
+        world._timeStamp += 18;
+        world._collisionScene->UpdateActor(&wedged);
+        world._collisionScene->UpdateActor(&leftTank);
+        world._collisionScene->UpdateActor(&rightTank);
+        const vec3d beforeTankPinch = wedged._position;
+        world._collisionScene->Resolve(&wedged, beforeTankPinch, identity, 18);
+        Check((wedged._position - beforeTankPinch).length() < 0.5,
+              "tank symmetrically pinched between two tanks does not slingshot");
+        world._collisionScene->Forget(&wedged);
+        world._collisionScene->Forget(&leftTank);
+        world._collisionScene->Forget(&rightTank);
+        world._frameTime = 0;
+    }
     world._legoArray[0].CollisionSkelet=nullptr;
     world._collisionScene.reset();
     for(int count : {20,100,200}) {
