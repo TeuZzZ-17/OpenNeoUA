@@ -144,6 +144,10 @@ bool DatabaseSession::LoadDefinitions(const NC_STACK_ypaworld &source)
     };
     read(source._initScriptFilePath);
     Engine::StringList manifestLines;manifestLines.swap(lines);
+    // The original single-player manifest keeps its own include order and wins
+    // over the other original scripts (multiplayer NET_*/INET* and the like).
+    if(uaFileExist("data:scripts/startup.scr"))read("data:scripts/startup.scr");
+    Engine::StringList originalLines;originalLines.swap(lines);
     std::function<void(const std::string &)> scan = [&](const std::string &dir) {
         std::vector<std::string> dirs,files;
         auto it=uaOpenDir(dir);FSMgr::iNode *node=nullptr;
@@ -169,6 +173,7 @@ bool DatabaseSession::LoadDefinitions(const NC_STACK_ypaworld &source)
     };
     scan("");
     // Active-manifest definitions win when other game modes reuse the same IDs.
+    lines.splice(lines.end(),originalLines);
     lines.splice(lines.end(),manifestLines);
     const auto previous=Common::Env.SetPrefix("rsrc","data:");
     // Named special prototypes use a forced ID in their gameplay loader.

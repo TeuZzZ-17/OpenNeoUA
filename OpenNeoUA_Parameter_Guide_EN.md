@@ -2244,7 +2244,7 @@ end
 OpenNeoUA uses .cfg files as the modern script/Game Config layout while retaining the original .scr entrypoints only where vanilla levels or data reference them.
 
 ------------------------------------------------------------------------------------------------------------------------
-- 🟢 `Data/Scripts/Startup.cfg` — Canonical OpenNeoUA script entrypoint. The engine prefers this file and it loads Buffs, Debuffs, Ground_Decals, Fields, SuperItems, Weapons, Buildings, Bruch and Vehicles. If it is absent, the engine falls back to the real vanilla Data/Scripts/Startup.scr.
+- 🟢 `Data/Scripts/Startup.cfg` — Canonical OpenNeoUA script entrypoint. The engine prefers this file and it loads Buffs, Debuffs, Ground_Decals, Fields, SuperItems, Weapons, Buildings, Bruch and Vehicles. If it is absent, the engine falls back to the real vanilla Data/Scripts/Startup.scr. The in-game Database also reads every other `.scr`/`.cfg` under Data, in this order (later definitions win): other loose scripts, then a vanilla Startup.scr include chain if that file exists, then Startup.cfg.
 ------------------------------------------------------------------------------------------------------------------------
 - 🟢 `Data/Scripts/Multiplayer.cfg` — Standard multiplayer Game Config. Loads Startup.cfg and directly contains the definitions/overrides formerly split across Net_bldg.scr, Net_robo.scr and Netrflak.scr.
 ------------------------------------------------------------------------------------------------------------------------
