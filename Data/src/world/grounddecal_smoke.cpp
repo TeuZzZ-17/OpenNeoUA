@@ -313,29 +313,37 @@ void NC_STACK_ypaworld::RenderGroundDecalSmoke(baseRender_msg *arg)
     const float drawLimit = GetEffectDrawDistance();
     const float fadeLength = (float)std::max(0, _normalFadeLength);
     const float fadeStart = std::max(0.0f, drawLimit - fadeLength);
+    const Common::Point scrSz = System::GetResolution();
 
     // Render a rise mesh facing the camera, with the puff's tint and opacity.
     const auto queueDisc = [&](GFX::TMesh *mesh, float meshUnit, const vec3d &worldPos,
                                float size, float red, float green, float blue, float alpha)
     {
         alpha = GroundDecalSmokeClampUnit(alpha);
-        if ( size <= 0.01f || alpha <= 0.0f )
+        if ( size <= 0.01f || alpha <= 0.004f )
             return;
 
         const vec3d viewPos = view->CalcSclRot.Transform(worldPos - view->CalcPos);
         const float distance = viewPos.length();
         if ( distance >= drawLimit )
             return;
+
+        if ( !GFX::Engine.IsViewSphereVisible(viewPos, size * 0.5f) )
+            return;
+        if ( GFX::Engine.ProjectedPixelSize(size, (float)viewPos.z, scrSz.y) < 1.5f )
+            return;
+
         alpha = GroundDecalSmokeClampUnit(alpha * World::ComputeSpatialFalloff(distance - fadeStart, fadeLength));
-        if ( alpha <= 0.0f )
+        if ( alpha <= 0.004f )
             return;
         mat4x4 transform(mat3x3::Scale(vec3d(size / meshUnit, size / meshUnit, 1.0f)));
         transform.m03 = viewPos.x;
         transform.m13 = viewPos.y;
         transform.m23 = viewPos.z;
 
+        const bool canBatch = mesh->Indixes.size() <= 192 && !(mesh->Mat.Flags & GFX::RFLAGS_DYNAMIC_TEXTURE);
         GFX::TRenderNode &render = GFX::Engine.AllocRenderNode();
-        render = GFX::TRenderNode(GFX::TRenderNode::TYPE_MESH);
+        render = GFX::TRenderNode(canBatch ? GFX::TRenderNode::TYPE_SMOKE_PUFF : GFX::TRenderNode::TYPE_MESH);
         render.Mesh = mesh;
         render.Tex = mesh->Mat.Tex;
         render.Flags = mesh->Mat.Flags | arg->flags | GFX::RFLAGS_DISABLE_ZWRITE | GFX::RFLAGS_ALPHABLEND;
@@ -345,7 +353,7 @@ void NC_STACK_ypaworld::RenderGroundDecalSmoke(baseRender_msg *arg)
                                         GroundDecalSmokeClampUnit(blue), alpha);
         render.Colorize = true;
         render.TForm = transform;
-        render.Distance = viewPos.length();
+        render.Distance = distance;
         render.TimeStamp = arg->globTime;
         render.FrameTime = arg->frameTime;
         render.FogStart = fadeStart;
@@ -397,8 +405,16 @@ void NC_STACK_ypaworld::RenderGroundDecalSmoke(baseRender_msg *arg)
             // Rising puffs climb well above the decal, so the visibility margin is
             // wider than the decal radius.
             const vec3d centerView = view->CalcSclRot.Transform(it->pos - view->CalcPos);
-            if ( centerView.length() <= drawLimit + it->radius * 4.0f )
+            const float centerDist = (float)centerView.length();
+            if ( centerDist <= drawLimit + it->radius * 4.0f )
             {
+                const float cullR = std::max(it->radius * 4.0f, 120.0f);
+                if ( !GFX::Engine.IsViewSphereVisible(centerView, cullR) )
+                {
+                    ++it;
+                    continue;
+                }
+
                 const World::TGroundDecalSmoke &params = it->params;
                 const float gain = params.intensity * 0.01f;
                 if ( params.mode == World::TGroundDecalSmoke::MODE_GROUND_PULSE )
@@ -447,7 +463,13 @@ void NC_STACK_ypaworld::RenderGroundDecalSmoke(baseRender_msg *arg)
                     it->cachedMeshUnit = ComputeModelUnitSize(model);
                 }
                 const float meshUnit = it->cachedMeshUnit > 0.0f ? it->cachedMeshUnit : 100.0f;
-                const int activeCount = GDS::EffectivePuffCount(*it);
+                int activeCount = GDS::EffectivePuffCount(*it);
+                if ( !it->isEntityEmitter && drawLimit > 0.0f && centerDist > drawLimit * 0.35f && activeCount > 2 )
+                {
+                    const float lodT = std::min(1.0f, (centerDist - drawLimit * 0.35f) / (drawLimit * 0.65f));
+                    const int minCount = std::max(2, activeCount / 4);
+                    activeCount = std::max(minCount, (int)std::lround((float)activeCount * (1.0f - 0.75f * lodT)));
+                }
                 GDS::Puff puff;
 
                 if ( !model->Meshes.empty() )

@@ -123,7 +123,7 @@ void NC_STACK_ypaworld::DebugDrawInfoOverlay()
     // Start below the HUD bars and the message log at the top-left (up to ~6 lines of
     // messages such as "Debug Info ON"), so the two never overlap. The block is kept
     // compact (10 lines) to still fit on the screen from there.
-    FontUA::set_ypos(&cmd, (int16_t)((_screenSize.y * 36) / 100));
+    FontUA::set_ypos(&cmd, (int16_t)((_screenSize.y * 20) / 100));
 
     const auto line = [&](uint8_t r, uint8_t g, uint8_t b, const std::string &text)
     {
@@ -146,6 +146,10 @@ void NC_STACK_ypaworld::DebugDrawInfoOverlay()
     else if ( measured < 60 ) { fr = 255; fg = 200; fb = 80;  }
     line(fr, fg, fb, fmt::sprintf("FPS: %d   avg %.1f   1%% low %.1f   frame %.2f ms (worst %.2f)",
                                   measured, avgFps, lowFps, stats.avgMs, stats.worstMs));
+    line(180, 220, 240, fmt::sprintf("CPU ms — AI/Sim: %.1f   Render: %.1f   UI: %.1f",
+                                     _profileVals[PFID_UPDATETIME] * 0.1f,
+                                     _profileVals[PFID_RENDERTIME] * 0.1f,
+                                     _profileVals[PFID_NEWGUITIME] * 0.1f));
 
     // --- Display and limiter
     const int hz = System::GetDisplayRefreshRate();

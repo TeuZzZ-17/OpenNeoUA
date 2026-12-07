@@ -679,10 +679,25 @@ void NC_STACK_ypaworld::RenderGroundDecals(baseRender_msg *arg)
         }
 
         const vec3d relative = it->pos - view->CalcPos;
-        const float distance = view->CalcSclRot.Transform(relative).length();
+        const vec3d viewPos = view->CalcSclRot.Transform(relative);
+        const float distance = (float)viewPos.length();
 
         if ( distance <= drawLimit + it->radius )
         {
+            const uint32_t regionVersion = TerrainCraterRegionVersion(it->pos, it->radius);
+            if ( it->movedVersion != regionVersion )
+            {
+                it->moved = TerrainCraterMoveNear(it->pos, it->radius);
+                it->movedVersion = regionVersion;
+            }
+
+            const float cullR = it->radius + std::max(it->moved, 12.0f);
+            if ( !GFX::Engine.IsViewSphereVisible(viewPos, cullR) )
+            {
+                ++it;
+                continue;
+            }
+
             const float fade = it->permanent
                 ? (it->fadeIn > 0
                    ? std::min(1.0f, (float)age / (float)it->fadeIn)
@@ -692,10 +707,10 @@ void NC_STACK_ypaworld::RenderGroundDecals(baseRender_msg *arg)
                                                (double)it->fadeIn,
                                                (double)it->fadeOut);
 
-            if ( it->movedVersion != _terrainCraters.version )
+            if ( it->tint.a * fade <= 0.004f )
             {
-                it->moved = TerrainCraterMoveNear(it->pos, it->radius);
-                it->movedVersion = _terrainCraters.version;
+                ++it;
+                continue;
             }
 
             GFX::TDecalDraw draw;

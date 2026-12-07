@@ -222,8 +222,10 @@ void NC_STACK_ypatank::HandleShapeUnitCollision(NC_STACK_ypabact *other, const v
     const bool reverse = fabs(_fly_dir_length) >= 0.1 ? _fly_dir_length < 0 : _thraction < 0;
     const double approach = toward.dot(reverse ? -forward : forward);
     if (approach < 0.82) return;
+    // Waiting only makes sense behind a vehicle that is driving away.
     const bool mustPass = _rotation.AxisZ().dot(other->_rotation.AxisZ()) < 0 ||
-                          other->_status == BACT_STATUS_IDLE || other->_waitCol_time > 0;
+                          other->_status == BACT_STATUS_IDLE || other->_waitCol_time > 0 ||
+                          fabs(other->_fly_dir_length) < 0.1;
     BeginUnitCollisionAvoidance(clp_acos(approach), toward.cross(forward) > 0, mustPass);
 }
 
@@ -809,4 +811,6 @@ void NC_STACK_ypatank::Renew()
     NC_STACK_ypabact::Renew();
 
     _tankWaitCount = 0;
+    _tankCraterStuckTime = 0;
+    _tankCraterAnchorPos = vec2d(0.0, 0.0);
 }

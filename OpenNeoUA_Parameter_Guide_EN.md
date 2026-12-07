@@ -711,7 +711,7 @@ Damage multipliers can distinguish newer/specialized model classes while preserv
 - 🟢 `add_energy_ufo = 1.0` — In modify_weapon, adds to energy_ufo. If undefined, starts from energy_flyer.
 - 🟢 `add_energy_car = 1.0` — In modify_weapon, adds to energy_car. If undefined, starts from energy_tank.
 - 🟢 `add_energy_gun = 1.0` — In modify_weapon, adds to energy_gun. If undefined, starts from generic vanilla 1.0.
-- 🟢 `delay_time_debuff_id = 12` — Debuff profile ID applied as soon as the projectile begins its delay_time on the struck target.
+- 🟢 `delay_time_debuff_id = 12` — Debuff profile ID applied as soon as the projectile begins its delay_time on the struck target. AI carriers stop targeting an enemy once active stacks plus assigned/in-flight allies reach the debuff's `stack_max` (at least 1).
 - 🟢 `push = 4` — Target push intensity 0-10. Standalone GUNs remain excluded; when an attached GUN is hit, push is transferred once to its valid parent and uses the parent's push_resistance.
 - 🟢 `recoil = 0.5` — Primary Weapon recoil, 0-10. Also works on artillery shots. On `model = gun` flaks the model slides back along its barrel axis without tilting or moving its collision. 0 or absent = off.
 - 🟢 `armor_penetration_targets = 2` — Number of units the Weapon may penetrate before stopping.
@@ -1407,6 +1407,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 - 🟢 `game.briefing_text_render = no` — Briefing unit presentation: yes = show text instead of the unit visual; no/0 or absent = render the available VP/BASE/3DS model.
 - 🟢 `game.spectator_mode = yes` — Enables spectator mode, starting without a faction and in free camera. The spectator vehicle is read from Data/Scripts/spectator_vehicle.cfg and should define a hidden, invulnerable UFO.
 - 🟢 `game.crash_diagnostics = yes` — yes enables persistent crash diagnostics from startup, independent of `game.new.debug` (restart required). no, absent or invalid = off. Each launch creates a session folder under `Data/Env/Diagnostics/`; see the note above.
+- 🟢 `game.pause_on_focus_loss = yes` — Pauses single-player gameplay automatically when the game window loses focus or is minimized. `yes` or absent = enabled; `no` lets matches keep running in the background.
 - 🟢 `game.play_as_other_factions = yes` — Also exposed in the game options. Allows other factions to be selected and played from the briefing screen.
 - 🟢 `game.cockpit_camera = no` — Enables OpenNeoUA cockpit camera mode in gameplay. yes = enabled; no or absent = disabled.
 

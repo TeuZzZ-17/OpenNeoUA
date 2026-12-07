@@ -256,6 +256,7 @@ Common::Ini::Key IniConf::NetVersionCheck("net.versioncheck", Common::Ini::KT_BO
 Common::Ini::Key IniConf::GameDebug("game.debug", Common::Ini::KT_BOOL);
 Common::Ini::Key IniConf::GameNewDebug("game.new.debug", Common::Ini::KT_BOOL, false);
 Common::Ini::Key IniConf::GameCrashDiagnostics("game.crash_diagnostics", Common::Ini::KT_BOOL, false);
+Common::Ini::Key IniConf::GamePauseOnFocusLoss("game.pause_on_focus_loss", Common::Ini::KT_BOOL, true);
 // OpenNeoUA custom: optionally replace the original briefing model preview with text.
 // Missing parameter keeps the original Urban Assault model preview.
 Common::Ini::Key IniConf::GameBriefingTextRender("game.briefing_text_render", Common::Ini::KT_BOOL, false);
@@ -699,6 +700,7 @@ void IniConf::Init()
         , &GameDebug
         , &GameNewDebug
         , &GameCrashDiagnostics
+        , &GamePauseOnFocusLoss
         , &GameBriefingTextRender
         , &GameCockpitCamera
 

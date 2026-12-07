@@ -279,7 +279,8 @@ struct TRenderNode
     enum
     {
         TYPE_MESH,
-        TYPE_PARTICLE
+        TYPE_PARTICLE,
+        TYPE_SMOKE_PUFF
     };
 
     uint8_t Type = TYPE_MESH;
@@ -833,6 +834,35 @@ public:
     float GetProjectionNear() const { return _frustumNear; };
     float GetProjectionFar() const { return _frustumFar; };
 
+    bool HasValidFrustum() const
+    {
+        return std::fabs(_frustum.m00) > 1e-4f && std::fabs(_frustum.m11) > 1e-4f;
+    }
+
+    bool IsViewSphereVisible(const vec3d &viewPos, float radius) const
+    {
+        if (!HasValidFrustum())
+            return true;
+        if (viewPos.z + radius <= _frustumNear)
+            return false;
+        const float absM00 = std::fabs(_frustum.m00);
+        const float absM11 = std::fabs(_frustum.m11);
+        const float rX = radius * std::sqrt(absM00 * absM00 + 1.0f);
+        if (std::fabs(viewPos.x) * absM00 > viewPos.z + rX)
+            return false;
+        const float rY = radius * std::sqrt(absM11 * absM11 + 1.0f);
+        if (std::fabs(viewPos.y) * absM11 > viewPos.z + rY)
+            return false;
+        return true;
+    }
+
+    float ProjectedPixelSize(float worldSize, float viewZ, int screenHeight) const
+    {
+        if (!HasValidFrustum() || screenHeight <= 0)
+            return worldSize;
+        return (worldSize / std::max(viewZ, _frustumNear)) * std::fabs(_frustum.m11) * (float)screenHeight * 0.5f;
+    }
+
 protected:
     void initPolyEngine();
 
@@ -946,6 +976,9 @@ public:
     std::vector<TRenderNode *> _renderZeroTracyList;
     std::vector<TRenderNode *> _renderLumaTracyList;
     std::vector<TDecalDraw> _renderDecalList;
+    std::vector<TVertex> _smokeBatchVerts;
+
+    void RenderSmokePuffBatch(TRenderNode *const *nodes, size_t count);
 
     Common::CacheStorage<TRenderNode> _renderNodesCache;
 

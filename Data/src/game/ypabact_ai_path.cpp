@@ -461,6 +461,19 @@ size_t NC_STACK_ypabact::TargetAssess(bact_arg110 *arg)
 
         if ( enemy )
         {
+            if ( isSecTgt && !_world->_isNetGame )
+            {
+                int32_t delayProfile = -1;
+                int delayMax = 0;
+                bool allowRobo = false;
+                if ( ypabact_GetDelayDebuffRule(this, &delayProfile, &delayMax, &allowRobo) )
+                {
+                    if ( (enemy->_bact_type == BACT_TYPES_ROBO && !allowRobo) ||
+                         ypabact_CountDelayDebuffLoad(this, enemy, delayProfile) >= delayMax )
+                        return TA_CANCEL;
+                }
+            }
+
             if ( enemy->_owner != _owner && enemy->IsIgnoredByAI() )
                 return TA_CANCEL;
 
@@ -586,12 +599,15 @@ size_t NC_STACK_ypabact::TargetAssess(bact_arg110 *arg)
         int cellEnergy = pCell->GetEnergy();
 
         float cellDistance = (_position.XZ() - cellPos).length();
+        const float arriveDist = (pCell->PurposeType == cellArea::PT_POWERSTATION ||
+                                  (pCell->SectorType == 1 && cellEnergy > 0))
+                                 ? 560.0f : 300.0f;
 
         if ( _aggr >= 100 )
         {
-            if ( cellEnergy <= 0 && pCell->owner == _owner )
+            if ( pCell->owner == _owner )
             {
-                if ( cellDistance < 300.0 )
+                if ( cellDistance < arriveDist )
                     return TA_IGNORE;
 
                 return TA_MOVE;
@@ -600,7 +616,7 @@ size_t NC_STACK_ypabact::TargetAssess(bact_arg110 *arg)
             return TA_FIGHT;
         }
 
-        if ( cellDistance >= 300.0 )
+        if ( cellDistance >= arriveDist )
         {
             if ( _owner != pCell->owner )
             {

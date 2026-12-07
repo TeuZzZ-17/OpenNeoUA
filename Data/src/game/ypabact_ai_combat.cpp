@@ -916,7 +916,9 @@ void NC_STACK_ypabact::StuckFree(update_msg *arg)
             if ( _oflags & BACT_OFLAG_BACTCOLL )
                 _bflags |= BACT_OFLAG_BACTCOLL;
 
-            if ( _clock - _brkfr_time2 > 6000 )
+            // The vanilla unstuck hop teleports 20 units back through other units.
+            // With a collision shape the solver and the avoidance AI free the vehicle.
+            if ( _clock - _brkfr_time2 > 6000 && !HasCollisionShape() )
             {
                 if ( (_bact_type == BACT_TYPES_TANK || _bact_type == BACT_TYPES_CAR) &&
                      (!(_status_flg & BACT_STFLAG_ATTACK) || !(_status_flg & BACT_STFLAG_FIRE)) )

@@ -227,6 +227,7 @@ public:
     static Common::Ini::Key GameDebug;
     static Common::Ini::Key GameNewDebug;
     static Common::Ini::Key GameCrashDiagnostics;
+    static Common::Ini::Key GamePauseOnFocusLoss;
     static Common::Ini::Key GameBriefingTextRender;
     static Common::Ini::Key GameCockpitCamera;
     static bool IsGameNewDebugEnabled();

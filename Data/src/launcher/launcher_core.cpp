@@ -105,6 +105,8 @@ const ManagedKey kKeys[] = {
      [](const QuickSettings &s) { return std::string(YesNo(s.debugControls)); }},
     {"game.crash_diagnostics", [](QuickSettings &s, const std::string &v) { ParseBool(v, &s.crashDiagnostics); },
      [](const QuickSettings &s) { return std::string(YesNo(s.crashDiagnostics)); }},
+    {"game.pause_on_focus_loss", [](QuickSettings &s, const std::string &v) { ParseBool(v, &s.pauseOnFocusLoss); },
+     [](const QuickSettings &s) { return std::string(YesNo(s.pauseOnFocusLoss)); }},
 };
 
 const ManagedKey *FindKey(const std::string &lowerName)

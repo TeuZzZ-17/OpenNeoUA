@@ -46,6 +46,7 @@ enum ControlId
     ID_BRIEFINGTEXT_CHK = 1022,
     ID_DEBUGCONTROLS_CHK = 1023,
     ID_CRASHDIAG_CHK = 1024,
+    ID_PAUSEONFOCUSLOSS_CHK = 1025,
     ID_PLAY_BTN = 1031,
     ID_STUDIO_BTN = 1032,
     ID_VERSION_LABEL = 1033,
@@ -322,6 +323,7 @@ struct WindowState
     HWND briefingTextChk = nullptr;
     HWND debugControlsChk = nullptr;
     HWND crashDiagChk = nullptr;
+    HWND pauseOnFocusLossChk = nullptr;
     HWND playBtn = nullptr;
 
     int S(int px) const { return MulDiv(px, dpi, 96); }
@@ -400,6 +402,7 @@ void RefreshFromDataDir(WindowState &st)
     SetChecked(st.briefingTextChk, qs.briefingTextRender);
     SetChecked(st.debugControlsChk, qs.debugControls);
     SetChecked(st.crashDiagChk, qs.crashDiagnostics);
+    SetChecked(st.pauseOnFocusLossChk, qs.pauseOnFocusLoss);
 
     InvalidateRect(st.statusLabel, nullptr, TRUE);
 }
@@ -415,6 +418,7 @@ QuickSettings ReadUiSettings(const WindowState &st)
     qs.briefingTextRender = IsChecked(st.briefingTextChk);
     qs.debugControls = IsChecked(st.debugControlsChk);
     qs.crashDiagnostics = IsChecked(st.crashDiagChk);
+    qs.pauseOnFocusLoss = IsChecked(st.pauseOnFocusLossChk);
     return ClampSettings(qs);
 }
 
@@ -544,6 +548,7 @@ void CreateControls(HWND hwnd, WindowState &st, HINSTANCE hInst)
 
     st.allFactionsChk = makeChk(L"Play All Factions", 356, 290, 280, 22, ID_ALLFACTIONS_CHK);
     st.debugControlsChk = makeChk(L"Debug Controls (F1-F12)", 356, 318, 280, 22, ID_DEBUGCONTROLS_CHK);
+    st.pauseOnFocusLossChk = makeChk(L"Pause on Focus Loss", 356, 346, 280, 22, ID_PAUSEONFOCUSLOSS_CHK);
 
     // Footer actions
     st.playBtn = makeBtn(L"Play OpenNeoUA", 24, 396, 290, 44, ID_PLAY_BTN, st.boldUiFont);
@@ -820,7 +825,7 @@ LRESULT CALLBACK LauncherWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         // Quick settings save themselves: on every click or pick, and for Max FPS
         // when the field loses focus (no half-typed numbers on disk).
         const bool settingChanged =
-            (id >= ID_WINDOWED_CHK && id <= ID_CRASHDIAG_CHK && code == BN_CLICKED) ||
+            (id >= ID_WINDOWED_CHK && id <= ID_PAUSEONFOCUSLOSS_CHK && code == BN_CLICKED) ||
             (id == ID_VSYNC_COMBO && code == CBN_SELCHANGE) ||
             (id == ID_MAXFPS_EDIT && code == EN_KILLFOCUS);
         if (settingChanged)

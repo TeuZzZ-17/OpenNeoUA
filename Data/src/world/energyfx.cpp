@@ -427,7 +427,8 @@ void NC_STACK_ypaworld::RenderProceduralEnergyFX(baseRender_msg *arg)
         const vec3d viewPos = view->CalcSclRot.Transform(worldPos - view->CalcPos);
         const float distance = viewPos.length();
 
-        if ( distance <= GetEffectDrawDistance() + it->size )
+        if ( distance <= GetEffectDrawDistance() + it->size &&
+             GFX::Engine.IsViewSphereVisible(viewPos, std::max(it->size, 40.0f)) )
         {
             const float fade = World::ComputeVPFadeEnvelope((double)age,
                                                              (double)it->duration,

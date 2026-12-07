@@ -3007,6 +3007,8 @@ public:
     size_t TerrainCraterCount() const { return _terrainCraters.craters.size(); }
     bool TerrainCraterRestHit(const ypaworld_arg136 &hit, vec3d *pos, vec3d *normal);
     float TerrainCraterMoveNear(const vec3d &centre, float reach) const;
+    uint32_t TerrainCraterRegionVersion(const vec3d &centre, float reach) const;
+    float TerrainCraterDepthAt(double x, double z) const;
     void RenderWeaponTracerSegment(baseRender_msg *arg, const vec3d &start,
                                    const vec3d &end,
                                    const World::TWeaponTracerConfig &config,

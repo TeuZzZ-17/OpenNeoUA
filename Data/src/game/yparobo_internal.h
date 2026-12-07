@@ -47,6 +47,7 @@ bool yparobo_IsActiveProducedVehicle(NC_STACK_ypabact *unit);
 int yparobo_CountActiveProducedVehicleRecursive(NC_STACK_ypabact *unit, int owner, int vehicleId, std::unordered_set<NC_STACK_ypabact *> &visited);
 int yparobo_CountActiveProducedVehicle(NC_STACK_ypaworld *world, int owner, int vehicleId);
 NC_STACK_ypabact *yparobo_TryCreateGenesisUnit(NC_STACK_yparobo *robo, ypaworld_arg146 *arg);
+vec3d yparobo_FindClearDockSpawnPos(NC_STACK_yparobo *robo, int vehicleId, const vec3d &dockPos);
 int yparobo_GetVehicleProductionCost(NC_STACK_ypaworld *world, int vehicleId);
 int yparobo_GetUnitProductionCost(NC_STACK_ypabact *unit);
 void yparobo_AdvanceMimicProductionCost(NC_STACK_ypaworld *world, int vehicleId);

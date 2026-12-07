@@ -58,6 +58,7 @@ struct QuickSettings
     bool briefingTextRender = false;  // game.briefing_text_render
     bool debugControls = true;        // game.new.debug
     bool crashDiagnostics = false;    // game.crash_diagnostics
+    bool pauseOnFocusLoss = true;     // game.pause_on_focus_loss
 };
 
 // Brings every value inside its allowed range.

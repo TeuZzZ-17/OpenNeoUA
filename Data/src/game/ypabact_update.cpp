@@ -180,7 +180,8 @@ void NC_STACK_ypabact::Update(update_msg *arg)
     }
 
     const vec3d genesisStartPosition = _position;
-    ResolveShapeMovement(_position, _rotation);
+    if ( _status == BACT_STATUS_CREATE )
+        ResolveShapeMovement(_position, _rotation);
     const vec3d shapeOldPosition = _position;
     const mat3x3 shapeOldRotation = _rotation;
     UpdateActiveDebuff(arg);
@@ -431,13 +432,35 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
     if ( IsInvisibleUnrevealed() )
         return;
 
-    // Nothing is drawn beyond the visible-world sphere (performance): the unit's logic keeps
-    // running elsewhere, only its visual body is skipped.
+    // Nothing is drawn beyond the visible-world sphere or outside the camera frustum
+    // (performance): gameplay/combat/AI/physics keep running elsewhere, only the visual
+    // body is skipped (except sun-shadow casters within gfx.shadow_distance).
+    bool frustumShadowOnly = false;
     if ( _world )
     {
         TF::TForm3D *view = TF::Engine.GetViewPoint();
-        if ( view && (_position - view->CalcPos).length() - _radius > _world->GetEffectDrawDistance() )
-            return;
+        if ( view )
+        {
+            const vec3d viewPos = view->CalcSclRot.Transform(_position - view->CalcPos);
+            const float distance = (float)viewPos.length();
+            if ( distance - _radius > _world->GetEffectDrawDistance() )
+                return;
+
+            if ( this != _world->_viewerBact && !(_oflags & BACT_OFLAG_VIEWER) )
+            {
+                const float maxScale = (float)std::max(1.0, std::max(_vp_scale.x, std::max(_vp_scale.y, _vp_scale.z)));
+                float cullRadius = std::max(std::max(_radius, 1.0f) * maxScale * 1.6f, 120.0f);
+                if ( _bact_type == BACT_TYPES_ROBO )
+                    cullRadius = std::max(cullRadius, 450.0f);
+                if ( !GFX::Engine.IsViewSphereVisible(viewPos, cullRadius) )
+                {
+                    const float shadowDist = (float)System::IniConf::GfxShadowDistance.Get<int32_t>();
+                    if ( shadowDist <= 0.0f || distance - cullRadius > shadowDist )
+                        return;
+                    frustumShadowOnly = true;
+                }
+            }
+        }
     }
 
     auto *worldRender=arg;
@@ -583,9 +606,9 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
     {
         if ( !(_status_flg & BACT_STFLAG_NORENDER) )
         {
-            const bool showBody = !IsCockpitCameraSilhouetteHidden() &&
+            const bool showBody = !frustumShadowOnly && !IsCockpitCameraSilhouetteHidden() &&
                 (!(_oflags & BACT_OFLAG_VIEWER) || (_oflags & BACT_OFLAG_ALWAYSREND) || ShouldRenderCockpitCameraBody());
-            const bool shadowOnlyBody = !showBody && System::IniConf::GfxShadowDistance.Get<int32_t>() > 0;
+            const bool shadowOnlyBody = frustumShadowOnly || (!showBody && System::IniConf::GfxShadowDistance.Get<int32_t>() > 0);
             if ( showBody || shadowOnlyBody )
             {
                 body->Bas->TForm().Pos = _tForm.Pos;
@@ -655,6 +678,7 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
         }
     }
 
+    if ( !frustumShadowOnly )
     for (int i = 0; i < 3; i++)
     {
         extra_vproto *bd = &_vp_extra[i];

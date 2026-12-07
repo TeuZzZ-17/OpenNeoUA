@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <tuple>
+#include <unordered_map>
 #include <vector>
 
 #include "terraincrater_core.h"
@@ -76,6 +77,14 @@ struct State
 
     // Goes up whenever a crater or dent comes or goes.
     uint32_t version = 0;
+
+    struct CellBucket
+    {
+        std::vector<uint32_t> indices;
+        uint32_t version = 0;
+    };
+    std::unordered_map<int64_t, CellBucket> spatialGrid;
+    uint32_t spatialEpoch = 1;
 
     // The models standing on each sector when its copies were last checked
     // (see RefreshTerrainCraterFootprints).

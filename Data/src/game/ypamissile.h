@@ -271,6 +271,7 @@ protected:
     //Data
 public:
     static constexpr const char * __ClassName = "ypamissile.class";
+    bool IsCountingDelay() const { return (_mislFlags & FLAG_MISL_COUNTDELAY) != 0; }
 
 protected:
     int _mislType = 0;

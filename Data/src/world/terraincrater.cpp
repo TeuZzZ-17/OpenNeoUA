@@ -90,13 +90,93 @@ bool Reaches(const Cr::Shape &shape, double centreX, double centreZ, double half
 }
 
 // Craters that can change something inside a square.
-std::vector<Cr::Shape> Nearby(const std::vector<Cr::Shape> &craters, double centreX,
+constexpr double CRATER_GRID_CELL = 1200.0;
+
+int CraterCellCoord(double value)
+{
+    return (int)std::floor(value / CRATER_GRID_CELL);
+}
+
+int64_t CraterCellKey(int cx, int cz)
+{
+    return ((int64_t)cx << 32) | (uint32_t)cz;
+}
+
+void IndexCraterShape(World::Crater::State &state, uint32_t idx)
+{
+    const Cr::Shape &shape = state.craters[idx];
+    const double reach = Cr::Reach(shape);
+    const int cx0 = CraterCellCoord(shape.x - reach);
+    const int cx1 = CraterCellCoord(shape.x + reach);
+    const int cz0 = CraterCellCoord(shape.z - reach);
+    const int cz1 = CraterCellCoord(shape.z + reach);
+    for (int cz = cz0; cz <= cz1; ++cz)
+    {
+        for (int cx = cx0; cx <= cx1; ++cx)
+        {
+            World::Crater::State::CellBucket &bucket = state.spatialGrid[CraterCellKey(cx, cz)];
+            bucket.indices.push_back(idx);
+            bucket.version++;
+        }
+    }
+}
+
+void RebuildCraterGrid(World::Crater::State &state)
+{
+    state.spatialGrid.clear();
+    state.spatialEpoch++;
+    for (size_t i = 0; i < state.craters.size(); ++i)
+        IndexCraterShape(state, (uint32_t)i);
+}
+
+std::vector<Cr::Shape> Nearby(const World::Crater::State &state, double centreX,
                               double centreZ, double halfX, double halfZ)
 {
     std::vector<Cr::Shape> out;
-    for (const Cr::Shape &shape : craters)
+    if ( state.craters.empty() || state.spatialGrid.empty() )
+        return out;
+
+    const int cx0 = CraterCellCoord(centreX - halfX);
+    const int cx1 = CraterCellCoord(centreX + halfX);
+    const int cz0 = CraterCellCoord(centreZ - halfZ);
+    const int cz1 = CraterCellCoord(centreZ + halfZ);
+
+    if ( cx0 == cx1 && cz0 == cz1 )
+    {
+        auto it = state.spatialGrid.find(CraterCellKey(cx0, cz0));
+        if ( it != state.spatialGrid.end() )
+        {
+            for (uint32_t idx : it->second.indices)
+            {
+                const Cr::Shape &shape = state.craters[idx];
+                if ( Reaches(shape, centreX, centreZ, halfX, halfZ) )
+                    out.push_back(shape);
+            }
+        }
+        return out;
+    }
+
+    std::vector<uint32_t> candidates;
+    for (int cz = cz0; cz <= cz1; ++cz)
+    {
+        for (int cx = cx0; cx <= cx1; ++cx)
+        {
+            auto it = state.spatialGrid.find(CraterCellKey(cx, cz));
+            if ( it != state.spatialGrid.end() )
+                candidates.insert(candidates.end(), it->second.indices.begin(), it->second.indices.end());
+        }
+    }
+    if ( candidates.empty() )
+        return out;
+
+    std::sort(candidates.begin(), candidates.end());
+    candidates.erase(std::unique(candidates.begin(), candidates.end()), candidates.end());
+    for (uint32_t idx : candidates)
+    {
+        const Cr::Shape &shape = state.craters[idx];
         if ( Reaches(shape, centreX, centreZ, halfX, halfZ) )
             out.push_back(shape);
+    }
     return out;
 }
 
@@ -444,14 +524,20 @@ void NC_STACK_ypaworld::AddTerrainCrater(const World::Crater::Shape &shape)
         return;
 
     // The oldest crater goes first; what it reached is rebuilt without it.
+    bool erased = false;
     while ( (int)_terrainCraters.craters.size() >= limit )
     {
         const World::Crater::Shape oldest = _terrainCraters.craters.front();
         _terrainCraters.craters.erase(_terrainCraters.craters.begin());
         RetireTerrainCraterCopies(oldest);
+        erased = true;
     }
 
     _terrainCraters.craters.push_back(shape);
+    if ( erased )
+        RebuildCraterGrid(_terrainCraters);
+    else
+        IndexCraterShape(_terrainCraters, (uint32_t)(_terrainCraters.craters.size() - 1));
     RetireTerrainCraterCopies(shape);
 }
 
@@ -459,6 +545,7 @@ void NC_STACK_ypaworld::ClearTerrainCratersInCell(const Common::Point &cellId)
 {
     const vec2d centre = World::SectorIDToCenterPos2(cellId);
     std::vector<World::Crater::Shape> &craters = _terrainCraters.craters;
+    bool removedAny = false;
     for (size_t i = 0; i < craters.size(); )
     {
         const World::Crater::Shape shape = craters[i];
@@ -466,10 +553,13 @@ void NC_STACK_ypaworld::ClearTerrainCratersInCell(const Common::Point &cellId)
         {
             craters.erase(craters.begin() + i);
             RetireTerrainCraterCopies(shape);
+            removedAny = true;
         }
         else
             ++i;
     }
+    if ( removedAny )
+        RebuildCraterGrid(_terrainCraters);
 }
 
 void NC_STACK_ypaworld::ClearBuildingDents(const Common::Point &cellId, int slot)
@@ -482,7 +572,11 @@ void NC_STACK_ypaworld::ClearBuildingDents(const Common::Point &cellId, int slot
         RetireTerrainCraterCopies(shape);
         return true;
     });
-    craters.erase(removed, craters.end());
+    if ( removed != craters.end() )
+    {
+        craters.erase(removed, craters.end());
+        RebuildCraterGrid(_terrainCraters);
+    }
 }
 
 void NC_STACK_ypaworld::ClearTerrainCraters()
@@ -492,6 +586,8 @@ void NC_STACK_ypaworld::ClearTerrainCraters()
         RetireTerrainCraterCopies(shape);
 
     _terrainCraters.craters.clear();
+    _terrainCraters.spatialGrid.clear();
+    _terrainCraters.spatialEpoch++;
     _terrainCraters.pieces.clear();
     _terrainCraters.collision.clear();
     _terrainCraters.retiredPieces.clear();
@@ -686,13 +782,78 @@ bool NC_STACK_ypaworld::TerrainCraterRestHit(const ypaworld_arg136 &hit, vec3d *
 // (0 = none there): the decal passes this to its screen rectangle.
 float NC_STACK_ypaworld::TerrainCraterMoveNear(const vec3d &centre, float reach) const
 {
+    if ( _terrainCraters.craters.empty() || _terrainCraters.spatialGrid.empty() )
+        return 0.0f;
+
     double largest = 0.0;
-    for (const Cr::Shape &shape : _terrainCraters.craters)
-        if ( Cr::ShapeReachesBox(shape, centre.x - reach, centre.y - reach, centre.z - reach,
-                                 centre.x + reach, centre.y + reach, centre.z + reach) )
-            // Overlap limit of SampleAt, with the dent folds.
-            largest = std::max(largest, shape.depth * 1.75 * (1.0 + Cr::CRUMPLE));
+    const int cx0 = CraterCellCoord(centre.x - reach);
+    const int cx1 = CraterCellCoord(centre.x + reach);
+    const int cz0 = CraterCellCoord(centre.z - reach);
+    const int cz1 = CraterCellCoord(centre.z + reach);
+    for (int cz = cz0; cz <= cz1; ++cz)
+    {
+        for (int cx = cx0; cx <= cx1; ++cx)
+        {
+            auto it = _terrainCraters.spatialGrid.find(CraterCellKey(cx, cz));
+            if ( it == _terrainCraters.spatialGrid.end() )
+                continue;
+            for (uint32_t idx : it->second.indices)
+            {
+                const Cr::Shape &shape = _terrainCraters.craters[idx];
+                if ( Cr::ShapeReachesBox(shape, centre.x - reach, centre.y - reach, centre.z - reach,
+                                         centre.x + reach, centre.y + reach, centre.z + reach) )
+                    // Overlap limit of SampleAt, with the dent folds.
+                    largest = std::max(largest, shape.depth * 1.75 * (1.0 + Cr::CRUMPLE));
+            }
+        }
+    }
     return (float)largest;
+}
+
+uint32_t NC_STACK_ypaworld::TerrainCraterRegionVersion(const vec3d &centre, float reach) const
+{
+    if ( _terrainCraters.craters.empty() )
+        return 0;
+
+    uint32_t hash = _terrainCraters.spatialEpoch * 0x9e3779b1u;
+    const int cx0 = CraterCellCoord(centre.x - reach);
+    const int cx1 = CraterCellCoord(centre.x + reach);
+    const int cz0 = CraterCellCoord(centre.z - reach);
+    const int cz1 = CraterCellCoord(centre.z + reach);
+    for (int cz = cz0; cz <= cz1; ++cz)
+    {
+        for (int cx = cx0; cx <= cx1; ++cx)
+        {
+            auto it = _terrainCraters.spatialGrid.find(CraterCellKey(cx, cz));
+            if ( it != _terrainCraters.spatialGrid.end() )
+                hash = Mix(hash, it->second.version + 1u);
+        }
+    }
+    if ( hash == 0xffffffffu )
+        hash = 0xfffffffeu;
+    return hash;
+}
+
+float NC_STACK_ypaworld::TerrainCraterDepthAt(double x, double z) const
+{
+    if ( _terrainCraters.craters.empty() || _terrainCraters.spatialGrid.empty() )
+        return 0.0f;
+
+    auto it = _terrainCraters.spatialGrid.find(CraterCellKey(CraterCellCoord(x), CraterCellCoord(z)));
+    if ( it == _terrainCraters.spatialGrid.end() )
+        return 0.0f;
+
+    std::vector<Cr::Shape> local;
+    for (uint32_t idx : it->second.indices)
+    {
+        const Cr::Shape &shape = _terrainCraters.craters[idx];
+        if ( shape.kind == Cr::Shape::GROUND && Reaches(shape, x, z, 0.0, 0.0) )
+            local.push_back(shape);
+    }
+    if ( local.empty() )
+        return 0.0f;
+
+    return std::max(0.0f, (float)Cr::SampleAt(local, x, z, 0.0).OffsetY());
 }
 
 std::list<GFX::TMesh> *NC_STACK_ypaworld::TerrainCraterPieceMeshes(const cellArea &cell, int bldX,
@@ -731,7 +892,7 @@ std::list<GFX::TMesh> *NC_STACK_ypaworld::TerrainCraterPieceMeshes(const cellAre
 
     const Cr::DeformationLimits limits = TerrainCraterLimits(position);
     const double half = single ? SINGLE_HALF : PIECE_HALF;
-    const std::vector<Cr::Shape> nearby = Nearby(state.craters, position.x, position.z, half, half);
+    const std::vector<Cr::Shape> nearby = Nearby(state, position.x, position.z, half, half);
     if ( !nearby.empty() )
     {
         bool changed = false;
@@ -774,7 +935,7 @@ void NC_STACK_ypaworld::ApplyTerrainCratersToFiller(TCellFillerCh *filler)
     const vec3d origin = filler->Transform.Pos;
     const Cr::DeformationLimits limits = TerrainCraterLimits(origin);
     const std::vector<Cr::Shape> nearby =
-        Nearby(_terrainCraters.craters, origin.x, origin.z, SEAM_HALF, SEAM_HALF);
+        Nearby(_terrainCraters, origin.x, origin.z, SEAM_HALF, SEAM_HALF);
     if ( nearby.empty() )
         return;
 
@@ -861,7 +1022,7 @@ void NC_STACK_ypaworld::ApplyTerrainCraterCollision(TSectorCollision &location)
         const Cr::DeformationLimits limits = TerrainCraterLimits(location.pos);
         entry.reset(new World::Crater::CollisionCopy());
         const std::vector<Cr::Shape> nearby =
-            Nearby(_terrainCraters.craters, location.pos.x, location.pos.z, SINGLE_HALF, SINGLE_HALF);
+            Nearby(_terrainCraters, location.pos.x, location.pos.z, SINGLE_HALF, SINGLE_HALF);
 
         if ( !nearby.empty() )
         {

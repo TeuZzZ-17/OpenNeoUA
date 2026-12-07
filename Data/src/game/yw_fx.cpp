@@ -10,6 +10,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <unordered_map>
 #include "common/env.h"
 #include "common/includes.h"
 #include "game/yw_internal.h"
@@ -612,6 +613,43 @@ bool yw_HasTransientVPRotation(const vec3d &rotation)
 
 void yw_RenderTransientVPs(NC_STACK_ypaworld *world, std::list<NC_STACK_ypaworld::TTransientVP> *effects, baseRender_msg *arg)
 {
+    bool anyFollowOwner = false;
+    for (const auto &fx : *effects)
+    {
+        if ( fx.followOwner )
+        {
+            anyFollowOwner = true;
+            break;
+        }
+    }
+
+    std::unordered_map<int32_t, NC_STACK_ypabact *> liveByGid;
+    if ( anyFollowOwner && world )
+    {
+        std::function<void(World::MissileList &)> collectMissiles;
+        std::function<void(World::RefBactList &)> collectBacts = [&](World::RefBactList &list)
+        {
+            for (NC_STACK_ypabact *unit : list)
+            {
+                if ( unit->_gid > 0 && !unit->_kidRef.IsListType(World::BLIST_CACHE) && unit->_status != BACT_STATUS_DEAD )
+                    liveByGid.emplace(unit->_gid, unit);
+                collectBacts(unit->_kidList);
+                collectMissiles(unit->_missiles_list);
+            }
+        };
+        collectMissiles = [&](World::MissileList &list)
+        {
+            for (NC_STACK_ypamissile *missile : list)
+            {
+                if ( missile->_gid > 0 && !missile->_kidRef.IsListType(World::BLIST_CACHE) && missile->_status != BACT_STATUS_DEAD )
+                    liveByGid.emplace(missile->_gid, missile);
+                collectBacts(missile->_kidList);
+                collectMissiles(missile->_missiles_list);
+            }
+        };
+        collectBacts(world->_unitsList);
+    }
+
     auto *worldRender=arg;
     for (auto it = effects->begin(); it != effects->end();)
     {
@@ -629,7 +667,8 @@ void yw_RenderTransientVPs(NC_STACK_ypaworld *world, std::list<NC_STACK_ypaworld
 
         if ( it->followOwner )
         {
-            NC_STACK_ypabact *owner = yw_FindLiveBactByGidInList(world->_unitsList, it->followOwnerGid);
+            auto foundOwner = liveByGid.find(it->followOwnerGid);
+            NC_STACK_ypabact *owner = (foundOwner != liveByGid.end()) ? foundOwner->second : nullptr;
 
             if ( !owner )
             {
@@ -863,7 +902,21 @@ void yw_RenderTransientVPs(NC_STACK_ypaworld *world, std::list<NC_STACK_ypaworld
         arg->colorizeTint = it->tint.ColorizesRGB();
 
         if ( distanceFade > 0.0f )
-            it->vp->Bas->Render(arg, it->vp.get());
+        {
+            bool visible = true;
+            if ( !arg->particleSystem )
+            {
+                if ( TF::TForm3D *view = TF::Engine.GetViewPoint() )
+                {
+                    const vec3d viewPos = view->CalcSclRot.Transform(it->pos - view->CalcPos);
+                    const float maxAxis = (float)std::max(1.0, std::max(renderScale.x, std::max(renderScale.y, renderScale.z)));
+                    const float cullRadius = std::max(120.0f, 100.0f * maxAxis);
+                    visible = GFX::Engine.IsViewSphereVisible(viewPos, cullRadius);
+                }
+            }
+            if ( visible )
+                it->vp->Bas->Render(arg, it->vp.get());
+        }
         worldRender->adeCount=arg->adeCount;
 
         arg->tint = oldTint;

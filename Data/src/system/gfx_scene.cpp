@@ -440,8 +440,142 @@ void GFXEngine::RenderingMesh(TRenderNode *nod)
 
 void GFXEngine::RenderNode(TRenderNode *node)
 {
-    if (node && (node->Type == TRenderNode::TYPE_MESH || node->Type == TRenderNode::TYPE_PARTICLE))
+    if (node && (node->Type == TRenderNode::TYPE_MESH ||
+                 node->Type == TRenderNode::TYPE_PARTICLE ||
+                 node->Type == TRenderNode::TYPE_SMOKE_PUFF))
         RenderingMesh(node);
+}
+
+void GFXEngine::RenderSmokePuffBatch(TRenderNode *const *nodes, size_t count)
+{
+    if (!_sceneBeginned || !nodes || count == 0)
+        return;
+
+    TRenderNode *first = nodes[0];
+    if (!first || !first->Mesh)
+        return;
+
+    uint32_t flags = first->Flags;
+
+    _states.Shaded = false;
+    _states.SrcBlend = GPU::Blend::One;
+    _states.DstBlend = GPU::Blend::Zero;
+    _states.AlphaBlend = false;
+    _states.Zwrite = true;
+    _states.Tex = 0;
+    _states.LinearFilter = (_filter != 0);
+    _states.Fog = false;
+    _states.AlphaTest = false;
+    _states.AFog = false;
+    _states.Prog = _stdShaderProg;
+
+    if ((flags & RFLAGS_TEXTURED) && first->Tex)
+        _states.Tex = first->Tex->hwTex;
+
+    if (flags & RFLAGS_SHADED)
+        _states.Shaded = true;
+
+    if (flags & RFLAGS_LUMTRACY)
+    {
+        if (!_zbuf_when_tracy)
+            _states.Zwrite = false;
+        if (can_destblend)
+        {
+            _states.AlphaBlend = true;
+            _states.SrcBlend = GPU::Blend::One;
+            _states.DstBlend = GPU::Blend::One;
+            _states.Shaded = false;
+        }
+        else if (can_srcblend || can_stippling)
+        {
+            _states.AlphaBlend = true;
+            _states.SrcBlend = GPU::Blend::SrcAlpha;
+            _states.DstBlend = GPU::Blend::OneMinusSrcAlpha;
+            _states.Shaded = false;
+        }
+    }
+    else if (flags & RFLAGS_ALPHABLEND)
+    {
+        _states.AlphaBlend = true;
+        _states.SrcBlend = GPU::Blend::SrcAlpha;
+        _states.DstBlend = GPU::Blend::OneMinusSrcAlpha;
+    }
+
+    if (flags & RFLAGS_DISABLE_ZWRITE)
+        _states.Zwrite = false;
+
+    ApplyFogStates(flags, first->FogStart, first->FogLength);
+
+    if (!_states.AlphaBlend)
+    {
+        _states.AlphaBlend = true;
+        _states.SrcBlend = GPU::Blend::SrcAlpha;
+        _states.DstBlend = GPU::Blend::OneMinusSrcAlpha;
+    }
+
+    const uint32_t savedFlags = flags;
+    _states.Shaded = false;
+    SetRenderStates(0);
+    // Use per-vertex Color (already baked) without Shader Colorize or ComputedColor.
+    _stdParams.Flat = 0;
+    _stdParams.Colorize = 0;
+    _stdParams.ColorMul[0] = 1.0f;
+    _stdParams.ColorMul[1] = 1.0f;
+    _stdParams.ColorMul[2] = 1.0f;
+    _stdParams.ColorMul[3] = 1.0f;
+    _stdParams.LightCount = 0;
+    SetModelViewMatrix(mat4x4(mat3x3::Ident()));
+
+    size_t totalVerts = 0;
+    for (size_t i = 0; i < count; ++i)
+        totalVerts += nodes[i]->Mesh->Indixes.size();
+
+    _smokeBatchVerts.clear();
+    _smokeBatchVerts.reserve(totalVerts);
+
+    const bool useComputed = (savedFlags & RFLAGS_COMPUTED_COLOR) != 0;
+    for (size_t i = 0; i < count; ++i)
+    {
+        TRenderNode *node = nodes[i];
+        TMesh *mesh = node->Mesh;
+        const float scale = (float)node->TForm.m00;
+        const float vx = (float)node->TForm.m03;
+        const float vy = (float)node->TForm.m13;
+        const float vz = (float)node->TForm.m23;
+        const TColorF &mul = node->ColorMul;
+
+        for (IndexType idx : mesh->Indixes)
+        {
+            TVertex v = mesh->Vertexes[idx];
+            v.Pos = vec3f(v.Pos.x * scale + vx, v.Pos.y * scale + vy, v.Pos.z + vz);
+            const TColorF &sc = useComputed ? v.ComputedColor : v.Color;
+            if (node->Colorize)
+            {
+                const float intensity = std::max(sc.r, std::max(sc.g, sc.b));
+                v.Color = TColorF(mul.r * intensity, mul.g * intensity, mul.b * intensity, sc.a * mul.a);
+            }
+            else
+            {
+                v.Color = TColorF(sc.r * mul.r, sc.g * mul.g, sc.b * mul.b, sc.a * mul.a);
+            }
+            _smokeBatchVerts.push_back(v);
+        }
+    }
+
+    if (_smokeBatchVerts.empty())
+        return;
+
+    const uint32_t base = GPU::PushTransient(_smokeBatchVerts.data(),
+                                             (uint32_t)(_smokeBatchVerts.size() * sizeof(TVertex)));
+    GPU::Streams streams;
+    streams.pos = base + offsetof(TVertex, Pos);
+    streams.color = base + offsetof(TVertex, Color);
+    streams.uv = base + offsetof(TVertex, TexCoord);
+
+    GPU::DrawState state = StdDrawState(GPU::Layout::Mesh);
+    const GPU::Sampler sampler = {_states.Tex, _states.LinearFilter, false};
+    GPU::Draw(state, streams, 0, false, (uint32_t)_smokeBatchVerts.size(), 0, &sampler, 1,
+              &_stdParams, STD_VS_UNIFORM_BYTES, &_stdParams, sizeof(_stdParams));
 }
 
 void GFXEngine::QueueRenderMesh(TRenderNode *nod)
@@ -535,6 +669,7 @@ static bool DecalScreenRect(const TDecalDraw &decal, const mat3x3 &worldToView,
     float left = 2.0f, right = -2.0f, bottom = 2.0f, top = -2.0f;
     bool behind = false;
     bool front = false;
+    vec3d corners[8];
 
     for (int corner = 0; corner < 8; ++corner)
     {
@@ -542,6 +677,7 @@ static bool DecalScreenRect(const TDecalDraw &decal, const mat3x3 &worldToView,
                                    + b * ((corner & 2) ? 1.0 : -1.0)
                                    + n * ((corner & 4) ? 1.0 : -1.0);
         const vec3d view = worldToView.Transform(world);
+        corners[corner] = view;
         if (view.z <= nearZ)
         {
             behind = true;
@@ -560,11 +696,37 @@ static bool DecalScreenRect(const TDecalDraw &decal, const mat3x3 &worldToView,
     if (!front)
         return false;
 
-    // A box crossing the camera plane has no usable projection: use the full screen.
+    // A box crossing the camera plane: clip its 12 OBB edges against nearZ
+    // instead of falling back to the full screen.
     if (behind)
     {
-        *out = Common::Rect(0, 0, scrSz.x, scrSz.y);
-        return true;
+        const double clipZ = (double)nearZ + 0.001;
+        for (int c = 0; c < 8; ++c)
+        {
+            for (int bit = 1; bit < 8; bit <<= 1)
+            {
+                if (c & bit)
+                    continue;
+                const vec3d &a = corners[c];
+                const vec3d &bv = corners[c | bit];
+                const bool aFront = a.z > nearZ;
+                const bool bFront = bv.z > nearZ;
+                if (aFront == bFront)
+                    continue;
+                const double denom = bv.z - a.z;
+                if (std::fabs(denom) <= 1e-6)
+                    continue;
+                const double tEdge = (clipZ - a.z) / denom;
+                const double ix = a.x + (bv.x - a.x) * tEdge;
+                const double iy = a.y + (bv.y - a.y) * tEdge;
+                const float x = projection.m00 * (float)ix / (float)clipZ;
+                const float y = projection.m11 * (float)iy / (float)clipZ;
+                left = std::min(left, x);
+                right = std::max(right, x);
+                bottom = std::min(bottom, y);
+                top = std::max(top, y);
+            }
+        }
     }
 
     if (right <= -1.0f || left >= 1.0f || top <= -1.0f || bottom >= 1.0f)
@@ -754,9 +916,15 @@ void GFXEngine::DrawDecalPass()
     // Oldest first: the newest impact ends on top.
     for (const TDecalDraw &decal : _renderDecalList)
     {
+        if (decal.Tint.a <= 0.004f)
+            continue;
+
         Common::Rect rect;
         if (!decal.Shape ||
             !DecalScreenRect(decal, _decalWorldToView, _frustum, _frustumNear, scrSz, &rect))
+            continue;
+
+        if ((rect.right - rect.left) < 2 || (rect.bottom - rect.top) < 2)
             continue;
 
         const GPU::Rect scissor = {rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top};
@@ -1316,8 +1484,34 @@ void GFXEngine::Rasterize(uint32_t RasterEtapes)
             }
         }
 
-        for (size_t nodeIndex = 0; nodeIndex < _renderLumaTracyList.size(); nodeIndex++)
-            RenderNode(_renderLumaTracyList[nodeIndex]);
+        for (size_t nodeIndex = 0; nodeIndex < _renderLumaTracyList.size(); )
+        {
+            TRenderNode *first = _renderLumaTracyList[nodeIndex];
+            if (first && first->Type == TRenderNode::TYPE_SMOKE_PUFF && first->Mesh && !first->Mesh->Indixes.empty())
+            {
+                size_t batchEnd = nodeIndex + 1;
+                size_t batchVerts = first->Mesh->Indixes.size();
+                while (batchEnd < _renderLumaTracyList.size())
+                {
+                    TRenderNode *next = _renderLumaTracyList[batchEnd];
+                    if (!next || next->Type != TRenderNode::TYPE_SMOKE_PUFF || !next->Mesh || next->Mesh->Indixes.empty() ||
+                        next->Tex != first->Tex || next->Flags != first->Flags ||
+                        next->FogStart != first->FogStart || next->FogLength != first->FogLength)
+                        break;
+                    if (batchVerts + next->Mesh->Indixes.size() > 16384)
+                        break;
+                    batchVerts += next->Mesh->Indixes.size();
+                    ++batchEnd;
+                }
+                RenderSmokePuffBatch(&_renderLumaTracyList[nodeIndex], batchEnd - nodeIndex);
+                nodeIndex = batchEnd;
+            }
+            else
+            {
+                RenderNode(first);
+                ++nodeIndex;
+            }
+        }
         _renderLumaTracyList.clear();
 
         if (bloomReady)

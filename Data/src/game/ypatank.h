@@ -117,6 +117,8 @@ protected:
     float   _tankCollisionWay;
     uint8_t _tankCollisionFlag;
     bool    _tankExpectTgt;
+    int32_t _tankCraterStuckTime = 0;
+    vec2d   _tankCraterAnchorPos = vec2d(0.0, 0.0);
 };
 
 

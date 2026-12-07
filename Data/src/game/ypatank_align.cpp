@@ -711,14 +711,30 @@ void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
                 _groundVisualPoseActive = false;
             }
         }
+        if ( !_groundVisualPoseActive )
+        {
+            _groundVisualLastPhysY = _position.y;
+            _groundVisualLastPos = _position;
+            _groundVisualUp = _rotation.AxisY();
+        }
         return;
     }
 
     const float v5 = getBACT_viewer() ? _viewer_overeof : _overeof;
 
-    if ( !_groundVisualPoseActive || (_position - _groundVisualLastPos).length() > 180.0 )
+    if ( !_groundVisualPoseActive )
     {
         _groundVisualPoseActive = true;
+        if ( (_position - _groundVisualLastPos).length() > 180.0 )
+        {
+            _groundVisualOffsetY = 0.0f;
+            _groundVisualLastPhysY = _position.y;
+            _groundVisualLastPos = _position;
+            _groundVisualUp = _rotation.AxisY();
+        }
+    }
+    else if ( (_position - _groundVisualLastPos).length() > 180.0 )
+    {
         _groundVisualOffsetY = 0.0f;
         _groundVisualLastPhysY = _position.y;
         _groundVisualLastPos = _position;
@@ -834,6 +850,10 @@ int NC_STACK_ypatank::AlignVehicleUser(float dtime, const vec3d &oldDir)
     // placement when the feature is disabled; with brake-time enabled, derive
     // the support height at the tank centre from the same three-hit plane.
     const bool useCenteredBrakeTimeGroundHeight = ypatank_PlayerTankBrakeTimeMs() > 0;
+    // With a collision shape the hull sweep already stops the tank at walls.
+    // The legacy probe nudges below would move it a second time (a visible
+    // jump backwards), so they only apply to tanks without a shape.
+    const bool legacyWallNudge = !HasCollisionShape();
     bool haveCenteredGroundHeight = false;
     float centeredGroundHeight = 0.0f;
 
@@ -943,12 +963,16 @@ int NC_STACK_ypatank::AlignVehicleUser(float dtime, const vec3d &oldDir)
                 {
                     _thraction = 0;
                     _fly_dir_length = 0;
-                    _position = _old_pos;
+                    if ( legacyWallNudge )
+                        _position = _old_pos;
                     return 2;
                 }
 
-                _position.x = _old_pos.x - v48.x * 10.0;
-                _position.z = _old_pos.z - v48.z * 10.0;
+                if ( legacyWallNudge )
+                {
+                    _position.x = _old_pos.x - v48.x * 10.0;
+                    _position.z = _old_pos.z - v48.z * 10.0;
+                }
             }
             return 2;
         }
@@ -1000,13 +1024,17 @@ int NC_STACK_ypatank::AlignVehicleUser(float dtime, const vec3d &oldDir)
                 {
                     _thraction = 0;
                     _fly_dir_length = 0;
-                    _position = _old_pos;
+                    if ( legacyWallNudge )
+                        _position = _old_pos;
 
                     return 1;
                 }
 
-                _position.x = _old_pos.x - v54.x * 10.0;
-                _position.z = _old_pos.z - v54.z * 10.0;
+                if ( legacyWallNudge )
+                {
+                    _position.x = _old_pos.x - v54.x * 10.0;
+                    _position.z = _old_pos.z - v54.z * 10.0;
+                }
             }
             return 1;
         }
@@ -1046,7 +1074,8 @@ int NC_STACK_ypatank::AlignVehicleUser(float dtime, const vec3d &oldDir)
                 }
             }
 
-            _position += _fly_dir * (_fly_dir_length * dtime * 6.0);
+            if ( legacyWallNudge )
+                _position += _fly_dir * (_fly_dir_length * dtime * 6.0);
 
             return 3;
         }
@@ -1093,7 +1122,8 @@ int NC_STACK_ypatank::AlignVehicleUser(float dtime, const vec3d &oldDir)
 
                     _thraction = 0;
                     _fly_dir_length = 0;
-                    _position = _old_pos;
+                    if ( legacyWallNudge )
+                        _position = _old_pos;
                 }
             }
         }

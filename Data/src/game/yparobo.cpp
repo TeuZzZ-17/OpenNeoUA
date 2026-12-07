@@ -393,7 +393,7 @@ void NC_STACK_yparobo::InitForce(NC_STACK_ypabact *unit)
     {
         ypaworld_arg146 arg146;
         arg146.vehicle_id = unit->_vehicleID;
-        arg146.pos = _position + _roboDockPos;
+        arg146.pos = yparobo_FindClearDockSpawnPos(this, unit->_vehicleID, _position + _roboDockPos);
 
         newUnit = yparobo_TryCreateGenesisUnit(this, &arg146);
     }

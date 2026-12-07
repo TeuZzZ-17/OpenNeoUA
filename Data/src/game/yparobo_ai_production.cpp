@@ -130,6 +130,56 @@ NC_STACK_ypabact *yparobo_TryCreateGenesisUnit(NC_STACK_yparobo *robo,
     return unit;
 }
 
+vec3d yparobo_FindClearDockSpawnPos(NC_STACK_yparobo *robo, int vehicleId, const vec3d &dockPos)
+{
+    NC_STACK_ypaworld *world = robo ? robo->getBACT_pWorld() : nullptr;
+    if ( !world || vehicleId < 0 || (size_t)vehicleId >= world->GetVhclProtos().size() )
+        return dockPos;
+
+    const World::TVhclProto &proto = world->GetVhclProtos().at(vehicleId);
+    if ( proto.model_id != BACT_TYPES_TANK && proto.model_id != BACT_TYPES_CAR )
+        return dockPos;
+
+    const float minClearance = std::max(proto.radius * 2.2f, 90.0f);
+    const float minClearSq = minClearance * minClearance;
+    const auto isClear = [&](const vec3d &candidate)
+    {
+        if ( !world->IsGamePlaySector(World::PositionToSectorID(candidate)) )
+            return false;
+
+        for (NC_STACK_ypabact *unit : world->_unitsList)
+        {
+            if ( !unit || unit->IsDestroyed() || unit->_bact_type == BACT_TYPES_ROBO ||
+                 unit->_bact_type == BACT_TYPES_GUN )
+                continue;
+            const double dx = unit->_position.x - candidate.x;
+            const double dz = unit->_position.z - candidate.z;
+            if ( dx * dx + dz * dz < minClearSq )
+                return false;
+        }
+        return true;
+    };
+
+    if ( isClear(dockPos) )
+        return dockPos;
+
+    static constexpr double kPi = 3.14159265358979323846;
+    for (int ring = 0; ring < 2; ++ring)
+    {
+        const double dist = minClearance * (ring == 0 ? 1.0 : 1.7);
+        for (int i = 0; i < 8; ++i)
+        {
+            const double angle = (double)i * (kPi * 0.25);
+            const vec3d candidate(dockPos.x + std::cos(angle) * dist,
+                                  dockPos.y,
+                                  dockPos.z + std::sin(angle) * dist);
+            if ( isClear(candidate) )
+                return candidate;
+        }
+    }
+    return dockPos;
+}
+
 int yparobo_GetVehicleProductionCost(NC_STACK_ypaworld *world, int vehicleId)
 {
     if ( !world || vehicleId <= 0 || (size_t)vehicleId >= world->GetVhclProtos().size() )
@@ -361,7 +411,7 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
 
         ypaworld_arg146 arg146;
         arg146.vehicle_id = v33;
-        arg146.pos = _position + _roboDockPos;
+        arg146.pos = yparobo_FindClearDockSpawnPos(this, v33, _position + _roboDockPos);
 
         const int producedUnitCost = yparobo_GetVehicleProductionCost(_world, v33);
 

@@ -76,6 +76,7 @@ int main()
     assert(loaded.maxFps == 144);
     assert(loaded.windowed == true);
     assert(loaded.briefingTextRender == false);
+    assert(loaded.pauseOnFocusLoss == true);
 
     loaded.vsync = 2;
     loaded.maxFps = 9999; // clamped to 1000
@@ -83,6 +84,7 @@ int main()
     loaded.briefingTextRender = true;
     loaded.debugControls = false;
     loaded.crashDiagnostics = true;
+    loaded.pauseOnFocusLoss = false;
     std::string err;
     assert(Launcher::SaveQuickSettings(iniPath, loaded, &err));
 
@@ -95,6 +97,7 @@ int main()
     assert(saved.find("game.new.debug = no\r\n") != std::string::npos);
     assert(saved.find("custom.unrelated = 42\r\n") != std::string::npos);
     assert(saved.find("game.crash_diagnostics = yes\r\n") != std::string::npos);
+    assert(saved.find("game.pause_on_focus_loss = no\r\n") != std::string::npos);
 
     // 6. ParseArgs
     const Launcher::Args a1 = Launcher::ParseArgs({"--play", "--data", "C:/Game/Data"});

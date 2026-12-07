@@ -716,6 +716,7 @@ struct Body
     vec3d resolvedPosition;
     mat3x3 resolvedRotation;
     int resolvedStamp = -1;
+    int lastMovedStamp = -1;
     std::set<NC_STACK_ypabact *> pendingDamage;
     Contact worldContact;
     bool hasWorldContact = false;
@@ -1565,6 +1566,57 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         fromPosition = self.resolvedPosition;
         fromRotation = self.resolvedRotation;
     }
+    const auto sameRotation = [](const mat3x3 &lhs, const mat3x3 &rhs)
+    {
+        return (lhs.AxisX() - rhs.AxisX()).square() < 1e-10 &&
+               (lhs.AxisY() - rhs.AxisY()).square() < 1e-10 &&
+               (lhs.AxisZ() - rhs.AxisZ()).square() < 1e-10;
+    };
+    const bool poseUnchanged = (a->_position - fromPosition).square() < 1e-10 &&
+                               sameRotation(a->_rotation, fromRotation);
+    // Hand the frame's contacts (including those Move already stopped at)
+    // to gameplay once per actor frame, then apply the pending damage.
+    const auto settleFrame = [&](const std::set<NC_STACK_ypabact *> &damageContacts)
+    {
+        self.pendingDamage.insert(damageContacts.begin(), damageContacts.end());
+        if (frameTime > 0)
+        {
+            impl->Update(a);
+            Contact unit;
+            if (TakeUnitContact(a, &unit)) a->HandleShapeUnitContact(unit, frameTime);
+            if (!self.touchedUnit) a->_status_flg &= ~BACT_STFLAG_BCRASH;
+            Contact impact;
+            if (TakeWorldContact(a, &impact)) a->HandleShapeWorldCollision(impact);
+        }
+        self.resolvedPosition = a->_position;
+        self.resolvedRotation = a->_rotation;
+        self.resolvedStamp = impl->world._timeStamp;
+        if (frameTime > 0 && a->_shapeCollisionDamageStamp != impl->world._timeStamp)
+        {
+            const std::vector<NC_STACK_ypabact *> contacts(self.pendingDamage.begin(), self.pendingDamage.end());
+            if (!contacts.empty()) a->_shapeCollisionDamageStamp = impl->world._timeStamp;
+            self.pendingDamage.clear();
+            // Gameplay damage can retire actors and call Forget. Do not iterate
+            // a cache-owned set across that callback.
+            for (auto *other : contacts)
+                if (Live(a) && Live(other)) a->HandleUnitCollisionContact(other, frameTime);
+        }
+    };
+    if (self.resolvedStamp == impl->world._timeStamp && poseUnchanged && a->_status != BACT_STATUS_CREATE)
+    {
+        // Move already stopped this actor at a contact and nothing moved it
+        // since: no sweep is needed, but the stored contact must still reach
+        // gameplay, or a blocked ground unit never starts its avoidance.
+        if (frameTime > 0) settleFrame({});
+        return false;
+    }
+    if (!poseUnchanged || a->_status != BACT_STATUS_IDLE || !(a->_status_flg & BACT_STFLAG_LAND))
+        self.lastMovedStamp = impl->world._timeStamp;
+    else if (self.lastMovedStamp >= 0 && (impl->world._timeStamp - self.lastMovedStamp) > 250)
+    {
+        self.resolvedStamp = impl->world._timeStamp;
+        return false;
+    }
     const vec3d bodyOffset = a->GetBodyPosition() - a->_position;
     const btTransform start = Pose(fromPosition + bodyOffset, fromRotation);
     const btTransform end = self.object.getWorldTransform();
@@ -1965,7 +2017,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         if (liveGroundUnitContact)
         {
             const double frameScale = std::max(0.25, std::min(double(impl->world._frameTime) / 18.0, 2.0));
-            const double remaining = std::max(0.0, 3.0 * frameScale - self.unitSeparationUsed);
+            const double remaining = std::max(0.0, 1.5 * frameScale - self.unitSeparationUsed);
             const double length = correction.length();
             if (remaining <= 1e-7) break;
             if (length > remaining) correction *= remaining / length;
@@ -2004,29 +2056,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
     // Move can stop at the CCD skin before shared Update handles gameplay.
     // Carry that real contact to Update even if the corrected bodies no
     // longer overlap; the frame boundary and Forget clear stale actors.
-    self.pendingDamage.insert(damageContacts.begin(), damageContacts.end());
-    if (frameTime > 0)
-    {
-        impl->Update(a);
-        Contact unit;
-        if (TakeUnitContact(a, &unit)) a->HandleShapeUnitContact(unit, frameTime);
-        if (!self.touchedUnit) a->_status_flg &= ~BACT_STFLAG_BCRASH;
-        Contact impact;
-        if (TakeWorldContact(a, &impact)) a->HandleShapeWorldCollision(impact);
-    }
-    self.resolvedPosition = a->_position;
-    self.resolvedRotation = a->_rotation;
-    self.resolvedStamp = impl->world._timeStamp;
-    if (frameTime > 0 && a->_shapeCollisionDamageStamp != impl->world._timeStamp)
-    {
-        const std::vector<NC_STACK_ypabact *> contacts(self.pendingDamage.begin(), self.pendingDamage.end());
-        if (!contacts.empty()) a->_shapeCollisionDamageStamp = impl->world._timeStamp;
-        self.pendingDamage.clear();
-        // Gameplay damage can retire actors and call Forget. Do not iterate
-        // a cache-owned set across that callback.
-        for (auto *other : contacts)
-            if (Live(a) && Live(other)) a->HandleUnitCollisionContact(other, frameTime);
-    }
+    settleFrame(damageContacts);
     impl->Update(a);
     a->UpdateGenesisHostExit();
     return changed;

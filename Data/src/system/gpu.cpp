@@ -938,11 +938,14 @@ void Draw(const DrawState &state, const Streams &streams, BufferId indexBuffer, 
     if ( !draw.pipeline )
         return;
 
-    BufferRec *index = FindBuffer(indexBuffer);
-    if ( !index )
-        return;
-    index->usedFrame = g_frame;
-    draw.index = index->gpu;
+    if ( indexBuffer != 0 )
+    {
+        BufferRec *index = FindBuffer(indexBuffer);
+        if ( !index )
+            return;
+        index->usedFrame = g_frame;
+        draw.index = index->gpu;
+    }
     draw.index16 = index16;
     draw.count = indexCount;
     draw.first = firstIndex;
@@ -1122,6 +1125,20 @@ void Present()
             continue;
 
         SDL_GPUGraphicsPipeline *bound = nullptr;
+        bool hasViewport = false;
+        SDL_GPUViewport lastViewport = {};
+        bool hasScissor = false;
+        SDL_Rect lastScissor = {};
+        SDL_GPUBuffer *lastVertex = nullptr;
+        Layout lastLayout = Layout::Mesh;
+        uint32_t lastPos = 0, lastColor = 0, lastUv = 0, lastRest = 0;
+        bool hasVertex = false;
+        SDL_GPUBuffer *lastIndex = nullptr;
+        bool lastIndex16 = false;
+        bool hasIndex = false;
+        uint32_t lastNumSamplers = 0;
+        SDL_GPUTextureSamplerBinding lastSamplers[DrawRec::MAX_SAMPLERS] = {};
+
         for (size_t i = step.firstDraw; i < step.firstDraw + step.numDraws; ++i)
         {
             const DrawRec &draw = g_draws[i];
@@ -1130,37 +1147,92 @@ void Present()
                 SDL_BindGPUGraphicsPipeline(pass, draw.pipeline);
                 bound = draw.pipeline;
             }
-            SDL_SetGPUViewport(pass, &draw.viewport);
-            if ( draw.scissorOn )
-                SDL_SetGPUScissor(pass, &draw.scissor);
-            else
+            if ( !hasViewport ||
+                 lastViewport.x != draw.viewport.x || lastViewport.y != draw.viewport.y ||
+                 lastViewport.w != draw.viewport.w || lastViewport.h != draw.viewport.h ||
+                 lastViewport.min_depth != draw.viewport.min_depth || lastViewport.max_depth != draw.viewport.max_depth )
             {
-                const SDL_Rect whole = {(int)draw.viewport.x, (int)draw.viewport.y,
-                                        (int)draw.viewport.w, (int)draw.viewport.h};
-                SDL_SetGPUScissor(pass, &whole);
+                SDL_SetGPUViewport(pass, &draw.viewport);
+                lastViewport = draw.viewport;
+                hasViewport = true;
+            }
+            const SDL_Rect targetScissor = draw.scissorOn
+                ? draw.scissor
+                : SDL_Rect{(int)draw.viewport.x, (int)draw.viewport.y,
+                           (int)draw.viewport.w, (int)draw.viewport.h};
+            if ( !hasScissor ||
+                 lastScissor.x != targetScissor.x || lastScissor.y != targetScissor.y ||
+                 lastScissor.w != targetScissor.w || lastScissor.h != targetScissor.h )
+            {
+                SDL_SetGPUScissor(pass, &targetScissor);
+                lastScissor = targetScissor;
+                hasScissor = true;
             }
 
             SDL_GPUBuffer *vertex = draw.vertex ? draw.vertex : g_transientGpu;
-            SDL_GPUBufferBinding streams[4] = {
-                {vertex, draw.pos}, {vertex, draw.color}, {vertex, draw.uv}, {vertex, draw.rest}};
-            if ( draw.layout == Layout::Rest )
+            if ( !hasVertex || lastVertex != vertex || lastLayout != draw.layout ||
+                 lastPos != draw.pos || lastColor != draw.color || lastUv != draw.uv ||
+                 (draw.layout == Layout::Rest && lastRest != draw.rest) )
             {
-                SDL_BindGPUVertexBuffers(pass, 0, &streams[0], 1);
-                SDL_BindGPUVertexBuffers(pass, 2, &streams[2], 2);
+                SDL_GPUBufferBinding streams[4] = {
+                    {vertex, draw.pos}, {vertex, draw.color}, {vertex, draw.uv}, {vertex, draw.rest}};
+                if ( draw.layout == Layout::Rest )
+                {
+                    SDL_BindGPUVertexBuffers(pass, 0, &streams[0], 1);
+                    SDL_BindGPUVertexBuffers(pass, 2, &streams[2], 2);
+                }
+                else
+                    SDL_BindGPUVertexBuffers(pass, 0, streams, 3);
+                lastVertex = vertex;
+                lastLayout = draw.layout;
+                lastPos = draw.pos;
+                lastColor = draw.color;
+                lastUv = draw.uv;
+                lastRest = draw.rest;
+                hasVertex = true;
             }
-            else
-                SDL_BindGPUVertexBuffers(pass, 0, streams, 3);
 
-            const SDL_GPUBufferBinding index = {draw.index, 0};
-            SDL_BindGPUIndexBuffer(pass, &index, draw.index16 ? SDL_GPU_INDEXELEMENTSIZE_16BIT
-                                                              : SDL_GPU_INDEXELEMENTSIZE_32BIT);
-            if ( draw.numSamplers )
-                SDL_BindGPUFragmentSamplers(pass, 0, draw.samplers, draw.numSamplers);
+            if ( draw.index && (!hasIndex || lastIndex != draw.index || lastIndex16 != draw.index16) )
+            {
+                const SDL_GPUBufferBinding index = {draw.index, 0};
+                SDL_BindGPUIndexBuffer(pass, &index, draw.index16 ? SDL_GPU_INDEXELEMENTSIZE_16BIT
+                                                                  : SDL_GPU_INDEXELEMENTSIZE_32BIT);
+                lastIndex = draw.index;
+                lastIndex16 = draw.index16;
+                hasIndex = true;
+            }
+
+            bool samplersChanged = draw.numSamplers != lastNumSamplers;
+            if ( !samplersChanged )
+            {
+                for (uint32_t s = 0; s < draw.numSamplers; ++s)
+                {
+                    if ( lastSamplers[s].texture != draw.samplers[s].texture ||
+                         lastSamplers[s].sampler != draw.samplers[s].sampler )
+                    {
+                        samplersChanged = true;
+                        break;
+                    }
+                }
+            }
+            if ( samplersChanged )
+            {
+                if ( draw.numSamplers )
+                    SDL_BindGPUFragmentSamplers(pass, 0, draw.samplers, draw.numSamplers);
+                for (uint32_t s = 0; s < draw.numSamplers; ++s)
+                    lastSamplers[s] = draw.samplers[s];
+                lastNumSamplers = draw.numSamplers;
+            }
+
             if ( draw.vsSize )
                 SDL_PushGPUVertexUniformData(cmd, 0, g_uniforms.data() + draw.vsUniform, draw.vsSize);
             if ( draw.fsSize )
                 SDL_PushGPUFragmentUniformData(cmd, 0, g_uniforms.data() + draw.fsUniform, draw.fsSize);
-            SDL_DrawGPUIndexedPrimitives(pass, draw.count, 1, draw.first, 0, 0);
+
+            if ( draw.index )
+                SDL_DrawGPUIndexedPrimitives(pass, draw.count, 1, draw.first, 0, 0);
+            else
+                SDL_DrawGPUPrimitives(pass, draw.count, 1, draw.first, 0);
         }
         SDL_EndGPURenderPass(pass);
     }

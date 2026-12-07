@@ -27,6 +27,8 @@ NC_STACK_ypatank::NC_STACK_ypatank()
     _tankCollisionWay = 0.;
     _tankCollisionFlag = 0;
     _tankExpectTgt = false;
+    _tankCraterStuckTime = 0;
+    _tankCraterAnchorPos = vec2d(0.0, 0.0);
 }
 
 void NC_STACK_ypatank::setBACT_inputting(bool inpt)
@@ -183,6 +185,40 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
 
     bool v215 = !_secndTtype && v220 < World::CVSectorLength;
 
+    constexpr int32_t kTankCraterStuckTimeoutMs = 30000;
+    if ( _status == BACT_STATUS_NORMAL &&
+         (_primTtype || _secndTtype) &&
+         !((_status_flg & BACT_STFLAG_ATTACK) && _tankExpectTgt) &&
+         (_status_flg & BACT_STFLAG_LAND) &&
+         !getBACT_inputting() && !getBACT_viewer() &&
+         _world && _world->TerrainCraterCount() > 0 &&
+         _world->TerrainCraterDepthAt(_position.x, _position.z) >= 25.0f )
+    {
+        const vec2d posXZ = _position.XZ();
+        if ( _tankCraterStuckTime == 0 )
+        {
+            _tankCraterAnchorPos = posXZ;
+            _tankCraterStuckTime = std::max<int32_t>(1, arg->frameTime);
+        }
+        else if ( (posXZ - _tankCraterAnchorPos).length() >= 120.0 )
+        {
+            _tankCraterAnchorPos = posXZ;
+            _tankCraterStuckTime = 1;
+        }
+        else
+        {
+            _tankCraterStuckTime += arg->frameTime;
+            if ( _tankCraterStuckTime >= kTankCraterStuckTimeoutMs )
+            {
+                _tankCraterStuckTime = 0;
+                Die();
+                return;
+            }
+        }
+    }
+    else
+        _tankCraterStuckTime = 0;
+
     switch ( _status )
     {
     case BACT_STATUS_NORMAL:
@@ -239,6 +275,19 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
 
             if ( _tankCollisionFlag & (COLL_WALL_L | COLL_WALL_R | COLL_HILL_L | COLL_HILL_R) )
             {
+                const bool atFriendlyPowerStation =
+                    _pSector && _pSector->owner == _owner &&
+                    _pSector->PurposeType == cellArea::PT_POWERSTATION &&
+                    ((_primTtype == BACT_TGT_TYPE_CELL && !_secndTtype && _primT.pcell == _pSector) ||
+                     (_secndTtype == BACT_TGT_TYPE_CELL && _secndT.pcell == _pSector));
+                if ( atFriendlyPowerStation )
+                {
+                    _tankCollisionWay = 0;
+                    _tankCollisionAngle = 0;
+                    _tankCollisionFlag &= ~(COLL_WALL_L | COLL_WALL_R | COLL_HILL_L | COLL_HILL_R);
+                    break;
+                }
+
                 if ( _tankCollisionVector.XZ().dot( _target_dir.XZ() ) < 0.0
                         && _tankCollisionAngle == 0.0
                         && _tankCollisionWay == 0.0 )
@@ -484,7 +533,8 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
                     if ( arg136.tVal * v224 <= (_radius + 50.0) )
                     {
                         _status_flg &= ~BACT_STFLAG_MOVE;
-                        _position = _old_pos;
+                        if ( !HasCollisionShape() )
+                            _position = _old_pos;
 
                         BeginWorldCollisionAvoidance(v55);
                     }
@@ -1092,7 +1142,9 @@ void NC_STACK_ypatank::User_layer(update_msg *arg)
 
             TraceWorldCollision(&arg136);
 
-            if ( (a4 && CollisionWithBact(arg->frameTime)) || !arg136.isect ) // Check it
+            // A collision shape already swept this move against walls: the
+            // legacy ray must not undo it a second time.
+            if ( (a4 && CollisionWithBact(arg->frameTime)) || !arg136.isect || HasCollisionShape() ) // Check it
             {
                 AlignVehicleUser(v90, oldDir);
             }
