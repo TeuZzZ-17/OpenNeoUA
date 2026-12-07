@@ -384,6 +384,10 @@ int ypaworld_func64__sub4(NC_STACK_ypaworld *yw, base_64arg *arg)
             FontUA::set_xpos(&v10, 0);
             FontUA::set_center_ypos(&v10, -yw->_fontH / 2);
 
+            // The player's faction colour, like the HUD texts.
+            const SDL_Color factionColor = yw_GetFactionUiTextColor(yw);
+            FontUA::set_txtColor(&v10, factionColor.r, factionColor.g, factionColor.b);
+
             FontUA::FormateCenteredSkipableItem(yw->_guiTiles[15], &v10, v6, yw->_screenSize.x);
 
             FontUA::set_end(&v10);
