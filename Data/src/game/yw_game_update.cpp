@@ -365,6 +365,8 @@ int ypaworld_func64__sub4(NC_STACK_ypaworld *yw, base_64arg *arg)
     else
     {
         GFX::Engine.BeginFrame();
+        // Same scaled UI pass as the HUD: centred on any window size and shape.
+        GFX::Engine.BeginVirtualUI(yw->_screenSize);
 
         vec3d a2a = yw->_viewerPosition + vec3d::OY(50000.0);
 
@@ -391,6 +393,7 @@ int ypaworld_func64__sub4(NC_STACK_ypaworld *yw, base_64arg *arg)
 
         SFXEngine::SFXe.sb_0x424c74();
 
+        GFX::Engine.EndVirtualUI();
         GFX::Engine.EndFrame();
     }
     return 1;
