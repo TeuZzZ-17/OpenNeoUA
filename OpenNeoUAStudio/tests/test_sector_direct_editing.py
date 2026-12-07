@@ -171,7 +171,7 @@ def test_rotation_keeps_ghost_in_shared_scene_and_replaces_original_target(real_
 
 def test_validation_is_a_report_not_a_persistent_tab_and_zip_label_is_clear(real_window):
     window = real_window
-    assert [window.tabs.tabText(i) for i in range(window.tabs.count())] == ["Cells", "Models", "Definitions", "Destruction effects", "Map icons"]
+    assert [window.tabs.tabText(i) for i in range(window.tabs.count())] == ["Cells", "Models", "Definitions", "Destruction effects", "Map icons", "Buildings"]
     assert window.issues.isHidden() and window.issues.toPlainText()
     assert window.validation_action.text().startswith("Validation Report")
     assert window.actions["save"].text() == "Overwrite Set"

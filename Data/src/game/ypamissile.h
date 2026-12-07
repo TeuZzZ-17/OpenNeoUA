@@ -174,6 +174,8 @@ public:
     bool IsOrbiterGuarding() const; // guarding and fully faded in: ready to attack
     bool IsOrbiterClassicFlight() const { return _orbiterState == ORBITER_FLIGHT; }
     int GetOrbiterSlot() const { return _orbiterSlot; }
+    int32_t GetOrbiterAttackGid() const // enemy of a launched orbiter, 0 = none
+    { return _orbiterState == ORBITER_FLIGHT || _orbiterState == ORBITER_SIEGE ? _orbiterTargetGid : 0; }
     void LeaveOrbiterFlight();      // a redirected or converted round is no longer the carrier's orbiter
     virtual float GetRenderFadeAlpha() const override;
     float GetArtilleryTransferFadeAlpha() const;

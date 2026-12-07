@@ -420,8 +420,7 @@ class _SectorFormsMixin:
         if hasattr(self, "effects_apply_button"):
             self.effects_apply_button.setEnabled(pending)
         self._update_overwrite_sector_action()
-        dirty = self.document.dirty or pending or self._pending_sector_fields()
-        self.setWindowTitle(f"{'* ' if dirty else ''}Set {self.document.number} · {self.document.folder}"
+        self.setWindowTitle(f"{'* ' if self._set_has_changes() else ''}Set {self.document.number} · {self.document.folder}"
                             " - OpenNeoUA Studio - Sector Editor")
         if self.slot_filter.currentIndex() == 3:
             self._filter_sectors()

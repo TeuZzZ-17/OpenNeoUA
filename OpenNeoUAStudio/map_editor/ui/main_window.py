@@ -102,6 +102,16 @@ class _IconJob(QRunnable):
 
 
 class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, _HostsSpecialsMixin, QMainWindow):
+    @property
+    def dirty(self) -> bool:
+        return getattr(self, "_dirty", False)
+
+    @dirty.setter
+    def dirty(self, value) -> None:
+        # Every edit path sets this flag, so Overwrite follows it here.
+        self._dirty = bool(value)
+        self._sync_save_action()
+
     def __init__(self, doc: LdfDocument | None = None, path: str | None = None):
         super().__init__()
         from studio.ui.style import apply_studio_style

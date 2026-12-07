@@ -109,10 +109,14 @@ def normalize_host_ai(ai=None) -> dict:
     expected = make_host_ai(preset)
     if preset not in HOST_AI_PRESETS and preset != 'Custom':
         values['preset'] = preset
-    elif preset == "Custom" or any(values[f] != expected[f] for f in HOST_AI_FIELDS):
+    elif preset == "Custom":
         values["preset"] = "Custom"
-    else:
+    elif all(values[f] == expected[f] for f in HOST_AI_FIELDS):
         values["preset"] = expected['preset']
+    else:
+        # The LDF stores only the values: recognise the built-in preset they match.
+        values["preset"] = next((name for name, data in HOST_AI_PRESETS.items()
+                                 if all(values[f] == data[f] for f in HOST_AI_FIELDS)), "Custom")
     return values
 
 

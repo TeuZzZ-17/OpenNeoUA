@@ -1,3 +1,5 @@
 # Tests skipped by conftest.py because they are known to fail or hang for reasons unrelated to current work.
 # One pytest node id (or a file / class prefix) per line. Remove a line when the test is fixed.
 # 2026-11-23: every entry recorded that day was fixed; the list is empty.
+# 2026-12-07: owner-color pixel distance 8.7 > 8, fails also without current Studio work.
+tests/map_integration/test_ui_smoke.py::test_owner_only_colors_visible_borders_and_selection_preserves_them

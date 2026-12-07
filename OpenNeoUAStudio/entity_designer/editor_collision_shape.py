@@ -256,14 +256,26 @@ class _CollisionShapeMixin:
         self._sync_collision_overwrite_button()
 
     def _sync_collision_overwrite_button(self) -> None:
-        """Overwrite needs a shape and the .collision file it belongs to."""
+        """Overwrite needs a shape, the .collision file it belongs to and
+        changes that file does not have yet."""
 
         shape = self._get_shape_slot()
+        file_path = self._get_shape_slot("_file_path")
         self.overwrite_collision_shape_button.setEnabled(
             shape is not None and any(h.enabled for h in shape.hulls)
-            and bool(self._get_shape_slot("_file_path"))
+            and bool(file_path)
             and self._collision_bake_process is None
-            and not self._is_laser_weapon())
+            and not self._is_laser_weapon()
+            and self._collision_shape_differs_from_file(shape, file_path))
+
+    def _collision_shape_differs_from_file(self, shape, file_path) -> bool:
+        """The last imported or written shape is the export baseline."""
+
+        baseline = CollisionProject()
+        baseline.restore(self._export_baseline)
+        state = self._active_collision_shape_state()
+        return (getattr(baseline, self._shape_slot_attr(state, "_file_path")) != file_path
+                or getattr(baseline, self._shape_slot_attr(state)) != shape)
 
     def _collision_shape_components_changed(self) -> None:
         shape = self._get_shape_slot()

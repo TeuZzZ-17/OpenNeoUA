@@ -405,12 +405,26 @@ class WireframePanel(QWidget):
         return self.current_button.isChecked() and self.current_projection is not None
 
     def _sync_save_buttons(self) -> None:
-        """Export and Overwrite apply to the new wireframe only; Overwrite also needs the file to replace."""
+        """Export and Overwrite apply to the new wireframe only; Overwrite also needs
+        the file to replace and a new wireframe that differs from it."""
 
         can_save = self.projection is not None and not self._showing_current()
         self.save_button.setEnabled(can_save)
         self.overwrite_button.setEnabled(
-            can_save and self.current_path is not None and self.current_path.is_file())
+            can_save and self.current_path is not None and self.current_path.is_file()
+            and not self._same_wireframe(self.projection, self.current_projection))
+
+    @staticmethod
+    def _same_wireframe(new, current) -> bool:
+        """True when ``new`` would write the lines ``current`` already has."""
+
+        if new is None or current is None:
+            return False
+        if (len(new.points) != len(current.points)
+                or [tuple(s) for s in new.segments] != [tuple(s) for s in current.segments]):
+            return False
+        return all(abs(a - b) <= 1e-4 * max(1.0, abs(a))
+                   for p, q in zip(new.points, current.points) for a, b in zip(p, q))
 
     def set_current_wireframe(self, path) -> None:
         """Set the wireframe file the definition uses now (None = it has none)."""
@@ -581,6 +595,7 @@ class WireframePanel(QWidget):
             self.current_projection = self._load_projection(target)
         except Exception:
             self.current_projection = None
+        self._sync_save_buttons()
         self._notify_host(f"Wireframe overwritten: {target.name}."
                           + (f" Backup: {backup.name}." if backup else ""), 8000)
 

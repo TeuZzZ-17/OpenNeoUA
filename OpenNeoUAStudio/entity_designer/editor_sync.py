@@ -1001,9 +1001,11 @@ class _EditorSyncMixin:
         self._sync_gizmo_camera()
         self.undo_action.setEnabled(bool(self._undo))
         self.redo_action.setEnabled(bool(self._redo))
+        # Overwrite needs a linked definition and script values that differ from it.
         self.save_loaded_script_action.setEnabled(
             self._active_script_path is not None
-            and self._active_script_id is not None)
+            and self._active_script_id is not None
+            and bool(self._changed_script_tabs()))
         self.add_legacy_action.setEnabled(self.project.legacy is None)
         self.add_legacy_button.setEnabled(self.project.legacy is None)
         compound_count = len(self.project.compound)

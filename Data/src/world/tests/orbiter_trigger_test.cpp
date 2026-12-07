@@ -1,6 +1,6 @@
 // Probe: orbiter attack triggers. Without orbiter_trigger_radius only the weapon
 // trigger (EngageOrbiters) starts an attack; with it, the nearest enemy in range does
-// and the weapon trigger is ignored.
+// and the weapon trigger is ignored; one launched orbiter per enemy in range.
 // Run from Data: python src/world/tests/run_native_probe.py src/world/tests/orbiter_trigger_test.cpp
 #include "game/ypabact_internal.h"
 #include "game/yw_internal.h"
@@ -44,26 +44,34 @@ template<class Actor> struct TestActor : Actor {
 struct Scene {
     WorldProbe world;
     TestActor<NC_STACK_ypabact> carrier, nearEnemy, farEnemy, outEnemy;
-    TestActor<NC_STACK_ypamissile> orbiter;
+    TestActor<NC_STACK_ypamissile> orbiters[3];
+    NC_STACK_ypamissile &orbiter = orbiters[0];
 
-    explicit Scene(const char *triggerLine) {
+    // A first delay of 5000 keeps the attack pending, so its target can be read.
+    explicit Scene(const char *triggerLine, int orbiterCount = 1, const char *firstDelay = "orbiter_strike_first_delay = 5000") {
         ScriptParser::HandlersList handlers{new World::Parsers::WeaponProtoParser(&world)};
-        // The first delay keeps the attack pending, so its target can be read.
         Check(ScriptParser::ParseStringList({"new_weapon 11", "model = orbiter", "orbiter_fade_in = 0",
-                                             "orbiter_strike_first_delay = 5000", triggerLine, "end"},
+                                             firstDelay, triggerLine, "end"},
                                             handlers, 0), "weapon fixture");
         carrier.Bind(world, 1, 1, vec3d(3000, -300, -3000));
         nearEnemy.Bind(world, 2, 2, vec3d(3600, -300, -3000));
         farEnemy.Bind(world, 2, 3, vec3d(3900, -300, -3000));
         outEnemy.Bind(world, 2, 4, vec3d(6000, -300, -3000));
+        for (NC_STACK_ypabact *unit : {(NC_STACK_ypabact *)&carrier, (NC_STACK_ypabact *)&nearEnemy,
+                                       (NC_STACK_ypabact *)&farEnemy, (NC_STACK_ypabact *)&outEnemy})
+            unit->_kidRef = world._unitsList.push_back(unit);
         carrier._orbiter_weapon = 11;
-        carrier._orbiter_count = 1;
+        carrier._orbiter_count = orbiterCount;
         carrier._clock = 1000;
-        orbiter.Bind(world, 1, 5, carrier._position);
-        orbiter.BeginOrbiterGuard(&carrier, world._weaponProtos[11], 0, 1);
-        carrier._missiles_list.push_back(&orbiter);
+        for (int i = 0; i < orbiterCount; i++) {
+            orbiters[i].Bind(world, 1, 5 + i, carrier._position);
+            orbiters[i]._bact_type = BACT_TYPES_MISSLE;
+            orbiters[i]._vehicleID = 11;
+            orbiters[i].BeginOrbiterGuard(&carrier, world._weaponProtos[11], i, orbiterCount);
+            carrier._missiles_list.push_back(&orbiters[i]);
+        }
     }
-    ~Scene() { carrier._missiles_list.clear(); }
+    ~Scene() { carrier._missiles_list.clear(); world._unitsList.clear(); }
 };
 }
 
@@ -88,6 +96,47 @@ int main() {
         Scene s("orbiter_trigger_radius = 400");
         s.carrier.UpdateOrbiters(nullptr);
         Check(s.carrier._orbiter_attack_gid == 0, "radius mode: no enemy in range, no attack");
+    }
+
+    {
+        // Three ready orbiters, two enemies in range, no first delay, all at once:
+        // one orbiter per enemy, the third waits; a spent one is replaced at once.
+        Scene s("orbiter_trigger_radius = 1200", 3, "orbiter_strike_first_delay = 0");
+        s.carrier.UpdateOrbiters(nullptr);
+        auto load = [&](NC_STACK_ypabact &enemy) {
+            int n = 0;
+            for (auto &o : s.orbiters) n += o.GetOrbiterAttackGid() == enemy._gid;
+            return n;
+        };
+        std::printf("split launch -> near %d far %d out %d\n", load(s.nearEnemy), load(s.farEnemy), load(s.outEnemy));
+        Check(load(s.nearEnemy) == 1 && load(s.farEnemy) == 1, "split: one orbiter per enemy in range");
+        Check(load(s.outEnemy) == 0, "split: no orbiter on the enemy out of range");
+        Check(s.carrier._orbiter_attack_gid != 0, "split: the attack waits while enemies are in range");
+
+        NC_STACK_ypamissile *spent = nullptr, *spare = nullptr;
+        for (auto &o : s.orbiters) {
+            if (o.GetOrbiterAttackGid() == s.nearEnemy._gid) spent = &o;
+            if (o.IsOrbiterGuarding()) spare = &o;
+        }
+        Check(spent && spare, "split: a spare orbiter keeps guarding");
+        if (spent && spare) {
+            s.carrier._clock += 250;
+            s.carrier.UpdateOrbiters(nullptr);
+            Check(spare->IsOrbiterGuarding(), "split: no second orbiter on a covered enemy");
+            spent->LeaveOrbiterFlight();
+            s.carrier._clock += 250;
+            s.carrier.UpdateOrbiters(nullptr);
+            Check(spare->GetOrbiterAttackGid() == s.nearEnemy._gid, "split: the spare replaces the spent orbiter");
+        }
+    }
+    {
+        // Weapon mode keeps one target for all.
+        Scene s("orbiter_count = 3", 3, "orbiter_strike_first_delay = 0");
+        s.carrier.EngageOrbiters(&s.farEnemy);
+        s.carrier.UpdateOrbiters(nullptr);
+        Check(s.orbiters[0].GetOrbiterAttackGid() == s.farEnemy._gid &&
+              s.orbiters[1].GetOrbiterAttackGid() == s.farEnemy._gid &&
+              s.orbiters[2].GetOrbiterAttackGid() == s.farEnemy._gid, "weapon mode: one target for all");
     }
 
     std::printf("orbiter_trigger_test: %d checks, %d failures\n", checks, failures);

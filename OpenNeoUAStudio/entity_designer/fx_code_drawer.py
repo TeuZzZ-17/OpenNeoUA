@@ -276,7 +276,9 @@ class FxCodeDrawer(QFrame):
     def _edited(self, text):
         if self.index == -1:
             return
-        self.panel.session_for(self.index).drafts[self.index] = text
+        session = self.panel.session_for(self.index)
+        session.drafts[self.index] = text
+        self._set_save_enabled(not session.source_error and session.is_dirty(self.index))
         self.panel.update_text_status()
         self.timer.start()
 

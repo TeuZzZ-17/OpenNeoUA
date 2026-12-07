@@ -9,6 +9,7 @@ from PySide6.QtCore import QEvent, QRectF, QPointF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QApplication, QToolTip
 
+from entity_designer.script_model import turret_limit_grid
 from map_editor.render.gpu_viewport import GpuMapViewport, available
 from map_editor.render.sector_mesh import SectorMesh
 from map_editor.core.ldf_model import DEFAULT_HGT, LdfDocument
@@ -82,6 +83,9 @@ class SectorViewport(GpuMapViewport):
     applyRequested = Signal()
     cellActivated = Signal(int)
     rotationChosen = Signal(int)
+    flakPositionPicked = Signal(float, float, float)
+    flakSelected = Signal(int)
+    flakNudged = Signal(float, float, float)
 
     def __init__(self, parent=None, *, top_down=False):
         enabled = os.environ.get("NME_RENDERER", "").casefold() != "software" and available()
@@ -105,6 +109,15 @@ class SectorViewport(GpuMapViewport):
         # Clockwise quarter turns offered as arrows ({turns: allowed}); None when not rotating.
         self.rotation_choices = None
         self._rotation_hover = None
+        self.flak_mounts = []
+        self.selected_flak = -1
+        self.flak_placement_mode = False
+        self.flak_limits = None
+        self.flak_show_arc = True
+        self.flak_kinds = []
+        self._dragging_flak = None
+        self._drag_flak_start = None
+        self._drag_flak_origin = None
         self.setAcceptDrops(True)
         self.setMouseTracking(True)
         self.contextRequested.connect(self._request_context)
@@ -453,7 +466,40 @@ class SectorViewport(GpuMapViewport):
         self._cell_press = self._gesture = self._selection_box = None
         self.update()
 
+    def _hit_flak(self, point):
+        best = None
+        for idx, gun in enumerate(self.flak_mounts):
+            px, py, pz = gun.pos
+            sp = QPointF(*self.camera.world_to_screen((600.0 + px, py, -600.0 + pz))[0])
+            dist = (sp - point).manhattanLength()
+            if dist <= 18.0 and (best is None or dist < best[0]):
+                best = (dist, idx)
+        return best[1] if best is not None else -1
+
     def mousePressEvent(self, event):
+        if self.flak_mounts and event.button() == Qt.MouseButton.LeftButton and not self.model_preview:
+            hit_idx = self._hit_flak(event.position())
+            if hit_idx >= 0 and not self.flak_placement_mode:
+                self.setFocus(Qt.FocusReason.MouseFocusReason)
+                self.selected_flak = hit_idx
+                self.flakSelected.emit(hit_idx)
+                self._dragging_flak = hit_idx
+                self._drag_flak_start = event.position()
+                self._drag_flak_origin = tuple(self.flak_mounts[hit_idx].pos)
+                self.setCursor(studio_cursor("move"))
+                self.update()
+                event.accept()
+                return
+        if self.flak_placement_mode and event.button() == Qt.MouseButton.LeftButton and not self.model_preview:
+            y_plane = -80.0
+            if 0 <= self.selected_flak < len(self.flak_mounts):
+                y_plane = float(self.flak_mounts[self.selected_flak].pos[1])
+            hit = self.camera.screen_to_ground(event.position().x(), event.position().y(), y_plane)
+            if hit is not None:
+                wx, wy, wz = hit
+                self.flakPositionPicked.emit(round(wx - 600.0, 1), round(wy, 1), round(wz + 600.0, 1))
+            event.accept()
+            return
         if self.rotation_choices is not None:
             quarter = self._rotation_at(event.position()) if event.button() == Qt.MouseButton.LeftButton else None
             if quarter is None:
@@ -473,6 +519,18 @@ class SectorViewport(GpuMapViewport):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
+        if self._dragging_flak is not None and 0 <= self._dragging_flak < len(self.flak_mounts):
+            ox, oy, oz = self._drag_flak_origin
+            if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                dy = (event.position().y() - self._drag_flak_start.y()) * 2.0
+                self.flakPositionPicked.emit(round(ox, 1), round(oy + dy, 1), round(oz, 1))
+            else:
+                hit = self.camera.screen_to_ground(event.position().x(), event.position().y(), oy)
+                if hit is not None:
+                    wx, wy, wz = hit
+                    self.flakPositionPicked.emit(round(wx - 600.0, 1), round(oy, 1), round(wz + 600.0, 1))
+            event.accept()
+            return
         if self.rotation_choices is not None:
             hover = self._rotation_at(event.position())
             if hover != self._rotation_hover:
@@ -509,6 +567,13 @@ class SectorViewport(GpuMapViewport):
             super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
+        if self._dragging_flak is not None and event.button() == Qt.MouseButton.LeftButton:
+            self._dragging_flak = None
+            self._drag_flak_start = None
+            self._drag_flak_origin = None
+            self.setCursor(studio_cursor("point"))
+            event.accept()
+            return
         if event.button() == Qt.MouseButton.LeftButton and not self.model_preview:
             gesture, box = self._gesture, self._selection_box
             self._cell_press = self._gesture = self._selection_box = None
@@ -562,6 +627,33 @@ class SectorViewport(GpuMapViewport):
             super().wheelEvent(event)
 
     def keyPressEvent(self, event):
+        if self.flak_mounts and 0 <= self.selected_flak < len(self.flak_mounts):
+            step = 20.0 if (event.modifiers() & Qt.KeyboardModifier.ShiftModifier) else 5.0
+            key = event.key()
+            if key == Qt.Key.Key_Left:
+                self.flakNudged.emit(-step, 0.0, 0.0)
+                event.accept()
+                return
+            if key == Qt.Key.Key_Right:
+                self.flakNudged.emit(step, 0.0, 0.0)
+                event.accept()
+                return
+            if key == Qt.Key.Key_Up:
+                self.flakNudged.emit(0.0, 0.0, step)
+                event.accept()
+                return
+            if key == Qt.Key.Key_Down:
+                self.flakNudged.emit(0.0, 0.0, -step)
+                event.accept()
+                return
+            if key == Qt.Key.Key_PageUp:
+                self.flakNudged.emit(0.0, -step, 0.0)
+                event.accept()
+                return
+            if key == Qt.Key.Key_PageDown:
+                self.flakNudged.emit(0.0, step, 0.0)
+                event.accept()
+                return
         if event.key() == Qt.Key.Key_Escape:
             self.cancel_gesture()
             self.operationCancelled.emit()
@@ -577,11 +669,87 @@ class SectorViewport(GpuMapViewport):
         else:
             super().keyPressEvent(event)
 
+    def set_flak_mounts(self, mounts, selected=-1, limits=None, kinds=None, show_arc=True):
+        self.flak_mounts = list(mounts or ())
+        self.selected_flak = selected
+        self.flak_limits = limits
+        self.flak_kinds = list(kinds or ())
+        self.flak_show_arc = bool(show_arc)
+        self.update()
+
+    def set_flak_placement_mode(self, active):
+        self.flak_placement_mode = bool(active)
+        if self.flak_placement_mode:
+            self.setCursor(studio_cursor("place"))
+        else:
+            self.setCursor(studio_cursor("point"))
+        self.update()
+
+    def _draw_flak_attack_arc(self, painter):
+        if not self.flak_show_arc or self.flak_limits is None:
+            return
+        origin, direction, side, up, down = self.flak_limits
+        curves = turret_limit_grid(origin, direction, side, up, down, 160.0)
+        if not curves:
+            return
+        ox, oy, oz = 600.0, 0.0, -600.0
+
+        def draw_groups(groups, pen):
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            for pts in groups:
+                screen_pts = [QPointF(*self.camera.world_to_screen((ox + x, oy + y, oz + z))[0])
+                              for x, y, z in pts]
+                for a, b in zip(screen_pts, screen_pts[1:]):
+                    painter.drawLine(a, b)
+
+        guide_pen = QPen(QColor(180, 215, 235, 130), 1.1, Qt.PenStyle.DashLine)
+        draw_groups(curves.get("meridians", ()), guide_pen)
+        draw_groups(curves.get("side", ()), QPen(QColor(255, 195, 70, 220), 2.0))
+        draw_groups(curves.get("up", ()), QPen(QColor(95, 225, 145, 210), 1.8))
+        draw_groups(curves.get("down", ()), QPen(QColor(255, 115, 95, 210), 1.8))
+
+    def _draw_flak_mounts(self, painter):
+        self._draw_flak_attack_arc(painter)
+        for idx, gun in enumerate(self.flak_mounts):
+            px, py, pz = gun.pos
+            dx, dy, dz = gun.direction
+            norm = math.sqrt(dx * dx + dy * dy + dz * dz) or 1.0
+            ux, uy, uz = dx / norm, dy / norm, dz / norm
+            world_base = (600.0 + px, 0.0, -600.0 + pz)
+            world_pos = (600.0 + px, py, -600.0 + pz)
+            world_tip = (world_pos[0] + ux * 110.0, world_pos[1] + uy * 110.0, world_pos[2] + uz * 110.0)
+            p_base = QPointF(*self.camera.world_to_screen(world_base)[0])
+            p_pos = QPointF(*self.camera.world_to_screen(world_pos)[0])
+            p_tip = QPointF(*self.camera.world_to_screen(world_tip)[0])
+            selected = idx == self.selected_flak
+            kind = self.flak_kinds[idx] if idx < len(self.flak_kinds) else "gun"
+            color = QColor(255, 185, 55, 245) if selected else QColor(80, 220, 255, 225)
+            painter.setPen(QPen(QColor(color.red(), color.green(), color.blue(), 120), 1, Qt.PenStyle.DashLine))
+            painter.drawLine(p_base, p_pos)
+            painter.setPen(QPen(color, 2.5 if selected else 1.8))
+            painter.drawLine(p_pos, p_tip)
+            radius = 9 if selected else 7
+            painter.setBrush(QColor(18, 24, 34, 210))
+            painter.drawEllipse(p_pos, radius, radius)
+            # Crisp type glyph inside node: radar arc or flak crosshair
+            if kind == "radar":
+                painter.drawArc(QRectF(p_pos.x() - 5, p_pos.y() - 5, 10, 10), 30 * 16, 120 * 16)
+            else:
+                painter.drawLine(QPointF(p_pos.x() - 5, p_pos.y()), QPointF(p_pos.x() + 5, p_pos.y()))
+                painter.drawLine(QPointF(p_pos.x(), p_pos.y() - 5), QPointF(p_pos.x(), p_pos.y() + 5))
+            tag = f"#{idx}"
+            painter.setPen(color)
+            painter.drawText(QRectF(p_pos.x() + 11, p_pos.y() - 10, 48, 18),
+                             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, tag)
+
     def draw_interaction_overlay(self, painter):
         window = self.window()
         if self.model_preview or self.doc is None:
             return
         painter.save()
+        if self.flak_mounts:
+            self._draw_flak_mounts(painter)
         if not self.top_down and hasattr(window, "grid_action") and not window.grid_action.isChecked() and not self.target_cells and self.rotation_choices is None:
             painter.restore()
             return

@@ -373,7 +373,13 @@ class _DocumentMixin:
             action.setText("Change Set" if not self.doc else f"Change Set (Active set: {set_number})")
         self.undo_action.setEnabled(self.history.can_undo or self._script_pending or self._live_pending)
         self.redo_action.setEnabled(self.history.can_redo)
-        self.save_action.setEnabled(bool(self.path))
+        self._sync_save_action()
+
+    def _sync_save_action(self):
+        """Overwrite needs a file to replace and changes to write."""
+        action = getattr(self, "save_action", None)
+        if action is not None:
+            action.setEnabled(bool(self.path) and self.dirty)
 
     def _confirm_discard(self) -> bool:
         self._released(-1, -1, Qt.KeyboardModifier.NoModifier)

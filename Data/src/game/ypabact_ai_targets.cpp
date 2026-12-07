@@ -1,5 +1,6 @@
 // AI target selection: air altitude config, bomber aim, enemy candidates, sector targets, forces ratio and formations.
 #include <algorithm>
+#include <limits>
 #include <queue>
 #include "game/ypabact_internal.h"
 #include "game/ypabact_ai_parts.h"
@@ -251,8 +252,8 @@ bool NC_STACK_ypabact::IsAnyKidWithoutSecondUnitTarget() const
     return false;
 }
 
-// Highest ai_avoid_debuffed_target_change (percent) among the unit's own weapons, 0 = off.
-static float ypabact_GetAvoidDebuffedPercent(NC_STACK_ypabact *unit)
+// Highest ai_spread_target_chance (percent) among the unit's own weapons, 0 = off.
+static float ypabact_GetSpreadTargetPercent(NC_STACK_ypabact *unit)
 {
     const std::vector<World::TWeapProto> &weapons = unit->getBACT_pWorld()->GetWeaponsProtos();
     const int weaponIds[4] = { unit->_weapon, unit->_extra_weapons[0], unit->_extra_weapons[1], unit->_extra_weapons[2] };
@@ -261,23 +262,28 @@ static float ypabact_GetAvoidDebuffedPercent(NC_STACK_ypabact *unit)
     for ( int id : weaponIds )
     {
         if ( id > 0 && (size_t)id < weapons.size() )
-            percent = std::max(percent, weapons[id].ai_avoid_debuffed_target_change);
+            percent = std::max(percent, weapons[id].ai_spread_target_chance);
     }
 
     return percent;
 }
 
-// True if one of the unit's own weapons applies a Debuff (direct hit, delayed or blast).
-static bool ypabact_HasDebuffWeapon(NC_STACK_ypabact *unit)
+// True if both units carry at least one same Weapon (main or extra).
+static bool ypabact_SharesWeapon(const NC_STACK_ypabact *a, const NC_STACK_ypabact *b)
 {
-    const std::vector<World::TWeapProto> &weapons = unit->getBACT_pWorld()->GetWeaponsProtos();
-    const int weaponIds[4] = { unit->_weapon, unit->_extra_weapons[0], unit->_extra_weapons[1], unit->_extra_weapons[2] };
+    const int idsA[4] = { a->_weapon, a->_extra_weapons[0], a->_extra_weapons[1], a->_extra_weapons[2] };
+    const int idsB[4] = { b->_weapon, b->_extra_weapons[0], b->_extra_weapons[1], b->_extra_weapons[2] };
 
-    for ( int id : weaponIds )
+    for ( int idA : idsA )
     {
-        if ( id > 0 && (size_t)id < weapons.size() &&
-             (weapons[id].debuff.valid || weapons[id].delay_time_debuff.valid || weapons[id].blast_debuff.valid) )
-            return true;
+        if ( idA <= 0 )
+            continue;
+
+        for ( int idB : idsB )
+        {
+            if ( idA == idB )
+                return true;
+        }
     }
 
     return false;
@@ -314,7 +320,26 @@ static bool ypabact_EnemyCarriesOwnDebuff(const NC_STACK_ypabact *unit, const NC
     return false;
 }
 
-NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, bool skipDebuffed) const
+// ai_spread_target_chance load of an enemy: allies with a same Weapon that already picked it as
+// their own target, plus one while it carries a Debuff of this unit's Weapons.
+static int ypabact_GetSpreadLoad(const NC_STACK_ypabact *unit, const NC_STACK_ypabact *enemy)
+{
+    int load = ypabact_EnemyCarriesOwnDebuff(unit, enemy) ? 1 : 0;
+
+    for ( const TBactAttacker &ainf : enemy->_attackersList )
+    {
+        const NC_STACK_ypabact *ally = ainf.attacker;
+
+        if ( ainf.type == 1 && ally != unit && ally->_owner == unit->_owner &&
+             ally->_secndTtype == BACT_TGT_TYPE_UNIT && ally->_secndT.pbact == enemy &&
+             ypabact_SharesWeapon(unit, ally) )
+            load++;
+    }
+
+    return load;
+}
+
+NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, int *spreadLoad) const
 {
     NC_STACK_ypabact *lastSelectedUnit = nullptr;
     const TAiTargetRangeConfig &aiTargetRange = ypabact_GetAiTargetRangeConfig();
@@ -352,27 +377,6 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &c
         // Do not target same fraction unit or owner == 0
         if ( cel_unit->_owner == _owner || cel_unit->_owner == World::OWNER_0 )
             continue;
-
-        // OpenNeoUA ai_avoid_debuffed_target_change: an enemy is "taken" while it carries a Debuff of
-        // this unit's weapons or as soon as an ally with a Debuff weapon aims at it (known at launch).
-        if ( skipDebuffed )
-        {
-            bool taken = ypabact_EnemyCarriesOwnDebuff(this, cel_unit);
-
-            for ( const TBactAttacker &ainf : cel_unit->_attackersList )
-            {
-                if ( taken )
-                    break;
-
-                NC_STACK_ypabact *ally = ainf.attacker;
-                taken = ally != this && ally->_owner == _owner &&
-                        ally->_secndTtype == BACT_TGT_TYPE_UNIT && ally->_secndT.pbact == cel_unit &&
-                        ypabact_HasDebuffWeapon(ally);
-            }
-
-            if ( taken )
-                continue;
-        }
 
         int jobLevel;
 
@@ -424,8 +428,18 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &c
 
         // Only compare distance against the previous candidate of the same priority
         // so closer low-priority units never mask higher-priority targets in range.
-        if ( jobLevel == *job && radivs > *radius && enforceRange )
-            continue;
+        // OpenNeoUA ai_spread_target_chance: among equal priorities the least loaded enemy wins
+        // first, distance only breaks ties.
+        const int load = spreadLoad ? ypabact_GetSpreadLoad(this, cel_unit) : 0;
+        if ( jobLevel == *job )
+        {
+            if ( spreadLoad && load > *spreadLoad )
+                continue;
+
+            const bool lessLoaded = spreadLoad && load < *spreadLoad;
+            if ( !lessLoaded && radivs > *radius && enforceRange )
+                continue;
+        }
 
         // If own unit is not gun or robo do additional checks for distance
         if ( _bact_type != BACT_TYPES_GUN && _bact_type != BACT_TYPES_ROBO )
@@ -492,6 +506,8 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &c
 
             *radius = radivs;
             *job = jobLevel;
+            if ( spreadLoad )
+                *spreadLoad = load;
             lastSelectedUnit = cel_unit;
         }
     }
@@ -507,10 +523,11 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetSectorTarget(Common::Point CellId) const
     {
         const TAiTargetRangeConfig &aiTargetRange = ypabact_GetAiTargetRangeConfig();
         // One roll per search so a swarm mixes focus fire and spreading.
-        const float avoidPercent = ypabact_GetAvoidDebuffedPercent(const_cast<NC_STACK_ypabact *>(this));
-        // Not in multiplayer: the dice roll and the per-peer debuff state could desync AI choices.
-        bool skipDebuffed = avoidPercent > 0.0f && !_world->_isNetGame &&
-                            (avoidPercent >= 100.0f || World::RandomIntRangeInclusive(0, 9999) < (int)(avoidPercent * 100.0f));
+        const float spreadPercent = ypabact_GetSpreadTargetPercent(const_cast<NC_STACK_ypabact *>(this));
+        // Not in multiplayer: the dice roll and the per-peer target state could desync AI choices.
+        const bool spread = spreadPercent > 0.0f && !_world->_isNetGame &&
+                            (spreadPercent >= 100.0f || World::RandomIntRangeInclusive(0, 9999) < (int)(spreadPercent * 100.0f));
+        int spreadLoad = std::numeric_limits<int>::max();
 
         float rad = aiTargetRange.range;
         char job = 0;
@@ -524,25 +541,17 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetSectorTarget(Common::Point CellId) const
                                ? std::max(1, (int)std::ceil(aiTargetRange.range / World::CVSectorLength))
                                : 1;
 
-        // Second pass (only when skipping found nothing) keeps the vanilla result: a lone
-        // debuffed enemy is still attacked.
-        for (int pass = skipDebuffed ? 0 : 1; pass < 2 && !enemy; pass++)
+        for (int x = -sectorRadius; x <= sectorRadius; x++)
         {
-            rad = aiTargetRange.range;
-            job = 0;
-
-            for (int x = -sectorRadius; x <= sectorRadius; x++)
+            for (int y = -sectorRadius; y <= sectorRadius; y++)
             {
-                for (int y = -sectorRadius; y <= sectorRadius; y++)
-                {
-                    Common::Point pt = CellId + Common::Point(x, y);
-                    if ( !_world->IsSector(pt) )
-                        continue;
+                Common::Point pt = CellId + Common::Point(x, y);
+                if ( !_world->IsSector(pt) )
+                    continue;
 
-                    NC_STACK_ypabact *unit = GetEnemyCandidateInSector(_world->SectorAt(pt), &rad, &job, pass == 0);
+                NC_STACK_ypabact *unit = GetEnemyCandidateInSector(_world->SectorAt(pt), &rad, &job, spread ? &spreadLoad : nullptr);
 
-                    if ( unit ) enemy = unit;
-                }
+                if ( unit ) enemy = unit;
             }
         }
     }

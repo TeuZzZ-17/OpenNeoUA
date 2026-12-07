@@ -4,8 +4,8 @@
 //  Carrier side (NC_STACK_ypabact): keeps up to orbiter_count orbiters alive,
 //  replacing a spent one after orbiter_respawn_time. Firing the primary weapon at
 //  an enemy unit (AI, or the player with a locked target) starts an attack
-//  (EngageOrbiters); with orbiter_trigger_radius the nearest enemy in range starts
-//  it instead. After orbiter_strike_first_delay the guarding orbiters are
+//  (EngageOrbiters); with orbiter_trigger_radius an enemy in range starts it
+//  instead, with at most one launched orbiter per enemy. After orbiter_strike_first_delay the guarding orbiters are
 //  launched all at once, or one every shot_time of the orbiter Weapon.
 //  Projectile side (NC_STACK_ypamissile): fade-in and guard, then a launch that
 //  turns the orbiter into a classic guided projectile (every generic projectile key
@@ -143,7 +143,71 @@ bool ypamissile_OrbiterInsideTarget(NC_STACK_ypabact *target, const vec3d &point
 // Carrier side
 // ---------------------------------------------------------------------------
 
-// Running attack: launches the guarding orbiters when its delay or cadence allows.
+// Orbiters of the carrier already launched at the enemy.
+static int ypamissile_OrbiterLoad(NC_STACK_ypabact *carrier, NC_STACK_ypabact *enemy)
+{
+    int load = 0;
+    for (NC_STACK_ypamissile *misl : carrier->_missiles_list)
+        if ( misl->GetOrbiterAttackGid() == enemy->_gid )
+            load++;
+    return load;
+}
+
+// Ready orbiter nearest the enemy, or nullptr.
+static NC_STACK_ypamissile *ypamissile_NearestReadyOrbiter(NC_STACK_ypabact *carrier, NC_STACK_ypabact *enemy)
+{
+    NC_STACK_ypamissile *nearest = nullptr;
+    double nearestDist = 0.0;
+    for (NC_STACK_ypamissile *misl : carrier->_missiles_list)
+    {
+        if ( !misl->IsOrbiterGuarding() )
+            continue;
+        const double dist = (misl->_position - enemy->_position).length();
+        if ( !nearest || dist < nearestDist )
+        {
+            nearest = misl;
+            nearestDist = dist;
+        }
+    }
+    return nearest;
+}
+
+// orbiter_trigger_radius allows one launched orbiter per enemy: the enemy in range
+// without one, nearest the carrier, or nullptr.
+static NC_STACK_ypabact *ypamissile_FreeOrbiterEnemy(NC_STACK_ypabact *carrier, const World::TWeapProto &proto)
+{
+    NC_STACK_ypabact *enemy = carrier->FindNearestEnemy(proto.orbiter.trigger_radius, ypamissile_OrbiterLoad);
+    return ypamissile_IsOrbiterEnemy(carrier, enemy) && !ypamissile_OrbiterLoad(carrier, enemy) ? enemy : nullptr;
+}
+
+// Radius attack: runs while an enemy is in range. Each free enemy gets the ready
+// orbiter nearest it (all_at_once: every free enemy now; one_by_one: one every
+// shot_time); an enemy whose orbiter is spent is free again at once.
+static void ypamissile_UpdateOrbiterRadiusAttack(NC_STACK_ypabact *carrier, const World::TWeapProto &proto)
+{
+    if ( !ypamissile_IsOrbiterEnemy(carrier, carrier->FindNearestEnemy(proto.orbiter.trigger_radius)) )
+    {
+        carrier->_orbiter_attack_gid = 0;
+        carrier->_orbiter_next_launch_time = 0;
+        return;
+    }
+
+    const bool oneByOne = proto.orbiter.strike_mode == World::TWeaponOrbiterConfig::STRIKE_ONE_BY_ONE;
+    bool launched = false;
+    for (NC_STACK_ypabact *enemy = ypamissile_FreeOrbiterEnemy(carrier, proto); enemy;
+         enemy = oneByOne ? nullptr : ypamissile_FreeOrbiterEnemy(carrier, proto))
+    {
+        NC_STACK_ypamissile *orbiter = ypamissile_NearestReadyOrbiter(carrier, enemy);
+        if ( !orbiter || !orbiter->LaunchOrbiter(enemy) )
+            break;
+        launched = true;
+    }
+
+    const int cadence = carrier->getBACT_inputting() ? proto.shot_time_user : proto.shot_time;
+    carrier->_orbiter_next_launch_time = carrier->_clock + (launched && oneByOne ? std::max(1, cadence) : 250);
+}
+
+// Weapon-trigger attack: launches the guarding orbiters when its delay or cadence allows.
 // all_at_once launches every ready one and ends; one_by_one launches the ready one
 // nearest the enemy and waits shot_time (shot_time_user when the player drives).
 // No ready orbiter or a lost enemy ends the attack; the next trigger starts a new one.
@@ -152,34 +216,30 @@ static void ypamissile_UpdateOrbiterAttack(NC_STACK_ypabact *carrier, const Worl
     if ( !carrier->_orbiter_attack_gid || carrier->_clock < carrier->_orbiter_next_launch_time )
         return;
 
+    if ( proto.orbiter.trigger_radius > 0.0f )
+    {
+        ypamissile_UpdateOrbiterRadiusAttack(carrier, proto);
+        return;
+    }
+
     NC_STACK_ypabact *enemy = carrier->getBACT_pWorld()->FindLiveBactByGid(carrier->_orbiter_attack_gid);
     if ( ypamissile_IsOrbiterEnemy(carrier, enemy) )
     {
-        const bool oneByOne = proto.orbiter.strike_mode == World::TWeaponOrbiterConfig::STRIKE_ONE_BY_ONE;
-        NC_STACK_ypamissile *nearest = nullptr;
-        double nearestDist = 0.0;
-        for (NC_STACK_ypamissile *misl : carrier->_missiles_list)
+        if ( proto.orbiter.strike_mode != World::TWeaponOrbiterConfig::STRIKE_ONE_BY_ONE )
         {
-            if ( !misl->IsOrbiterGuarding() )
-                continue;
-            if ( !oneByOne )
-            {
-                misl->LaunchOrbiter(enemy);
-                continue;
-            }
-            const double dist = (misl->_position - enemy->_position).length();
-            if ( !nearest || dist < nearestDist )
-            {
-                nearest = misl;
-                nearestDist = dist;
-            }
+            for (NC_STACK_ypamissile *misl : carrier->_missiles_list)
+                if ( misl->IsOrbiterGuarding() )
+                    misl->LaunchOrbiter(enemy);
         }
-
-        if ( nearest && nearest->LaunchOrbiter(enemy) )
+        else
         {
-            const int cadence = carrier->getBACT_inputting() ? proto.shot_time_user : proto.shot_time;
-            carrier->_orbiter_next_launch_time = carrier->_clock + std::max(1, cadence);
-            return;
+            NC_STACK_ypamissile *nearest = ypamissile_NearestReadyOrbiter(carrier, enemy);
+            if ( nearest && nearest->LaunchOrbiter(enemy) )
+            {
+                const int cadence = carrier->getBACT_inputting() ? proto.shot_time_user : proto.shot_time;
+                carrier->_orbiter_next_launch_time = carrier->_clock + std::max(1, cadence);
+                return;
+            }
         }
     }
 
@@ -198,8 +258,8 @@ static void ypamissile_StartOrbiterAttack(NC_STACK_ypabact *carrier, const World
     carrier->_orbiter_attack_gid = enemy->_gid;
 }
 
-// orbiter_trigger_radius: while no attack runs and an orbiter is ready, the
-// nearest enemy within the radius starts one. Between attacks the launch clock
+// orbiter_trigger_radius: while no attack runs and an orbiter is ready, an enemy
+// within the radius without a launched orbiter starts one. Between attacks the launch clock
 // paces the search (a few times per second).
 static void ypamissile_UpdateOrbiterRadiusTrigger(NC_STACK_ypabact *carrier, const World::TWeapProto &proto)
 {
@@ -217,8 +277,8 @@ static void ypamissile_UpdateOrbiterRadiusTrigger(NC_STACK_ypabact *carrier, con
             break;
         }
 
-    NC_STACK_ypabact *enemy = ready ? carrier->FindNearestEnemy(proto.orbiter.trigger_radius) : nullptr;
-    if ( ypamissile_IsOrbiterEnemy(carrier, enemy) )
+    NC_STACK_ypabact *enemy = ready ? ypamissile_FreeOrbiterEnemy(carrier, proto) : nullptr;
+    if ( enemy )
         ypamissile_StartOrbiterAttack(carrier, proto, enemy);
 }
 

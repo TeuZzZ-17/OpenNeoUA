@@ -1629,9 +1629,9 @@ struct TWeapProto
     vec3d ai_fire_trigger_cone_below;
     float ai_fire_trigger_forward_max_inclination = 0.0f;
     float ai_fire_trigger_dead_zone = 0.0f;
-    // Percent chance (0..100) that an AI unit carrying this Weapon skips enemies that already
-    // have an active Debuff when picking a target. 0 = vanilla (disabled).
-    float ai_avoid_debuffed_target_change = 0.0f;
+    // Percent chance (0..100) that an AI unit carrying this Weapon, picking a target on its own,
+    // prefers the enemy fewest allies with the same Weapon already aim at. 0 = vanilla (disabled).
+    float ai_spread_target_chance = 0.0f;
     enum AIFireTriggerShape { AI_TRIGGER_NONE, AI_TRIGGER_BOX_BELOW, AI_TRIGGER_BOX_FORWARD,
                               AI_TRIGGER_CONE_FORWARD, AI_TRIGGER_CONE_BELOW };
     AIFireTriggerShape GetAIFireTriggerShape() const

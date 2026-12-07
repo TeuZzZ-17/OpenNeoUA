@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSpinBox,
     QSplitter,
+    QStackedWidget,
     QTabWidget,
     QToolButton,
     QVBoxLayout,
@@ -63,6 +64,8 @@ from .window_playback import _SectorPlaybackMixin
 from .window_cells import _SectorCellsMixin
 from .window_files import _SectorFilesMixin
 from .window_forms import _SectorFormsMixin
+from .window_buildings import _SectorBuildingsMixin
+from .buildings_editor import BuildingBrowserWidget, BuildingEditorWidget
 
 
 
@@ -224,9 +227,10 @@ class ExportSetDialog(QDialog):
         return Path(text) / f"Set{self.number.value()}" if self.folder.isChecked() else Path(text)
 
 
-class SectorEditorWindow(_SectorPlaybackMixin, _SectorCellsMixin, _SectorFilesMixin, _SectorFormsMixin, QMainWindow):
+class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCellsMixin, _SectorFilesMixin, _SectorFormsMixin, QMainWindow):
     def __init__(self, startup_path=None, parent=None):
         super().__init__(parent)
+        self._init_buildings_state()
         self.document = None
         self.assets = self.library = None
         self.current_sector = None
@@ -303,6 +307,7 @@ class SectorEditorWindow(_SectorPlaybackMixin, _SectorCellsMixin, _SectorFilesMi
             ("export_sector", "Export Sector", None, self.export_sector),
             ("overwrite_sector", "Overwrite Sector", None, self.overwrite_sector),
         ))
+        self.actions["save"].setEnabled(False)
         self.actions["overwrite_sector"].setEnabled(False)
         self.actions["overwrite_sector"].setToolTip(
             "Write the current sector back to the external sector (folder or .onua) it was imported from "
@@ -460,7 +465,16 @@ class SectorEditorWindow(_SectorPlaybackMixin, _SectorCellsMixin, _SectorFilesMi
         self.counts = QLabel()
         self.counts.setWordWrap(True)
         layout.addWidget(self.counts)
-        splitter.addWidget(left)
+        self.left_stack = QStackedWidget()
+        self.left_stack.addWidget(left)
+        self.building_browser = BuildingBrowserWidget()
+        self.building_browser.buildingSelected.connect(self._on_building_selected)
+        self.building_browser.newRequested.connect(self._new_building)
+        self.building_browser.duplicateRequested.connect(self._duplicate_building)
+        self.building_browser.deleteRequested.connect(self._delete_current_building)
+        self.building_browser.switchToSectorsRequested.connect(self._switch_to_sectors_browser)
+        self.left_stack.addWidget(self.building_browser)
+        splitter.addWidget(self.left_stack)
 
         center = QWidget()
         layout = QVBoxLayout(center)
@@ -473,6 +487,9 @@ class SectorEditorWindow(_SectorPlaybackMixin, _SectorCellsMixin, _SectorFilesMi
         layout.addLayout(row)
         self.view = SectorViewport()
         self._connect_cell_view(self.view)
+        self.view.flakPositionPicked.connect(self._on_flak_position_picked)
+        self.view.flakSelected.connect(self._on_flak_picked_in_viewport)
+        self.view.flakNudged.connect(self._on_flak_nudged_in_viewport)
         self.view.backendChanged.connect(lambda name: (self.statusBar().showMessage(name, 5000), self._update_preview_status()))
         layout.addWidget(self.view, 1)
         self.play_view = None          # Entity Designer viewport (FX pass), created on the first Play
@@ -679,13 +696,25 @@ class SectorEditorWindow(_SectorPlaybackMixin, _SectorCellsMixin, _SectorFilesMi
         layout.addStretch()
         self.icons_page = scroll_page(icons)
         self.tabs.addTab(self.icons_page, "Map icons")
-        self.tabs.currentChanged.connect(lambda _index: self._follow_selected_model())
+
+        self.building_editor = BuildingEditorWidget()
+        self.building_editor.recordChanged.connect(self._on_building_edited)
+        self.building_editor.saveRequested.connect(self._save_current_building)
+        self.building_editor.revertRequested.connect(self._revert_building)
+        self.building_editor.useCurrentSectorRequested.connect(self._use_active_sector_for_building)
+        self.building_editor.flakSelectionChanged.connect(self._on_flak_selection_changed)
+        self.building_editor.flakPlacementToggled.connect(self._on_flak_placement_toggled)
+        self.building_editor.attackArcToggled.connect(lambda _c: self._on_building_edited())
+        self.buildings_page = scroll_page(self.building_editor)
+        self.tabs.addTab(self.buildings_page, "Buildings")
+
+        self.tabs.currentChanged.connect(lambda _index: (self._follow_selected_model(), self._sync_buildings_tab_state()))
         self.issues = QPlainTextEdit(self)
         self.issues.setReadOnly(True)
         self.issues.hide()
         PaletteTabStrip.install(self.tabs)
         splitter.addWidget(right)
-        left.setMinimumWidth(205)
+        self.left_stack.setMinimumWidth(205)
         right.setMinimumWidth(330)
         for combo in right.findChildren(QComboBox):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -732,6 +761,7 @@ class SectorEditorWindow(_SectorPlaybackMixin, _SectorCellsMixin, _SectorFilesMi
             self._model_snapshot = None
             self._load_asset_names()
             self._refresh()
+            self._refresh_buildings_for_active_set()
             self.statusBar().showMessage("Set assets reloaded. Current edits have been preserved.", 5000)
         except (OSError, ValueError, RuntimeError) as exc:
             QMessageBox.warning(self, "Cannot reload set assets", str(exc))

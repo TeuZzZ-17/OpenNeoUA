@@ -119,7 +119,9 @@ class _SectorCellsMixin:
                     and number in self.document.sectors_using_model(self._editing_model_id)))
 
     def _update_overwrite_sector_action(self):
+        """Overwrite Sector and Overwrite Set are available only with changes to write."""
         self.actions["overwrite_sector"].setEnabled(self._sector_has_changes())
+        self.actions["save"].setEnabled(self._set_has_changes())
 
     def _browse_tab_changed(self, index):
         self.cancel_preview()

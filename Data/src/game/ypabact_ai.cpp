@@ -66,8 +66,9 @@ bool ypabact_HasEnemyNearby(NC_STACK_ypabact *carrier, float radius)
     return carrier->FindNearestEnemy(radius) != nullptr;
 }
 
-// Nearest live enemy unit within radius (horizontal distance), or nullptr.
-NC_STACK_ypabact *NC_STACK_ypabact::FindNearestEnemy(float radius)
+// Nearest live enemy unit within radius (horizontal distance), or nullptr. With
+// rank, the lowest rank wins first.
+NC_STACK_ypabact *NC_STACK_ypabact::FindNearestEnemy(float radius, int (*rank)(NC_STACK_ypabact *, NC_STACK_ypabact *))
 {
     NC_STACK_ypabact *carrier = this;
     NC_STACK_ypaworld *world = carrier->getBACT_pWorld();
@@ -78,7 +79,9 @@ NC_STACK_ypabact *NC_STACK_ypabact::FindNearestEnemy(float radius)
         return nullptr;
 
     NC_STACK_ypabact *best = nullptr;
-    float radiusSq = radius * radius;
+    int bestRank = 0;
+    const float limitSq = radius * radius;
+    float bestSq = limitSq;
     int sectorRadius = (int)(radius / World::CVSectorLength) + 2;
     Common::Point center = World::PositionToSectorID(carrier->_position);
 
@@ -99,10 +102,15 @@ NC_STACK_ypabact *NC_STACK_ypabact::FindNearestEnemy(float radius)
                     continue;
 
                 const float distSq = (unit->_position.XZ() - carrier->_position.XZ()).square();
-                if ( distSq <= radiusSq )
+                if ( distSq > limitSq )
+                    continue;
+
+                const int unitRank = rank ? rank(carrier, unit) : 0;
+                if ( !best || unitRank < bestRank || (unitRank == bestRank && distSq <= bestSq) )
                 {
-                    radiusSq = distSq;
                     best = unit;
+                    bestRank = unitRank;
+                    bestSq = distSq;
                 }
             }
         }

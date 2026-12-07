@@ -597,7 +597,9 @@ public:
     // against the nearest enemy within orbiter_trigger_radius.
     void UpdateOrbiters(update_msg *arg);
     void EngageOrbiters(NC_STACK_ypabact *enemy);
-    NC_STACK_ypabact *FindNearestEnemy(float radius); // live enemy unit, horizontal distance; nullptr = none
+    // Live enemy unit, horizontal distance; nullptr = none. With rank, the lowest
+    // rank wins and distance breaks ties.
+    NC_STACK_ypabact *FindNearestEnemy(float radius, int (*rank)(NC_STACK_ypabact *self, NC_STACK_ypabact *unit) = nullptr);
     // Render-only alpha multiplier (1 = opaque). Used by appearing orbiters.
     virtual float GetRenderFadeAlpha() const { return 1.0f; }
     void UpdateArtilleryShell(update_msg *arg); // OpenNeoUA custom: radar-guided artillery shell barrage AI
@@ -894,7 +896,7 @@ public:
     virtual void setBACT_extraViewer(bool);
     virtual void setBACT_alwaysRender(bool);
 
-    NC_STACK_ypabact * GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, bool skipDebuffed = false) const;
+    NC_STACK_ypabact * GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, int *spreadLoad = nullptr) const;
 
     virtual NC_STACK_ypaworld *getBACT_pWorld()
     { return _world; }

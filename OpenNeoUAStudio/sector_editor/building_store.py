@@ -1,0 +1,505 @@
+"""Vanilla- and OpenNeoUA-compatible loader and saver for ``new_building`` scripts.
+
+Reads building definitions through ``map_editor.core.script_catalog.script_texts``
+so both OpenNeoUA (``Startup.cfg`` -> ``Buildings.cfg``) and vanilla
+(``startup.scr`` -> ``.scr``) installations work without hardcoding filenames.
+Saves edits back into each building's own source file without touching comments
+or unrelated blocks, and never creates a new ``.cfg`` file in ``Data/Scripts``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+import re
+
+from map_editor.core.building_defs import WHITE_TINT, parse_building_time
+from map_editor.core.script_catalog import script_texts
+from studio.exchange.portable import find_existing_path
+
+BUILDING_MODELS = ("building", "kraftwerk", "radar", "defcenter")
+FACTIONS = (
+    (1, "Resistance"),
+    (2, "Sulgogar"),
+    (3, "Mykonian"),
+    (4, "Taerkasten"),
+    (5, "Black Sect"),
+    (6, "Ghorkov"),
+    (7, "Neutral / Tutorial"),
+)
+
+_BLOCK_HEAD = re.compile(r"^\s*(new_building|modify_building)\s+(\d+)\b", re.I)
+_BLOCK_END = re.compile(r"^\s*end\b", re.I)
+_ASSIGN = re.compile(r"^\s*([A-Za-z_0-9]+)\s*=\s*(.+?)\s*$")
+_VEHICLE_HEAD = re.compile(r"(?im)^\s*new_vehicle\s+(\d+)\b")
+
+
+@dataclass
+class VehicleInfo:
+    """Summary of a vehicle prototype for flak selection, icons and firing arcs."""
+    id: int
+    name: str = ""
+    model: str = ""
+    gun_side_angle: float = 0.0
+    gun_up_angle: float = 0.0
+    gun_down_angle: float = 0.0
+
+    @property
+    def is_gun(self) -> bool:
+        return self.model.casefold() == "gun"
+
+    @property
+    def display_name(self) -> str:
+        return self.name.replace("_", " ").strip() or f"Vehicle {self.id}"
+
+
+@dataclass
+class BuildingGun:
+    """One mounted flak/turret slot (``sbact_*``)."""
+    vehicle: int = 0
+    pos: tuple[float, float, float] = (0.0, -80.0, 0.0)
+    direction: tuple[float, float, float] = (0.0, 0.0, 1.0)
+
+
+@dataclass
+class BuildingRecord:
+    """Complete editable representation of a ``new_building`` prototype."""
+    id: int
+    source: str = ""
+    name: str = ""
+    model: str = "building"
+    sec_type: int = 0
+    sector_file: str = ""
+    enabled_factions: list[int] = field(default_factory=list)
+    type_icon: str = ""
+    production_cost: int = 0
+    building_time: float | None = None
+    building_description: str = ""
+    energy: int = 0
+    power: int = 0
+    shield: int = -1
+    radar: int = -1
+    briefing_size: float = 0.0
+    briefing_xyz: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    tint: tuple[int, int, int, int] = WHITE_TINT
+    particle_fx: dict[str, str] = field(default_factory=dict)
+    snd_normal_sample: str = ""
+    snd_normal_volume: int | None = None
+    snd_normal_pitch: str = ""
+    snd_normal_fade_inout: str = ""
+    snd_genesis_sample: str = ""
+    snd_genesis_volume: int | None = None
+    snd_genesis_pitch: str = ""
+    snd_genesis_fade_inout: str = ""
+    pal_genesis_slot: int = 0
+    pal_genesis_mag0: float = 0.0
+    pal_genesis_mag1: float = 0.0
+    pal_genesis_fade_inout: str = ""
+    shk_genesis_mag0: float = 0.0
+    shk_genesis_mag1: float = 0.0
+    shk_genesis_fade_inout: str = ""
+    guns: list[BuildingGun] = field(default_factory=list)
+    extra_lines: list[tuple[str, str]] = field(default_factory=list)
+
+    @property
+    def display_name(self) -> str:
+        return self.name.replace("_", " ").strip() or f"Building {self.id}"
+
+
+def _int(raw: str, default: int = 0) -> int:
+    try:
+        return int(float(raw.strip()))
+    except (ValueError, TypeError):
+        return default
+
+
+def _float(raw: str, default: float = 0.0) -> float:
+    try:
+        return float(raw.strip())
+    except (ValueError, TypeError):
+        return default
+
+
+def _parse_sec_type(raw: str) -> tuple[int, str]:
+    sec_type = 0
+    sector_file = ""
+    for token in raw.split("|"):
+        token = token.strip()
+        if not token:
+            continue
+        if token.casefold().endswith(".sector"):
+            sector_file = token.replace("\\", "/")
+        else:
+            try:
+                sec_type = max(0, min(255, int(token, 0)))
+            except ValueError:
+                pass
+    return sec_type, sector_file
+
+
+def _parse_tint(raw: str) -> tuple[int, int, int, int]:
+    parts = [p.strip() for p in raw.split("|")]
+    if len(parts) not in (3, 4):
+        return WHITE_TINT
+    vals = [max(0, min(255, _int(p, 255))) for p in parts]
+    if len(vals) == 3:
+        vals.append(255)
+    return (vals[0], vals[1], vals[2], vals[3])
+
+
+def _parse_vec3(raw: str) -> tuple[float, float, float]:
+    parts = [p.strip() for p in raw.split("|")]
+    if len(parts) != 3:
+        return (0.0, 0.0, 0.0)
+    return (_float(parts[0]), _float(parts[1]), _float(parts[2]))
+
+
+def _fmt_num(value: float) -> str:
+    if abs(value - round(value)) < 1e-6:
+        return str(int(round(value)))
+    return f"{value:.4f}".rstrip("0").rstrip(".")
+
+
+def _apply_kv(record: BuildingRecord, key: str, value: str, gun_slot: list[int]) -> None:
+    low = key.casefold()
+    if low == "name":
+        record.name = value.strip()
+    elif low == "model":
+        record.model = value.strip().casefold()
+    elif low == "sec_type":
+        record.sec_type, record.sector_file = _parse_sec_type(value)
+    elif low == "enable":
+        faction = _int(value, 0)
+        if 1 <= faction <= 7 and faction not in record.enabled_factions:
+            record.enabled_factions.append(faction)
+            record.enabled_factions.sort()
+    elif low == "disable":
+        faction = _int(value, 0)
+        if faction in record.enabled_factions:
+            record.enabled_factions.remove(faction)
+    elif low == "type_icon":
+        record.type_icon = value.strip()
+    elif low == "production_cost":
+        record.production_cost = max(0, _int(value, 0))
+    elif low == "building_time":
+        record.building_time = parse_building_time(value)
+    elif low == "building_description":
+        record.building_description = value.strip()
+    elif low == "energy":
+        record.energy = _int(value, 0)
+    elif low == "power":
+        record.power = _int(value, 0)
+    elif low == "shield":
+        val = _int(value, -1)
+        record.shield = val if 0 <= val <= 100 else -1
+    elif low == "radar":
+        record.radar = max(0, _int(value, 0))
+    elif low == "briefing_size":
+        val = _float(value, 0.0)
+        record.briefing_size = val if 1.0 <= val <= 10000.0 else 0.0
+    elif low == "briefing_xyz":
+        record.briefing_xyz = _parse_vec3(value)
+    elif low == "tint":
+        record.tint = _parse_tint(value)
+    elif low.startswith("particle_fx_"):
+        record.particle_fx[low] = value.strip()
+    elif low == "snd_normal_sample":
+        record.snd_normal_sample = value.strip()
+    elif low == "snd_normal_volume":
+        record.snd_normal_volume = _int(value, 0)
+    elif low == "snd_normal_pitch":
+        record.snd_normal_pitch = value.strip()
+    elif low == "snd_normal_fade_inout":
+        record.snd_normal_fade_inout = value.strip()
+    elif low == "snd_genesis_sample":
+        record.snd_genesis_sample = value.strip()
+    elif low == "snd_genesis_volume":
+        record.snd_genesis_volume = _int(value, 0)
+    elif low == "snd_genesis_pitch":
+        record.snd_genesis_pitch = value.strip()
+    elif low == "snd_genesis_fade_inout":
+        record.snd_genesis_fade_inout = value.strip()
+    elif low == "pal_genesis_slot":
+        record.pal_genesis_slot = max(0, _int(value, 0))
+    elif low == "pal_genesis_mag0":
+        record.pal_genesis_mag0 = _float(value, 0.0)
+    elif low == "pal_genesis_mag1":
+        record.pal_genesis_mag1 = _float(value, 0.0)
+    elif low == "pal_genesis_fade_inout":
+        record.pal_genesis_fade_inout = value.strip()
+    elif low == "shk_genesis_mag0":
+        record.shk_genesis_mag0 = _float(value, 0.0)
+    elif low == "shk_genesis_mag1":
+        record.shk_genesis_mag1 = _float(value, 0.0)
+    elif low == "shk_genesis_fade_inout":
+        record.shk_genesis_fade_inout = value.strip()
+    elif low == "sbact_act":
+        idx = max(0, _int(value, 0))
+        gun_slot[0] = idx
+        while len(record.guns) <= idx:
+            record.guns.append(BuildingGun())
+    elif low.startswith("sbact_") and 0 <= gun_slot[0] < len(record.guns):
+        gun = record.guns[gun_slot[0]]
+        if low == "sbact_vehicle":
+            gun.vehicle = _int(value, 0)
+        elif low == "sbact_pos_x":
+            gun.pos = (_float(value, gun.pos[0]), gun.pos[1], gun.pos[2])
+        elif low == "sbact_pos_y":
+            gun.pos = (gun.pos[0], _float(value, gun.pos[1]), gun.pos[2])
+        elif low == "sbact_pos_z":
+            gun.pos = (gun.pos[0], gun.pos[1], _float(value, gun.pos[2]))
+        elif low == "sbact_dir_x":
+            gun.direction = (_float(value, gun.direction[0]), gun.direction[1], gun.direction[2])
+        elif low == "sbact_dir_y":
+            gun.direction = (gun.direction[0], _float(value, gun.direction[1]), gun.direction[2])
+        elif low == "sbact_dir_z":
+            gun.direction = (gun.direction[0], gun.direction[1], _float(value, gun.direction[2]))
+        else:
+            record.extra_lines.append((key, value.strip()))
+    else:
+        record.extra_lines.append((key, value.strip()))
+
+
+def parse_building_records(text: str, source: str, target: dict[int, BuildingRecord]) -> None:
+    """Parse ``new_building`` / ``modify_building`` blocks into ``target``."""
+    current: BuildingRecord | None = None
+    gun_slot = [-1]
+    for raw_line in text.splitlines():
+        code = raw_line.split(";", 1)[0].strip()
+        if not code:
+            continue
+        if current is None:
+            m = _BLOCK_HEAD.match(code)
+            if not m:
+                continue
+            kind = m.group(1).casefold()
+            bid = int(m.group(2))
+            if kind == "modify_building" and bid in target:
+                current = target[bid]
+            else:
+                current = BuildingRecord(id=bid, source=source)
+                target[bid] = current
+            gun_slot = [-1]
+            continue
+        if _BLOCK_END.match(code):
+            current = None
+            gun_slot = [-1]
+            continue
+        m = _ASSIGN.match(code)
+        if m:
+            _apply_kv(current, m.group(1), m.group(2), gun_slot)
+
+
+def load_buildings(scripts_dir: Path) -> tuple[dict[int, BuildingRecord], str]:
+    """Load all building definitions and the default existing script relative path."""
+    records: dict[int, BuildingRecord] = {}
+    default_source = ""
+    if not scripts_dir or not scripts_dir.is_dir():
+        return records, default_source
+    for text, source in script_texts(scripts_dir, with_source=True):
+        before = len(records)
+        parse_building_records(text, source, records)
+        if not default_source and len(records) > before:
+            default_source = source
+    if not default_source:
+        for candidate in ("Buildings.cfg", "build.scr", "Startup.cfg", "startup.scr"):
+            found = find_existing_path(scripts_dir, candidate)
+            if found is not None:
+                default_source = str(found.relative_to(scripts_dir))
+                break
+    return records, default_source
+
+
+def load_vehicle_catalog(scripts_dir: Path) -> dict[int, VehicleInfo]:
+    """Return ``{id: VehicleInfo}`` for all vehicles in ``scripts_dir``."""
+    vehicles: dict[int, VehicleInfo] = {}
+    if not scripts_dir or not scripts_dir.is_dir():
+        return vehicles
+    for text in script_texts(scripts_dir):
+        cur: VehicleInfo | None = None
+        for raw in text.splitlines():
+            code = raw.split(";", 1)[0].strip()
+            if not code:
+                continue
+            if cur is None:
+                m = _VEHICLE_HEAD.match(code)
+                if m:
+                    vid = int(m.group(1))
+                    cur = VehicleInfo(id=vid)
+                continue
+            if _BLOCK_END.match(code):
+                vehicles[cur.id] = cur
+                cur = None
+                continue
+            m = _ASSIGN.match(code)
+            if m:
+                k, v = m.group(1).casefold(), m.group(2).strip()
+                if k == "name":
+                    cur.name = v
+                elif k == "model":
+                    cur.model = v.casefold()
+                elif k == "gun_side_angle":
+                    cur.gun_side_angle = _float(v, 0.0)
+                elif k == "gun_up_angle":
+                    cur.gun_up_angle = _float(v, 0.0)
+                elif k == "gun_down_angle":
+                    cur.gun_down_angle = _float(v, 0.0)
+    return vehicles
+
+
+def load_vehicle_choices(scripts_dir: Path) -> list[tuple[int, str, bool]]:
+    """Return ``(id, display_name, is_gun)`` for all vehicles in ``scripts_dir``."""
+    catalog = load_vehicle_catalog(scripts_dir)
+    return sorted(((v.id, v.display_name, v.is_gun) for v in catalog.values()),
+                  key=lambda item: (not item[2], item[0]))
+
+
+def format_building_block(record: BuildingRecord) -> str:
+    """Serialize a ``BuildingRecord`` into a vanilla-safe ``new_building`` block."""
+    lines = [f"new_building {record.id}"]
+    if record.model:
+        lines.append(f"    model = {record.model}")
+    if record.name:
+        lines.append(f"    name = {record.name.replace(' ', '_')}")
+    if record.building_description:
+        lines.append(f"    building_description = {record.building_description}")
+    if record.sector_file:
+        sec_val = f"{record.sector_file}|{record.sec_type}" if record.sec_type else record.sector_file
+        lines.append(f"    sec_type = {sec_val}")
+    else:
+        lines.append(f"    sec_type = {record.sec_type}")
+    for faction in sorted(set(record.enabled_factions)):
+        if 1 <= faction <= 7:
+            lines.append(f"    enable = {faction}")
+    if record.type_icon:
+        lines.append(f"    type_icon = {record.type_icon}")
+    if record.energy:
+        lines.append(f"    energy = {record.energy}")
+    if record.power:
+        lines.append(f"    power = {record.power}")
+    if 0 <= record.shield <= 100:
+        lines.append(f"    shield = {record.shield}")
+    if record.radar >= 0:
+        lines.append(f"    radar = {record.radar}")
+    if record.production_cost > 0:
+        lines.append(f"    production_cost = {record.production_cost}")
+    if record.building_time is not None:
+        lines.append(f"    building_time = {_fmt_num(record.building_time)}")
+    if record.briefing_size >= 1.0:
+        lines.append(f"    briefing_size = {_fmt_num(record.briefing_size)}")
+    if any(abs(v) > 1e-6 for v in record.briefing_xyz):
+        bx, by, bz = record.briefing_xyz
+        lines.append(f"    briefing_xyz = {_fmt_num(bx)}|{_fmt_num(by)}|{_fmt_num(bz)}")
+    if record.tint != WHITE_TINT:
+        r, g, b, a = record.tint
+        lines.append(f"    tint = {r}|{g}|{b}|{a}")
+    for key, val in record.particle_fx.items():
+        if val.strip():
+            lines.append(f"    {key} = {val.strip()}")
+    if record.snd_normal_sample:
+        lines.append(f"    snd_normal_sample = {record.snd_normal_sample}")
+    if record.snd_normal_volume is not None:
+        lines.append(f"    snd_normal_volume = {record.snd_normal_volume}")
+    if record.snd_normal_pitch:
+        lines.append(f"    snd_normal_pitch = {record.snd_normal_pitch}")
+    if record.snd_normal_fade_inout:
+        lines.append(f"    snd_normal_fade_inout = {record.snd_normal_fade_inout}")
+    if record.snd_genesis_sample:
+        lines.append(f"    snd_genesis_sample = {record.snd_genesis_sample}")
+    if record.snd_genesis_volume is not None:
+        lines.append(f"    snd_genesis_volume = {record.snd_genesis_volume}")
+    if record.snd_genesis_pitch:
+        lines.append(f"    snd_genesis_pitch = {record.snd_genesis_pitch}")
+    if record.snd_genesis_fade_inout:
+        lines.append(f"    snd_genesis_fade_inout = {record.snd_genesis_fade_inout}")
+    if record.pal_genesis_slot > 0:
+        lines.append(f"    pal_genesis_slot = {record.pal_genesis_slot}")
+        lines.append(f"    pal_genesis_mag0 = {_fmt_num(record.pal_genesis_mag0)}")
+        lines.append(f"    pal_genesis_mag1 = {_fmt_num(record.pal_genesis_mag1)}")
+        if record.pal_genesis_fade_inout:
+            lines.append(f"    pal_genesis_fade_inout = {record.pal_genesis_fade_inout}")
+    if abs(record.shk_genesis_mag0) > 1e-6 or abs(record.shk_genesis_mag1) > 1e-6:
+        lines.append(f"    shk_genesis_mag0 = {_fmt_num(record.shk_genesis_mag0)}")
+        lines.append(f"    shk_genesis_mag1 = {_fmt_num(record.shk_genesis_mag1)}")
+        if record.shk_genesis_fade_inout:
+            lines.append(f"    shk_genesis_fade_inout = {record.shk_genesis_fade_inout}")
+    for idx, gun in enumerate(record.guns):
+        lines.append(f"    sbact_act = {idx}")
+        lines.append(f"    sbact_vehicle = {gun.vehicle}")
+        lines.append(f"    sbact_pos_x = {_fmt_num(gun.pos[0])}")
+        lines.append(f"    sbact_pos_y = {_fmt_num(gun.pos[1])}")
+        lines.append(f"    sbact_pos_z = {_fmt_num(gun.pos[2])}")
+        lines.append(f"    sbact_dir_x = {_fmt_num(gun.direction[0])}")
+        lines.append(f"    sbact_dir_y = {_fmt_num(gun.direction[1])}")
+        lines.append(f"    sbact_dir_z = {_fmt_num(gun.direction[2])}")
+    for key, val in record.extra_lines:
+        lines.append(f"    {key} = {val}")
+    lines.append("end")
+    return "\n".join(lines)
+
+
+def _resolve_script_path(scripts_dir: Path, source: str) -> Path:
+    if source:
+        found = find_existing_path(scripts_dir, *Path(source).parts)
+        if found is not None:
+            return found
+        return scripts_dir / Path(source)
+    raise ValueError("No existing building script file found in Data/Scripts.")
+
+
+def _find_block_span(lines: list[str], building_id: int) -> tuple[int, int] | None:
+    start = None
+    for i, raw in enumerate(lines):
+        code = raw.split(";", 1)[0].strip()
+        if start is None:
+            m = _BLOCK_HEAD.match(code)
+            if m and m.group(1).casefold() == "new_building" and int(m.group(2)) == building_id:
+                start = i
+        elif _BLOCK_END.match(code):
+            return (start, i)
+    return None
+
+
+def _read_text_with_encoding(path: Path) -> tuple[str, str]:
+    try:
+        return path.read_text(encoding="utf-8-sig"), "utf-8"
+    except UnicodeDecodeError:
+        return path.read_text(encoding="cp1252", errors="replace"), "cp1252"
+
+
+def save_building(scripts_dir: Path, record: BuildingRecord, original_id: int | None = None) -> Path:
+    """Update an existing ``new_building`` block in place or append to its script file."""
+    path = _resolve_script_path(scripts_dir, record.source)
+    if not path.is_file():
+        raise FileNotFoundError(f"Building script file does not exist: {path}")
+    text, encoding = _read_text_with_encoding(path)
+    lines = text.splitlines()
+    block_lines = format_building_block(record).splitlines()
+    target_id = record.id if original_id is None else original_id
+    span = _find_block_span(lines, target_id)
+    if span is not None:
+        lines[span[0]:span[1] + 1] = block_lines
+    else:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.extend(block_lines)
+    path.write_text("\n".join(lines) + "\n", encoding=encoding)
+    return path
+
+
+def delete_building(scripts_dir: Path, record: BuildingRecord) -> Path:
+    """Remove a ``new_building`` block from its script file."""
+    path = _resolve_script_path(scripts_dir, record.source)
+    if not path.is_file():
+        raise FileNotFoundError(f"Building script file does not exist: {path}")
+    text, encoding = _read_text_with_encoding(path)
+    lines = text.splitlines()
+    span = _find_block_span(lines, record.id)
+    if span is None:
+        raise ValueError(f"new_building {record.id} not found in {path.name}.")
+    end = span[1] + 1
+    if end < len(lines) and not lines[end].strip():
+        end += 1
+    del lines[span[0]:end]
+    path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding=encoding)
+    return path

@@ -333,7 +333,8 @@ class ScriptCodeEditor(QWidget):
         self.search_row.hide()
         self.replace_row.hide()
         self._apply_theme()
-        self._bind_shortcut("Ctrl+S", self.saveRequested.emit)
+        # Ctrl+S follows the Save button: nothing to save, nothing to do.
+        self._bind_shortcut("Ctrl+S", lambda: self.save_button.isEnabled() and self.saveRequested.emit())
         self._bind_shortcut("Ctrl+F", lambda: self._show_search(False))
         self._bind_shortcut("Ctrl+H", lambda: self._show_search(True))
         self._bind_shortcut("F3", self.find_next)

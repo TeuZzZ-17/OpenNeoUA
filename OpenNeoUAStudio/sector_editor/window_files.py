@@ -271,8 +271,12 @@ class _SectorFilesMixin:
         if path:
             self.open_set(path)
 
+    def _set_has_changes(self):
+        return bool(self.document is not None and (
+            self.document.dirty or self._pending_model() or self._pending_sector_fields()))
+
     def _guard_unsaved(self):
-        if self.document is None or not (self.document.dirty or self._pending_model() or self._pending_sector_fields()):
+        if not self._set_has_changes():
             return True
         choice = QMessageBox.question(self, "Unsaved set", "Overwrite this set with your changes?",
                                       QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel)
@@ -309,6 +313,7 @@ class _SectorFilesMixin:
             self.path_label.setToolTip(str(document.folder))
             self._load_asset_names()
             self._refresh(reset=True)
+            self._refresh_buildings_for_active_set()
             return True
         except (OSError, ValueError, RuntimeError) as exc:
             QMessageBox.warning(self, "Cannot open set", str(exc))

@@ -192,6 +192,17 @@ def test_host_comment_is_one_live_edit_and_ai_player_order(win):
     assert win.host_panel.ai.isEnabled()
 
 
+def test_builtin_ai_preset_survives_save_and_load():
+    doc = LdfDocument(mw=9, mh=9)
+    edited = make_host_ai('Raider') | {'con_budget': 56, 'preset': 'Custom'}
+    doc.host_stations = [host(1), host(6, 70, 5, 5), host(2, 57, 6, 6)]
+    doc.host_stations[1]['ai'] = make_host_ai('Raider')
+    doc.host_stations[2]['ai'] = edited
+    loaded = loads_ldf(dumps_ldf(doc))
+    assert [h['ai']['preset'] for h in loaded.host_stations] == ['Balanced', 'Raider', 'Custom']
+    assert loaded.host_stations[2]['ai']['con_budget'] == 56
+
+
 def test_delete_shortcut_uses_host_delete_and_keeps_text_delete(win, app):
     win.doc.host_stations = [host(1, 56, 3, 3), host(6, 57, 4, 4)]
     win._refresh_squads()

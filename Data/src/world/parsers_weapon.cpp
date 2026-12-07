@@ -270,7 +270,7 @@ bool WeaponProtoParser::IsScope(ScriptParser::Parser &parser, const std::string 
         _wpn->ai_fire_trigger_cone_below = vec3d();
         _wpn->ai_fire_trigger_forward_max_inclination = 0.0f;
         _wpn->ai_fire_trigger_dead_zone = 0.0f;
-        _wpn->ai_avoid_debuffed_target_change = 0.0f;
+        _wpn->ai_spread_target_chance = 0.0f;
         _wpn->fire_time_scale = 1.0f;
         _wpn->fire_time_scale_hp_drain.Clear();
         _wpn->snd_launch_at_muzzle = false;
@@ -931,17 +931,17 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
                         _wpnID, p2.c_str());
         }
     }
-    else if ( !StriCmp(p1, "ai_avoid_debuffed_target_change") )
+    else if ( !StriCmp(p1, "ai_spread_target_chance") )
     {
         // Explicit percentage like weapon_energy_cost: a bare number is ambiguous.
         TAuthoredScalar value;
-        _wpn->ai_avoid_debuffed_target_change = 0.0f;
+        _wpn->ai_spread_target_chance = 0.0f;
 
         if ( ParseAuthoredScalar(p2, value) && value.percent &&
              std::isfinite(value.value) && value.value >= 0.0f )
-            _wpn->ai_avoid_debuffed_target_change = std::min(value.value, 100.0f);
+            _wpn->ai_spread_target_chance = std::min(value.value, 100.0f);
         else
-            ypa_log_out("WARNING: weapon %d ai_avoid_debuffed_target_change='%s' is invalid; expected a percentage in range 0%%-100%%. Disabled.\n",
+            ypa_log_out("WARNING: weapon %d ai_spread_target_chance='%s' is invalid; expected a percentage in range 0%%-100%%. Disabled.\n",
                         _wpnID, p2.c_str());
     }
     else if ( !StriCmp(p1, "ramp_up_time") )
