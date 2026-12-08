@@ -12,12 +12,15 @@ from ..core.ldf_model import SECTOR_SIZE
 from .game_icons import draw_game_badge, MAP_BADGE_SIZE
 from ..render.building_outline import building_outline_pixels
 
+# Capability badges drawn above a building, besides one energy badge per power level.
+BADGE_KINDS = ("flak", "spawner", "radar")
+
 
 class BuildingOverlay(QObject):
     """Capability drawing shared by the map and palette previews.
 
     It projects script-building cells (``blg`` grid -> ``new_building``) to
-    screen space and draws energy/flak/radar icons. Plain sectors with an identical look (same
+    screen space and draws energy/flak/spawner/radar icons. Plain sectors with an identical look (same
     ``typ`` but ``blg == 00``) intentionally show nothing, which is exactly
     how buildings are told apart from ordinary sectors.
     """
@@ -130,7 +133,7 @@ class BuildingOverlay(QObject):
         icons: list[str] = []
         for _ in range(definition.energy_levels):
             icons.append("power")
-        icons.extend(kind for kind in definition.kinds if kind in ("flak", "radar"))
+        icons.extend(kind for kind in definition.kinds if kind in BADGE_KINDS)
         if not icons:
             return
         phase = (col * 0.7 + row * 1.3)
@@ -149,7 +152,7 @@ class BuildingOverlay(QObject):
                 self._energy_icon(painter, center, size, now + phase, color)
             elif kind == "flak":
                 self._flak_icon(painter, center, size, now + phase, color)
-            else:
+            elif kind == "radar":
                 self._radar_icon(painter, center, size, now + phase, color)
             x += size + gap
 
@@ -235,7 +238,7 @@ class CapabilityPreview(QWidget):
         super().__init__(parent)
         self.definition = definition
         self.setFixedHeight(38)
-        count = definition.energy_levels + sum(kind in ("flak", "radar") for kind in definition.kinds)
+        count = definition.energy_levels + sum(kind in BADGE_KINDS for kind in definition.kinds)
         self.setMinimumWidth(max(1, count*22 + 14))
 
     def paintEvent(self, event):

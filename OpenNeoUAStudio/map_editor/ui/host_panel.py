@@ -90,8 +90,11 @@ class HostPanel(QWidget):
         layout.addWidget(self.search)
         self.list = PreviewList()
         self.list.preview_level = 1
-        layout.addLayout(self.list.preview_controls())
-        add_list_sort(layout, self.list, label="Host station", stretch=1)
+        # Sort button and preview size share one row above the list.
+        sort_row = QHBoxLayout()
+        layout.addLayout(sort_row)
+        add_list_sort(layout, self.list, label="Host station", stretch=1, button_layout=sort_row)
+        self.list.preview_controls(sort_row)
         self.list.sourceRowChanged.connect(self._selected)
         self.player = QPushButton('Use This Faction as Player')
         self.player.clicked.connect(lambda: self.playerRequested.emit(self.list.currentRow()))

@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 import os
 from pathlib import Path
 import re
+from typing import Callable, NamedTuple
 import shutil
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -57,6 +58,13 @@ def sector_texture_sets(source: str | Path) -> set[int]:
             found.add(int(match[1]))
     return found
 AUTO = -1
+
+
+class OutsideEdit(NamedTuple):
+    """One undo step outside SET.SDF; ``label`` first like the table steps."""
+    label: str
+    undo: Callable[[], None]
+    redo: Callable[[], None]
 
 
 @dataclass(frozen=True)
@@ -200,10 +208,18 @@ class SetDocument:
             self._redo.clear()
         return result
 
+    def record_outside_edit(self, label, undo, redo):
+        """Put an edit kept outside SET.SDF (a building script record) in the same history."""
+        self._undo.append(OutsideEdit(label, undo, redo))
+        self._redo.clear()
+
     def undo(self):
         if self._undo:
             edit = self._undo.pop()
             self._redo.append(edit)
+            if isinstance(edit, OutsideEdit):
+                edit.undo()
+                return
             self.sdf = deepcopy(edit[1])
             self.external_sector_slots = set(edit[3])
 
@@ -211,6 +227,9 @@ class SetDocument:
         if self._redo:
             edit = self._redo.pop()
             self._undo.append(edit)
+            if isinstance(edit, OutsideEdit):
+                edit.redo()
+                return
             self.sdf = deepcopy(edit[2])
             self.external_sector_slots = set(edit[4])
 
@@ -836,20 +855,27 @@ class SetDocument:
     def generate_map_icons(self, number, *, replace_existing=False):
         """Draw the map icons of a sector's own models (all damage states) and of the sector.
 
-        SET models keep their vanilla map symbol. Returns the number of icon sets written.
+        SET models keep their vanilla map symbol. Flat/ground own models sample their surface
+        textures and relief dynamically so they never become empty black tiles. Returns the
+        number of icon sets written.
         """
-        from studio.assets.sector_map_icons import is_empty, model_icons, save_icons, sector_icons
+        from studio.assets.sector_map_icons import is_empty, model_icons, model_shapes, save_icons, sector_icons
         sector = self.sdf.sectors[number]
+        assets = self._load_assets()
         folder = self.icon_folder()
         written, own_cells = 0, []
         models = {self.sdf.buildings[bid].state(s) for bid in sector.subsects for s in range(4)}
         for mid in sorted(models):
             if not self.is_own_model(mid) or (("model", mid) in self.map_icons and not replace_existing):
                 continue
-            images = model_icons(self.model_shapes(mid), single=sector.single)
+            base_name = self.sdf.models[mid].base
+            obj = assets.base_object(base_name, set_only=True)
+            shapes = model_shapes(obj) if obj is not None else []
+            family = assets._loose_families.get(assets._key(base_name)) or assets.family
+            images = model_icons(shapes, single=sector.single, obj=obj, family=family)
             if is_empty(images):
                 continue
-            stem = f"{Path(self.sdf.models[mid].base).stem}{'_single' if sector.single else ''}"
+            stem = f"{Path(base_name).stem}{'_single' if sector.single else ''}"
             self.map_icons[("model", mid)] = tuple(save_icons(images, folder, stem))
             written += 1
         for bid in sector.subsects:
@@ -861,6 +887,67 @@ class SetDocument:
                 self.map_icons[("sector", number)] = tuple(save_icons(images, folder, f"sector{number:03d}"))
                 written += 1
         return written
+
+    def update_sector_file_icons(self, source):
+        """Draw the map icons of an existing external sector and write them beside its file.
+
+        Only the ``map_icon`` lines of the sector and of its own models change (Map_Icons/); names,
+        comments and every other line stay. This set is not touched: the sector is opened in a
+        scratch copy of it. Returns {"sector_file": path, "icons": [written icon files]}.
+        """
+        from studio.formats.sector_file import parse_sector_text, with_map_icons
+        source = Path(source)
+        path = find_sector_file(source) if source.is_dir() else source
+        sector, folder = read_sector(path), path.parent
+        scratch = type(self).open(self.folder)
+        number = scratch.import_external_sector(path)
+        scratch.generate_map_icons(number, replace_existing=True)
+        model_ids = {}
+        for cell, bid in zip(sector.cells, scratch.sdf.sectors[number].subsects):
+            piece = sector.piece(cell)
+            for state in range(4):
+                model_ids.setdefault(piece.state(state).casefold(), scratch.sdf.buildings[bid].state(state))
+
+        files, model_icons = [], {}
+
+        def queue(key, stem):
+            icons = scratch.map_icons.get(key, ())
+            # Only freshly drawn icons: models without any keep their current line and files.
+            if not icons or any(Path(p).parent != scratch.icon_folder() for p in icons):
+                return ()
+            names = tuple(f"Map_Icons/{stem}{'' if len(icons) == 1 else '_' + str(i)}{Path(p).suffix.lower()}"
+                          for i, p in enumerate(icons))
+            files.extend((Path(p), folder / name) for p, name in zip(icons, names))
+            return names
+
+        for model in sector.models:
+            mid = model_ids.get(model.name.casefold())
+            if mid is not None:
+                model_icons[model.name] = queue(("model", mid), model.name)
+        sector_icon = queue(("sector", number), "sector")
+        if not files:
+            return {"sector_file": str(path), "icons": []}
+        raw = path.read_bytes()
+        encoding = "utf-8"
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            text, encoding = raw.decode("cp1252"), "cp1252"
+        updated = with_map_icons(text, sector_icon, model_icons)
+        parse_sector_text(updated, path)
+        replaced = [sector] if sector_icon else []
+        replaced += [m for m in sector.models if model_icons.get(m.name)]
+        old = {resolve_sector_file(folder, f).resolve() for item in replaced for f in item.map_icon}
+        with tempfile.TemporaryDirectory(prefix="sector-icons-") as directory:
+            staged = Path(directory) / path.name
+            staged.write_bytes(updated.encode(encoding))
+            commit_verified_files(files + [(staged, path)], verify=lambda: read_sector(path))
+        kept = {target.resolve() for _, target in files}
+        for stale in old - kept:
+            # Icons the file no longer names, only inside the sector's own Map_Icons folder.
+            if stale.is_file() and stale.parent == (folder / "Map_Icons").resolve():
+                stale.unlink()
+        return {"sector_file": str(path), "icons": sorted(t.relative_to(folder).as_posix() for _, t in files)}
 
     def external_sector(self, number):
         """Build the SectorFile of a sector plus the own files it needs ({file name: source})."""

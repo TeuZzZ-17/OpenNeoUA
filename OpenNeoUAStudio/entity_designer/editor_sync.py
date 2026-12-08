@@ -20,8 +20,6 @@ from entity_designer.script_model import (
     export_collision_text,
     fire_point_positions,
     gun_angle_degrees,
-    gun_direction_index,
-    GUN_DIRECTION_LABELS,
     GUN_FREE_SIDE_THRESHOLD,
     GUN_POINT_TABLE_BASE_WIDTHS,
     GUN_POINT_TABLE_GROWTH,
@@ -539,14 +537,37 @@ class _EditorSyncMixin:
             self.properties_tabs.setTabEnabled(index, vehicle_mode)
         for index in (self.briefing_tab_index, self.icon_tab_index):
             self.properties_tabs.setTabEnabled(index, vehicle_mode or building_mode)
-        self.properties_tabs.setTabEnabled(self.gun_points_tab_index, gun_mode)
-        # ai_fire_trigger_* belong to the weapon: the tab is grey once a vehicle
-        # definition is loaded. With nothing loaded yet it stays open and empty.
+        self_gun = self._is_self_gun_vehicle()
+        gun_points_tab_enabled = gun_mode and not self_gun
+        if not gun_points_tab_enabled and self.properties_tabs.currentIndex() == self.gun_points_tab_index:
+            self.properties_tabs.setCurrentIndex(
+                self.fire_area_tab_index if self_gun else self.collision_tab_index)
+        self.properties_tabs.setTabEnabled(self.gun_points_tab_index, gun_points_tab_enabled)
+        self.properties_tabs.setTabToolTip(
+            self.gun_points_tab_index,
+            "Gun/module vehicles edit their Side/Up/Down limits in Fire Area."
+            if self_gun else "")
+        # ai_fire_trigger_* belong to the weapon; gun/module vehicles edit their
+        # Side/Up/Down turret limits here instead. Non-gun vehicles disable it.
         vehicle_loaded = building_mode or (
             vehicle_mode and self._active_script_kind == "new_vehicle")
-        if vehicle_loaded and self.properties_tabs.currentIndex() == self.fire_area_tab_index:
+        fire_area_tab_enabled = (not vehicle_loaded) or self_gun
+        if not fire_area_tab_enabled and self.properties_tabs.currentIndex() == self.fire_area_tab_index:
             self.properties_tabs.setCurrentIndex(self.collision_tab_index)
-        self.properties_tabs.setTabEnabled(self.fire_area_tab_index, not vehicle_loaded)
+        self.properties_tabs.setTabEnabled(self.fire_area_tab_index, fire_area_tab_enabled)
+        self.properties_tabs.setTabToolTip(
+            self.fire_area_tab_index,
+            "Turret Side/Up/Down limits for this gun/module vehicle."
+            if self_gun else "")
+        if hasattr(self, "fire_area_turret_page"):
+            self.fire_area_panel.setVisible(not self_gun)
+            self.fire_area_turret_page.setVisible(self_gun)
+            if self_gun:
+                if self.turret_limits_group.parentWidget() is not self.fire_area_turret_page:
+                    self.fire_area_turret_layout.insertWidget(0, self.turret_limits_group)
+            elif hasattr(self, "gun_layout") and self.turret_limits_group.parentWidget() is not self.gun_points_box:
+                idx = self.gun_layout.indexOf(self.gun_point_tree)
+                self.gun_layout.insertWidget(max(0, idx), self.turret_limits_group)
         if building_mode:
             for index in (self.collision_tab_index, self.collision_shape_tab_index,
                           self.fx_tab_index, self.wireframe_tab_index):
@@ -731,7 +752,8 @@ class _EditorSyncMixin:
         self.reset_all_gun_points_button.setEnabled(gun_mode)
         referenced_vehicle = (
             self._resolve_referenced_turret_limits(int(gun.gun_type))
-            if gun is not None else None)
+            if gun is not None
+            else (self._selected_turret_limits() if self._is_self_gun_vehicle() else None))
         direction_index = None
         self.gun_dir_y_label.setVisible(building_mode)
         self.gun_dir_spins["y"].setVisible(building_mode)
@@ -744,8 +766,7 @@ class _EditorSyncMixin:
                 spin.setValue(0.0)
             for spin in self.gun_dir_spins.values():
                 spin.setValue(0.0)
-            self.gun_direction_slider.setValue(0)
-            self.gun_direction_value.clear()
+            self.gun_direction_slider.clear()
             self.gun_type_spin.setValue(0)
             self.gun_name_edit.clear()
             self.gun_name_edit.setReadOnly(True)
@@ -760,15 +781,8 @@ class _EditorSyncMixin:
             self.gun_dir_spins["x"].setValue(gun.dir_x)
             self.gun_dir_spins["y"].setValue(gun.dir_y)
             self.gun_dir_spins["z"].setValue(gun.dir_z)
-            direction_index = gun_direction_index(gun.dir_x, gun.dir_z)
-            if direction_index is None:
-                self.gun_direction_slider.setValue(0)
-                self.gun_direction_value.setText(
-                    "Custom" if any(gun.direction) else "Unset")
-            else:
-                self.gun_direction_slider.setValue(direction_index)
-                self.gun_direction_value.setText(
-                    GUN_DIRECTION_LABELS[direction_index])
+            self.gun_direction_slider.set_direction(
+                gun.dir_x, gun.dir_z, gun.dir_y)
             self.gun_type_spin.setValue(int(gun.gun_type))
             if referenced_vehicle is not None:
                 self.gun_name_edit.setText(referenced_vehicle.source_name)
@@ -791,15 +805,18 @@ class _EditorSyncMixin:
             widget.setEnabled(gun is not None)
         if building_mode:
             self.gun_name_edit.setToolTip("Name of the vehicle referenced by sbact_vehicle.")
-        self.gun_direction_value.setEnabled(gun is not None)
 
         limits = referenced_vehicle
-        limits_available = gun_mode and gun is not None and limits is not None
-        if gun is None:
+        limits_available = gun_mode and limits is not None and (gun is not None or self_gun)
+        self.turret_limits_group.setTitle(
+            "Turret Limits (this Gun Vehicle)" if self_gun
+            else "Turret Limits (referenced Vehicle)")
+        if gun is None and not self_gun:
             self.turret_limits_source.setText("Select a Gun Point")
         elif limits is None:
+            vid = int(gun.gun_type) if gun is not None else self._active_script_id
             self.turret_limits_source.setText(
-                f"Vehicle {int(gun.gun_type)} not found in game catalog or loaded script")
+                f"Vehicle {vid} not found in game catalog or loaded script")
         else:
             suffix = f" - {limits.source_name}" if limits.source_name else ""
             self.turret_limits_source.setText(
@@ -823,7 +840,7 @@ class _EditorSyncMixin:
                 f"Effective: Side {side_text}; "
                 f"Up {gun_angle_degrees(limits.up):.1f} deg; "
                 f"Down {gun_angle_degrees(limits.down):.1f} deg.")
-            if _normalized_vector3(gun.direction) is None:
+            if gun is not None and _normalized_vector3(gun.direction) is None:
                 limits_text += " gun_dir is zero, so no oriented arc can be drawn."
         self.turret_limits_effective.setText(limits_text)
 
@@ -989,12 +1006,17 @@ class _EditorSyncMixin:
                 for point in self.project.gun_points
             ]
         self.viewport.set_gun_points(
-            gun_points, gun_directions, self._selected_gun_point)
+            gun_points, gun_directions, self._selected_gun_point,
+            kinds=self._gun_point_kinds() if gun_points else None)
         self._sync_mounted_flak(gun_points, gun_directions)
         if gun is not None and limits is not None:
             self.viewport.set_turret_limits(
                 (gun.x, gun.y + preview_offset_y, gun.z),
                 gun.direction, limits)
+        elif limits is not None and self._is_self_gun_vehicle():
+            self.viewport.set_turret_limits(
+                (0.0, preview_offset_y, 0.0),
+                (0.0, 0.0, 1.0), limits)
         else:
             self.viewport.set_turret_limits((0.0, 0.0, 0.0),
                                             (0.0, 0.0, 1.0), None)

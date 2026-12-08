@@ -79,3 +79,11 @@ def test_set_model_genesis_is_suggested_under_models_base(tmp_path):
     host._genesis_object = lambda: _GenesisMixin._genesis_object(host)
     path = _GenesisMixin.genesis_export_path(host)
     assert path == data / "Models" / "Base" / "VP_JET1_Genesis" / "VP_JET1_GENESIS.BASE"
+
+
+def test_genesis_preview_has_no_edit_mode(app):
+    from entity_designer.genesis_panel import GenesisPanel
+
+    panel = GenesisPanel(_Host())
+    assert not panel.preview.edit_mode_available
+    assert not panel.preview.enter_edit_mode()

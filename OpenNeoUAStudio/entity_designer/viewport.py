@@ -24,6 +24,10 @@ from studio.rendering.asset_viewport import (
 )
 from studio.rendering.indexed import IndexedSurface, MissingIndexedTextureError
 from studio.ui.cursor_themes import studio_cursor
+from studio.rendering.axis_handles import axis_drag_amount, axis_handle_at
+from studio.rendering.direction_handles import (
+    DIRECTION_DRAG_THRESHOLD, direction_handle_at, screen_plane_offset)
+from studio.rendering.turret_mounts import MOUNT_AXES, aim_mount, turn_mount
 from entity_designer.viewport_overlays import _ViewportOverlaysMixin
 
 
@@ -43,6 +47,15 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
     sphereBoxSelectionRequested = Signal(object, bool)
     firePointPicked = Signal(int)
     gunPointPicked = Signal(int)
+    # Turn arrows on the selected gun point: one press/release brackets
+    # every direction the click or drag produces (one undo step).
+    gunDirectionPressed = Signal()
+    gunDirectionChanged = Signal(float, float, float)
+    gunDirectionReleased = Signal()
+    # Move arrows / drag of the selected gun point: offset from where the drag began
+    # (display space), then one release; Shift on the marker moves it along Y.
+    gunPointMoved = Signal(float, float, float)
+    gunPointMoveReleased = Signal()
     # Visuals & FX preview: index of the effect clicked in the 3D view.
     fxEffectPicked = Signal(int)
     # Double click on no effect: deselect every effect.
@@ -69,6 +82,7 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
+        self.edit_mode_available = False   # models are edited in the Model Editor
         self._collision_spheres: list[CollisionSphere] = []
         self._collision_selected = -1
         self._collision_selected_indices: set[int] = set()
@@ -112,6 +126,16 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
         self._gun_directions: list[tuple[float, float, float]] = []
         self._gun_point_selected = -1
         self._gun_points_visible = True
+        self._gun_direction_side = None
+        self._gun_direction_hover = None
+        self._gun_direction_press = None
+        self._gun_direction_dragged = False
+        self._gun_kinds: list[str] = []
+        self._gun_axis_hover = None
+        self._gun_move_axis = None
+        self._gun_move_press = None
+        self._gun_move_origin = None
+        self._gun_move_dragged = False
         self._building_structure = (None, ())
         self._building_missing_surface = None
         self._building_missing_textures = set()
@@ -1022,6 +1046,28 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
         if self._cockpit_preview_active:
             event.accept()
             return
+        if self._gun_direction_side is not None:
+            if (self._gun_direction_dragged
+                    or (event.position() - self._gun_direction_press).manhattanLength()
+                    >= DIRECTION_DRAG_THRESHOLD):
+                self._gun_direction_dragged = True
+                self._aim_gun_direction(event.position())
+            event.accept()
+            return
+        if self._gun_move_press is not None:
+            self._drag_gun_point(event)
+            event.accept()
+            return
+        if not event.buttons():
+            hover = direction_handle_at(event.position(), self._gun_direction_handles())
+            axis_hover = (axis_handle_at(event.position(), self._gun_axis_handles())
+                          if hover is None else None)
+            if hover != self._gun_direction_hover or axis_hover != self._gun_axis_hover:
+                self._gun_direction_hover = hover
+                self._gun_axis_hover = axis_hover
+                self.update()
+            if axis_hover is not None or hover is not None:
+                self.setCursor(studio_cursor("open"))
         if self._fire_area_drag is not None:
             if event.buttons() & Qt.MouseButton.LeftButton:
                 self._update_fire_area_drag(event.position())
@@ -1075,7 +1121,91 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
             if index is not None:
                 self.fxEffectPicked.emit(index)
 
+    def _gun_direction_vector(self):
+        index = self._gun_point_selected
+        if 0 <= index < len(self._gun_directions):
+            return self._gun_directions[index]
+        return None
+
+    def _aim_gun_direction(self, point: QPointF) -> None:
+        direction = self._gun_direction_vector()
+        if direction is None:
+            return
+        origin, x_axis, z_axis = self._gun_direction_axes()
+        offset = screen_plane_offset(origin, point, x_axis, z_axis)
+        aimed = None if offset is None else aim_mount(direction, *offset)
+        if aimed is not None:
+            self.gunDirectionChanged.emit(*aimed)
+
+    def _step_gun_direction(self, side: str) -> None:
+        direction = self._gun_direction_vector()
+        if direction is None:
+            return
+        _origin, x_axis, z_axis = self._gun_direction_axes()
+        turned = turn_mount(direction, side, x_axis, z_axis)
+        if turned is not None:
+            self.gunDirectionChanged.emit(*turned)
+
+    def _begin_gun_point_move(self, axis, position: QPointF) -> None:
+        self._gun_move_axis = axis
+        self._gun_move_press = QPointF(position)
+        self._gun_move_origin = self._gun_points[self._gun_point_selected]
+        self._gun_move_dragged = False
+        self.setCursor(studio_cursor("closed" if axis else "move"))
+
+    def _drag_gun_point(self, event: QMouseEvent) -> None:
+        """Move the selected gun point: along the grabbed arrow, or on X/Z (Shift: Y) from the marker."""
+
+        point = event.position()
+        if not self._gun_move_dragged:
+            if (point - self._gun_move_press).manhattanLength() < DIRECTION_DRAG_THRESHOLD:
+                return
+            self._gun_move_dragged = True
+        center, vectors = self._gun_axis_vectors(self._gun_move_origin)
+        if center is None:
+            return
+        axis = self._gun_move_axis
+        if axis is None and event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            axis = "Y"
+        if axis is not None:
+            if axis not in vectors:
+                return
+            amount = axis_drag_amount(self._gun_move_press, point, vectors[axis])
+            offset = tuple(unit * amount for unit in MOUNT_AXES[axis])
+        else:
+            if "X" not in vectors or "Z" not in vectors:
+                return
+            moved = screen_plane_offset(self._gun_move_press, point, vectors["X"], vectors["Z"])
+            if moved is None:
+                return
+            offset = (moved[0], 0.0, moved[1])
+        self.gunPointMoved.emit(*(round(value, 1) for value in offset))
+
+    def _end_gun_point_move(self) -> None:
+        dragged = self._gun_move_dragged
+        self._gun_move_axis = self._gun_move_press = self._gun_move_origin = None
+        self._gun_move_dragged = False
+        self.setCursor(studio_cursor("point"))
+        if dragged:
+            self.gunPointMoveReleased.emit()
+        self.update()
+
     def _release_without_fx_pick(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self._gun_move_press is not None:
+            self._end_gun_point_move()
+            event.accept()
+            return
+        if (event.button() == Qt.MouseButton.LeftButton
+                and self._gun_direction_side is not None):
+            if not self._gun_direction_dragged:
+                self._step_gun_direction(self._gun_direction_side)
+            self._gun_direction_side = None
+            self._gun_direction_press = None
+            self._gun_direction_dragged = False
+            self.gunDirectionReleased.emit()
+            self.update()
+            event.accept()
+            return
         if (event.button() == Qt.MouseButton.LeftButton
                 and self._fire_area_drag is not None):
             self._fire_area_drag = None
@@ -1160,6 +1290,32 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
                 self.update()
                 event.accept()
                 return
+            # Turn arrows first: they are small and may sit on a move arrow.
+            side = direction_handle_at(
+                event.position(), self._gun_direction_handles())
+            axis = (axis_handle_at(event.position(), self._gun_axis_handles())
+                    if side is None else None)
+            if axis is not None:
+                self.setFocus(Qt.FocusReason.MouseFocusReason)
+                self._camera_interacting = False
+                self._press_pos = None
+                self._last_mouse = event.position().toPoint()
+                self._begin_gun_point_move(axis, event.position())
+                self.update()
+                event.accept()
+                return
+            if side is not None:
+                self.setFocus(Qt.FocusReason.MouseFocusReason)
+                self._camera_interacting = False
+                self._press_pos = None
+                self._last_mouse = event.position().toPoint()
+                self._gun_direction_side = side
+                self._gun_direction_press = QPointF(event.position())
+                self._gun_direction_dragged = False
+                self.gunDirectionPressed.emit()
+                self.update()
+                event.accept()
+                return
             gun_index = self._hit_gun_point(event.position())
             if gun_index >= 0:
                 self.setFocus(Qt.FocusReason.MouseFocusReason)
@@ -1169,6 +1325,7 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
                 self._camera_interacting = False
                 self._press_pos = None
                 self._last_mouse = event.position().toPoint()
+                self._begin_gun_point_move(None, event.position())
                 self.gunPointPicked.emit(gun_index)
                 self.update()
                 event.accept()
@@ -1251,6 +1408,11 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
                 else:
                     self.shapeComponentPicked.emit(
                         key, bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier))
+                event.accept()
+                return
+            if (direction_handle_at(event.position(), self._gun_direction_handles()) is not None
+                    or axis_handle_at(event.position(), self._gun_axis_handles()) is not None):
+                # The selected gun point's own move and turn arrows keep it selected.
                 event.accept()
                 return
             gun_index = self._hit_gun_point(event.position())

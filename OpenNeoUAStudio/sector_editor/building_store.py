@@ -10,23 +10,18 @@ or unrelated blocks, and never creates a new ``.cfg`` file in ``Data/Scripts``.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import difflib
 from pathlib import Path
 import re
 
-from map_editor.core.building_defs import WHITE_TINT, parse_building_time
+from map_editor.core.building_defs import GUN_TYPES, WHITE_TINT, gun_subtype, parse_building_time
 from map_editor.core.script_catalog import script_texts
 from studio.exchange.portable import find_existing_path
+from studio.formats.script_numbers import parse_bool
 
 BUILDING_MODELS = ("building", "kraftwerk", "radar", "defcenter")
-FACTIONS = (
-    (1, "Resistance"),
-    (2, "Sulgogar"),
-    (3, "Mykonian"),
-    (4, "Taerkasten"),
-    (5, "Black Sect"),
-    (6, "Ghorkov"),
-    (7, "Neutral / Tutorial"),
-)
+# The engine (like vanilla) holds 128 building prototypes: IDs 0-127, and 0 cannot be placed on a map.
+MAX_BUILDING_ID = 127
 
 _BLOCK_HEAD = re.compile(r"^\s*(new_building|modify_building)\s+(\d+)\b", re.I)
 _BLOCK_END = re.compile(r"^\s*end\b", re.I)
@@ -40,13 +35,21 @@ class VehicleInfo:
     id: int
     name: str = ""
     model: str = ""
+    gun_type: str = ""
     gun_side_angle: float = 0.0
     gun_up_angle: float = 0.0
     gun_down_angle: float = 0.0
+    height: float = 150.0          # reach of the support ray of a building turret
+    gun_levitate: bool = False     # levitating guns never lose their base
 
     @property
     def is_gun(self) -> bool:
-        return self.model.casefold() == "gun"
+        return self.model.casefold() in {"gun", "module"}
+
+    @property
+    def effective_gun_type(self) -> str:
+        """Turret role as the engine runs it; ``vehicle`` for a non-gun unit."""
+        return gun_subtype(self.model, self.gun_type) or "vehicle"
 
     @property
     def display_name(self) -> str:
@@ -338,12 +341,19 @@ def load_vehicle_catalog(scripts_dir: Path) -> dict[int, VehicleInfo]:
                     cur.name = v
                 elif k == "model":
                     cur.model = v.casefold()
+                elif k == "gun_type" and v.casefold() in GUN_TYPES:
+                    # Like the engine: an unknown value keeps the previous type.
+                    cur.gun_type = v.casefold()
                 elif k == "gun_side_angle":
                     cur.gun_side_angle = _float(v, 0.0)
                 elif k == "gun_up_angle":
                     cur.gun_up_angle = _float(v, 0.0)
                 elif k == "gun_down_angle":
                     cur.gun_down_angle = _float(v, 0.0)
+                elif k == "height":
+                    cur.height = _float(v, 0.0)
+                elif k == "gun_levitate":
+                    cur.gun_levitate = bool(parse_bool(v))
     return vehicles
 
 
@@ -467,15 +477,71 @@ def _read_text_with_encoding(path: Path) -> tuple[str, str]:
         return path.read_text(encoding="cp1252", errors="replace"), "cp1252"
 
 
-def save_building(scripts_dir: Path, record: BuildingRecord, original_id: int | None = None) -> Path:
-    """Update an existing ``new_building`` block in place or append to its script file."""
+def suggest_free_building_id(records: dict[int, BuildingRecord] | set[int] | list[int], start: int = 1) -> int | None:
+    """Lowest free building ID from ``start`` up to ``MAX_BUILDING_ID``; None when every slot is used."""
+    used = set(records.keys()) if isinstance(records, dict) else set(records)
+    for candidate in range(max(1, int(start)), MAX_BUILDING_ID + 1):
+        if candidate not in used:
+            return candidate
+    return None
+
+
+def read_existing_building_block(
+    scripts_dir: Path, record: BuildingRecord, original_id: int | None = None
+) -> tuple[Path, str]:
+    """Return ``(script_path, existing_block_text)`` for ``record`` (empty string if new)."""
     path = _resolve_script_path(scripts_dir, record.source)
+    if not path.is_file():
+        raise FileNotFoundError(f"Building script file does not exist: {path}")
+    text, _encoding = _read_text_with_encoding(path)
+    lines = text.splitlines()
+    target_id = record.id if original_id is None else original_id
+    span = _find_block_span(lines, target_id)
+    if span is None:
+        return path, ""
+    return path, "\n".join(lines[span[0]:span[1] + 1])
+
+
+def building_block_diff(before_text: str, after_text: str, label: str = "building") -> str:
+    """Return a readable unified diff between ``before_text`` and ``after_text``."""
+    before_lines = before_text.splitlines() if before_text else []
+    after_lines = after_text.splitlines() if after_text else []
+    diff = list(difflib.unified_diff(
+        before_lines,
+        after_lines,
+        fromfile=f"{label} (saved)",
+        tofile=f"{label} (edited)",
+        lineterm="",
+    ))
+    return "\n".join(diff)
+
+
+def save_building_block_text(
+    scripts_dir: Path,
+    source: str,
+    block_text: str,
+    building_id: int,
+    original_id: int | None = None,
+) -> Path:
+    """Validate an edited ``new_building`` script block and write it into ``source``."""
+    code_lines = [raw.split(";", 1)[0].strip() for raw in block_text.splitlines() if raw.split(";", 1)[0].strip()]
+    if not code_lines:
+        raise ValueError("Building block text is empty.")
+    head_match = _BLOCK_HEAD.match(code_lines[0])
+    if not head_match or head_match.group(1).casefold() != "new_building":
+        raise ValueError("Building block must start with 'new_building <id>'.")
+    if int(head_match.group(2)) != building_id:
+        raise ValueError(f"Header ID ({head_match.group(2)}) does not match Building ID ({building_id}).")
+    if not _BLOCK_END.match(code_lines[-1]):
+        raise ValueError("Building block must end with 'end'.")
+
+    path = _resolve_script_path(scripts_dir, source)
     if not path.is_file():
         raise FileNotFoundError(f"Building script file does not exist: {path}")
     text, encoding = _read_text_with_encoding(path)
     lines = text.splitlines()
-    block_lines = format_building_block(record).splitlines()
-    target_id = record.id if original_id is None else original_id
+    block_lines = block_text.splitlines()
+    target_id = building_id if original_id is None else original_id
     span = _find_block_span(lines, target_id)
     if span is not None:
         lines[span[0]:span[1] + 1] = block_lines
@@ -485,6 +551,17 @@ def save_building(scripts_dir: Path, record: BuildingRecord, original_id: int | 
         lines.extend(block_lines)
     path.write_text("\n".join(lines) + "\n", encoding=encoding)
     return path
+
+
+def save_building(scripts_dir: Path, record: BuildingRecord, original_id: int | None = None) -> Path:
+    """Update an existing ``new_building`` block in place or append to its script file."""
+    return save_building_block_text(
+        scripts_dir,
+        record.source,
+        format_building_block(record),
+        record.id,
+        original_id=original_id,
+    )
 
 
 def delete_building(scripts_dir: Path, record: BuildingRecord) -> Path:

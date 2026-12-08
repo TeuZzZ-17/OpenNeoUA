@@ -39,6 +39,7 @@ from entity_designer.sphere_generator import (
     UNIT_COLL_MAX_COUNT,
 )
 from studio.ui.cursor_themes import studio_cursor
+from studio.ui.turret_menu import fill_turret_menu
 from studio.rendering.asset_viewport import (
     VIEW_PRESETS,
 )
@@ -535,17 +536,25 @@ class _SpheresMixin:
         menu.addAction(self.undo_action)
         menu.addAction(self.redo_action)
         menu.addSeparator()
-        self._context_action(menu, "Add Gun Point", self.add_gun_point,
-                             self.add_gun_point_button.isEnabled())
-        self._context_action(
-            menu, self.remove_gun_point_button.text(), self.remove_gun_point,
-            self.remove_gun_point_button.isEnabled())
+        selected = self.remove_gun_point_button.isEnabled()
+        combo = self.toolbar_view_preset_combo
+        fill_turret_menu(
+            menu, noun="Gun Points", add_text="Add Gun Point",
+            add=(self.add_gun_point, self.add_gun_point_button.isEnabled()),
+            duplicate=(self.duplicate_gun_point,
+                       selected and self.add_gun_point_button.isEnabled()),
+            reset_position=(self._zero_gun_point_position,
+                            self.zero_gun_point_button.isEnabled()),
+            remove=(self.remove_gun_point, selected),
+            remove_all=(self.remove_all_gun_points,
+                        self.project.gun_points and self.add_gun_point_button.isEnabled()),
+            show_limits=self.viewpoint_actions.get("Show Turret Limits"),
+            show_mounts=self.viewpoint_actions.get("Show Gun Points"),
+            view_presets=(VIEW_PRESETS, combo.currentText(), combo.setCurrentText))
+        menu.addSeparator()
         self._context_action(
             menu, self.reset_gun_point_button.text(),
             self._reset_gun_point_position, self.reset_gun_point_button.isEnabled())
-        self._context_action(
-            menu, self.zero_gun_point_button.text(),
-            self._zero_gun_point_position, self.zero_gun_point_button.isEnabled())
         self._context_action(
             menu, "Reset All", self._reset_all_gun_points,
             self.reset_all_gun_points_button.isEnabled())
@@ -563,8 +572,8 @@ class _SpheresMixin:
                 self.gun_point_type_combo.setCurrentIndex(
                     self.gun_point_type_combo.findData(value)))
 
-        self._add_workspace_context_tail(
-            menu, self.viewpoint_actions.get("Show Gun Points"))
+        menu.addSeparator()
+        menu.addAction(self.open_base_action)
         return menu
 
     def _create_cockpit_context_menu(self) -> QMenu:
@@ -849,11 +858,32 @@ class _SpheresMixin:
             return self.project.gun_points[index]
         return None
 
+    def _is_self_gun_vehicle(self) -> bool:
+        if self.project.target_category != VEHICLE or self._active_script_id is None:
+            return False
+        obj = next(
+            (item for item in self.game_object_browser.objects
+             if item.kind == "vehicle" and item.object_id == self._active_script_id),
+            None,
+        )
+        if obj is None:
+            return False
+        from entity_designer.script_model import _top_level_assignment_rows, find_script_blocks
+        text = obj.effective_text or ""
+        for block in find_script_blocks(text):
+            if block.object_id == obj.object_id and block.kind.endswith("_vehicle"):
+                for _line, key, raw, _indent in _top_level_assignment_rows(text, block):
+                    if key.casefold() == "model":
+                        return raw.strip().casefold() in ("gun", "module")
+        return False
+
     def _selected_turret_limits(self) -> TurretLimits | None:
         gun = self._selected_gun()
-        if gun is None:
-            return None
-        return self.project.turret_limits.get(int(gun.gun_type))
+        if gun is not None:
+            return self.project.turret_limits.get(int(gun.gun_type))
+        if self._is_self_gun_vehicle() and self._active_script_id is not None:
+            return self._resolve_referenced_turret_limits(int(self._active_script_id))
+        return None
 
     def _catalog_turret_source(self, obj):
         from entity_designer.script_model import (
@@ -1159,10 +1189,15 @@ class _SpheresMixin:
             (fire_tab and self.project.target_category == VEHICLE)
             or (fire_area_tab and firing_unit is not None))
 
+        fire_area_turret_tab = (
+            hasattr(self, "fire_area_tab_index")
+            and self.properties_tabs.currentIndex() == self.fire_area_tab_index
+            and self._is_self_gun_vehicle()
+        )
         self.viewport.set_gun_points_visible(
             gun_tab and wanted("Show Gun Points"))
         self.viewport.set_turret_limits_visible(
-            gun_tab and wanted("Show Turret Limits"))
+            (gun_tab or fire_area_turret_tab) and wanted("Show Turret Limits"))
         self.viewport.set_mounted_flak_visible(
             gun_tab and self.show_mounted_flak.isChecked())
 

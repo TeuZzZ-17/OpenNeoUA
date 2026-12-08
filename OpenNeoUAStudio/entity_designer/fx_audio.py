@@ -326,6 +326,19 @@ class FxSoundPlayer:
             voice.stop()
         self._active.clear()
 
+    def play_once(self, spec, pitch: int = 0) -> None:
+        """Stop any active preview voice and play ``spec`` once immediately."""
+        self.stop_all()
+        if not spec or not spec.sample:
+            return
+        self._start(SoundEvent(
+            spec=spec,
+            start=0.0,
+            end=60000.0,
+            loops=False,
+            pitch=pitch,
+        ), now=0.0)
+
     def set_speed(self, speed: float) -> None:
         """Change the playback speed; sounds already playing are stopped."""
 

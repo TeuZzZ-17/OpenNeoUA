@@ -18,7 +18,7 @@ from studio.rendering.snapshot_export import (
     compose_contact_sheet,
     write_static_image_atomic,
 )
-from studio.ui.widgets import loading_resources
+from studio.ui.widgets import loading_resources, show_export_image_preview
 from .document import SetDocument, sector_texture_sets
 from .textures import LOOSE_SETS, import_textures
 from .window_common import png_bytes
@@ -72,7 +72,30 @@ class _SectorFilesMixin:
             origin = (source.parent, source.stem)
         self._sector_origins[number] = origin
         self._sector_write_snapshots[number] = deepcopy(self.document.sector_snapshot(number))
+        item = self._item_by_id(self.sectors, number)
+        if item is not None:
+            self._set_sector_card(item, number)
         self._update_overwrite_sector_action()
+
+    def _sector_origin(self, number):
+        """(folder or .onua, name) of the external sector a slot came from, while it still exists."""
+        origin = self._sector_origins.get(number)
+        if origin is None or not (origin[0].exists() or origin[0].parent.exists()):
+            return None
+        return origin
+
+    def _sector_origin_text(self, number):
+        """The external file of a slot as a sec_type path (Data/...), or "" for a SET.SDF sector."""
+        origin = self._sector_origin(number)
+        if origin is None:
+            return ""
+        folder, name = origin
+        path = folder if folder.suffix.casefold() == ".onua" else folder / f"{name}.sector"
+        data = bootstrap.game_data_dir().resolve()
+        try:
+            return (Path(data.name) / path.resolve().relative_to(data)).as_posix()
+        except ValueError:
+            return path.as_posix()
 
     def overwrite_sector(self):
         """File > Overwrite Sector: write the current sector back to where it was imported/exported."""
@@ -81,11 +104,13 @@ class _SectorFilesMixin:
         if not self._sector_has_changes(include_pending=False):
             return
         number = self.current_sector
-        origin = self._sector_origins.get(number)
-        if origin is None or not (origin[0].exists() or origin[0].parent.exists()):
-            self.statusBar().showMessage(
-                f"Sector {number:03d} has no known external sector: choose where to export it.", 6000)
-            self.export_sector(current_only=True)
+        origin = self._sector_origin(number)
+        if origin is None:
+            # A SET.SDF sector is written back with the set; never ask for a destination.
+            if self._set_has_changes() and self.save():
+                self._sector_write_snapshots[number] = deepcopy(self.document.sector_snapshot(number))
+                self._update_overwrite_sector_action()
+                self.statusBar().showMessage(f"Sector {number:03d} overwritten in {self.document.folder}", 8000)
             return
         target, name = origin
         try:
@@ -178,10 +203,31 @@ class _SectorFilesMixin:
     def export_preview(self):
         if self.library is None or self.current_sector not in self.document.sdf.sectors:
             return
-        path, _ = QFileDialog.getSaveFileName(self, "Export current sector image", f"Sector{self.current_sector:03d}.png", "PNG image (*.png)")
+        try:
+            image = self.view.capture_preview()
+        except (OSError, ValueError, RuntimeError) as exc:
+            QMessageBox.warning(self, "Cannot export image", str(exc))
+            return
+        header = (
+            f"Sector {self.current_sector:03d} [{self.current_sector:02X}]"
+            f"   |   Output: {image.width()} x {image.height()}"
+            f"   |   Format: PNG"
+        )
+        if not show_export_image_preview(
+            self,
+            "Export Current Sector Image",
+            image,
+            confirm_text="Export...",
+            header_text=header,
+            file_names=[f"Sector{self.current_sector:03d}.png"],
+        ):
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export Current Sector Image", f"Sector{self.current_sector:03d}.png", "PNG image (*.png)"
+        )
         if path:
             try:
-                write_static_image_atomic(self.view.capture_preview(), Path(path), "png")
+                write_static_image_atomic(image, Path(path), "png")
                 self.statusBar().showMessage(f"Saved sector image to {path}", 6000)
             except (OSError, ValueError, RuntimeError) as exc:
                 QMessageBox.warning(self, "Cannot export image", str(exc))
@@ -211,14 +257,34 @@ class _SectorFilesMixin:
     def export_sheet(self):
         if self.library is None or not self.document.sdf.sectors:
             return
-        path, _ = QFileDialog.getSaveFileName(self, "Export sector sheet",
-                                              f"Set{self.document.number}-sheet.png", "PNG image (*.png)")
-        if not path:
-            return
         try:
             images = self._render_sectors(320, "Rendering sector sheet…")
             cells = [(f"{number:03d} [{number:02X}]", image) for number, image in images]
             sheet = compose_contact_sheet(cells, CONTACT_SHEET_BACKGROUND, columns=math.ceil(math.sqrt(len(cells))))
+        except (OSError, ValueError, RuntimeError) as exc:
+            QMessageBox.warning(self, "Cannot export sheet", str(exc))
+            return
+        default_name = f"Set{self.document.number}-sheet.png"
+        header = (
+            f"Sectors: {len(cells)}"
+            f"   |   Output: {sheet.width()} x {sheet.height()}"
+            f"   |   Format: PNG"
+        )
+        if not show_export_image_preview(
+            self,
+            "Export Sector Sheet",
+            sheet,
+            confirm_text="Export...",
+            header_text=header,
+            file_names=[default_name],
+        ):
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export Sector Sheet", default_name, "PNG image (*.png)"
+        )
+        if not path:
+            return
+        try:
             write_static_image_atomic(sheet, Path(path), "png")
             self.statusBar().showMessage(f"Saved sheet with {len(cells)} sectors to {path}", 8000)
         except (OSError, ValueError, RuntimeError) as exc:
@@ -276,6 +342,8 @@ class _SectorFilesMixin:
             self.document.dirty or self._pending_model() or self._pending_sector_fields()))
 
     def _guard_unsaved(self):
+        if not self._guard_unsaved_building():
+            return False
         if not self._set_has_changes():
             return True
         choice = QMessageBox.question(self, "Unsaved set", "Overwrite this set with your changes?",

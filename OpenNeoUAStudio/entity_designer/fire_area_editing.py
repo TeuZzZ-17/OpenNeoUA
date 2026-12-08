@@ -71,6 +71,15 @@ class FireAreaEditingMixin:
         # The unit's own animation runs and pauses with the shot.
         self.fx_panel.play_button.toggled.connect(self._fire_area_transport_toggled)
         layout.addWidget(panel, 1)
+
+        self.fire_area_turret_page = QWidget(page)
+        self.fire_area_turret_layout = QVBoxLayout(self.fire_area_turret_page)
+        self.fire_area_turret_layout.setContentsMargins(0, 0, 0, 0)
+        self.fire_area_turret_layout.setSpacing(6)
+        self.fire_area_turret_layout.addStretch(1)
+        self.fire_area_turret_page.hide()
+        layout.addWidget(self.fire_area_turret_page, 1)
+
         viewport = self.viewport
         viewport.fireAreaHandlePicked.connect(self._fire_area_handle_picked)
         viewport.fireAreaDragStarted.connect(self._fire_area_drag_started)

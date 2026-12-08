@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import math
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QPolygonF
 from entity_designer import fire_area as fa
+from studio.rendering.axis_handles import axis_handles, draw_axis_handles
+from studio.rendering.direction_handles import direction_handles, draw_direction_handles
+from studio.rendering.turret_mounts import draw_turret_mount, mount_axis_vectors
 from entity_designer.widgets import (
     _point_segment_distance,
     FIRE_POINT_COLOR,
@@ -125,7 +128,8 @@ class _ViewportOverlaysMixin:
     def set_gun_points(
             self, points: list[tuple[float, float, float]],
             directions: list[tuple[float, float, float]] | None = None,
-            selected: int = -1) -> None:
+            selected: int = -1, kinds: list[str] | None = None) -> None:
+        self._gun_kinds = list(kinds or ())
         self._gun_points = [
             tuple(float(value) for value in point) for point in points
         ]
@@ -380,15 +384,7 @@ class _ViewportOverlaysMixin:
             self._pick_cycle_offset = 0
         return candidates[self._pick_cycle_offset]
 
-    def _draw_mode_label(self, *_args) -> None:
-        """Collision assets stay in View Mode without a mode overlay."""
-
-        self._mode_label_rect = None
-
     def keyPressEvent(self, event) -> None:  # noqa: N802
-        if event.key() == Qt.Key.Key_Tab:
-            event.accept()
-            return
         if self._cockpit_preview_active and not (
                 event.modifiers() & (
                     Qt.KeyboardModifier.ControlModifier
@@ -429,13 +425,6 @@ class _ViewportOverlaysMixin:
                 event.accept()
                 return
         super().keyPressEvent(event)
-
-    def event(self, event) -> bool:  # noqa: N802
-        if event.type() == QEvent.Type.KeyPress \
-                and event.key() == Qt.Key.Key_Tab:
-            event.accept()
-            return True
-        return super().event(event)
 
     def _draw_collision_rings(
         self, painter: QPainter, sphere: CollisionSphere, pen: QPen,
@@ -851,50 +840,86 @@ class _ViewportOverlaysMixin:
                 candidates.append((distance, index))
         return min(candidates)[1] if candidates else -1
 
+    def _gun_direction_tip(self, index: int):
+        """Model-space end of the short direction arrow drawn on a gun point."""
+
+        dx, dy, dz = self._gun_directions[index]
+        length = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if not (math.isfinite(length) and length > 1e-9):
+            return None
+        scale = 55.0 / length
+        x, y, z = self._gun_points[index]
+        return x + dx * scale, y + dy * scale, z + dz * scale
+
+    def _gun_direction_axes(self):
+        """Selected gun point on screen and the pixels of one model unit along +X/+Z there."""
+
+        x, y, z = self._gun_points[self._gun_point_selected]
+        origin = self._project(self._camera_vertex((x, y, z)))
+        axes = []
+        for offset in ((55.0, 0.0, 0.0), (0.0, 0.0, 55.0)):
+            tip = self._project(self._camera_vertex(
+                (x + offset[0], y + offset[1], z + offset[2])))
+            axes.append(((tip.x() - origin.x()) / 55.0,
+                         (tip.y() - origin.y()) / 55.0))
+        return origin, axes[0], axes[1]
+
+    def _gun_direction_handles(self) -> dict:
+        """Turn arrows beside the selected gun point's direction arrow."""
+
+        index = self._gun_point_selected
+        if not (self._ground_alignment_source_loaded and self._gun_points_visible
+                and 0 <= index < len(self._gun_points)
+                and index < len(self._gun_directions)):
+            return {}
+        tip = self._gun_direction_tip(index)
+        if tip is None:
+            return {}
+        origin = self._project_visible_world(self._gun_points[index])
+        end = self._project_visible_world(tip)
+        if origin is None or end is None:
+            return {}
+        return direction_handles(origin, end)
+
+    def _gun_axis_vectors(self, position):
+        """Screen point of a gun point and the pixels of one model unit along X/Y/Z there."""
+
+        return mount_axis_vectors(self._project_visible_world, position)
+
+    def _gun_axis_handles(self) -> dict:
+        """X/Y/Z move arrows on the selected gun point."""
+
+        index = self._gun_point_selected
+        if not (self._ground_alignment_source_loaded and self._gun_points_visible
+                and 0 <= index < len(self._gun_points)):
+            return {}
+        center, vectors = self._gun_axis_vectors(self._gun_points[index])
+        return {} if center is None else axis_handles(center, vectors)
+
     def _draw_gun_points_overlay(self, painter: QPainter) -> None:
         if not (self._ground_alignment_source_loaded
                 and self._gun_points_visible and self._gun_points):
             return
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        fill = QColor(
-            GUN_POINT_COLOR.red(), GUN_POINT_COLOR.green(),
-            GUN_POINT_COLOR.blue(), 225)
         screens = self._gun_point_screen_positions()
+        kinds = getattr(self, "_gun_kinds", ())
         for index, screen in enumerate(screens):
             if screen is None:
                 continue
             selected = index == self._gun_point_selected
+            tip = self._gun_direction_tip(index) if index < len(self._gun_directions) else None
             painter.save()
             if not selected and self._mounted_flak_visible and self._mounted_flak_faces:
                 painter.setOpacity(0.65)
-            if selected:
-                self._draw_fire_marker(
-                    painter, screen, QPen(QColor(255, 255, 255), 6.0),
-                    QColor(255, 255, 255, 235), 11.0)
-            self._draw_fire_marker(
-                painter, screen, QPen(GUN_POINT_COLOR, 2.4), fill, 10.0)
-
-            # TRoboGun::dir is a local-space initial direction. A short
-            # purple arrow makes orientation visible without pretending the
-            # marker is a second piece of model geometry.
-            if index < len(self._gun_directions):
-                dx, dy, dz = self._gun_directions[index]
-                length = math.sqrt(dx * dx + dy * dy + dz * dz)
-                if math.isfinite(length) and length > 1e-9:
-                    scale = 55.0 / length
-                    x, y, z = self._gun_points[index]
-                    endpoint = self._project_visible_world((
-                        x + dx * scale, y + dy * scale, z + dz * scale))
-                    if endpoint is not None:
-                        painter.setPen(QPen(GUN_POINT_COLOR, 2.0))
-                        painter.drawLine(screen, endpoint)
-                        painter.setBrush(fill)
-                        painter.drawEllipse(endpoint, 2.8, 2.8)
-
-            painter.setPen(QPen(
-                QColor(255, 255, 255) if selected else GUN_POINT_COLOR, 1.5))
-            painter.drawText(screen + QPointF(9.0, -9.0), f"G{index + 1}")
+            draw_turret_mount(
+                painter, screen, None if tip is None else self._project_visible_world(tip),
+                kinds[index] if index < len(kinds) else "flak", GUN_POINT_COLOR, f"G{index + 1}",
+                primary=selected, selected=selected)
             painter.restore()
+        draw_direction_handles(
+            painter, self._gun_direction_handles(),
+            self._gun_direction_side or self._gun_direction_hover)
+        draw_axis_handles(painter, self._gun_axis_handles(),
+                          self._gun_move_axis or self._gun_axis_hover)
 
     def _draw_turret_limits_overlay(self, painter: QPainter) -> None:
         if not (self._ground_alignment_source_loaded

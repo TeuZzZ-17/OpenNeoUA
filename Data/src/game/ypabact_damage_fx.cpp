@@ -391,7 +391,8 @@ void NC_STACK_ypabact::DeadTimeUpdate(update_msg *arg)
     const int deadLifetimeMs = _inlinePhysicalFX ?
         (_inlinePhysicalLifetimeMs > 0 ? _inlinePhysicalLifetimeMs : 30000) : 5000;
 
-    const bool airDead = _air_dead && ypabact_IsAirVehicle(this);
+    const bool airDead = (_air_dead && ypabact_IsAirVehicle(this)) ||
+                         ypabact_IsMountedOnAirborneCarrier(this);
     if ( airDead || _status_flg & BACT_STFLAG_LAND ||
          (_clock - _dead_time > deadLifetimeMs && _status_flg & BACT_STFLAG_DEATH1 ) )
     {

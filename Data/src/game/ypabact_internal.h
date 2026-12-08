@@ -178,6 +178,7 @@ bool ypabact_ShouldPlayCustomAiCrashlandSound(const NC_STACK_ypabact *unit);
 bool ypabact_ShouldPlayCrashlandSound(const NC_STACK_ypabact *unit, float speed, float minSpeed);
 void ypabact_StartSoundOnce(NC_STACK_ypabact *unit, int soundId);
 bool ypabact_IsAirVehicle(const NC_STACK_ypabact *unit);
+bool ypabact_IsMountedOnAirborneCarrier(const NC_STACK_ypabact *unit);
 void ypabact_ResetDamagedFX(NC_STACK_ypabact *bact);
 bool ypabact_IsDamagedFXSystemDisabled(const NC_STACK_ypabact *bact);
 bool ypabact_IsMainVPBase(NC_STACK_ypabact *bact, NC_STACK_base *base);

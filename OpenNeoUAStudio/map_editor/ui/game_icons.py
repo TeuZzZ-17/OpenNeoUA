@@ -4,7 +4,7 @@ from functools import lru_cache
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QImage, QColor, QPainter, QPolygonF
+from PySide6.QtGui import QImage, QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 
 from .. import bootstrap
 from ..core.resource_catalog import preview_image
@@ -36,6 +36,9 @@ def game_icon(kind, owner=1, tight=True, grey=False, outlined=False, glyph_key=N
                 pass
         # Vanilla fallback when the placed vehicle has no authored type icon.
         return _glyph(str(root), 'MAPROBO', 24 + max(0,min(7,int(owner))), tight, grey, outlined)
+    if kind == 'spawner':
+        # OpenNeoUA spawners: the in-game spawner burst, redrawn in the vanilla map glyph style.
+        return _spawner_symbol(tight, grey, outlined)
     if kind in ('power', 'gate', 'gem', 'item', 'gate_key', 'item_key', 'wave', 'wave_key'):
         font, code = 'MAPCUR64', dict(power=137, gate=147, gem=136, item=139,
                                      gate_key=138, item_key=139, wave=143, wave_key=143)[kind]
@@ -82,6 +85,50 @@ def _squad_symbol(accent=None):
     return image
 
 
+@lru_cache(maxsize=8)
+def _spawner_symbol(tight, grey, outlined):
+    """Spawner burst (core plus eight pods) drawn like the vanilla map glyphs: a white-to-grey
+    metal fill with an even dark rim and no drop shadow, at the size of the power glyph."""
+    size = 40
+    image = QImage(size, size, QImage.Format.Format_RGBA8888)
+    image.fill(Qt.GlobalColor.transparent)
+    c = size/2
+    shape = QPainterPath()
+    shape.setFillRule(Qt.FillRule.WindingFill)
+    shape.addEllipse(QPointF(c, c), 8.0, 8.0)
+    for step in range(8):
+        angle = step*math.pi/4
+        dx, dy = math.cos(angle), math.sin(angle)
+        radius = 2.8 if step % 2 else 3.4
+        distance = 13.5 if step % 2 else 15.0
+        shape.addEllipse(QPointF(c + dx*distance, c + dy*distance), radius, radius)
+        spoke = QPainterPath()
+        # Tapered spoke from the core edge to the pod: half widths 1.6 at the base, 1.2 at the tip.
+        spoke.moveTo(c + dx*6 - dy*1.6, c + dy*6 + dx*1.6)
+        spoke.lineTo(c + dx*distance - dy*1.2, c + dy*distance + dx*1.2)
+        spoke.lineTo(c + dx*distance + dy*1.2, c + dy*distance - dx*1.2)
+        spoke.lineTo(c + dx*6 + dy*1.6, c + dy*6 - dx*1.6)
+        spoke.closeSubpath()
+        shape.addPath(spoke)
+    shape = shape.simplified()
+    fill = QLinearGradient(0, c - 17, 0, c + 17)
+    fill.setColorAt(0.0, QColor(255, 255, 255))
+    fill.setColorAt(0.55, QColor(196, 198, 202))
+    fill.setColorAt(1.0, QColor(118, 120, 126))
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    rim = QColor(16, 16, 18)
+    painter.strokePath(shape, QPen(rim, 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                                   Qt.PenJoinStyle.RoundJoin))
+    painter.fillPath(shape, fill)
+    # Dark core ring, like the inner detail lines of the original glyphs.
+    painter.setPen(QPen(rim, 2.2))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawEllipse(QPointF(c, c), 4.0, 4.0)
+    painter.end()
+    return _finish(image, tight, grey, outlined)
+
+
 @lru_cache(maxsize=48)
 def _glyph(root, font, code, tight, grey, outlined):
     definition = entry = image_path = None
@@ -110,6 +157,12 @@ def _glyph(root, font, code, tight, grey, outlined):
         # before finding the visible bounds of the real symbol.
         separator = (rgba[:, -1, :3] == (0, 52, 255)).all(axis=1)
         rgba[separator, -1, 3] = 0
+    return _finish(glyph, tight, grey, outlined)
+
+
+def _finish(glyph, tight, grey, outlined):
+    """Shared grey / outline / tight-crop pass for every original-style icon."""
+    rgba = np.frombuffer(glyph.bits(), np.uint8).reshape(glyph.height(), glyph.bytesPerLine())[:, :glyph.width()*4].reshape(glyph.height(), glyph.width(), 4)
     if grey:
         luma = np.rint(rgba[:, :, :3] @ np.array((.299, .587, .114))).astype(np.uint8)
         rgba[:, :, :3] = luma[:, :, None]

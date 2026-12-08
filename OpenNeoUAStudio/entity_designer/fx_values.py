@@ -95,9 +95,9 @@ def _full_float(text: str) -> float | None:
 
 
 def _disable_genesis_value(text: str) -> str:
-    """disable_genesis as the preview uses it: "1" (any true boolean form), "at_death" or ""."""
+    """disable_genesis as the preview uses it: "1" (any true boolean form), "at_death", "at_birth" or ""."""
     word = text.strip().casefold()
-    if word == "at_death":
+    if word in ("at_death", "at_birth"):
         return word
     return "1" if parse_bool(word) is True else ""
 

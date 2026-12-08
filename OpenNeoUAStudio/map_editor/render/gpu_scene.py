@@ -21,6 +21,7 @@ class Geometry:
     flat_faces: list
     instances: dict = field(default_factory=dict)
     template_key: tuple = ()
+    additive: np.ndarray = field(default_factory=lambda: EMPTY)
 
 
 EMPTY = np.empty((0, STRIDE), dtype=np.float32)
@@ -79,16 +80,16 @@ class WorldScene:
                     self.lib.building_preview(building_id) if building_id is not None
                     else self.lib.mesh(typ))
             t = self._template(('preview', *key), mesh)
-            opaque, flat = t.opaque.copy(), t.flat.copy()
-            for array in (opaque, flat):
+            opaque, flat, additive = t.opaque.copy(), t.flat.copy(), t.additive.copy()
+            for array in (opaque, flat, additive):
                 array[:, :3] += (600, 0, -600)
-            self._previews[key] = Geometry(opaque, flat, t.flat_faces)
+            self._previews[key] = Geometry(opaque, flat, t.flat_faces, additive=additive)
         self.chunks = {(0, 0): self._previews[key]}
         return {(0, 0)}
 
     def _material(self, face):
         s = self.lib.surface_for(face)
-        key = (s.kind, s.indices, s.width, s.height)
+        key = (s.kind, s.indices, s.width, s.height, getattr(s, 'additive', False))
         index = self._material_keys.get(key)
         if index is None:
             index = len(self.materials)
@@ -110,7 +111,7 @@ class WorldScene:
     def _template(self, key, mesh, ground_only=False, filler=False, structure_only=False):
         if key in self._templates:
             return self._templates[key]
-        opaque, transparent, ranges = [], [], []
+        opaque, transparent, additive, ranges = [], [], [], []
         flat_count = 0
         for face, ox, oz in mesh.faces:
             ground = filler or all(abs(v[1]) < 1e-6 for v in face.vertices)
@@ -132,7 +133,9 @@ class WorldScene:
                         for v, u in zip(face.vertices, uv)]
             triangles = [vertices[j] for i in range(2, len(vertices))
                          for j in (0, i - 1, i)]
-            if mode == 2:
+            if getattr(surface, 'additive', False):
+                additive.extend(triangles)
+            elif mode == 2:
                 count = len(triangles)
                 ranges.append((flat_count, count))
                 flat_count += count
@@ -140,7 +143,8 @@ class WorldScene:
             else:
                 opaque.extend(triangles)
         result = Geometry(np.asarray(opaque, dtype=np.float32).reshape(-1, STRIDE),
-                          np.asarray(transparent, dtype=np.float32).reshape(-1, STRIDE), ranges)
+                          np.asarray(transparent, dtype=np.float32).reshape(-1, STRIDE), ranges,
+                          additive=np.asarray(additive, dtype=np.float32).reshape(-1, STRIDE))
         result.template_key = key
         self._templates[key] = result
         return result
@@ -219,7 +223,7 @@ class WorldScene:
                 start = corner(col, row)
                 refs = ((r*doc.mw+c,) * 4,) * 4 + (cell_ref,) * 4 + (end, start)
             parts.append((template, (x, 0, z), refs, 3 if vertical else 2))
-        flat, faces, instances = [], [], {}
+        flat, additive_parts, faces, instances = [], [], [], {}
         flat_offset = 0
         for template, offset, refs, filler in parts:
             if len(template.opaque):
@@ -228,6 +232,11 @@ class WorldScene:
                 kind = filler or (actor_code(doc, special[0]) if special else 1)
                 instances[template.template_key] = (template, np.asarray(
                     [(offset[0], offset[2], row*doc.mw+col, kind)], np.float32))
+            if len(template.additive):
+                add = template.additive.copy()
+                add[:, :3] += offset
+                add[:, 12:16] = refs if refs is not None else -1
+                additive_parts.append(add)
             if not len(template.flat):
                 continue
             a = template.flat.copy()
@@ -242,7 +251,8 @@ class WorldScene:
             for start, count in template.flat_faces:
                 faces.append((flat_offset + start, count))
             flat_offset += len(a)
-        return Geometry(EMPTY, np.concatenate(flat) if flat else EMPTY, faces, instances)
+        return Geometry(EMPTY, np.concatenate(flat) if flat else EMPTY, faces, instances,
+                        additive=np.concatenate(additive_parts) if additive_parts else EMPTY)
 
     def update(self, doc, terrain, dirty=None):
         """Return changed chunks; height/filler neighbours are included locally."""
@@ -281,20 +291,28 @@ class WorldScene:
             old = self.chunks.get((cx, cz))
             if old:
                 changed_templates.update(old.instances)
-            flat, ranges, offset = [], [], 0
+            flat, additive_parts, ranges, offset = [], [], [], 0
             instances = {}
             for r in range(cz * CHUNK_SIZE, min(doc.mh, (cz + 1) * CHUNK_SIZE)):
                 for c in range(cx * CHUNK_SIZE, min(doc.mw, (cx + 1) * CHUNK_SIZE)):
                     cell = self.cells[c, r]
                     if len(cell.flat):
                         flat.append(cell.flat)
+                    if len(cell.additive):
+                        additive_parts.append(cell.additive)
                     ranges.extend((start + offset, count) for start, count in cell.flat_faces)
                     offset += len(cell.flat)
                     for key, (template, data) in cell.instances.items():
                         instances.setdefault(key, (template, []))[1].append(data)
             groups = {key: (t, np.concatenate(arrays)) for key, (t, arrays) in instances.items()}
             changed_templates.update(groups)
-            self.chunks[cx, cz] = Geometry(EMPTY, np.concatenate(flat) if flat else EMPTY, ranges, groups)
+            self.chunks[cx, cz] = Geometry(
+                EMPTY,
+                np.concatenate(flat) if flat else EMPTY,
+                ranges,
+                groups,
+                additive=np.concatenate(additive_parts) if additive_parts else EMPTY,
+            )
         for key in changed_templates:
             groups = [chunk.instances[key] for chunk in self.chunks.values() if key in chunk.instances]
             if groups:
@@ -314,12 +332,12 @@ class WorldScene:
         return chunks
 
     def _squads(self, doc, terrain):
-        opaque, flat, ranges = [], [], []
+        opaque, flat, additive, ranges = [], [], [], []
         flat_offset = 0
         from itertools import chain
         for member in chain(squad_members(doc, terrain, self.lib), host_members(doc, terrain, self.lib)):
             template = self._template(('vehicle', member.vehicle), self.lib.actor_mesh(member.vehicle))
-            for source, arrays in ((template.opaque, opaque), (template.flat, flat)):
+            for source, arrays in ((template.opaque, opaque), (template.flat, flat), (template.additive, additive)):
                 if not len(source):
                     continue
                 data = source.copy()
@@ -330,4 +348,5 @@ class WorldScene:
             ranges.extend((start + flat_offset, count) for start, count in template.flat_faces)
             flat_offset += len(template.flat)
         return Geometry(np.concatenate(opaque) if opaque else EMPTY,
-                        np.concatenate(flat) if flat else EMPTY, ranges)
+                        np.concatenate(flat) if flat else EMPTY, ranges,
+                        additive=np.concatenate(additive) if additive else EMPTY)

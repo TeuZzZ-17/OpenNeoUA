@@ -22,14 +22,13 @@ from entity_designer.script_model import (
     CollisionSphere,
     effective_runtime_radius,
     fire_point_positions,
-    gun_direction_index,
-    GUN_DIRECTION_SEQUENCE,
     LEGACY,
     OPENNEOUA,
     TYPE_LABELS,
     VEHICLE,
     WEAPON,
 )
+from entity_designer.gun_direction import gun_direction_index, GUN_DIRECTION_SEQUENCE
 from entity_designer.widgets import (
     FIRE_POINT_COLOR,
     GUN_POINT_COLOR,
@@ -117,35 +116,58 @@ class _EditControlsMixin:
         self._set_modified()
         self._sync_all()
 
-    def _begin_gun_direction_slider(self) -> None:
-        point = self._selected_gun()
-        if point is None:
-            return
-        self._vehicle_preview_active_edits.clear()
-        self._push_undo()
-        self._gun_direction_slider_active = True
-        if gun_direction_index(point.dir_x, point.dir_z) is None:
-            point.dir_x, point.dir_z = GUN_DIRECTION_SEQUENCE[
-                self.gun_direction_slider.value()]
-            self.project.gun_points_enabled = True
-            self._set_modified()
-            self._sync_all()
+    def _gun_point_dragged(self, dx: float, dy: float, dz: float) -> None:
+        """Viewport move arrows / marker drag: offset from the drag start, one undo step."""
 
-    def _finish_gun_direction_slider(self) -> None:
-        self._gun_direction_slider_active = False
-
-    def _gun_direction_slider_changed(self, index: int) -> None:
         if self._syncing or self.project.target_category == WEAPON:
             return
         point = self._selected_gun()
         if point is None:
             return
-        index = max(0, min(len(GUN_DIRECTION_SEQUENCE) - 1, int(index)))
+        if self._gun_drag_origin is None:
+            self._vehicle_preview_active_edits.clear()
+            self._push_undo()
+            self._gun_drag_origin = point.position
+        x, y, z = (round(origin + delta, 1)
+                   for origin, delta in zip(self._gun_drag_origin, (dx, dy, dz)))
+        if point.position == (x, y, z):
+            return
+        point.x, point.y, point.z = x, y, z
+        self.project.gun_points_enabled = True
+        self._set_modified()
+        self._sync_all()
+
+    def _finish_gun_point_drag(self) -> None:
+        self._gun_drag_origin = None
+
+    def _begin_gun_direction_edit(self) -> None:
+        """Start one direction drag (slider or viewport arrows): one undo step."""
+
+        if self._selected_gun() is None:
+            return
+        self._vehicle_preview_active_edits.clear()
+        self._push_undo()
+        self._gun_direction_edit_active = True
+
+    def _finish_gun_direction_edit(self) -> None:
+        self._gun_direction_edit_active = False
+
+    def _gun_direction_changed(self, dir_x: float, dir_z: float) -> None:
+        """Apply an X/Z direction, snapped to the eight canonical steps."""
+
+        if self._syncing or self.project.target_category == WEAPON:
+            return
+        point = self._selected_gun()
+        if point is None:
+            return
+        index = gun_direction_index(dir_x, dir_z)
+        if index is None:
+            return
         dir_x, dir_z = GUN_DIRECTION_SEQUENCE[index]
         if (abs(float(point.dir_x) - dir_x) < 1e-9
                 and abs(float(point.dir_z) - dir_z) < 1e-9):
             return
-        if not self._gun_direction_slider_active:
+        if not self._gun_direction_edit_active:
             self._vehicle_preview_active_edits.clear()
             self._push_undo()
         point.dir_x = dir_x

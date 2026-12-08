@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
+from sector_editor.building_store import VehicleInfo
+from studio.rendering.turret_mounts import normalize_gun_subtype
 
 from entity_designer.script_model import (
     _fire_point_preview_count,
@@ -248,6 +251,21 @@ class _WeaponPointsMixin:
                  else getattr(self, "_active_vehicle_model", ""))
         return model.strip().strip('"').casefold() == "robo"
 
+    def _gun_point_kinds(self) -> list[str]:
+        """Badge role (flak, radar, power...) of each gun point, from its gun vehicle."""
+
+        vehicles = {obj.object_id: obj for obj in self.game_object_browser.objects
+                    if obj.kind == "vehicle"}
+        kinds = []
+        for point in self.project.gun_points:
+            obj = vehicles.get(int(point.gun_type))
+            values = getattr(obj, "values", None) or {}
+            info = None if obj is None else VehicleInfo(
+                obj.object_id, model=values.get("model", "").strip(),
+                gun_type=values.get("gun_type", "").strip())
+            kinds.append(normalize_gun_subtype(info))
+        return kinds
+
     def _sector_flak_vehicles(self):
         return sorted(
             (obj for obj in self.game_object_browser.objects
@@ -291,6 +309,37 @@ class _WeaponPointsMixin:
         self._selected_gun_point = len(self.project.gun_points) - 1
         self._selected_fire_point = -1
         self._selected = -1
+        self._set_modified()
+        self._sync_all()
+
+    def duplicate_gun_point(self):
+        """Copy of the selected gun point beside it (+60 on X), same family, type and facing."""
+
+        point = self._selected_gun()
+        if point is None or not self.add_gun_point_button.isEnabled():
+            return
+        if point.scheme != "sbact" and sum(
+                other.scheme == point.scheme for other in self.project.gun_points) >= 20:
+            self.statusBar().showMessage("This gun point family supports at most 20 gun points.", 5000)
+            return
+        self._vehicle_preview_active_edits.clear()
+        self._push_undo()
+        self.project.gun_points.append(
+            replace(point, x=round(point.x + 60.0, 1), loaded_position=None))
+        self.project.gun_points_enabled = True
+        self._selected_gun_point = len(self.project.gun_points) - 1
+        self._set_modified()
+        self._sync_all()
+
+    def remove_all_gun_points(self):
+        if not self.project.gun_points:
+            return
+        self._vehicle_preview_active_edits.clear()
+        self._push_undo()
+        self.project.gun_points = []
+        # Management stays enabled so Apply/Overwrite removes the old script rows.
+        self.project.gun_points_enabled = True
+        self._selected_gun_point = -1
         self._set_modified()
         self._sync_all()
 

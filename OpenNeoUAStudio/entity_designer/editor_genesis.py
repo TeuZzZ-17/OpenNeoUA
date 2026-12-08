@@ -47,7 +47,11 @@ class _GenesisMixin:
         return self.family, obj, self._resource_set_bas_path()
 
     def genesis_export_path(self) -> Path:
-        """Suggested file: <Name>_Genesis beside a <Name>_Normal folder, else the last folder."""
+        """Suggested file: <Name>_Genesis beside a <Name>_Normal folder, else the BASE folder.
+
+        A SET model gets a new folder under Data/Models/Base; the last folder is the
+        fallback when no Data folder is known.
+        """
 
         obj = self._genesis_object()
         base_path = getattr(self.family, "base_path", None)
@@ -59,6 +63,9 @@ class _GenesisMixin:
             folder = Path(base_path).parent
             if folder.name.casefold().endswith("_normal"):
                 return folder.parent / (folder.name[:-len("_normal")] + "_Genesis") / name
+            # One folder for all states (Normal, Dead, Spawn...): the Genesis joins them
+            # and finds the same Textures/Set<N>/ and loose resources.
+            return folder / name
         else:
             # A SET model has no folder of ours: a new one under Data/Models/Base.
             root = _data_root_for_path(self._active_script_path, self._active_base_path)

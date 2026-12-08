@@ -35,7 +35,13 @@ def test_map_palette_is_fixed_and_preset_has_full_width(app, tmp_path, monkeypat
         assert dock.toggleViewAction() not in window.palette_menu.actions()
         assert not any(label.text()=='View Preset' for label in dock.findChildren(QLabel))
         assert window.view_preset.geometry().left()==window.hover_height.geometry().left()
-        assert window.view_preset.width()==window.hover_height.width()
+        # The sector read-out leaves room on its right for the audio control.
+        assert window.hover_height.width()<window.view_preset.width()
+        audio=window.audio_control
+        assert audio.parentWidget() is window.hover_height.parentWidget()
+        assert abs(audio.geometry().center().y()-window.hover_height.geometry().center().y())<=4
+        assert audio.geometry().left()>window.hover_height.geometry().right()
+        assert audio.geometry().right()<=window.view_preset.geometry().right()
     finally:
         window.close()
 

@@ -597,7 +597,7 @@ class _PaintingMixin:
                 and not (self._paste_preview is not None
                          and self._paste_preview.operation == "move"):
             self._draw_edit_overlay(painter, target, camera)
-        elif not clean and not self._snapshot_active:
+        elif not clean and not self._snapshot_active and self.edit_mode_available:
             self._draw_mode_label(painter, target, False)
 
         if (not clean and not self._snapshot_active

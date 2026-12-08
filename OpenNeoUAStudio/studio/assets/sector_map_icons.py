@@ -91,11 +91,132 @@ def _area(ring) -> float:
     return 0.5 * abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1])))
 
 
-def render_icon(shapes, extent: float, size: int, offset=(0.0, 0.0)) -> SvgIcon:
+def _rgba_luma_array(tex) -> np.ndarray | None:
+    """Convert a decoded Family texture (IlbmImage or ndarray/QImage) to a 2D float32 luminance array."""
+    if tex is None:
+        return None
+    try:
+        if hasattr(tex, "to_rgba_bytes") and hasattr(tex, "width") and hasattr(tex, "height"):
+            raw = tex.to_rgba_bytes()
+            if not raw or tex.width <= 0 or tex.height <= 0:
+                return None
+            arr = np.frombuffer(raw, dtype=np.uint8).reshape((tex.height, tex.width, 4))
+            return (0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2]).astype(np.float32)
+        arr = np.asarray(tex)
+        if arr.ndim == 3 and arr.shape[2] >= 3:
+            return (0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2]).astype(np.float32)
+    except Exception:
+        return None
+    return None
+
+
+def _ground_rects_svg(obj, family, extent: float, px: int) -> list[str]:
+    """Sample flat/ground geometry + textures into crisp vanilla-toned SVG rects for ``px``."""
+    step = VIEWBOX_SIZE / px
+    grid = np.full((px, px), np.nan, dtype=np.float32)
+    textures = getattr(family, "textures", None) or {}
+    tex_cache: dict[str, np.ndarray | None] = {}
+
+    def _tex_luma(name: str) -> np.ndarray | None:
+        key = name.casefold()
+        if key not in tex_cache:
+            found = next((v for k, v in textures.items() if k.casefold() == key), None)
+            tex_cache[key] = _rgba_luma_array(found)
+        return tex_cache[key]
+
+    def _walk(node, offset):
+        transform = getattr(node.base_object, "transform", None)
+        pos = getattr(transform, "position", (0.0, 0.0, 0.0)) if transform else (0.0, 0.0, 0.0)
+        origin = (offset[0] + pos[0], offset[1] + pos[1], offset[2] + pos[2])
+        skel = getattr(node, "skeleton", None)
+        if skel is not None and getattr(node, "materials", None):
+            pts = skel.points
+            polys = skel.polygons
+            for mat in node.materials:
+                luma_img = _tex_luma(getattr(mat, "texture_name", "") or "")
+                if luma_img is None:
+                    continue
+                th, tw = luma_img.shape
+                for poly_id, uvs, _shade in mat.faces:
+                    if not (0 <= poly_id < len(polys)) or not uvs:
+                        continue
+                    ring = polys[poly_id]
+                    if len(ring) < 3 or len(uvs) != len(ring):
+                        continue
+                    xs = [origin[0] + pts[i][0] for i in ring]
+                    zs = [origin[2] + pts[i][2] for i in ring]
+                    x0, x1 = min(xs), max(xs)
+                    z0, z1 = min(zs), max(zs)
+                    if x1 - x0 < 1.0 or z1 - z0 < 1.0:
+                        continue
+                    u_vals = [uv[0] / 255.0 for uv in uvs]
+                    v_vals = [uv[1] / 255.0 for uv in uvs]
+                    u0, u1 = min(u_vals), max(u_vals)
+                    v0, v1 = min(v_vals), max(v_vals)
+                    gx0 = max(0, int((x0 + extent) / (2.0 * extent) * px))
+                    gx1 = min(px - 1, int((x1 + extent) / (2.0 * extent) * px))
+                    gy0 = max(0, int((extent - z1) / (2.0 * extent) * px))
+                    gy1 = min(px - 1, int((extent - z0) / (2.0 * extent) * px))
+                    for gy in range(gy0, gy1 + 1):
+                        wz = extent - ((gy + 0.5) / px) * (2.0 * extent)
+                        tv = max(0.0, min(1.0, (wz - z0) / (z1 - z0)))
+                        for gx in range(gx0, gx1 + 1):
+                            wx = -extent + ((gx + 0.5) / px) * (2.0 * extent)
+                            tu = max(0.0, min(1.0, (wx - x0) / (x1 - x0)))
+                            uu = (u0 + tu * (u1 - u0)) % 1.0
+                            vv = (v0 + tv * (v1 - v0)) % 1.0
+                            ix = min(tw - 1, max(0, int(uu * tw)))
+                            iy = min(th - 1, max(0, int(vv * th)))
+                            val = float(luma_img[iy, ix])
+                            cur = grid[gy, gx]
+                            grid[gy, gx] = val if np.isnan(cur) else max(cur, val)
+        for kid in node.kids:
+            _walk(kid, origin)
+
+    if obj is not None:
+        _walk(obj, (0.0, 0.0, 0.0))
+
+    elements: list[str] = []
+    valid = grid[~np.isnan(grid)]
+    if valid.size >= 4:
+        med = float(np.median(valid))
+        hi = float(np.percentile(valid, 88))
+        span = max(12.0, hi - med)
+        for gy in range(px):
+            for gx in range(px):
+                v = grid[gy, gx]
+                if np.isnan(v):
+                    continue
+                diff = float(v) - med
+                if diff > span * 0.45:
+                    tone = TONES[1] if diff > span * 1.15 else TONES[0]
+                    elements.append(
+                        f'  <rect x="{gx * step:.2f}" y="{gy * step:.2f}" '
+                        f'width="{step:.2f}" height="{step:.2f}" fill="{tone}"/>'
+                    )
+    if not elements:
+        # Uniform flat ground fallback matching vanilla empty-cell map tiles:
+        # centered dot at 4px, subtle cell border grid at 8px and 16px.
+        if px <= 4:
+            cx = (px // 2) * step
+            elements.append(
+                f'  <rect x="{cx:.2f}" y="{cx:.2f}" width="{step:.2f}" height="{step:.2f}" fill="{TONES[0]}"/>'
+            )
+        else:
+            elements.append(
+                f'  <rect x="0.00" y="0.00" width="{VIEWBOX_SIZE:.2f}" height="{step:.2f}" fill="{TONES[0]}"/>'
+            )
+            elements.append(
+                f'  <rect x="0.00" y="0.00" width="{step:.2f}" height="{VIEWBOX_SIZE:.2f}" fill="{TONES[0]}"/>'
+            )
+    return elements
+
+
+def render_icon(shapes, extent: float, size: int, offset=(0.0, 0.0), *, ground_fallback=None) -> SvgIcon:
     """Top-view SVG of ``shapes`` inside a square of half-width ``extent`` world units, ``size`` px.
 
-    Ground faces are left transparent; higher faces get lighter tones and every face a light
-    outline, the look of the vanilla map tiles.
+    Ground faces are left transparent unless ``ground_fallback=(obj, family)`` is supplied for flat
+    sectors; higher faces get lighter tones and every face a light outline.
     """
     px = max(1, int(size))
     scale = VIEWBOX_SIZE / (2.0 * extent)
@@ -115,6 +236,9 @@ def render_icon(shapes, extent: float, size: int, offset=(0.0, 0.0)) -> SvgIcon:
                 f'  <polygon points="{pts}" fill="{tone}" stroke="{OUTLINE}" '
                 f'stroke-width="{stroke_width:.2f}" stroke-linejoin="round"/>'
             )
+    elif ground_fallback is not None:
+        obj, family = ground_fallback
+        elements = _ground_rects_svg(obj, family, extent, px)
     body = "\n".join(elements)
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{px}" height="{px}" '
@@ -123,13 +247,14 @@ def render_icon(shapes, extent: float, size: int, offset=(0.0, 0.0)) -> SvgIcon:
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{px}" height="{px}" '
         f'viewBox="0 0 {int(VIEWBOX_SIZE)} {int(VIEWBOX_SIZE)}">\n'
     ) + "</svg>\n"
-    return SvgIcon(width=px, height=px, svg=svg, has_shapes=bool(tall))
+    return SvgIcon(width=px, height=px, svg=svg, has_shapes=bool(tall or elements))
 
 
-def model_icons(shapes, *, single: bool = False) -> list[SvgIcon]:
+def model_icons(shapes, *, single: bool = False, obj=None, family=None) -> list[SvgIcon]:
     """Icons for map zoom 2, 3 and 4. A one-large-cell model covers 3 x 3 cells."""
     cells = 3 if single else 1
-    return [render_icon(shapes, CELL * cells / 2.0, size * cells) for size in CELL_ICON_SIZES]
+    fallback = (obj, family) if (obj is not None or family is not None) else None
+    return [render_icon(shapes, CELL * cells / 2.0, size * cells, ground_fallback=fallback) for size in CELL_ICON_SIZES]
 
 
 def sector_icons(cells, *, single: bool = False) -> list[SvgIcon]:

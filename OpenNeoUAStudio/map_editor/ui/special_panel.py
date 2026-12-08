@@ -147,9 +147,12 @@ class SpecialPanel(QWidget):
         self.list = PreviewList()
         self.list.preview_level = 2
         self.list.setMinimumHeight(140)
-        layout.addLayout(self.list.preview_controls())
         self.list.currentItemChanged.connect(self._selected)
-        add_list_sort(layout, self.list, label="Special item", stretch=1)
+        # Sort button and preview size share one row above the list.
+        sort_row = QHBoxLayout()
+        layout.addLayout(sort_row)
+        add_list_sort(layout, self.list, label="Special item", stretch=1, button_layout=sort_row)
+        self.list.preview_controls(sort_row)
         self.count = QLabel()
         self.count.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.count)

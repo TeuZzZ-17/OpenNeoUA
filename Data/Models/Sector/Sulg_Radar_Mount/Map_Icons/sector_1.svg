@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 64 64">
+  <polygon points="34.26,16.70 34.58,16.75 34.56,24.04 32.03,23.63" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="48.12,25.64 48.24,25.94 40.18,30.23 39.26,27.84" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="44.12,41.61 43.92,41.86 37.62,38.20 39.23,36.21" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="29.45,49.14 29.13,49.09 29.44,39.96 31.97,40.37" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="17.62,37.69 17.50,37.39 23.82,33.77 24.74,36.16" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="18.43,21.22 18.63,20.97 26.38,25.80 24.77,27.79" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="37.96,31.57 36.98,27.02 40.96,32.00" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,25.61 32.00,23.04 36.98,27.02" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,25.61 27.02,27.02 32.00,23.04" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="26.04,31.57 23.04,32.00 27.02,27.02" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="26.04,31.57 27.02,36.98 23.04,32.00" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,37.53 32.00,40.96 27.02,36.98" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,37.53 36.98,36.98 32.00,40.96" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="37.96,31.57 40.96,32.00 36.98,36.98" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.03,23.63 34.56,24.04 34.20,28.68" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="39.26,27.84 40.18,30.23 35.98,32.24" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="39.23,36.21 37.62,38.20 33.78,35.57" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="31.97,40.37 29.44,39.96 29.80,35.32" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="24.74,36.16 23.82,33.77 28.02,31.76" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="24.77,27.79 26.38,25.80 30.22,28.43" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="37.96,31.57 35.59,27.98 36.98,27.02" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="35.59,27.98 32.00,25.61 36.98,27.02" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,25.61 28.41,27.98 27.02,27.02" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="28.41,27.98 26.04,31.57 27.02,27.02" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="26.04,31.57 28.41,35.16 27.02,36.98" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="28.41,35.16 32.00,37.53 27.02,36.98" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,37.53 35.59,35.16 36.98,36.98" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="35.59,35.16 37.96,31.57 36.98,36.98" fill="#27465f" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.03,23.63 34.20,28.68 30.93,28.16" fill="#4f90af" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="39.26,27.84 35.98,32.24 34.79,29.16" fill="#4f90af" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="39.23,36.21 33.78,35.57 35.86,33.00" fill="#4f90af" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="31.97,40.37 29.80,35.32 33.07,35.84" fill="#4f90af" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="24.74,36.16 28.02,31.76 29.21,34.84" fill="#4f90af" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="24.77,27.79 30.22,28.43 28.14,31.00" fill="#4f90af" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="34.93,31.57 35.59,27.98 37.96,31.57" fill="#4f90af" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,28.64 32.00,25.61 35.59,27.98" fill="#4f90af" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,28.64 28.41,27.98 32.00,25.61" fill="#4f90af" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="29.07,31.57 26.04,31.57 28.41,27.98" fill="#4f90af" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="29.07,31.57 28.41,35.16 26.04,31.57" fill="#4f90af" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,34.51 32.00,37.53 28.41,35.16" fill="#4f90af" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,34.51 35.59,35.16 32.00,37.53" fill="#4f90af" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="34.93,31.57 37.96,31.57 35.59,35.16" fill="#4f90af" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="34.93,31.57 34.07,29.50 35.59,27.98" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="34.07,29.50 32.00,28.64 35.59,27.98" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,28.64 29.93,29.50 28.41,27.98" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="29.93,29.50 29.07,31.57 28.41,27.98" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="29.07,31.57 29.93,33.65 28.41,35.16" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="29.93,33.65 32.00,34.51 28.41,35.16" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,34.51 34.07,33.65 35.59,35.16" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="34.07,33.65 34.93,31.57 35.59,35.16" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="34.99,31.57 34.11,29.46 32.00,28.59 29.89,29.46 29.01,31.57 29.89,33.69 32.00,34.56 34.11,33.69" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="35.47,31.57 34.45,29.12 34.11,29.46 34.99,31.57" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="34.45,29.12 32.00,28.11 32.00,28.59 34.11,29.46" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,28.11 29.55,29.12 29.89,29.46 32.00,28.59" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="29.55,29.12 28.53,31.57 29.01,31.57 29.89,29.46" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="28.53,31.57 29.55,34.02 29.89,33.69 29.01,31.57" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="29.55,34.02 32.00,35.04 32.00,34.56 29.89,33.69" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,35.04 34.45,34.02 34.11,33.69 32.00,34.56" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="34.45,34.02 35.47,31.57 34.99,31.57 34.11,33.69" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="34.07,33.65 32.00,34.51 29.93,33.65 29.07,31.57 29.93,29.50 32.00,28.64 34.07,29.50 34.93,31.57" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="34.51,31.57 33.77,29.80 34.45,29.12 35.47,31.57" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="33.77,29.80 32.00,29.07 32.00,28.11 34.45,29.12" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,29.07 30.23,29.80 29.55,29.12 32.00,28.11" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="30.23,29.80 29.49,31.57 28.53,31.57 29.55,29.12" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="29.49,31.57 30.23,33.35 29.55,34.02 28.53,31.57" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="30.23,33.35 32.00,34.08 32.00,35.04 29.55,34.02" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="32.00,34.08 33.77,33.35 34.45,34.02 32.00,35.04" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="33.77,33.35 34.51,31.57 35.47,31.57 34.45,34.02" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+  <polygon points="33.77,33.35 32.00,34.08 30.23,33.35 29.49,31.57 30.23,29.80 32.00,29.07 33.77,29.80 34.51,31.57" fill="#78bed7" stroke="#a5e8ff" stroke-width="6.00" stroke-linejoin="round"/>
+</svg>

@@ -36,11 +36,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from entity_designer.ground_profile import GroundProfile
+from entity_designer.gun_direction import GunDirectionSlider
 from entity_designer.fx_panel import DestructionFxPanel
 from entity_designer.script_model import (
     _gun_angle_max,
     _RADIUS_SLIDER_STEPS,
-    GUN_DIRECTION_SEQUENCE,
     GUN_POINT_TABLE_BASE_WIDTHS,
     LEGACY,
     OPENNEOUA,
@@ -1032,6 +1032,7 @@ class _EditorLayoutMixin:
         self.gun_points_box.customContextMenuRequested.connect(
             self._show_gun_points_context_menu)
         gun_layout = QVBoxLayout(self.gun_points_box)
+        self.gun_layout = gun_layout
         gun_layout.setContentsMargins(6, 4, 6, 4)
         gun_layout.setSpacing(3)
 
@@ -1175,30 +1176,11 @@ class _EditorLayoutMixin:
             gun_fields_grid.addWidget(dir_spin, 1, field_column)
 
         gun_fields_grid.addWidget(QLabel("Direction"), 2, 0)
-        self.gun_direction_slider = QSlider(Qt.Orientation.Horizontal)
-        self.gun_direction_slider.setRange(0, len(GUN_DIRECTION_SEQUENCE) - 1)
-        self.gun_direction_slider.setSingleStep(1)
-        self.gun_direction_slider.setPageStep(1)
-        self.gun_direction_slider.setTickInterval(1)
-        self.gun_direction_slider.setTickPosition(
-            QSlider.TickPosition.TicksBelow)
-        self.gun_direction_slider.setToolTip(
-            "Rotate gun_dir through adjacent X/Z directions: +Z, +X/+Z, +X, "
-            "+X/-Z, -Z, -X/-Z, -X, -X/+Z. The 3D envelope updates live.")
-        self.gun_direction_slider.sliderPressed.connect(
-            self._begin_gun_direction_slider)
-        self.gun_direction_slider.valueChanged.connect(
-            self._gun_direction_slider_changed)
-        self.gun_direction_slider.sliderReleased.connect(
-            self._finish_gun_direction_slider)
-        gun_fields_grid.addWidget(self.gun_direction_slider, 2, 1, 1, 4)
-        self.gun_direction_value = QLabel("")
-        self.gun_direction_value.setAlignment(
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.gun_direction_value.setMinimumWidth(108)
-        self.gun_direction_value.setStyleSheet(
-            "font-size: 10px; color: #aeb6c2;")
-        gun_fields_grid.addWidget(self.gun_direction_value, 2, 5)
+        self.gun_direction_slider = GunDirectionSlider()
+        self.gun_direction_slider.pressed.connect(self._begin_gun_direction_edit)
+        self.gun_direction_slider.changed.connect(self._gun_direction_changed)
+        self.gun_direction_slider.released.connect(self._finish_gun_direction_edit)
+        gun_fields_grid.addWidget(self.gun_direction_slider, 2, 1, 1, 5)
 
         gun_fields_grid.addWidget(QLabel("Vehicle"), 3, 0)
         self.gun_type_spin = QSpinBox()

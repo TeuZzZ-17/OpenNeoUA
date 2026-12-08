@@ -141,3 +141,6 @@ QTreeWidget[studioList="dependency"]::item:selected,
 QTreeWidget[studioList="dependency"]::item:selected:!active { background-color: @ListDependencySelected; color: @Text; }
 QTreeWidget[studioList="dependency"]::item:selected:hover { background-color: @ListHover; color: @Text; }
 QListWidget[studioList="textures"]::item:hover:!selected { background-color: @ListHover; color: @Text; }
+
+/* Subtle input-style container for axis move gizmos (no spin arrows). */
+QFrame#gizmoBox { background-color: @Base; border: 1px solid @Mid; border-radius: 4px; }

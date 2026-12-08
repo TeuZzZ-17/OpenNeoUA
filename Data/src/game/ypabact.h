@@ -940,8 +940,16 @@ public:
             return 1.0f;
         return _ai_vertical_force_mult > 5.0f ? 5.0f : _ai_vertical_force_mult;
     }
-    bool DisableCreationGenesis() const { return _disable_genesis == 1; }
-    bool DisableDeathGenesis() const { return _disable_genesis != 0; }
+    bool DisableCreationGenesis() const
+    {
+        return _disable_genesis == World::TVhclProto::DISABLE_GENESIS_ALL ||
+               _disable_genesis == World::TVhclProto::DISABLE_GENESIS_AT_BIRTH;
+    }
+    bool DisableDeathGenesis() const
+    {
+        return _disable_genesis == World::TVhclProto::DISABLE_GENESIS_ALL ||
+               _disable_genesis == World::TVhclProto::DISABLE_GENESIS_AT_DEATH;
+    }
     float _building_time = -1.0f;
     int GetCreationTime(int vanillaTime) const
     {

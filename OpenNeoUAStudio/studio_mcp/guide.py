@@ -223,6 +223,8 @@ Edit one:         [{"op":"import_external_sector","source":"Data/Models/Sector/S
                    {"op":"wipe_sectors","sectors":[{"named":"s"}]}]   (its own models never enter the set)
 Map icons: export draws them for our own models (Map_Icons/, every map zoom as SVG); map_icons=false keeps the vanilla
 map symbols only. The Sector Editor tab "Map icons" previews, generates and loads them (SVG/PNG).
+Icons of a sector file that has none yet (or after its models changed), without rewriting the file:
+                  {"op":"sector_map_icons","source":"Data/Models/Sector/Sulg_Turret_Light"}
 The .sector syntax is in the parameter guide (section Buildings, sec_type) and studio/formats/sector_file.py.
 
 NEW BUILDING (model + states + sector), e.g. for Set3:

@@ -4,6 +4,7 @@ begin_sector
     cells = CORE
     ground = 5
     map_symbol = 23
+    map_icon = Map_Icons/sector_0.svg|Map_Icons/sector_1.svg
 end
 
 begin_piece CORE
@@ -17,6 +18,7 @@ begin_model intact
     collision_mode = 0
     map_symbol = 112
     shield = 30
+    map_icon = Map_Icons/intact_0.svg|Map_Icons/intact_1.svg|Map_Icons/intact_2.svg
     explosion = 175|0|0|165
     explosion = 176|110|75|112
     explosion = 182|-115|-70|102
@@ -28,6 +30,7 @@ begin_model damaged
     collision_mode = 0
     map_symbol = 112
     shield = 30
+    map_icon = Map_Icons/damaged_0.svg|Map_Icons/damaged_1.svg|Map_Icons/damaged_2.svg
     explosion = 175|0|0|160
     explosion = 176|125|-80|94
     explosion = 182|-105|65|87
@@ -39,6 +42,7 @@ begin_model heavy
     collision_mode = 0
     map_symbol = 112
     shield = 30
+    map_icon = Map_Icons/heavy_0.svg|Map_Icons/heavy_1.svg|Map_Icons/heavy_2.svg
     explosion = 183|0|0|160
     explosion = 184|0|0|158
     explosion = 181|-80|45|75
@@ -50,5 +54,6 @@ begin_model destroyed
     collision_mode = 0
     map_symbol = 8
     shield = 0
+    map_icon = Map_Icons/destroyed_0.svg|Map_Icons/destroyed_1.svg|Map_Icons/destroyed_2.svg
     explosion = none
 end

@@ -70,11 +70,11 @@ def test_change_editor_menu_follows_resources_in_every_tool():
         window.menuBar().addMenu("File")
         install_workspace_shell(window, option.key)
         titles = [action.text() for action in window.menuBar().actions()]
-        # Change Set (only in the editors that use a set) sits before Change Editor.
+        # Change Set (only in the editors that use a set) is the last entry of the bar.
         assert titles[:4] == ["File", "Resources", "File Backup", "Theme"]
         assert titles[4:] in (
-            ["Change Editor", "Vanilla Compatibility Checker"],
-            ["Change Set", "Change Editor", "Vanilla Compatibility Checker"])
+            ["Vanilla Compatibility Checker", "Change Editor"],
+            ["Vanilla Compatibility Checker", "Change Editor", "Change Set"])
         current = [a for a in window.studio_change_menu.actions() if a.isChecked()]
         assert [a.text() for a in current] == [option.title]
         assert not current[0].isEnabled()

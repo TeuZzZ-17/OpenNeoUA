@@ -9,6 +9,11 @@ from PySide6.QtWidgets import QListWidget
 from map_editor.render.sector_sprite import rasterize_sprite, sprite_input
 from .viewport import PreviewLibrary
 
+# Largest card image side in device pixels: big zoomed cards render at their real size.
+PREVIEW_MAX_PIXELS = 1024
+# Cached card images are bounded by memory as well as by count (RGBA bytes).
+CACHE_BYTES = 256 * 1024 * 1024
+
 
 class _Result(QObject):
     ready = Signal(object, object)
@@ -102,7 +107,10 @@ class CardPreviews(QObject):
             return
         icon = QIcon(QPixmap.fromImage(image)) if image is not None else QIcon()
         self.cache[key] = icon
-        while len(self.cache) > 256:
+        size = key[-1] if isinstance(key[-1], int) else 256
+        # Keys carry the requested side; trim oldest cards past the count or memory budget.
+        limit = max(16, min(256, CACHE_BYTES // max(1, size * size * 4)))
+        while len(self.cache) > limit:
             self.cache.popitem(last=False)
         self.ready.emit(key, icon)
 

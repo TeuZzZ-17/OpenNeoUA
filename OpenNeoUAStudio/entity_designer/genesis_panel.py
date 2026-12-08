@@ -116,6 +116,7 @@ class GenesisPanel(QWidget):
         self._error = ""
         # Drawn in place of the editor viewport while the tab is open.
         self.preview = AssetViewport()
+        self.preview.edit_mode_available = False   # models are edited in the Model Editor
         self.preview.hide()
 
         self._source_name = ""

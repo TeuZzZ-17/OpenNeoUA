@@ -9,12 +9,14 @@ never copied.
 
 from __future__ import annotations
 
+import copy
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from studio.assets.family import (
-    AssetFamily, FamilyObject, load_asset_family, rebuild_materials,
+    AssetFamily, FamilyObject, _external_texture_files, load_asset_family,
+    rebuild_materials,
 )
 from studio.assets.mapping import (
     MappingEditError, export_base_object_bytes, save_model_base_copy,
@@ -49,6 +51,18 @@ def _is_set_resource(family: AssetFamily, name: str, class_id: str) -> bool:
     return archive is not None and bool(archive.find(name, class_id))
 
 
+def _source_files(family: AssetFamily) -> dict[str, Path | str]:
+    """Resources of the source as it resolved them: the copy is loaded from a temporary
+    folder, where the model's own folder (Textures/Set<N>/...) is out of reach."""
+
+    files: dict[str, Path | str] = dict(family.overrides)
+    for refs in (family.texture_refs, family.animation_refs):
+        for name, ref in refs.items():
+            if ref.path is not None and ref.source != "SET.BAS":
+                files.setdefault(name, Path(ref.path))
+    return files
+
+
 def prepare_genesis(family: AssetFamily, fam_obj: FamilyObject,
                     setbas: str | Path | None = None) -> GenesisDraft:
     """Genesis of ``fam_obj`` (with its KIDS), built from a copy of its BASE object."""
@@ -74,7 +88,7 @@ def prepare_genesis(family: AssetFamily, fam_obj: FamilyObject,
         staged.write_bytes(base_bytes)
         setbas = setbas if setbas is not None else family.setbas_path
         draft_family = load_asset_family(staged, extra_roots=list(dict.fromkeys(roots)),
-                                         setbas=setbas)
+                                         overrides=_source_files(family), setbas=setbas)
         obj = draft_family.root_object
         if obj is None or obj.skeleton is None:
             raise MappingEditError(
@@ -129,6 +143,8 @@ def write_genesis(draft: GenesisDraft, target: str | Path) -> list[Path]:
                              structural_blocks=states)
         names = [target.name]
         for name, source in draft.skeletons.items():
+            if source.resolve() == (target.parent / name).resolve():
+                continue   # already beside the new BASE: the reload finds it there
             (stage / name).write_bytes(source.read_bytes())
             names.append(name)
         for name, data in _new_animations(draft).items():
@@ -140,8 +156,13 @@ def write_genesis(draft: GenesisDraft, target: str | Path) -> list[Path]:
             raise MappingEditError("The new Genesis did not reload with its skeleton; nothing was written.")
         if len(root.base_object.ades) != len(draft.obj.base_object.ades):
             raise MappingEditError("The new Genesis did not reload with all its materials; nothing was written.")
-        missing = [name for refs in (check.texture_refs, check.animation_refs)
-                   for name, ref in refs.items() if not ref.found]
+        # The check loads from a staging subfolder: a loose texture is searched from
+        # where the BASE will be, in the engine order (Textures/Set<N>/, subfolders...).
+        placed = copy.copy(check)
+        placed.base_path = target
+        missing = [name for name, ref in check.texture_refs.items() if not ref.found
+                   and next(iter(_external_texture_files(placed, name)), None) is None]
+        missing += [name for name, ref in check.animation_refs.items() if not ref.found]
         missing += [obj.display_name for obj in check.all_objects()
                     if obj.base_object.skeleton_name and obj.skeleton is None]
         if missing:

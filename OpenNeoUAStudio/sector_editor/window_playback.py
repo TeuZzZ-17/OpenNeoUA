@@ -13,6 +13,18 @@ class _SectorPlaybackMixin:
         if name in VIEW_PRESET_ANGLES:
             self.view.set_camera_angles(*VIEW_PRESET_ANGLES[name])
 
+    def _view_preset_choices(self):
+        """View presets of the toolbar for the right-click menus: picking one moves the toolbar too."""
+        names = [self.view_preset.itemText(i) for i in range(self.view_preset.count())]
+
+        def pick(name):
+            index = self.view_preset.findText(name)
+            if index >= 0:
+                self.view_preset.setCurrentIndex(index)
+                self._change_view(index)
+
+        return names, self.view_preset.currentText(), pick
+
     def _reset_active_view(self):
         self.view.frame_selection()
 
@@ -136,6 +148,8 @@ class _SectorPlaybackMixin:
             self._animation_timer.start()
         else:
             self._animation_timer.stop()
+        if hasattr(self.view, "set_particle_fx_playing"):
+            self.view.set_particle_fx_playing(playing)
         self._reload_play()
 
     def _refresh_map_icons(self):

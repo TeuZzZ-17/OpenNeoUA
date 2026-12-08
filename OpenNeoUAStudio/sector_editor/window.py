@@ -262,6 +262,8 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
         self._animation_timer.timeout.connect(self._animation_tick)
         self._build_ui()
         self._build_actions()
+        self.audio_control.audioChanged.connect(self.building_editor.sync_audio_control)
+        self.building_editor.sync_audio_control(self.audio_control.effective_gain(), self.audio_control.is_muted())
         self.previews = CardPreviews(self.view, self)
         self.previews.ready.connect(self._card_ready)
         self.preview_timer = QTimer(self)
@@ -319,18 +321,20 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
             "or native SET.SDF definitions (.sdf)")
         file.addSeparator()
         self._add_actions(file, (
+            ("new_building", "New Building", None, self._new_building),
             ("overwrite_building", "Overwrite Building", None, self._save_current_building),
         ))
+        self.actions["new_building"].setToolTip("Create a new building definition")
         self.actions["overwrite_building"].setEnabled(False)
         self.actions["overwrite_building"].setToolTip("Write the edited building back to its script file")
         file.addSeparator()
-        self._add_actions(file, (("textures", "Import custom textures", None, self.import_custom_textures),))
-        file.addSeparator()
         self._add_actions(file, (
-            ("image", "Export current sector image", None, self.export_preview),
-            ("images", "Export all sector images (ZIP)", None, self.export_all_images),
-            ("sheet", "Export sector sheet", None, self.export_sheet),
+            ("image", "Export Current Sector Image", None, self.export_preview),
+            ("sheet", "Export Sector Sheet", None, self.export_sheet),
+            ("images", "Export All Sector Images (ZIP)", None, self.export_all_images),
         ))
+        file.addSeparator()
+        self._add_actions(file, (("textures", "Import Custom Textures", None, self.import_custom_textures),))
         install_standard_file_menu_tail(file, self)
 
         edit = self.menuBar().addMenu("Edit")
@@ -494,8 +498,15 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
         self.view = SectorViewport()
         self._connect_cell_view(self.view)
         self.view.flakPositionPicked.connect(self._on_flak_position_picked)
+        self.view.flakPlaced.connect(self._on_flak_placed)
+        self.view.pfxPositionPicked.connect(self._on_pfx_position_picked)
+        self.view.pfxPlaced.connect(self._on_pfx_placed)
+        self.view.pfxSelected.connect(self._on_pfx_selected_in_view)
         self.view.flakSelected.connect(self._on_flak_picked_in_viewport)
+        self.view.flaksSelected.connect(self._on_flaks_picked_in_viewport)
         self.view.flakNudged.connect(self._on_flak_nudged_in_viewport)
+        self.view.flakDirectionChanged.connect(self._on_flak_direction_changed)
+        self.view.flakContextRequested.connect(self._on_flak_context_menu)
         self.view.cameraChanged.connect(self._sync_flak_gizmo_camera)
         self.view.backendChanged.connect(lambda name: (self.statusBar().showMessage(name, 5000), self._update_preview_status()))
         layout.addWidget(self.view, 1)
@@ -705,11 +716,14 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
         self.tabs.addTab(self.icons_page, "Map icons")
 
         self.building_editor = BuildingEditorWidget()
+        self.building_editor.set_view_presets(self._view_preset_choices)
+        self.building_editor.set_flak_limits_provider(self._flak_limits_for_gun)
         self.building_editor.recordChanged.connect(self._on_building_edited)
         self.building_editor.revertRequested.connect(self._revert_building)
-        self.building_editor.useCurrentSectorRequested.connect(self._use_active_sector_for_building)
         self.building_editor.flakSelectionChanged.connect(self._on_flak_selection_changed)
         self.building_editor.flakPlacementToggled.connect(self._on_flak_placement_toggled)
+        self.building_editor.pfxPlacementToggled.connect(self._on_pfx_placement_toggled)
+        self.building_editor.pfxSelectionChanged.connect(lambda _s: self._show_building_preview())
         self.building_editor.attackArcToggled.connect(lambda _c: self._on_building_edited())
         self.buildings_page = scroll_page(self.building_editor)
         self.tabs.addTab(self.buildings_page, "Buildings")
@@ -902,11 +916,13 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
     def undo(self):
         if not self._resolve_model_form():
             return
+        self._flush_building_undo()
         self._run_edit(self.document.undo if self.document else lambda: None)
 
     def redo(self):
         if not self._resolve_model_form():
             return
+        self._flush_building_undo()
         self._run_edit(self.document.redo if self.document else lambda: None)
 
     def reset_set(self):

@@ -37,6 +37,7 @@ def test_values_are_checked():
     assert visuals.normalize_value("air_dead", "0") == ""
     assert visuals.normalize_value("disable_genesis", "1") == "1"
     assert visuals.normalize_value("disable_genesis", "At_Death") == "at_death"
+    assert visuals.normalize_value("disable_genesis", "AT_BIRTH") == "at_birth"
     assert visuals.normalize_value("disable_genesis", "0") == ""
     # Every boolean form of the engine is accepted and written back as the script form 0/1.
     assert visuals.normalize_value("air_dead", "yes") == "1"
@@ -164,10 +165,11 @@ def test_disable_genesis_removes_the_death_plasma(disable_genesis):
     assert any("disable_genesis" in note for note in simulation.notes)
 
 
-def test_disable_genesis_off_keeps_the_death_plasma():
+@pytest.mark.parametrize("disable_genesis", ["", "at_birth"])
+def test_disable_genesis_off_or_at_birth_keeps_the_death_plasma(disable_genesis):
     unit = fx.UnitPhases(normal=fx.VisualRef(10), dead=fx.VisualRef(11),
                          megadeth=fx.VisualRef(12), model="tank",
-                         genesis=fx.VisualRef(5), energy=20000, disable_genesis="")
+                         genesis=fx.VisualRef(5), energy=20000, disable_genesis=disable_genesis)
     simulation = fx.PreviewSimulation(
         fx.FxDocument(), fx.CONTEXT_VEHICLE, fx.SEQUENCE_TRIGGER, unit=unit)
     land = fx.SEQUENCE_PREROLL_MS

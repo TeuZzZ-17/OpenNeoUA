@@ -219,6 +219,8 @@ class AssetViewport(
         self._paste_left_pressed_at = None
         self._vertex_press: VertexPressState | None = None
         self._mode_label_rect: QRect | None = None
+        # False for preview-only viewports (Entity Designer): no Edit Mode, no badge, no Tab.
+        self.edit_mode_available = True
         self._anim_step_rects: dict[str, QRect] = {}
         self._anim_step_pill_rect: QRect | None = None
         self._anim_step_material_id: int | None = None

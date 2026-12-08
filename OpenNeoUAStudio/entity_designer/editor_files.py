@@ -200,7 +200,7 @@ class _ScriptFilesMixin:
         self._redo.clear()
         self._vehicle_preview_active_edits.clear()
         self._turret_slider_active_edits.clear()
-        self._gun_direction_slider_active = False
+        self._gun_direction_edit_active = False
 
         self._collision_geometry_cache_key = None
         self._collision_geometry_components = ()

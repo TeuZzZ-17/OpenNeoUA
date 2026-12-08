@@ -205,12 +205,16 @@ class PreviewList(IndexedListWidget):
             return
         super().keyPressEvent(event)
 
-    def preview_controls(self):
-        row = QHBoxLayout()
-        row.addWidget(QLabel('Preview size'))
+    def preview_controls(self, row=None):
+        """Append the preview size stepper, right aligned, to ``row`` (a new row if omitted)."""
+        row = QHBoxLayout() if row is None else row
         row.addStretch()
         minus, plus, label = QPushButton('−'), QPushButton('+'), QLabel(f'{self.preview_level + 1}/3')
+        minus.setToolTip('Smaller previews')
+        plus.setToolTip('Larger previews')
+        label.setToolTip('Preview size')
         minus.setEnabled(self.preview_level > 0)
+        plus.setEnabled(self.preview_level < 2)
         for button in (minus, plus):
             button.setFixedWidth(32)
         def step(delta):

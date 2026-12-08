@@ -350,8 +350,8 @@ def test_checker_is_between_resources_and_change_editor(app, key):
         # Change Set belongs to the three set-based tools only.
         with_set = key in ('model_editor', 'snapshot_studio', 'entity_designer')
         assert actions == ['Resources', 'File Backup', 'Theme',
-                           *(['Change Set'] if with_set else []), 'Change Editor',
-                           'Vanilla Compatibility Checker']
+                           'Vanilla Compatibility Checker', 'Change Editor',
+                           *(['Change Set'] if with_set else [])]
         with patch('studio.ui.shell.CompatibilityDialog.exec', return_value=0) as opened:
             window.studio_compat_action.trigger()
             app.processEvents()

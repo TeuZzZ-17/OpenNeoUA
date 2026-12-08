@@ -653,14 +653,6 @@ void ypaworld_func64__sub7__sub2__sub1__sub0(NC_STACK_ypaworld *yw, CmdStream *c
         {
             World::TVhclProto *v4 = &yw->_vhclProtos[ bzda.field_2DC[ bzda.field_8EC ] ];
 
-            auto resolvedJob = [v4](World::VehicleCombatClass targetClass, int legacyFallback)
-            {
-                int value = 0;
-                if ( World::TryGetSpecificFightJob(*v4, targetClass, &value) )
-                    return value;
-                return legacyFallback;
-            };
-
             auto jobMarkers = [](int value)
             {
                 int markers = value / 2;
@@ -673,72 +665,63 @@ void ypaworld_func64__sub7__sub2__sub1__sub0(NC_STACK_ypaworld *yw, CmdStream *c
 
             const int vsRobo = jobMarkers(v4->job_fightrobo);
             const int vsTank = jobMarkers(v4->job_fighttank);
-            const int vsPlane = jobMarkers(resolvedJob(World::VEHICLE_COMBAT_CLASS_PLANE, v4->job_fightflyer));
+            const bool hasFineJobs = World::HasSpecificFightJobs(*v4);
+            // The legacy six-row layout labels the coarse flyer job as planes.
+            const int vsPlane = jobMarkers(hasFineJobs ? v4->job_fightplane : v4->job_fightflyer);
             const int vsHeli = jobMarkers(v4->job_fighthelicopter);
-            const int vsCruiser = jobMarkers(resolvedJob(World::VEHICLE_COMBAT_CLASS_CRUISER, v4->job_fightflyer));
-            const int vsGlider = jobMarkers(resolvedJob(World::VEHICLE_COMBAT_CLASS_GLIDER, v4->job_fightflyer));
-            const int vsZeppelin = jobMarkers(resolvedJob(World::VEHICLE_COMBAT_CLASS_ZEPPELIN, v4->job_fightflyer));
-            const int vsUfo = jobMarkers(resolvedJob(World::VEHICLE_COMBAT_CLASS_UFO, v4->job_fightflyer));
-            const int vsCar = jobMarkers(resolvedJob(World::VEHICLE_COMBAT_CLASS_CAR, v4->job_fighttank));
-            // Legacy Host Station deployment treated unrecognized Gun targets as
-            // the helicopter combat job; preserve that fallback until job_fightgun
-            // is explicitly authored.
-            const int vsGun = jobMarkers(resolvedJob(World::VEHICLE_COMBAT_CLASS_GUN, v4->job_fighthelicopter));
+            const int vsCruiser = jobMarkers(v4->job_fightcruiser);
+            const int vsGlider = jobMarkers(v4->job_fightglider);
+            const int vsZeppelin = jobMarkers(v4->job_fightzeppelin);
+            const int vsUfo = jobMarkers(v4->job_fightufo);
+            const int vsCar = jobMarkers(v4->job_fightcar);
+            const int vsGun = jobMarkers(v4->job_fightgun);
             const int capture = jobMarkers(v4->job_conquer);
             const int recon = jobMarkers(v4->job_reconnoitre);
             const int support = jobMarkers(v4->job_support);
-            const bool hasFineJobs =
-                v4->job_fightplane_defined || v4->job_fightcruiser_defined ||
-                v4->job_fightglider_defined ||
-                v4->job_fightzeppelin_defined || v4->job_fightufo_defined ||
-                v4->job_fightcar_defined || v4->job_fightgun_defined;
+
+            struct JobRow
+            {
+                bool shown;
+                std::string label;
+                int markers;
+            };
+
+            // Legacy-only Vehicle data keeps the original six-row layout
+            // exactly. A vehicle with fine jobs lists only the jobs it authors.
+            const JobRow rows[] = {
+                {!hasFineJobs || v4->job_fightrobo_defined, Locale::Text::Advanced(Locale::ADV_VSROBO), vsRobo},
+                {!hasFineJobs || v4->job_fighttank_defined, Locale::Text::Advanced(Locale::ADV_VSTANK), vsTank},
+                {!hasFineJobs || v4->job_fightplane_defined, Locale::Text::OpenUA(Locale::OUA_VS_PLANE), vsPlane},
+                {!hasFineJobs || v4->job_fighthelicopter_defined, Locale::Text::Advanced(Locale::ADV_VSHELI), vsHeli},
+                {v4->job_fightcruiser_defined, Locale::Text::OpenUA(Locale::OUA_VS_CRUISER), vsCruiser},
+                {v4->job_fightglider_defined, Locale::Text::OpenUA(Locale::OUA_VS_GLIDER), vsGlider},
+                {v4->job_fightzeppelin_defined, Locale::Text::OpenUA(Locale::OUA_VS_ZEPPELIN), vsZeppelin},
+                {v4->job_fightufo_defined, Locale::Text::OpenUA(Locale::OUA_VS_UFO), vsUfo},
+                {v4->job_fightcar_defined, Locale::Text::OpenUA(Locale::OUA_VS_CAR), vsCar},
+                {v4->job_fightgun_defined, Locale::Text::OpenUA(Locale::OUA_VS_GUN), vsGun},
+                {!hasFineJobs || v4->job_conquer_defined, Locale::Text::Advanced(Locale::ADV_CAPTURE), capture},
+                {!hasFineJobs || v4->job_reconnoitre_defined, Locale::Text::Advanced(Locale::ADV_RECON), recon},
+                {hasFineJobs && v4->job_support_defined, Locale::Text::OpenUA(Locale::OUA_SUPPORT), support},
+            };
+
+            int rowCount = 0;
+            for (const JobRow &row : rows)
+                rowCount += row.shown ? 1 : 0;
 
             int v29_4 = 4 * yw->_screenSize.x / 7;
             int v6 = yw->_screenSize.x - v29_4;
-
-            // Legacy-only Vehicle data keeps the original six-row layout
-            // exactly. As soon as any fine job is authored, expose the extended
-            // twelve-row class view (six additional specific combat classes).
-            int v30 = -(yw->_downScreenBorder + (hasFineJobs ? 14 : 7) * yw->_fontH);
+            int v30 = -(yw->_downScreenBorder + (rowCount + 1) * yw->_fontH);
 
             const SDL_Color factionTextColor = yw_GetFactionUiTextColor(yw);
             FontUA::set_txtColor(cur, factionTextColor.r,
                                  factionTextColor.g, factionTextColor.b);
 
-            sub_449970(yw, cur, v29_4, v30, Locale::Text::Advanced(Locale::ADV_VSROBO), vsRobo, v6);
-            v30 += yw->_fontH;
-            sub_449970(yw, cur, v29_4, v30, Locale::Text::Advanced(Locale::ADV_VSTANK), vsTank, v6);
-            v30 += yw->_fontH;
-            sub_449970(yw, cur, v29_4, v30, Locale::Text::OpenUA(Locale::OUA_VS_PLANE), vsPlane, v6);
-            v30 += yw->_fontH;
-            sub_449970(yw, cur, v29_4, v30, Locale::Text::Advanced(Locale::ADV_VSHELI), vsHeli, v6);
-            v30 += yw->_fontH;
-
-            if ( hasFineJobs )
+            for (const JobRow &row : rows)
             {
-                sub_449970(yw, cur, v29_4, v30, Locale::Text::OpenUA(Locale::OUA_VS_CRUISER), vsCruiser, v6);
+                if ( !row.shown )
+                    continue;
+                sub_449970(yw, cur, v29_4, v30, row.label, row.markers, v6);
                 v30 += yw->_fontH;
-                sub_449970(yw, cur, v29_4, v30, Locale::Text::OpenUA(Locale::OUA_VS_GLIDER), vsGlider, v6);
-                v30 += yw->_fontH;
-                sub_449970(yw, cur, v29_4, v30, Locale::Text::OpenUA(Locale::OUA_VS_ZEPPELIN), vsZeppelin, v6);
-                v30 += yw->_fontH;
-                sub_449970(yw, cur, v29_4, v30, Locale::Text::OpenUA(Locale::OUA_VS_UFO), vsUfo, v6);
-                v30 += yw->_fontH;
-                sub_449970(yw, cur, v29_4, v30, Locale::Text::OpenUA(Locale::OUA_VS_CAR), vsCar, v6);
-                v30 += yw->_fontH;
-                sub_449970(yw, cur, v29_4, v30, Locale::Text::OpenUA(Locale::OUA_VS_GUN), vsGun, v6);
-                v30 += yw->_fontH;
-            }
-
-            sub_449970(yw, cur, v29_4, v30, Locale::Text::Advanced(Locale::ADV_CAPTURE), capture, v6);
-            v30 += yw->_fontH;
-            sub_449970(yw, cur, v29_4, v30, Locale::Text::Advanced(Locale::ADV_RECON), recon, v6);
-
-            // Extended view only: the legacy six-row layout stays untouched.
-            if ( hasFineJobs )
-            {
-                v30 += yw->_fontH;
-                sub_449970(yw, cur, v29_4, v30, Locale::Text::OpenUA(Locale::OUA_SUPPORT), support, v6);
             }
         }
     }

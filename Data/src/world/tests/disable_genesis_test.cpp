@@ -48,6 +48,9 @@ int main() {
     Check(Parse(w, {"modify_vehicle 3", "disable_genesis = at_death", "end"}) &&
           w._vhclProtos[3].disable_genesis == World::TVhclProto::DISABLE_GENESIS_AT_DEATH,
           "at_death disables death only");
+    Check(Parse(w, {"modify_vehicle 3", "disable_genesis = At_Birth", "end"}) &&
+          w._vhclProtos[3].disable_genesis == World::TVhclProto::DISABLE_GENESIS_AT_BIRTH,
+          "at_birth disables creation only");
     Check(Parse(w, {"modify_vehicle 3", "disable_genesis = 0", "end"}) &&
           w._vhclProtos[3].disable_genesis == World::TVhclProto::DISABLE_GENESIS_NONE,
           "0 restores");
@@ -74,7 +77,8 @@ int main() {
     w._vhclModels.resize(256, &visual);
     for (uint8_t mode : {World::TVhclProto::DISABLE_GENESIS_NONE,
                          World::TVhclProto::DISABLE_GENESIS_ALL,
-                         World::TVhclProto::DISABLE_GENESIS_AT_DEATH}) {
+                         World::TVhclProto::DISABLE_GENESIS_AT_DEATH,
+                         World::TVhclProto::DISABLE_GENESIS_AT_BIRTH}) {
         auto &proto = w._vhclProtos[2]; proto.model_id = BACT_TYPES_TANK; proto.weapon = -1;
         proto.scale_fx_pXX.fill(0);
         proto.disable_genesis = mode;
@@ -83,8 +87,10 @@ int main() {
         auto *spawned = w.ypaworld_func146(&request);
         Check(spawned && spawned->_disable_genesis == mode, "factory copies disable_genesis");
         if (spawned) {
-            const bool expectNoCreation = (mode == World::TVhclProto::DISABLE_GENESIS_ALL);
-            const bool expectNoDeath = (mode != World::TVhclProto::DISABLE_GENESIS_NONE);
+            const bool expectNoCreation = (mode == World::TVhclProto::DISABLE_GENESIS_ALL ||
+                                           mode == World::TVhclProto::DISABLE_GENESIS_AT_BIRTH);
+            const bool expectNoDeath = (mode == World::TVhclProto::DISABLE_GENESIS_ALL ||
+                                        mode == World::TVhclProto::DISABLE_GENESIS_AT_DEATH);
             Check(spawned->DisableCreationGenesis() == expectNoCreation, "creation genesis helper");
             Check(spawned->DisableDeathGenesis() == expectNoDeath, "death genesis helper");
 
@@ -172,6 +178,38 @@ int main() {
             carrier->_unitGuns.clear();
         }
     }
+
+    // A module destroyed on a flying carrier explodes in the air at once (airexplode
+    // + DEATH2); on a ground carrier it keeps the vanilla delayed explosion.
+    for (int carrierModel : {BACT_TYPES_FLYER, BACT_TYPES_TANK}) {
+        auto &carrierProto = w._vhclProtos[5]; carrierProto.model_id = carrierModel;
+        ypaworld_arg146 request; request.vehicle_id = 5; request.pos = vec3d(2400, -500, -2400);
+        auto *carrier = w.ypaworld_func146(&request);
+        request.vehicle_id = 6;
+        auto *gun = w.ypaworld_func146(&request);
+        Check(carrier && gun, "carrier and module spawn for the death check");
+        if (!carrier || !gun) continue;
+        const bool flying = carrierModel == BACT_TYPES_FLYER;
+        gun->_isUnitGunChild = true;
+        gun->_parent = carrier;
+        Check(ypabact_IsMountedOnAirborneCarrier(gun) == flying, "module is airborne only on a flying carrier");
+        carrier->_status_flg |= BACT_STFLAG_LAND;
+        Check(!ypabact_IsMountedOnAirborneCarrier(gun), "module of a landed carrier is not airborne");
+        carrier->_status_flg &= ~BACT_STFLAG_LAND;
+        gun->_isUnitGunChild = false;
+        Check(!ypabact_IsMountedOnAirborneCarrier(gun), "only Unit Guns/Modules follow the carrier");
+        gun->_isUnitGunChild = true;
+        gun->_status = BACT_STATUS_DEAD;
+        gun->_status_flg = BACT_STFLAG_DEATH1;
+        gun->_dead_time = gun->_clock;
+        gun->_vp_genesis = nullptr;
+        update_msg tick; tick.frameTime = 20; tick.gTime = 20;
+        gun->DeadTimeUpdate(&tick);
+        Check(((gun->_status_flg & BACT_STFLAG_DEATH2) != 0) == flying,
+              "module on a flying carrier explodes at once, on a ground carrier it waits");
+        gun->_parent = nullptr;
+    }
+    w._vhclProtos[5].model_id = BACT_TYPES_FLYER;
 
     // Instant carrier spawn (F11 cheat, disable_genesis, spawn_instant) keeps mounted unit_gun in NORMAL too.
     {

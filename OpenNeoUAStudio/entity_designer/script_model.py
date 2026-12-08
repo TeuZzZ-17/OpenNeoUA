@@ -98,33 +98,6 @@ GUN_POINT_TABLE_BASE_WIDTHS = (38, 76, 56, 44, 34, 48, 34, 34, 34)
 GUN_POINT_TABLE_GROWTH = (0, 18, 12, 14, 12, 14, 10, 10, 10)
 
 
-# Ordered around the XZ plane from +Z toward +X. Diagonals intentionally keep
-# the vanilla script form (1/1) rather than storing normalized decimals; the
-# runtime normalizes gun_dir when it builds the gun basis.
-GUN_DIRECTION_SEQUENCE = (
-    (0.0, 1.0),
-    (1.0, 1.0),
-    (1.0, 0.0),
-    (1.0, -1.0),
-    (0.0, -1.0),
-    (-1.0, -1.0),
-    (-1.0, 0.0),
-    (-1.0, 1.0),
-)
-
-
-GUN_DIRECTION_LABELS = (
-    "0 deg (+Z)",
-    "45 deg (+X +Z)",
-    "90 deg (+X)",
-    "135 deg (+X -Z)",
-    "180 deg (-Z)",
-    "225 deg (-X -Z)",
-    "270 deg (-X)",
-    "315 deg (-X +Z)",
-)
-
-
 def _gun_angle_max(field: str) -> int:
     """Return the editor/runtime-safe maximum for one gun-angle field."""
 
@@ -1885,17 +1858,6 @@ def gun_angle_degrees(value: int) -> float:
     return math.degrees(float(value) / GUN_ANGLE_SCALE)
 
 
-def gun_direction_index(dir_x: float, dir_z: float) -> int | None:
-    """Return the nearest ordered 45-degree XZ direction."""
-
-    x = float(dir_x)
-    z = float(dir_z)
-    if not (math.isfinite(x) and math.isfinite(z)) or math.hypot(x, z) <= 1e-9:
-        return None
-    angle = math.atan2(x, z) % (2.0 * math.pi)
-    return int(math.floor(angle / (math.pi / 4.0) + 0.5)) % 8
-
-
 def _building_gun_data_lines(points: list[GunPoint]) -> list[str]:
     lines = []
     for index, point in enumerate(points):
@@ -2224,18 +2186,32 @@ def build_editable_overwrite_preview(
         return ""
 
     lines = [f"{kind} {int(object_id)}"]
+    self_limits = next(
+        (limits for limits in project.turret_limits.values()
+         if limits.dirty and limits.vehicle_id == int(object_id)
+         and limits.source_kind == kind and "vehicle" in kind),
+        None,
+    )
     for group in groups:
         if len(lines) > 1 and lines[-1] != "":
             lines.append("")
         lines.append(f"    ; [Tab: {_SCRIPT_TAB_LABELS[group]}]")
         data = _script_tab_data_lines(project, group)
+        if group == _SCRIPT_TAB_GUN and self_limits is not None and self_limits.enabled:
+            if data:
+                data = [*data, "", *turret_limit_data_lines(self_limits)]
+            else:
+                data = turret_limit_data_lines(self_limits)
         lines.extend("    " + line if line else "" for line in data)
     lines.append("end")
 
     if _SCRIPT_TAB_GUN in groups:
         dirty_limits = sorted(
             (limits for limits in project.turret_limits.values()
-             if limits.dirty),
+             if limits.dirty and not (
+                 limits.vehicle_id == int(object_id)
+                 and limits.source_kind == kind
+                 and "vehicle" in kind)),
             key=lambda limits: limits.vehicle_id,
         )
         for limits in dirty_limits:
@@ -2263,7 +2239,9 @@ def _validate_editable_tab_lines(
         group: str, lines: list[str], kind: str, object_id: int) -> None:
     """Reject unsupported code before an editable overwrite is applied."""
 
-    allowed = _script_tab_keys(kind, group)
+    allowed = set(_script_tab_keys(kind, group))
+    if group == _SCRIPT_TAB_GUN and "vehicle" in kind:
+        allowed |= _TURRET_LIMIT_KEY_SET
     for line in lines:
         code = _active_code(line)
         if not code:
@@ -2629,8 +2607,26 @@ def apply_editable_overwrite_preview(
                 group, replacement, expected_kind, expected_id)
             target = _resolve_patch_target_block(
                 updated, expected_kind, expected_id)
-            updated = _patch_top_level_keys(
-                updated, target, _script_tab_keys(expected_kind, group), replacement)
+            if group == _SCRIPT_TAB_GUN and "vehicle" in expected_kind:
+                gun_lines: list[str] = []
+                turret_lines: list[str] = []
+                for line in replacement:
+                    match = _GENERIC_PARAM_RE.match(line)
+                    if match is not None and match.group("key").lower() in _TURRET_LIMIT_KEY_SET:
+                        turret_lines.append(line)
+                    else:
+                        gun_lines.append(line)
+                if gun_lines or not turret_lines:
+                    updated = _patch_top_level_keys(
+                        updated, target, _script_tab_keys(expected_kind, group), gun_lines)
+                if turret_lines:
+                    target = _resolve_patch_target_block(
+                        updated, expected_kind, expected_id)
+                    updated = _patch_top_level_keys(
+                        updated, target, _TURRET_LIMIT_KEY_SET, turret_lines, turret=True)
+            else:
+                updated = _patch_top_level_keys(
+                    updated, target, _script_tab_keys(expected_kind, group), replacement)
             selected_groups.add(group)
 
     for block in patch_blocks:

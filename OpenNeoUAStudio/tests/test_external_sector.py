@@ -106,6 +106,22 @@ class FormatTests(unittest.TestCase):
         missing = transition_simulation([((99, 0, 0, 0),)], catalog)
         self.assertTrue(any("99" in note for note in missing.notes))
 
+    def test_with_map_icons_changes_only_icon_lines(self):
+        from studio.formats.sector_file import with_map_icons
+        text = SAMPLE.replace("    shield = 40\n", "    shield = 40\n    map_icon = Map_Icons/old.svg\n")
+        updated = with_map_icons(text, ("s0.svg", "s1.svg"), {"CORE": ("a.svg", "b.svg", "c.svg"), "nope": ("x.svg",)})
+        sector = parse_sector_text(updated)
+        self.assertEqual(sector.map_icon, ("s0.svg", "s1.svg"))
+        self.assertEqual(sector.model("core").map_icon, ("a.svg", "b.svg", "c.svg"))
+        self.assertEqual(sector.model("ground").map_icon, ())
+        self.assertEqual(updated.count("map_icon"), 2)
+        self.assertEqual([line for line in updated.splitlines() if "map_icon" not in line], SAMPLE.splitlines())
+        effects = SAMPLE.replace("    explosion = 49|0|0|100\n",
+                                 "    begin_effects\n        explosion = 49|0|0|100\n    end\n")
+        updated = with_map_icons(effects.replace("\n", "\r\n"), (), {"core": ("a.svg",)})
+        self.assertIn("    map_icon = a.svg\r\n    begin_effects", updated)
+        self.assertEqual(parse_sector_text(updated).model("core").map_icon, ("a.svg",))
+
     def test_names_may_repeat_between_models_and_pieces(self):
         text = SAMPLE.replace("begin_model core", "begin_model CORE")
         self.assertIsNotNone(parse_sector_text(text).model("core"))
@@ -273,6 +289,26 @@ class SectorEditorTests(unittest.TestCase):
         slot = again.import_external_sector(target)
         self.assertIn(("sector", slot), again.map_icons)
         self.assertTrue(any(key[0] == "model" for key in again.map_icons))
+
+    def test_mcp_sector_map_icons_updates_the_file_in_place(self):
+        from studio_mcp import sets
+        folder = self.own_sector("Icon_File")
+        path = folder / "Icon_File.sector"
+        sdf = sets.open_document("set3").sdf.path
+        before = sdf.read_bytes()
+        result = sets.run("set3", [{"op": "sector_map_icons", "source": "Data/Models/Sector/Icon_File"}])
+        self.assertEqual(result["results"][0]["sector_file"], "Data/Models/Sector/Icon_File/Icon_File.sector")
+        text = path.read_text(encoding="utf-8")
+        self.assertEqual([line for line in text.splitlines() if "map_icon" not in line], SAMPLE.splitlines())
+        sector = read_sector(path)
+        self.assertEqual(len(sector.model("core").map_icon), 3)
+        self.assertTrue(all((folder / f).is_file() for f in sector.model("core").map_icon))
+        self.assertEqual(sector.model("ground").map_icon, ())      # SET model: vanilla map symbol
+        files = sorted(p.name for p in (folder / "Map_Icons").iterdir())
+        sets.run("set3", [{"op": "sector_map_icons", "source": "Data/Models/Sector/Icon_File/Icon_File.sector"}])
+        self.assertEqual(path.read_text(encoding="utf-8"), text)
+        self.assertEqual(sorted(p.name for p in (folder / "Map_Icons").iterdir()), files)
+        self.assertEqual(sdf.read_bytes(), before)
 
     def test_mcp_edit_flow_leaves_the_set_unchanged(self):
         from studio_mcp import sets

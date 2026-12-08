@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QTimer, Qt, Signal
-from PySide6.QtGui import QActionGroup, QColor, QKeySequence, QShortcut
+from PySide6.QtGui import QActionGroup, QColor, QFontMetrics, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenuBar,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -477,12 +478,99 @@ def set_combo_of(window):
     return combo
 
 
+ACTIVE_SET_RED = QColor(200, 32, 32)
+_ACTIVE_SET_LABEL = "active_set_label"
+_ACTIVE_SET_PAD = 5
+_ACTIVE_SET_BLANK = " "
+
+
+def set_active_set_text(host, action, number):
+    """Show "Change Set" plus the red "Active set: N" badge on ``action`` of ``host``.
+
+    The action text only reserves blank room (non-breaking spaces) for the badge, so no
+    real text sits under it; the label itself travels in an action property.
+    """
+
+    label = "" if number is None else f"Active set: {number}"
+    text = "Change Set"
+    if label:
+        metrics = QFontMetrics(host.font())
+        room = metrics.horizontalAdvance(label) + 2 * _ACTIVE_SET_PAD
+        blank = _ACTIVE_SET_BLANK * -(-room // max(1, metrics.horizontalAdvance(_ACTIVE_SET_BLANK)))
+        text += ("	" if not isinstance(host, QMenuBar) else _ACTIVE_SET_BLANK * 3) + blank
+    action.setProperty(_ACTIVE_SET_LABEL, label)
+    if action.text() != text:
+        action.setText(text)
+    for badge in host.findChildren(ActiveSetBadge):
+        badge.sync()
+
+
+class ActiveSetBadge(QWidget):
+    """White on red "Active set: N" drawn over the Change Set entry of every editor.
+
+    The entry text ends with blank room made by ``set_active_set_text``: in a menu bar
+    after the title, in a drop-down menu in the shortcut column. The badge fills that
+    room and is mouse transparent, so the entry keeps working exactly as before.
+    """
+
+    def __init__(self, host, action):
+        super().__init__(host)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._host, self._action, self._label = host, action, ""
+        action.changed.connect(self.sync)
+        host.installEventFilter(self)
+        self.hide()
+        self.sync()
+
+    def eventFilter(self, obj, event):
+        if event.type() in (QEvent.Type.Show, QEvent.Type.Resize, QEvent.Type.LayoutRequest,
+                            QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            QTimer.singleShot(0, self.sync)
+        return False
+
+    def sync(self):
+        label = self._action.property(_ACTIVE_SET_LABEL) or ""
+        text = self._action.text().replace("&", "")
+        rect = self._host.actionGeometry(self._action)
+        blank = len(text) - len(text.rstrip(_ACTIVE_SET_BLANK))
+        if not label or not blank or rect.isEmpty():
+            self.hide()
+            return
+        self._label = label
+        metrics = QFontMetrics(self._host.font())
+        width = metrics.horizontalAdvance(label) + 2 * _ACTIVE_SET_PAD
+        room = metrics.horizontalAdvance(text[-blank:])
+        if isinstance(self._host, QMenuBar):
+            # Menu bar titles are drawn centred in their item: the room is the text's tail.
+            right = rect.center().x() + metrics.horizontalAdvance(text) / 2
+        else:
+            # The shortcut column is right aligned against the item's right padding.
+            right = rect.right() - 24
+        left = right - room + (room - width) / 2
+        self.setGeometry(round(left), rect.top() + 3, round(width), rect.height() - 6)
+        self.show()
+        self.raise_()
+        self.update()
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(ACTIVE_SET_RED)
+        painter.drawRoundedRect(self.rect(), 4, 4)
+        painter.setPen(QColor(255, 255, 255))
+        painter.setFont(self._host.font())
+        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self._label)
+        painter.end()
+
+
 def install_set_menu(window, menu_bar):
     """Add "Change Set" to ``menu_bar`` and return its menu."""
 
     menu = menu_bar.addMenu("Change Set")
     menu.aboutToShow.connect(lambda: _fill_menu(window, menu))
     window.studio_set_menu = menu
+    window.studio_set_badge = ActiveSetBadge(menu_bar, menu.menuAction())
     # The menu title always shows the loaded set. The set can change from several places
     # (this menu, Browse, Open Set, the entity list), so a light timer keeps the title in sync.
     timer = QTimer(menu)
@@ -494,14 +582,14 @@ def install_set_menu(window, menu_bar):
 
 
 def refresh_set_menu_title(window):
-    """Title "Change Set (Active set: N)" of the Change Set menu."""
+    """Title "Change Set" plus the red "Active set: N" badge of the Change Set menu."""
 
     menu = getattr(window, "studio_set_menu", None)
     combo = set_combo_of(window)
     number = combo.currentData() if combo is not None else None
-    title = "Change Set" if number is None else f"Change Set (Active set: {number})"
-    if menu is not None and menu.title() != title:
-        menu.setTitle(title)
+    badge = getattr(window, "studio_set_badge", None)
+    if menu is not None and badge is not None:
+        set_active_set_text(badge.parentWidget(), menu.menuAction(), number)
 
 
 def _fill_menu(window, menu):
@@ -592,8 +680,10 @@ def install_workspace_shell(window, key):
     from studio.ui.style import install_backup_menu, install_theme_menu
     install_backup_menu(window)
     install_theme_menu(window)
-    if key in SET_MENU_TOOLS:
-        install_set_menu(window, menu_bar)
+    window.studio_compat_action = menu_bar.addAction("Vanilla Compatibility Checker")
+    window.studio_compat_action.triggered.connect(
+        # Finish the menu click before opening a modal window.
+        lambda: QTimer.singleShot(0, window, lambda: _show_compatibility(window, key)))
     change = menu_bar.addMenu("Change Editor")
     for option in TOOL_OPTIONS:
         action = change.addAction(option.title)
@@ -605,10 +695,9 @@ def install_workspace_shell(window, key):
         action.setEnabled(not current)
         action.triggered.connect(lambda _checked=False, target=option.key: switch_workspace(window, target))
     window.studio_change_menu = change
-    window.studio_compat_action = menu_bar.addAction("Vanilla Compatibility Checker")
-    window.studio_compat_action.triggered.connect(
-        # Finish the menu click before opening a modal window.
-        lambda: QTimer.singleShot(0, window, lambda: _show_compatibility(window, key)))
+    # Change Set with its red badge is always the last entry of the bar.
+    if key in SET_MENU_TOOLS:
+        install_set_menu(window, menu_bar)
     install_compatibility_markers(window, key)
 
 
@@ -708,6 +797,8 @@ class _ToolCard(QFrame):
         self._key = option.key
         self.setObjectName("toolCard")
         self.setProperty("selected", False)
+        self.setProperty("hovered", False)
+        self.setMouseTracking(True)
         self.setCursor(studio_cursor("point"))
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setToolTip(option.description)
@@ -738,9 +829,21 @@ class _ToolCard(QFrame):
     def set_selected(self, selected: bool) -> None:
         """Refresh the card's selected-state stylesheet."""
 
-        if bool(self.property("selected")) == selected:
+        self._set_state("selected", selected)
+
+    def set_hovered(self, hovered: bool) -> None:
+        """Refresh the card's hover stylesheet.
+
+        Qt's own enter/leave tracking can miss a card (the last one kept no
+        highlight until clicked), so the panel drives this from mouse moves.
+        """
+
+        self._set_state("hovered", hovered)
+
+    def _set_state(self, name: str, value: bool) -> None:
+        if bool(self.property(name)) == value:
             return
-        self.setProperty("selected", selected)
+        self.setProperty(name, value)
         style = self.style()
         style.unpolish(self)
         style.polish(self)
@@ -796,6 +899,7 @@ class _StaticToolPanel(QFrame):
 
         # Keep this panel static, but let the wheel move the selection instead
         # of trying to scroll content that is already fully visible.
+        self.setMouseTracking(True)
         self.installEventFilter(self)
         for card in self._cards:
             card.installEventFilter(self)
@@ -842,7 +946,20 @@ class _StaticToolPanel(QFrame):
         self.set_current_key(key)
         self.double_activated.emit(key)
 
+    def _update_hover(self, global_pos=None) -> None:
+        local = None if global_pos is None else self.mapFromGlobal(global_pos)
+        for card in self._cards:
+            card.set_hovered(
+                local is not None and card.geometry().contains(local))
+
     def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt override
+        if watched is self or watched in self._cards:
+            kind = event.type()
+            if kind == QEvent.Type.MouseMove:
+                self._update_hover(event.globalPosition().toPoint())
+            elif kind in (QEvent.Type.Leave, QEvent.Type.Hide) and \
+                    watched is self:
+                self._update_hover(None)
         if (watched is self or watched in self._cards) and \
                 event.type() == QEvent.Type.Wheel:
             delta = event.angleDelta().y() or event.pixelDelta().y()
@@ -966,7 +1083,7 @@ class StartupToolSelector(QDialog):
                 border: 1px solid transparent;
                 border-radius: 5px;
             }
-            QFrame#toolCard:hover {
+            QFrame#toolCard[hovered="true"] {
                 background: palette(alternate-base);
             }
             QFrame#toolCard[selected="true"] {

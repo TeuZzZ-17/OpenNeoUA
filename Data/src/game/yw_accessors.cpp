@@ -358,7 +358,8 @@ int NC_STACK_ypaworld::TestVehicle(int protoID, int job, NC_STACK_ypabact *targe
 
     // OpenNeoUA: when AllocForce knows the concrete enemy, allow a new
     // fine-grained job_fight* to override the old coarse strategic group.
-    // If the specific value is absent, legacyValue is returned unchanged.
+    // Legacy-only vehicles keep legacyValue; a vehicle with fine jobs gets 0
+    // for any fine class it leaves out.
     if ( target )
     {
         int specificValue = 0;

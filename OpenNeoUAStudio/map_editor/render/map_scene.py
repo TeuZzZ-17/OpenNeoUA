@@ -242,18 +242,120 @@ def scene_polygons(lib, doc, terrain, cam, border_walls=True):
     return polygons
 
 
+def _blend_additive_pieces(rgba, pieces, tables, width, height, opaque_depth):
+    """Blend additive (flat TRACY particle/FX) pieces in RGB onto ``rgba``."""
+    if not pieces:
+        return
+    palette = np.asarray(tables.display_palette, dtype=np.int32)
+    shader = np.frombuffer(tables.shader_pixels, dtype=np.uint8).reshape(256, 256)
+    for piece in pieces:
+        surface = piece.surface
+        if surface.kind == "texture":
+            tex = np.frombuffer(surface.indices, dtype=np.uint8).reshape(surface.height, surface.width)
+        for index in range(2, len(piece.screen)):
+            ids = (0, index, index - 1)
+            (ax, ay), (bx, by), (cx, cy) = (piece.screen[i] for i in ids)
+            denom = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+            if abs(denom) <= 1e-8:
+                continue
+            left = max(0, math.floor(min(ax, bx, cx)))
+            right = min(width - 1, math.ceil(max(ax, bx, cx)))
+            top = max(0, math.floor(min(ay, by, cy)))
+            bottom = min(height - 1, math.ceil(max(ay, by, cy)))
+            if left > right or top > bottom:
+                continue
+            px = np.arange(left, right + 1, dtype=np.float64)[None, :] + 0.5
+            py = np.arange(top, bottom + 1, dtype=np.float64)[:, None] + 0.5
+            w0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / denom
+            w1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / denom
+            w2 = 1.0 - w0 - w1
+            inside = (w0 >= -1e-6) & (w1 >= -1e-6) & (w2 >= -1e-6)
+            if not np.any(inside):
+                continue
+            z0, z1, z2 = (piece.camera_vertices[i][2] for i in ids)
+            z = w0 * z0 + w1 * z1 + w2 * z2
+            depth_win = opaque_depth[top:bottom + 1, left:right + 1]
+            # Higher camera Z is closer to the camera in IsoCamera.to_camera.
+            visible = inside & (z >= depth_win - 1e-3)
+            if not np.any(visible):
+                continue
+            if surface.kind == "texture":
+                (u0, v0), (u1, v1), (u2, v2) = (piece.uvs[i] for i in ids)
+                u = w0 * u0 + w1 * u1 + w2 * u2
+                v = w0 * v0 + w1 * v1 + w2 * v2
+                tx = np.clip(np.floor(u / 256.0 * surface.width).astype(np.int32), 0, surface.width - 1)
+                ty = np.clip(np.floor(v / 256.0 * surface.height).astype(np.int32), 0, surface.height - 1)
+                src = tex[ty, tx]
+            else:
+                src = np.full(visible.shape, int(surface.solid_index or 0), dtype=np.uint8)
+            if surface.shade_mode != "none":
+                src = shader[int(surface.shade_value), src]
+            rgb = palette[src].astype(np.int32)
+            if piece.tint is not None and piece.tint != (255, 255, 255, 255):
+                tr, tg, tb, ta = (c / 255.0 for c in piece.tint)
+                if (tr, tg, tb) != (1.0, 1.0, 1.0):
+                    peak = np.max(rgb, axis=2, keepdims=True)
+                    rgb = np.round(peak * np.array((tr, tg, tb))[None, None, :]).astype(np.int32)
+                if ta != 1.0:
+                    rgb = np.round(rgb * ta).astype(np.int32)
+            dst_win = rgba[top:bottom + 1, left:right + 1]
+            vy, vx = np.nonzero(visible)
+            added = np.minimum(255, dst_win[vy, vx, :3].astype(np.int32) + rgb[vy, vx])
+            dst_win[vy, vx, :3] = added.astype(np.uint8)
+            non_black = np.any(rgb[vy, vx] > 0, axis=1)
+            dst_win[vy[non_black], vx[non_black], 3] = 255
+
+
+def _opaque_depth_map(pieces, width, height):
+    depth = np.full((height, width), -1e30, dtype=np.float64)
+    for piece in pieces:
+        if piece.surface.tracy_mode == "flat":
+            continue
+        for index in range(2, len(piece.screen)):
+            ids = (0, index, index - 1)
+            (ax, ay), (bx, by), (cx, cy) = (piece.screen[i] for i in ids)
+            denom = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+            if abs(denom) <= 1e-8:
+                continue
+            left = max(0, math.floor(min(ax, bx, cx)))
+            right = min(width - 1, math.ceil(max(ax, bx, cx)))
+            top = max(0, math.floor(min(ay, by, cy)))
+            bottom = min(height - 1, math.ceil(max(ay, by, cy)))
+            if left > right or top > bottom:
+                continue
+            px = np.arange(left, right + 1, dtype=np.float64)[None, :] + 0.5
+            py = np.arange(top, bottom + 1, dtype=np.float64)[:, None] + 0.5
+            w0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / denom
+            w1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / denom
+            w2 = 1.0 - w0 - w1
+            inside = (w0 >= -1e-6) & (w1 >= -1e-6) & (w2 >= -1e-6)
+            if not np.any(inside):
+                continue
+            z0, z1, z2 = (piece.camera_vertices[i][2] for i in ids)
+            z = w0 * z0 + w1 * z1 + w2 * z2
+            win = depth[top:bottom + 1, left:right + 1]
+            mask = inside & (z > win)
+            win[mask] = z[mask]
+    return depth
+
+
 def render_scene(polygons, cam, tables, fast=False, preview_codes=()):
     ordered = (order_camera_polygons_fast(polygons) if fast else
                order_camera_polygons(polygons, eye=(0.0, 0.0, 4 if cam.perspective else 1e9)))
     pieces = []
+    additive_pieces = []
     for poly in ordered:
         surface, code, source, tint = poly.payload
-        pieces.append(IndexedPiece(
+        piece = IndexedPiece(
             source_face_id=source, polygon_id=code,
             screen=tuple(cam.to_screen(v) for v in poly.vertices),
             uvs=poly.attributes, camera_vertices=poly.vertices,
             surface=surface, source_order=poly.source_order,
-            sort_depth=-poly.mean_z(), tint=tint))
+            sort_depth=-poly.mean_z(), tint=tint)
+        if getattr(surface, 'additive', False):
+            additive_pieces.append(piece)
+        else:
+            pieces.append(piece)
     has_tint = any(p.tint is not None and p.tint != (255, 255, 255, 255) for p in pieces)
     if has_tint:
         tints: list[tuple[int, int, int, int]] = [(255, 255, 255, 255)]
@@ -291,6 +393,9 @@ def render_scene(polygons, cam, tables, fast=False, preview_codes=()):
         # Il raster condiviso usa -1 per lo sfondo; qui zero significa nessuna cella.
         cells = result.polygon_owner.copy()
         cells[~result.coverage] = 0
+    if additive_pieces:
+        opaque_depth = _opaque_depth_map(pieces, cam.width, cam.height)
+        _blend_additive_pieces(rgba, additive_pieces, tables, cam.width, cam.height, opaque_depth)
     if preview_codes:
         mask = np.isin(cells, preview_codes)
         grey = rgba[mask, :3] @ np.array((.299, .587, .114))

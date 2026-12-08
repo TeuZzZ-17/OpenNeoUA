@@ -42,6 +42,7 @@ class TileDelegate(QStyledItemDelegate):
             fitted = pixmap.size().scaled(image.adjusted(4, 4, -4, -4).size(), Qt.AspectRatioMode.KeepAspectRatio)
             target = QRect(image.center().x() - fitted.width() // 2, image.center().y() - fitted.height() // 2,
                            fitted.width(), fitted.height())
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             painter.drawPixmap(target, pixmap, pixmap.rect())
         else:
             painter.setPen(QColor(150, 150, 150))

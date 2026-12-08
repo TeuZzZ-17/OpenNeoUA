@@ -17,12 +17,25 @@ from ..core.building_defs import load_building_files
 from .. import bootstrap
 
 
+_IDENTITY_MATRIX = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+
+
+@dataclass(frozen=True)
+class EmitterPlacement:
+    owners: frozenset[str]
+    adapter_id: int
+    matrix: tuple[tuple[float, float, float], ...] = _IDENTITY_MATRIX
+    offset: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    size_scale: float = 1.0
+
+
 @dataclass
 class SectorMesh:
     typ: int
     faces: list = field(default_factory=list)
     resolved: ResolvedSector | None = None
     missing: list[str] = field(default_factory=list)
+    emitter_placements: list[EmitterPlacement] = field(default_factory=list)
 
     @cached_property
     def bounds(self):
@@ -70,8 +83,8 @@ class SectorMeshLibrary:
                         self._filler_overrides[index] = fields[2]
         scripts = (bootstrap.installation().folder('scripts')
                    if bootstrap.installation() else bootstrap.game_data_dir() / 'Scripts')
-        self.buildings = load_building_files(scripts)
         self.vehicles = load_vehicle_files(scripts)
+        self.buildings = load_building_files(scripts, vehicles=self.vehicles)
         self.scripts = scripts
         self._external_surfaces = {}
         self._vp_names = assets.visual_proto_names
@@ -81,6 +94,8 @@ class SectorMeshLibrary:
         self._building_decorations = {}
         self._collision_skeletons = {}
         self._material_adapters = {}
+        self._base_emitters: dict[tuple[str, bool], dict[int, set[str]]] = {}
+        self._family_emitters: dict[int, dict[int, set[str]]] = {}
 
     @property
     def tables(self):
@@ -111,22 +126,59 @@ class SectorMeshLibrary:
             return self._base_cache[key]
         obj = self.assets.base_object(base_name, set_only=set_only)
         faces = None
+        emitters_by_adapter: dict[int, set[str]] = {}
         if obj is not None:
             family = self.assets._loose_families.get(self.assets._key(base_name))
             if family is not None and obj is family.root_object:
                 faces = self._family_faces(obj, family)
+                emitters_by_adapter = self._family_emitters.get(id(faces), {})
+                self._base_emitters[key] = emitters_by_adapter
                 self._base_cache[key] = faces
                 return faces
             loader = self._loader
             loader._faces = []
+            emitter_start = len(loader._particle_emitters)
             for fam_obj in obj.iter_tree():
                 loader._load_object(fam_obj, self.assets.family,
                                     self._material_index, primary=True,
                                     owner=fam_obj.owner_path)
             faces = [f for f in loader._faces if f.mapped]
+            for emitter in loader._particle_emitters[emitter_start:]:
+                emitters_by_adapter.setdefault(id(self.adapter), set()).add(emitter.owner)
             loader._faces = []
+        self._base_emitters[key] = emitters_by_adapter
         self._base_cache[key] = faces
         return faces
+
+    def _emitters_for_faces(self, faces, base_name: str = '', set_only: bool = False) -> dict[int, set[str]]:
+        if base_name:
+            key = (base_name.lower(), set_only or self.set_only)
+            if key in self._base_emitters:
+                return self._base_emitters[key]
+        if faces is not None and id(faces) in self._family_emitters:
+            return self._family_emitters[id(faces)]
+        return {}
+
+    @staticmethod
+    def _compose_placements(
+        emitters_by_adapter: dict[int, set[str]],
+        *,
+        scale: tuple[float, float, float] = (1.0, 1.0, 1.0),
+        rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        offset: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    ) -> list[EmitterPlacement]:
+        if not emitters_by_adapter:
+            return []
+        rot = visual_rotation_matrix(rotation) if rotation != (0.0, 0.0, 0.0) else np.eye(3, dtype=float)
+        mat = rot * np.asarray(scale, dtype=float)[None, :]
+        size_scale = max(abs(float(scale[0])), abs(float(scale[1])), abs(float(scale[2])), 1e-6)
+        mat_tuple = tuple(tuple(float(x) for x in row) for row in mat)
+        off_tuple = (float(offset[0]), float(offset[1]), float(offset[2]))
+        return [
+            EmitterPlacement(frozenset(owners), adapter_id, mat_tuple, off_tuple, size_scale)
+            for adapter_id, owners in emitters_by_adapter.items()
+            if owners
+        ]
 
     def surface_for(self, face):
         if face.material < 0:
@@ -158,6 +210,8 @@ class SectorMeshLibrary:
             ox, oz = sub.offset
             for face in faces:
                 mesh.faces.append((face, ox, oz))
+            mesh.emitter_placements.extend(self._compose_placements(
+                self._emitters_for_faces(faces, sub.base_name), offset=(ox, 0.0, oz)))
         self._meshes[key] = mesh
         return mesh
 
@@ -173,6 +227,16 @@ class SectorMeshLibrary:
             for face, ox, oz in actor.faces:
                 vertices = (np.asarray(face.vertices) + (ox, 0, oz)) @ rotation.T + mount.pos
                 mesh.faces.append((replace(face, vertices=[tuple(v) for v in vertices]), 0, 0))
+            for ep in actor.emitter_placements:
+                composed_mat = rotation @ np.asarray(ep.matrix, dtype=float)
+                composed_off = tuple(float(v) for v in (rotation @ np.asarray(ep.offset, dtype=float) + mount.pos))
+                mesh.emitter_placements.append(EmitterPlacement(
+                    ep.owners,
+                    ep.adapter_id,
+                    tuple(tuple(float(x) for x in row) for row in composed_mat),
+                    composed_off,
+                    ep.size_scale,
+                ))
         return mesh
 
     def building_mesh(self, building_id: int) -> SectorMesh:
@@ -192,7 +256,8 @@ class SectorMeshLibrary:
         definition = self.vehicles.get(vehicle_id)
         guns = self._mounted_faces(definition.guns if definition else ())
         mesh = SectorMesh(-1, faces=body.faces + guns.faces,
-                          missing=body.missing + guns.missing)
+                          missing=body.missing + guns.missing,
+                          emitter_placements=body.emitter_placements + guns.emitter_placements)
         self._host_meshes[vehicle_id] = mesh
         return mesh
 
@@ -285,6 +350,12 @@ class SectorMeshLibrary:
                 transformed = _transform_faces(
                     faces, scale=visual.scale, rotation=visual.rotation, tint=visual.tint)
                 mesh.faces.extend((face, 0, 0) for face in transformed)
+                if visual.tint[3] > 0:
+                    mesh.emitter_placements.extend(self._compose_placements(
+                        self._emitters_for_faces(faces, base_name=visual.base_normal or (
+                            self._vp_names[visual.vp_normal] if not visual.base_normal and 0 <= visual.vp_normal < len(self._vp_names) else ''),
+                            set_only=not bool(visual.base_normal)),
+                        scale=visual.scale, rotation=visual.rotation))
             dec = visual.decoration
             if dec.mode == 'persistent' and dec.tint[3] > 0 and (dec.vp > 0 or dec.base or dec.three_ds):
                 dec_faces, _ = self._resolve_visual_faces(dec.vp, dec.base, dec.three_ds)
@@ -292,6 +363,11 @@ class SectorMeshLibrary:
                     transformed_dec = _transform_faces(
                         dec_faces, scale=dec.scale, tint=dec.tint, offset=dec.offset)
                     mesh.faces.extend((face, 0, 0) for face in transformed_dec)
+                    mesh.emitter_placements.extend(self._compose_placements(
+                        self._emitters_for_faces(dec_faces, base_name=dec.base or (
+                            self._vp_names[dec.vp] if not dec.base and 0 <= dec.vp < len(self._vp_names) else ''),
+                            set_only=not bool(dec.base)),
+                        scale=dec.scale, offset=dec.offset))
         else:
             mesh.missing.append(f'vehicle {vehicle_id}')
         self._vehicle_meshes[vehicle_id] = mesh
@@ -299,7 +375,7 @@ class SectorMeshLibrary:
 
     def reload_definitions(self, extra=''):
         self.vehicles = load_vehicle_files(self.scripts, extra)
-        self.buildings = load_building_files(self.scripts, extra)
+        self.buildings = load_building_files(self.scripts, extra, vehicles=self.vehicles)
         self._vehicle_meshes.clear()
         self._gun_meshes.clear()
         self._host_meshes.clear()
@@ -380,10 +456,13 @@ class SectorMeshLibrary:
         faces = [face for face in self._loader._faces if face.mapped]
         for face in faces:
             self._material_adapters[face.material] = adapter
+        emitters_by_adapter: dict[int, set[str]] = {}
         for emitter in self._loader._particle_emitters[emitter_start:]:
+            emitters_by_adapter.setdefault(id(adapter), set()).add(emitter.owner)
             for material, stage_id, stage in emitter.stages:
                 adapter.block_map[(emitter.owner, stage_id)] = stage
                 self._material_adapters[material] = adapter
+        self._family_emitters[id(faces)] = emitters_by_adapter
         self._loader._faces = []
         return faces
 
@@ -424,6 +503,9 @@ class SectorMeshLibrary:
                 continue
             ox, oz = ResolvedSub(4 if sector.single else index, -1, -1, None, None).offset
             mesh.faces.extend((face, ox, oz) for face in faces)
+            mesh.emitter_placements.extend(self._compose_placements(
+                self._emitters_for_faces(faces, base_name=choice.base_name or '', set_only=bool(choice.base_name)),
+                offset=(ox, 0.0, oz)))
         return mesh
 
     def _sector_visual_faces(self, choice):
@@ -458,6 +540,7 @@ class SectorMeshLibrary:
             faces=[(replace(face, tint=tint), ox, oz) for face, ox, oz in mesh.faces],
             resolved=mesh.resolved,
             missing=list(mesh.missing),
+            emitter_placements=list(mesh.emitter_placements),
         )
 
     def building_decoration_mesh(self, building_id: int) -> SectorMesh:
@@ -475,6 +558,11 @@ class SectorMeshLibrary:
                     transformed = _transform_faces(
                         faces, scale=dec.scale, tint=dec.tint, offset=dec.offset)
                     mesh.faces.extend((face, 0, 0) for face in transformed)
+                    mesh.emitter_placements.extend(self._compose_placements(
+                        self._emitters_for_faces(faces, base_name=dec.base or (
+                            self._vp_names[dec.vp] if not dec.base and 0 <= dec.vp < len(self._vp_names) else ''),
+                            set_only=not bool(dec.base)),
+                        scale=dec.scale, offset=dec.offset))
         if cache is not None:
             cache[building_id] = mesh
         return mesh
@@ -490,10 +578,19 @@ class SectorMeshLibrary:
         if definition is None:
             return SectorMesh(-1)
         sector = self.tinted_mesh(self.definition_mesh(definition), definition.tint)
-        guns = self.building_mesh(building_id)
-        dec = self.building_decoration_mesh(building_id)
-        return SectorMesh(definition.sec_type, faces=sector.faces + guns.faces + dec.faces,
-                          missing=sector.missing + guns.missing)
+        return self.with_mounts(sector, self.building_mesh(building_id),
+                                self.building_decoration_mesh(building_id))
+
+    def with_mounts(self, sector, *parts, guns=()):
+        """``sector`` plus extra meshes and the turret actors of ``guns`` (vehicle/pos/direction)."""
+        if guns:
+            parts = (*parts, self._mounted_faces(guns))
+        faces, missing, emitters = list(sector.faces), list(sector.missing), list(sector.emitter_placements)
+        for part in parts:
+            faces += part.faces
+            missing += part.missing
+            emitters += part.emitter_placements
+        return SectorMesh(sector.typ, faces=faces, missing=missing, emitter_placements=emitters)
 
     def filler_mesh(self, surface1: int, surface2: int, vertical: bool,
                     heights) -> SectorMesh:

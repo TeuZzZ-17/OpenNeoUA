@@ -331,7 +331,7 @@ def loose_genesis_animations(lm, known=()) -> list[str]:
 def op_generate_genesis(ctx):
     """Turn the whole model into its Genesis version (the animated spawn-in look): every polygon gets the Gharghoil III
     Genesis animation material, geometry stays. Needed .ANM files for big polygons are written beside the BASE.
-    Emitters are kept. Do this on a COPY (genesis model slot), the normal materials are replaced."""
+    Particle emitters are stripped so only the Genesis shape remains. Do this on a COPY (genesis model slot)."""
     from model_editor.genesis_generator import generate_genesis   # imported here: the package pulls in the Qt window
     lm = ctx.lm
     lm.require_topology_edit()

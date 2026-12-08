@@ -83,6 +83,36 @@ def test_overwrite_sector_tracks_current_sector_and_success(document, tmp_path):
     app.processEvents()
 
 
+def test_overwrite_native_sector_saves_the_set_without_a_dialog(document, tmp_path):
+    from sector_editor import SectorEditorWindow
+
+    app = QApplication.instance() or QApplication([])
+    with patch.object(SectorEditorWindow, "reload_game_resources"), \
+         patch.object(bootstrap, "game_data_dir", return_value=tmp_path):
+        window = SectorEditorWindow()
+    action = window.actions["overwrite_sector"]
+    window.document = document
+    window.current_sector = 5
+    icon = tmp_path / "icon.png"
+    icon.write_bytes(b"png")
+    # SET.SDF cannot hold map icons: an icon-only change leaves nothing to overwrite.
+    document.set_map_icon("sector", 5, [icon])
+    window._update_overwrite_sector_action()
+    assert not action.isEnabled()
+    assert window._sector_origin_text(5) == ""
+
+    document.assign_building(5, {4}, 1)
+    window._update_overwrite_sector_action()
+    assert action.isEnabled()
+    with patch.object(window, "save", return_value=True) as save, \
+         patch("sector_editor.window_files.QFileDialog.getSaveFileName") as dialog:
+        window.overwrite_sector()
+    save.assert_called_once()
+    dialog.assert_not_called()
+    window.deleteLater()
+    app.processEvents()
+
+
 def test_lossless_existing_rows_and_notes(document):
     assert document.encoded() == document.source
     original = document.source.splitlines()[1]
@@ -949,12 +979,14 @@ def test_sector_image_exports_write_one_image_an_archive_and_a_sheet(real_window
     window._refresh()
     camera = window.view.camera.copy()
     paths = {name: tmp_path / name for name in ("one.png", "all.zip", "sheet.png")}
-    with patch.object(QFileDialog, "getSaveFileName", return_value=(str(paths["one.png"]), "")):
-        window.export_preview()
-    with patch.object(QFileDialog, "getSaveFileName", return_value=(str(paths["all.zip"]), "")):
-        window.export_all_images()
-    with patch.object(QFileDialog, "getSaveFileName", return_value=(str(paths["sheet.png"]), "")):
-        window.export_sheet()
+    with patch("sector_editor.window_files.show_export_image_preview", return_value=True) as preview_mock:
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(paths["one.png"]), "")):
+            window.export_preview()
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(paths["all.zip"]), "")):
+            window.export_all_images()
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(paths["sheet.png"]), "")):
+            window.export_sheet()
+    assert preview_mock.call_count == 2
     assert not QImage(str(paths["one.png"])).isNull()
     with ZipFile(paths["all.zip"]) as archive:
         assert archive.namelist() == ["Sector141.png", "Sector142.png"]

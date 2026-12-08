@@ -48,6 +48,31 @@ class DecorationVisual:
     offset: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
 
+# Engine gun_type values (parsers_vehicle.cpp); an unknown value keeps the previous one.
+GUN_TYPES = ("flak", "mg", "dummy", "radar", "power", "spawner")
+
+
+def gun_subtype(model: str, gun_type: str = "") -> str:
+    """Turret role of a vehicle as the engine runs it: a gun/module without gun_type is a flak."""
+    if (model or "").casefold() not in ("gun", "module"):
+        return ""
+    kind = (gun_type or "").casefold()
+    return kind if kind in GUN_TYPES else "flak"
+
+
+def power_energy_levels(power: int) -> int:
+    """Energy icons shown for a power value: 0 (none), 1 (<40), 2 (<100), 3 (<150), 4 (>=150)."""
+    if power <= 0:
+        return 0
+    if power < 40:
+        return 1
+    if power < 100:
+        return 2
+    if power < 150:
+        return 3
+    return 4
+
+
 @dataclass
 class BuildingDef:
     id: int
@@ -68,6 +93,8 @@ class BuildingDef:
     enabled_factions: set = field(default_factory=set)
     tint: tuple[int, int, int, int] = WHITE_TINT
     decoration: DecorationVisual = field(default_factory=DecorationVisual)
+    # Turret role of each mount (gun_subtype); empty when the vehicles are not known.
+    gun_kinds: tuple[str, ...] = ()
 
     @property
     def is_radar(self) -> bool:
@@ -94,23 +121,18 @@ class BuildingDef:
     @property
     def energy_levels(self) -> int:
         """Number of glowing energy icons above the building (1-4)."""
-        if not self.has_power:
-            return 0
-        if self.power >= 150:
-            return 4
-        if self.power >= 100:
-            return 3
-        if self.power >= 40:
-            return 2
-        return 1
+        return power_energy_levels(self.power) if self.has_power else 0
 
     @property
     def kinds(self) -> tuple[str, ...]:
         out = []
         if self.has_power:
             out.append("power")
-        if self.has_guns and not self.is_radar:
+        mounted = set(self.gun_kinds) or {"flak"}
+        if self.has_guns and not self.is_radar and mounted & {"flak", "mg"}:
             out.append("flak")
+        if self.has_guns and "spawner" in mounted:
+            out.append("spawner")
         if self.is_radar:
             out.append("radar")
         if not out:
@@ -270,12 +292,24 @@ def parse_building_text(text: str, source: str = "", result=None) -> dict[int, B
     return result
 
 
-def load_building_files(scripts_dir: Path, extra: str = '') -> dict[int, BuildingDef]:
-    """Merge prototypes in the installation's manifest/include order."""
+def load_building_files(scripts_dir: Path, extra: str = '', vehicles=None) -> dict[int, BuildingDef]:
+    """Merge prototypes in the installation's manifest/include order.
+
+    ``vehicles`` (``load_vehicle_files``) resolves the role of each mounted turret; it is read
+    from the same scripts when not given.
+    """
     from .script_catalog import script_texts
     merged: dict[int, BuildingDef] = {}
     for text, source in script_texts(scripts_dir, extra, with_source=True):
         parse_building_text(text, source, merged)
+    if any(definition.guns for definition in merged.values()):
+        if vehicles is None:
+            from .vehicle_defs import load_vehicle_files
+            vehicles = load_vehicle_files(scripts_dir, extra)
+        for definition in merged.values():
+            definition.gun_kinds = tuple(
+                (vehicles[mount.vehicle].gun_subtype if mount.vehicle in vehicles else "") or "flak"
+                for mount in definition.guns)
     return merged
 
 

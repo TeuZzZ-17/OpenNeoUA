@@ -898,7 +898,7 @@ class UnitPhases:
     # Terrain crater (crater_radius / crater_depth / crater_rim), None = none.
     # A weapon digs it where it hits the ground, a vehicle where its wreck ends.
     crater: "crater_preview.CraterConfig | None" = None
-    # Vehicle only. "" / "1" / "at_death" (see disable_genesis parsing).
+    # Vehicle only. "" / "1" / "at_death" / "at_birth" (see disable_genesis parsing).
     disable_genesis: str = ""
     # Vehicle only, Flyer/UFO classes: skip the falling wreck, DEATH2 in place.
     air_dead: bool = False

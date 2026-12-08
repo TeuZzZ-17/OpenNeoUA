@@ -9,7 +9,6 @@ from PySide6.QtCore import (
     QSignalBlocker,
 )
 from PySide6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -19,9 +18,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
-    QPlainTextEdit,
     QPushButton,
-    QSpinBox,
     QVBoxLayout,
 )
 
@@ -34,16 +31,15 @@ from entity_designer.script_model import (
     CollisionProject,
     CollisionScriptError,
     find_script_blocks,
-    OPENNEOUA_SCRIPT_FILE_FILTER,
     plan_script_update,
     read_script_file,
     SCRIPT_TYPES,
-    ScriptBlock,
     VEHICLE,
     VehicleModelReference,
     WEAPON,
     write_script_file,
 )
+from entity_designer.script_target_dialog import ScriptTargetDialog
 from entity_designer.type_icons import ensure_font_key
 
 class ImportCollisionDialog(QDialog):
@@ -216,7 +212,7 @@ class OpenScriptObjectDialog(QDialog):
 # Compatibility alias for integrations importing the previous class name.
 
 
-class ApplyScriptDialog(QDialog):
+class ApplyScriptDialog(ScriptTargetDialog):
     def __init__(
             self, parent, project: CollisionProject, *,
             replace_all_managed: bool = False,
@@ -226,7 +222,10 @@ class ApplyScriptDialog(QDialog):
             changed_groups: set[str] | frozenset[str] | None = None,
             turret_files: dict[tuple[str, int], Path] | None = None,
     ) -> None:
-        super().__init__(parent)
+        default_kind = (
+            "modify_weapon" if project.target_category == WEAPON
+            else "modify_vehicle")
+        super().__init__(parent, SCRIPT_TYPES, default_kind)
         self.setWindowTitle("Apply to Script")
         self.resize(820, 620)
         self.project = project
@@ -242,27 +241,9 @@ class ApplyScriptDialog(QDialog):
             None if changed_groups is None else frozenset(changed_groups))
         self._editable_overwrite = (
             self.replace_all_managed and self.changed_groups is not None)
-        self._setting_preview = False
         self.applied_groups: set[str] = set()
-        self._script_blocks: list[ScriptBlock] = []
-        layout = QVBoxLayout(self)
-        form = QGridLayout()
-        self.path_edit = QLineEdit()
-        browse = QPushButton("Browse")
-        browse.clicked.connect(self._browse)
-        self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText("Search by name or numeric ID")
-        self.block_combo = QComboBox()
-        self.kind_combo = QComboBox()
-        self.kind_combo.addItems(SCRIPT_TYPES)
-        default_kind = (
-            "modify_weapon" if project.target_category == WEAPON
-            else "modify_vehicle")
-        self.kind_combo.setCurrentText(default_kind)
-        self.id_spin = QSpinBox()
-        self.id_spin.setRange(0, 65535)
-        self.detected_name = QLabel("—")
-        self.comment_missing = QCheckBox(
+        self.comment_missing = self.option
+        self.comment_missing.setText(
             "Comment existing collision data when absent in the project")
         self.comment_missing.setChecked(True)
         if self.replace_all_managed:
@@ -275,57 +256,19 @@ class ApplyScriptDialog(QDialog):
             self.comment_missing.setToolTip(
                 "Only tabs whose script data differs from the last loaded "
                 "state are included. Unrelated script data is preserved.")
-        form.addWidget(QLabel("Script"), 0, 0)
-        form.addWidget(self.path_edit, 0, 1)
-        form.addWidget(browse, 0, 2)
-        form.addWidget(QLabel("Search"), 1, 0)
-        form.addWidget(self.search_edit, 1, 1, 1, 2)
-        form.addWidget(QLabel("Definition"), 2, 0)
-        form.addWidget(self.block_combo, 2, 1, 1, 2)
-        form.addWidget(QLabel("Block type"), 3, 0)
-        form.addWidget(self.kind_combo, 3, 1, 1, 2)
-        form.addWidget(QLabel("Numeric ID"), 4, 0)
-        form.addWidget(self.id_spin, 4, 1, 1, 2)
-        form.addWidget(QLabel("Detected name"), 5, 0)
-        form.addWidget(self.detected_name, 5, 1, 1, 2)
-        form.addWidget(self.comment_missing, 6, 0, 1, 3)
-        layout.addLayout(form)
         if self._editable_overwrite:
-            preview_label = QLabel(
+            self.preview_label.setText(
                 "Editable Preview — only modified tabs are included. Edit "
                 "the code before Apply; remove a whole '; [Tab: ...]' "
                 "section to skip that tab.")
-            preview_label.setWordWrap(True)
         else:
-            preview_label = QLabel(
+            self.preview_label.setText(
                 "Preview (only supported spatial/collision parameters may "
                 "change)")
-        layout.addWidget(preview_label)
-        self.preview = QPlainTextEdit()
         self.preview.setReadOnly(not self._editable_overwrite)
         if self._editable_overwrite:
             self.preview.setPlaceholderText(
                 "No modified tabs. Edit here manually only if needed.")
-        layout.addWidget(self.preview, 1)
-        self.error_label = QLabel()
-        self.error_label.setStyleSheet("color: #e06060")
-        self.error_label.setWordWrap(True)
-        layout.addWidget(self.error_label)
-        self.buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Apply
-            | QDialogButtonBox.StandardButton.Cancel)
-        self.apply_button = self.buttons.button(
-            QDialogButtonBox.StandardButton.Apply)
-        self.apply_button.setEnabled(False)
-        # Apply has ApplyRole, so QDialogButtonBox.accepted is not emitted
-        # for it.  Connect the actual button or the dialog only previews and
-        # never writes the selected script.
-        self.apply_button.clicked.connect(self._apply)
-        self.buttons.rejected.connect(self.reject)
-        layout.addWidget(self.buttons)
-        self.search_edit.textChanged.connect(self._filter_script_blocks)
-        self.block_combo.currentIndexChanged.connect(
-            self._sync_selected_script_block)
         for widget_signal in (
             self.path_edit.textChanged,
             self.kind_combo.currentTextChanged,
@@ -344,78 +287,8 @@ class ApplyScriptDialog(QDialog):
         self._load_script_blocks()
         self.refresh_preview()
 
-    def _browse(self):
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Select OpenNeoUA script", "",
-            OPENNEOUA_SCRIPT_FILE_FILTER)
-        if path:
-            self.path_edit.setText(path)
-
-    def _load_script_blocks(self, *_args) -> None:
-        path = Path(self.path_edit.text())
-        self._script_blocks = []
-        if path.is_file():
-            try:
-                source_text, _encoding, _bom = read_script_file(path)
-                self._script_blocks = [
-                    block for block in find_script_blocks(source_text)
-                    if ("building" in block.kind) == (self.project.target_category == "building")
-                ]
-            except (OSError, UnicodeError):
-                pass
-        self._filter_script_blocks(refresh=False)
-
-    def _filter_script_blocks(self, *_args, refresh: bool = True) -> None:
-        query = self.search_edit.text().strip().casefold()
-        terms = [part for part in query.split() if part]
-        current = self.block_combo.currentData()
-        preferred = (
-            self.kind_combo.currentText().casefold(), self.id_spin.value())
-        matches = []
-        for block in self._script_blocks:
-            haystack = (
-                f"{block.kind} {block.object_id} {block.name}"
-            ).casefold()
-            if query.isdigit():
-                if block.object_id != int(query):
-                    continue
-            elif terms and not all(term in haystack for term in terms):
-                continue
-            matches.append(block)
-        with QSignalBlocker(self.block_combo):
-            self.block_combo.clear()
-            for block in matches:
-                self.block_combo.addItem(block.label, block)
-            selected = None
-            for index, block in enumerate(matches):
-                if (block.kind.casefold(), block.object_id) == preferred:
-                    selected = index
-                    break
-            if selected is None and current in matches:
-                selected = matches.index(current)
-            if selected is None and matches:
-                selected = 0
-            if selected is not None:
-                self.block_combo.setCurrentIndex(selected)
-        block = self.block_combo.currentData()
-        if block is not None and (
-                self.kind_combo.currentText().casefold() != block.kind.casefold()
-                or self.id_spin.value() != block.object_id):
-            with QSignalBlocker(self.kind_combo), QSignalBlocker(self.id_spin):
-                self.kind_combo.setCurrentText(block.kind)
-                self.id_spin.setValue(block.object_id)
-        if refresh:
-            self.refresh_preview()
-
-    def _sync_selected_script_block(self, *_args) -> None:
-        block = self.block_combo.currentData()
-        if block is None:
-            self.refresh_preview()
-            return
-        with QSignalBlocker(self.kind_combo), QSignalBlocker(self.id_spin):
-            self.kind_combo.setCurrentText(block.kind)
-            self.id_spin.setValue(block.object_id)
-        self.refresh_preview()
+    def _accepts_block(self, block) -> bool:
+        return ("building" in block.kind) == (self.project.target_category == "building")
 
     def refresh_preview(self, *_args):
         self.error_label.clear()

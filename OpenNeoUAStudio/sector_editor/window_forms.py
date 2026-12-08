@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QMessageBox
 from map_editor.core.sector_resolver import SectorResolver
 from map_editor.ui.preview_cards import DETAIL_ROLE, set_card
 from .document import table_issues, MODEL_LIMIT, BUILDING_LIMIT
-from .previews import visible_items
+from .previews import PREVIEW_MAX_PIXELS, visible_items
 from studio.ui.sorting import SortableListItem
 from .window_common import PREVIEW_ROLE, STATES
 
@@ -30,13 +30,8 @@ class _SectorFormsMixin:
         self.sectors.blockSignals(True)
         self.sectors.clear()
         for number in range(256):
-            sector = sdf.sectors.get(number)
             item = SortableListItem()
-            detail = (sector.comment or ("One large cell" if sector.single else "3 × 3 cells")) if sector else "Free slot · Double-click to create"
-            if number >= 248:
-                detail += "\nMap border"
-            color = (75, 195, 220) if sector else (130, 135, 145)
-            set_card(item, f"Sector {number:03d} [{number:02X}]", detail, color, number)
+            self._set_sector_card(item, number)
             item.setData(Qt.ItemDataRole.UserRole, number)
             self.sectors.addItem(item)
         current_item = self._item_by_id(self.sectors, self.current_sector or 0)
@@ -85,11 +80,29 @@ class _SectorFormsMixin:
         self._update_issues()
         self._update_sector_actions()
         self._preview(reset=reset)
+        self._update_undo_actions()
+        self._model_form_changed()
+        self.preview_timer.start()
+
+    def _set_sector_card(self, item, number):
+        """Title, description and, for an external sector, its file path under the name."""
+        sector = self.document.sdf.sectors.get(number)
+        detail = (sector.comment or ("One large cell" if sector.single else "3 × 3 cells")) if sector else "Free slot · Double-click to create"
+        if number >= 248:
+            detail += "\nMap border"
+        origin = self._sector_origin_text(number) if sector else ""
+        if origin:
+            detail += f"\n{origin}"
+        color = (75, 195, 220) if sector else (130, 135, 145)
+        set_card(item, f"Sector {number:03d} [{number:02X}]", detail, color, number)
+
+    def _update_undo_actions(self):
+        """Undo/Redo buttons follow the one history of the set and the building scripts."""
+        if self.document is None:
+            return
         for key, stack in (("undo", self.document._undo), ("redo", self.document._redo)):
             self.actions[key].setEnabled(bool(stack))
             self.actions[key].setToolTip(f"{key.title()}: {stack[-1][0]}" if stack else key.title())
-        self._model_form_changed()
-        self.preview_timer.start()
 
     def _filter_sectors(self):
         query = self.filter.text().casefold()
@@ -137,7 +150,7 @@ class _SectorFormsMixin:
                     ("building", self.building_browser.list_widget))
         for kind, browser in browsers:
             # Render at the tile's real pixel size, so zoomed tiles stay sharp.
-            size = min(256, max(48, round(browser.image_side * browser.devicePixelRatioF())))
+            size = min(PREVIEW_MAX_PIXELS, max(48, round(browser.image_side * browser.devicePixelRatioF())))
             for item in visible_items(browser):
                 number = item.data(Qt.ItemDataRole.UserRole)
                 if kind == "building":

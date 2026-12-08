@@ -114,7 +114,11 @@ class _SectorCellsMixin:
         if baseline is None:
             baseline = self.document.sector_snapshot(number, saved=True)
         comment = self.description.text() if include_pending and self._pending_sector_fields() else None
-        return (self.document.sector_snapshot(number, comment=comment) != baseline
+        current = self.document.sector_snapshot(number, comment=comment)
+        if self._sector_origin(number) is None and baseline is not None:
+            # A SET.SDF sector keeps only its table rows: map icons need an external sector.
+            current, baseline = current[:3], baseline[:3]
+        return (current != baseline
                 or (include_pending and self._pending_model()
                     and number in self.document.sectors_using_model(self._editing_model_id)))
 

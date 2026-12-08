@@ -63,7 +63,7 @@ class PositionControls(QWidget):
 
     def add_rows(self, form):
         form.addRow('World X / Z', self.readout)
-        form.addRow('Movement speed', self.slider)
+        form.addRow('Step', self.slider)
         centered = QHBoxLayout()
         centered.addStretch(1)
         centered.addWidget(self.pad)
@@ -110,14 +110,17 @@ class SquadPanel(QWidget):
         filters.addWidget(self.faction_filter)
         layout.addLayout(filters)
         self.list = PreviewList()
-        layout.addLayout(self.list.preview_controls())
         self.search.textChanged.connect(self._filter)
         self.faction_filter.currentIndexChanged.connect(self._filter)
         self.list.setMinimumHeight(170)
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.list.itemSelectionChanged.connect(self._selected)
         self.list.viewport().installEventFilter(self)
-        add_list_sort(layout, self.list, label="Squad", stretch=1)
+        # Sort button and preview size share one row above the list.
+        sort_row = QHBoxLayout()
+        layout.addLayout(sort_row)
+        add_list_sort(layout, self.list, label="Squad", stretch=1, button_layout=sort_row)
+        self.list.preview_controls(sort_row)
         row = QHBoxLayout()
         for text, slot in (("New", self._new),
                            ("Delete", lambda: self.removeRequested.emit(self.selected_indices())),

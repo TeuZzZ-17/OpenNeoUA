@@ -338,3 +338,27 @@ def test_genesis_export_writes_only_own_files_and_reloads(tmp_path):
     assert reloaded.root_object.skeleton.polygons == polygons
     assert all(block.polflags == 0x8a for block in reloaded.root_object.base_object.ades
                if block.class_id == "area.class")
+
+
+def test_loose_model_genesis_keeps_its_set_textures_and_exports_beside_it(tmp_path):
+    """A loose model with Textures/Set<N>/ textures: the draft and the export still find them."""
+    import shutil
+    from model_editor.genesis_export import prepare_genesis, write_genesis
+    from studio.assets.family import load_asset_family
+    _family, archive = _set1_family()
+    source = (Path(__file__).resolve().parents[2]
+              / "Data/Models/Base/New/Sulgogar/Red_Brood_Pool")
+    if not source.is_dir():
+        pytest.skip("Local Red_Brood_Pool model is unavailable")
+    folder = tmp_path / "Red_Brood_Pool"
+    shutil.copytree(source, folder)
+    family = load_asset_family(folder / "Red_Brood_Pool_Normal.BASE", setbas=archive)
+    draft = prepare_genesis(family, family.root_object, archive)
+    try:
+        assert all(ref.found for ref in draft.family.texture_refs.values())
+        files = write_genesis(draft, folder / "Red_Brood_Pool_GENESIS.BASE")
+    finally:
+        draft.close()
+    # The skeleton already sits beside the new BASE: it is neither copied nor backed up.
+    assert [path.name for path in files] == ["Red_Brood_Pool_GENESIS.BASE"]
+    assert not any("bak" in path.name.casefold() for path in folder.iterdir())

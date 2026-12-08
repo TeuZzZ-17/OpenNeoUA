@@ -151,7 +151,8 @@ class CollisionEditorWindow(_EditorLayoutMixin, _EditorSyncMixin,
         self._overeof_spin_active = False
         self._vehicle_preview_active_edits: set[str] = set()
         self._turret_slider_active_edits: set[str] = set()
-        self._gun_direction_slider_active = False
+        self._gun_direction_edit_active = False
+        self._gun_drag_origin = None
         self._model_filter_expansion: dict[int, bool] | None = None
         # The resource list must not be allowed to change the VP/model behind
         # an imported script definition.  It becomes interactive only in the
@@ -222,6 +223,12 @@ class CollisionEditorWindow(_EditorLayoutMixin, _EditorSyncMixin,
             self._select_sphere_box)
         self.viewport.firePointPicked.connect(self._select_fire_point)
         self.viewport.gunPointPicked.connect(self._select_gun_point)
+        self.viewport.gunDirectionPressed.connect(self._begin_gun_direction_edit)
+        self.viewport.gunDirectionChanged.connect(
+            lambda dir_x, _dir_y, dir_z: self._gun_direction_changed(dir_x, dir_z))
+        self.viewport.gunDirectionReleased.connect(self._finish_gun_direction_edit)
+        self.viewport.gunPointMoved.connect(self._gun_point_dragged)
+        self.viewport.gunPointMoveReleased.connect(self._finish_gun_point_drag)
         self.viewport.sphereContextMenuRequested.connect(
             self._show_sphere_context_menu)
         self.viewport.sphereNudgeRequested.connect(self._gizmo_nudge)

@@ -256,6 +256,7 @@ class IndexedSurface:
     shade_value: int
     tracy_mode: str  # none | clear | flat
     map_mode: str  # linear | depth
+    additive: bool = False
 
     def __post_init__(self) -> None:
         if self.kind not in ("texture", "solid"):

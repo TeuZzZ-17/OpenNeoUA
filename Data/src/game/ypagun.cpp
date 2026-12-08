@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <math.h>
+#include <algorithm>
 #include <cmath>
 #include "game/yw.h"
 #include "game/ypagun.h"
@@ -159,12 +160,12 @@ size_t NC_STACK_ypagun::SetParameters(IDVList &stak)
     return 1;
 }
 
-// game.gun_fall_tolerance, 0..10: how far the first surface under a building turret may drop
-// below the support found by its first check before the turret loses its base.
-// 0, absent or invalid = vanilla.
+// game.gun_fall_tolerance, 0..10 (5 = vanilla): extra reach of the support ray of a building
+// turret, 60 world units per step away from 5 (0 = -300, 10 = +300). Absent or invalid = vanilla.
 static float ypagun_GetFallToleranceExtra()
 {
     constexpr float unitsPerStep = 60.0f;
+    constexpr float vanillaSteps = 5.0f;
     const std::string value = System::IniConf::GameGunFallTolerance.Get<std::string>();
     if ( value.empty() )
         return 0.0f;
@@ -173,11 +174,10 @@ static float ypagun_GetFallToleranceExtra()
     {
         size_t pos = 0;
         const float tolerance = std::stof(value, &pos);
-        if ( value.find_first_not_of(" \t\r\n", pos) != std::string::npos ||
-             !std::isfinite(tolerance) || tolerance <= 0.0f )
+        if ( value.find_first_not_of(" \t\r\n", pos) != std::string::npos || !std::isfinite(tolerance) )
             return 0.0f;
 
-        return std::min(tolerance, 10.0f) * unitsPerStep;
+        return (std::min(std::max(tolerance, 0.0f), 10.0f) - vanillaSteps) * unitsPerStep;
     }
     catch (...)
     {
@@ -196,12 +196,15 @@ bool NC_STACK_ypagun::CheckPedestal()
     const float tolerance =
         (_gunFlags & (GUN_FLAGS_ROBO | GUN_FLAGS_LEVITATE)) ? 0.0f : ypagun_GetFallToleranceExtra();
 
-    // The tolerance counts from the support really found under the turret, not from
+    // A longer ray counts from the support really found under the turret, not from
     // the end of the vanilla ray: otherwise the ray reaches the terrain or a low ruin
     // once the platform is destroyed and the turret stays in the air.
+    // A shorter ray is simply the vanilla one cut down; with no length left nothing holds it.
     float reach = _height + tolerance;
     if ( tolerance > 0.0f && _pedestalDistance >= 0.0f )
         reach = std::min(_height, _pedestalDistance) + tolerance;
+    if ( tolerance < 0.0f && reach <= 0.0f )
+        return false;
 
     if ( _gunFlags & GUN_FLAGS_FALLDOWN )
         arg136.vect.y = -reach;

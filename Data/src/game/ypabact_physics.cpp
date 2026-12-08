@@ -150,6 +150,15 @@ bool ypabact_IsAirVehicle(const NC_STACK_ypabact *unit)
             unit->_bact_type == BACT_TYPES_UFO);
 }
 
+// A Unit Gun/Module carried by a flying unit dies in the air with it: it uses
+// the airexplode event and explodes at once instead of hanging in the sky.
+bool ypabact_IsMountedOnAirborneCarrier(const NC_STACK_ypabact *unit)
+{
+    const NC_STACK_ypabact *carrier = (unit && unit->_isUnitGunChild) ? unit->_parent : nullptr;
+    return carrier && carrier != unit && ypabact_IsAirVehicle(carrier) &&
+           !(carrier->_status_flg & BACT_STFLAG_LAND);
+}
+
 void NC_STACK_ypabact::FixSectorFall()
 {
     if (CollisionsDisabled()) return;

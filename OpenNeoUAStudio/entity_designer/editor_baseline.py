@@ -433,6 +433,11 @@ class _TabBaselineMixin:
                 project.cockpit_camera_offset_z,
             )
         if tab_index == self.fire_area_tab_index:
+            if self._is_self_gun_vehicle():
+                return tuple((
+                    vehicle_id, limits.enabled, limits.side,
+                    limits.up, limits.down, limits.dirty,
+                ) for vehicle_id, limits in sorted(project.turret_limits.items()))
             return (project.fire_area,)
         if tab_index == self.icon_tab_index:
             return (project.type_icon, project.type_icon_cell)
@@ -557,7 +562,13 @@ class _TabBaselineMixin:
             self.project.cockpit_camera_offset_z = (
                 baseline.cockpit_camera_offset_z)
         elif tab_index == self.fire_area_tab_index:
-            self.project.fire_area = baseline.fire_area
+            if self._is_self_gun_vehicle():
+                self.project.turret_limits = {
+                    vehicle_id: limits.clone()
+                    for vehicle_id, limits in baseline.turret_limits.items()
+                }
+            else:
+                self.project.fire_area = baseline.fire_area
         elif tab_index == self.icon_tab_index:
             self.project.type_icon = baseline.type_icon
             self.project.type_icon_cell = baseline.type_icon_cell

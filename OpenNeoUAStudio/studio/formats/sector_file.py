@@ -378,6 +378,49 @@ def format_sector(sector: SectorFile, title: str = "") -> str:
     return "\n".join(lines) + "\n"
 
 
+def with_map_icons(text: str, sector_icon: tuple[str, ...] = (),
+                   model_icons: dict[str, tuple[str, ...]] | None = None) -> str:
+    """``text`` with new ``map_icon`` lines, everything else untouched.
+
+    ``sector_icon`` replaces the line of begin_sector, ``model_icons`` ({model name: files}) the
+    line of those begin_model blocks; an empty value leaves that block as it is. The new line
+    goes where the old one was, else before the block's effects (or its end).
+    """
+    wanted = {name.casefold(): files for name, files in (model_icons or {}).items() if files}
+    out, block, files, depth, placed = [], None, (), 0, False
+    for raw in text.splitlines():
+        key, value = _split_line(raw)
+        word = key.casefold()
+        if block is None:
+            if word == "begin_sector":
+                block, files = "sector", tuple(sector_icon)
+            elif word == "begin_model":
+                block, files = "model", wanted.get(value.casefold(), ())
+            elif word == "begin_piece":
+                block, files = "piece", ()
+            depth, placed = 0, False
+            out.append(raw)
+            continue
+        if files and depth == 0 and (word == "map_icon" or (
+                not placed and word in ("begin_effects", "explosion", "end"))):
+            if not placed:
+                indent = re.match(r"\s*", raw)[0] if word != "end" else ""
+                out.append(f"{indent or '    '}map_icon = {'|'.join(files)}")
+                placed = True
+            if word == "map_icon":
+                continue
+        if word == "begin_effects":
+            depth += 1
+        elif word == "end":
+            if depth:
+                depth -= 1
+            else:
+                block = None
+        out.append(raw)
+    newline = "\r\n" if "\r\n" in text else "\n"
+    return newline.join(out) + (newline if text.endswith(("\n", "\r")) else "")
+
+
 def resolve_sector_file(folder: Path, value: str) -> Path:
     """A file named in a .sector: Data/... as written, anything else beside the .sector."""
     from map_editor import bootstrap

@@ -68,7 +68,8 @@ size_t NC_STACK_ypabact::SetStateInternal(setState_msg *arg)
         }
 
         SFXEngine::SFXe.startSound(&_soundcarrier, 7);
-        if ( ypabact_IsAirVehicle(this) && !(_status_flg & BACT_STFLAG_LAND) )
+        if ( (ypabact_IsAirVehicle(this) && !(_status_flg & BACT_STFLAG_LAND)) ||
+             ypabact_IsMountedOnAirborneCarrier(this) )
             SFXEngine::SFXe.startSound(&_soundcarrier, World::TVhclProto::SND_AIREXPLODE);
 
         _soundFlags |= 0x80;

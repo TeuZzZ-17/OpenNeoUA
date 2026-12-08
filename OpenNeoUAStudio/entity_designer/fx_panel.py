@@ -563,7 +563,8 @@ class FxEffectsView(QWidget):
                 level = fx_compat.death_level(values)
                 text = "Death behavior\n" + fx_visuals.death_summary(values)
                 tip = ("disable_genesis: 1 removes the Genesis plasma on both creation and "
-                       "death; at_death removes only the death plasma. air_dead: 1 skips the "
+                       "death; at_death removes only the death plasma, at_birth only the creation "
+                       "Genesis. air_dead: 1 skips the "
                        "falling wreck and plays DEATH2 in place, in mid-air (Flyer and UFO "
                        "classes only). Vehicle only; 0, absent or invalid = vanilla.")
             else:

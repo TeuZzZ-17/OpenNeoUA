@@ -99,7 +99,13 @@ def test_real_radar_badges_exclude_flak_and_keep_antenna(app, monkeypatch):
         assert preview.minimumWidth() == 36
     for building in definitions.values():
         if building.has_guns and not building.is_radar:
-            assert 'flak' in building.kinds
+            assert {'flak', 'spawner'} & set(building.kinds)
+    # gun_type = spawner mounts show the in-game spawner status icon, not the flak one.
+    nest = definitions[74]
+    assert nest.gun_kinds == ('spawner',) and nest.kinds == ('spawner',)
+    drawn.clear()
+    BuildingOverlay._draw_icons(None, None, (100, 100), nest, QColor('white'), 0, 0, 0)
+    assert drawn == ['spawner']
 
 
 def test_building_tool_paints_sector_and_script_id_with_undo(app):

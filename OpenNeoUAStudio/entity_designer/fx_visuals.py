@@ -125,11 +125,11 @@ def normalize_value(key: str, raw: str) -> str:
         # The engine reads every boolean form; scripts are written in the vanilla 0/1 form.
         return "1" if flag else ""
     if key == DISABLE_GENESIS_KEY:
-        if value.casefold() == "at_death":
-            return "at_death"
+        if value.casefold() in ("at_death", "at_birth"):
+            return value.casefold()
         flag = parse_bool(value)
         if flag is None:
-            raise ValueError(f"{key} must be 1 or at_death (0 or absent = vanilla).")
+            raise ValueError(f"{key} must be 1, at_death or at_birth (0 or absent = vanilla).")
         return "1" if flag else ""
     if key.startswith("vp_"):
         try:

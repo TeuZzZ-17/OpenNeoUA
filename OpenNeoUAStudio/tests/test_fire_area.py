@@ -895,3 +895,87 @@ def test_firing_unit_keeps_its_tint_and_spin():
     assert unit_from_values(1, {"vp_normal": "5", "weapon": "21"}, 21).tint is None
     assert unit_from_values(1, {"vp_normal": "5", "weapon": "21",
                                 "tint": "255|255|255|255"}, 21).tint is None
+
+
+def test_gun_and_module_vehicles_edit_turret_limits_in_fire_area_tab(tmp_path):
+    from types import SimpleNamespace
+    from entity_designer.script_model import (
+        VEHICLE,
+        _SCRIPT_TAB_GUN,
+        apply_editable_overwrite_preview,
+        build_editable_overwrite_preview,
+        export_collision_text,
+        import_turret_limits,
+    )
+
+    app, window, _ = _weapon_window(fa.FireArea())
+    try:
+        for model_cls in ("gun", "module"):
+            script_text = (
+                f"new_vehicle 103\n"
+                f"    model = {model_cls}\n"
+                f"    name = Rosenkranz_turret\n"
+                f"    gun_side_angle = 3200\n"
+                f"    gun_up_angle = 100\n"
+                f"    gun_down_angle = 1500\n"
+                f"end\n"
+            )
+            window.game_object_browser.objects = [
+                SimpleNamespace(
+                    kind="vehicle", object_id=103, effective_text=script_text,
+                    body_sources=(), values={"model": model_cls},
+                ),
+            ]
+            window._active_script_id = 103
+            window._active_script_kind = "new_vehicle"
+            window.project.target_category = VEHICLE
+            window.project.gun_points_enabled = False
+            window.project.gun_points = []
+            window.project.turret_limits = import_turret_limits(script_text)
+            window._loaded_turret_limits = {k: v.clone() for k, v in window.project.turret_limits.items()}
+            window._tab_reset_baseline = window.project.snapshot()
+            window._sync_all()
+
+            assert not window.properties_tabs.isTabEnabled(window.gun_points_tab_index)
+            assert window.properties_tabs.isTabEnabled(window.fire_area_tab_index)
+            window.properties_tabs.setCurrentIndex(window.fire_area_tab_index)
+            window._sync_all()
+
+            assert window.turret_limits_group.parentWidget() is window.fire_area_turret_page
+            assert not window.fire_area_turret_page.isHidden()
+            assert window.fire_area_panel.isHidden()
+            assert window.turret_limit_spins["side"].isEnabled()
+            assert window.turret_limit_spins["side"].value() == 3200
+
+            window.turret_limit_spins["side"].setValue(2595)
+            window.turret_limit_spins["up"].setValue(214)
+            assert window.project.turret_limits[103].dirty
+            assert _SCRIPT_TAB_GUN in window._changed_script_tabs()
+            assert window._current_tab_has_changes()
+
+            patch = build_editable_overwrite_preview("new_vehicle", 103, window.project, window._changed_script_tabs())
+            updated, groups = apply_editable_overwrite_preview(script_text, patch, "new_vehicle", 103)
+            assert _SCRIPT_TAB_GUN in groups
+            assert "gun_side_angle = 2595" in updated and "gun_up_angle = 214" in updated
+            copied = export_collision_text(window.project)
+            assert "gun_side_angle = 2595" in copied
+
+            # Switching to a normal tank restores Gun Points and disables Fire Area
+            tank_text = "new_vehicle 10\n    model = tank\n    name = Tank\nend\n"
+            window.game_object_browser.objects = [
+                SimpleNamespace(
+                    kind="vehicle", object_id=10, effective_text=tank_text,
+                    body_sources=(), values={"model": "tank"},
+                ),
+            ]
+            window._active_script_id = 10
+            window.project.target_category = VEHICLE
+            window.project.turret_limits = import_turret_limits(tank_text)
+            window._loaded_turret_limits = {k: v.clone() for k, v in window.project.turret_limits.items()}
+            window._tab_reset_baseline = window.project.snapshot()
+            window._sync_all()
+            assert window.properties_tabs.isTabEnabled(window.gun_points_tab_index)
+            assert not window.properties_tabs.isTabEnabled(window.fire_area_tab_index)
+            assert window.turret_limits_group.parentWidget() is window.gun_points_box
+    finally:
+        _close(app, window)

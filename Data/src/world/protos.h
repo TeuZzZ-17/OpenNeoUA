@@ -1312,6 +1312,7 @@ struct TVhclProto
     bool job_fightgun_defined = false;
     bool job_conquer_defined = false;
     bool job_reconnoitre_defined = false;
+    bool job_support_defined = false;
     NC_STACK_skeleton *wireframe = nullptr;
     NC_STACK_skeleton *hud_wireframe = nullptr;
     NC_STACK_skeleton *mg_wireframe = nullptr;
@@ -1339,12 +1340,13 @@ struct TVhclProto
     std::string collision_shape_fire;       // Optional baked convex vehicle body for fire state; absent falls back to collision_shape.
     // OpenNeoUA custom: 1 removes the Genesis of this Vehicle both when it is created
     // (plasma, scale-in, genesis sound) and when it dies (death plasma);
-    // at_death removes only the death plasma while keeping normal creation Genesis. Missing/0 = vanilla.
+    // at_death removes only the death plasma, at_birth only the creation Genesis. Missing/0 = vanilla.
     enum DisableGenesisMode : uint8_t
     {
         DISABLE_GENESIS_NONE = 0,
         DISABLE_GENESIS_ALL = 1,
         DISABLE_GENESIS_AT_DEATH = 2,
+        DISABLE_GENESIS_AT_BIRTH = 3,
     };
     uint8_t disable_genesis = DISABLE_GENESIS_NONE;
     // OpenNeoUA custom: 1 lets flying units (Flyer/UFO) die in mid-air without falling via CrashOrLand.
@@ -1776,9 +1778,12 @@ const TVisualTint &GetOwnerWireframeTint(int owner);
 // runtime BACT type where that mapping is unambiguous.
 VehicleCombatClass ResolveVehicleCombatClass(const NC_STACK_ypabact *unit);
 
-// Return only a newly-authored fine-grained job value. Callers provide their
-// own legacy fallback so every old AI path keeps its exact historical grouping
-// when the new parameter is absent.
+// True when the vehicle authors at least one fine-grained job_fight<class>.
+bool HasSpecificFightJobs(const TVhclProto &proto);
+
+// Fine-grained job value for a combat class. A legacy-only vehicle returns
+// false so callers keep the historical heli/tank/flyer grouping; a vehicle that
+// authors any fine job gets 0 for every fine class it leaves out.
 bool TryGetSpecificFightJob(const TVhclProto &proto,
                             VehicleCombatClass targetClass,
                             int *outValue);

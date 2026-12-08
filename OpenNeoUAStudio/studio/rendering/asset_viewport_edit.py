@@ -952,6 +952,8 @@ class _EditModeMixin:
             return self._edit_session is not None
         if self._edit_session is not None:
             return True
+        if not self.edit_mode_available:
+            return False
         if self._family_ref is None:
             self.statusMessage.emit("Edit Mode: load an asset first.")
             return False

@@ -275,6 +275,9 @@ class _InteractionMixin:
 
     def event(self, ev) -> bool:  # noqa: N802 - Qt override
         # Tab toggles Edit Mode; it must be caught before Qt's focus chain.
+        if ev.type() == QEvent.Type.KeyPress and ev.key() == Qt.Key.Key_Tab \
+                and not self.edit_mode_available:
+            return True   # preview only: Tab neither edits nor moves the focus
         if ev.type() == QEvent.Type.KeyPress \
                 and ev.key() == Qt.Key.Key_Tab \
                 and self._family_ref is not None and not self._snapshot_active:

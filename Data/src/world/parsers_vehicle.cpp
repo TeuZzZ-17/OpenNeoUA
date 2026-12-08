@@ -54,6 +54,8 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
             _vhcl->disable_genesis = World::TVhclProto::DISABLE_GENESIS_ALL;
         else if ( !StriCmp(p2, "at_death") )
             _vhcl->disable_genesis = World::TVhclProto::DISABLE_GENESIS_AT_DEATH;
+        else if ( !StriCmp(p2, "at_birth") )
+            _vhcl->disable_genesis = World::TVhclProto::DISABLE_GENESIS_AT_BIRTH;
         else
             _vhcl->disable_genesis = World::TVhclProto::DISABLE_GENESIS_NONE;
         return ScriptParser::RESULT_OK;
@@ -1484,6 +1486,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     else if ( !StriCmp(p1, "job_support") )
     {
         _vhcl->job_support = parser.stoi(p2);
+        _vhcl->job_support_defined = true;
     }
     else if ( !StriCmp(p1, "gun_side_angle") )
     {

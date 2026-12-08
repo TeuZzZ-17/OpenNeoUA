@@ -260,12 +260,21 @@ VehicleCombatClass ResolveVehicleCombatClass(const NC_STACK_ypabact *unit)
     }
 }
 
+bool HasSpecificFightJobs(const TVhclProto &proto)
+{
+    return proto.job_fightplane_defined || proto.job_fightcruiser_defined ||
+           proto.job_fightglider_defined || proto.job_fightzeppelin_defined ||
+           proto.job_fightufo_defined || proto.job_fightcar_defined ||
+           proto.job_fightgun_defined;
+}
+
 bool TryGetSpecificFightJob(const TVhclProto &proto,
                             VehicleCombatClass targetClass,
                             int *outValue)
 {
     int value = 0;
     bool defined = false;
+    bool fineClass = true;
 
     switch ( targetClass )
     {
@@ -298,10 +307,13 @@ bool TryGetSpecificFightJob(const TVhclProto &proto,
         defined = proto.job_fightgun_defined;
         break;
     default:
+        fineClass = false;
         break;
     }
 
-    if ( !defined )
+    // Once a vehicle authors fine jobs, an omitted fine class means 0 instead
+    // of inheriting the coarse legacy group.
+    if ( !defined && (!fineClass || !HasSpecificFightJobs(proto)) )
         return false;
 
     if ( outValue )

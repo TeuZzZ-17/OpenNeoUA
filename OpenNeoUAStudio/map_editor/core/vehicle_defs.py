@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 import re
 
-from .building_defs import DecorationVisual, GunMount, WHITE_TINT, parse_building_time
+from .building_defs import GUN_TYPES, DecorationVisual, GunMount, WHITE_TINT, gun_subtype, parse_building_time
 
 ROBO_GUN_MAX_COUNT = 20
 
@@ -103,6 +103,12 @@ class VehicleVisual:
     rotation: tuple[float, float, float] = (0.0, 0.0, 0.0)
     tint: tuple[int, int, int, int] = WHITE_TINT
     decoration: DecorationVisual = field(default_factory=DecorationVisual)
+    gun_type: str = ""
+
+    @property
+    def gun_subtype(self) -> str:
+        """Turret role (flak, mg, dummy, radar, power, spawner); empty for non-gun vehicles."""
+        return gun_subtype(self.model, self.gun_type)
 
 
 def parse_vehicle_text(text: str, result=None):
@@ -174,6 +180,11 @@ def parse_vehicle_text(text: str, result=None):
                         active.enabled_factions.discard(faction)
                 elif key in ('name', 'model', 'type_icon'):
                     setattr(active, key, value.strip('"'))
+                elif key == 'gun_type':
+                    # Like the engine: an unknown value keeps the previous type.
+                    kind = value.strip('"').casefold()
+                    if kind in GUN_TYPES:
+                        active.gun_type = kind
                 elif key in ('unit_num_guns', 'robo_num_guns'):
                     count = max(0, min(ROBO_GUN_MAX_COUNT,
                                        _script_int(value)))

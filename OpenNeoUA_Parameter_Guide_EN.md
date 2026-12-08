@@ -230,7 +230,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 - 🟢 `at_death_energy = 5000` — Damage dealt on death to every unit inside `at_death_energy_radius` (allies included; missiles excluded), reduced by the target's shield. 0, negative or absent = no damage. Not used in network games.
 - 🟢 `at_death_energy_radius = 300` — 3D radius of the death damage, in world units. 0, negative, invalid or absent = no damage.
 - 🟢 `at_death_energy_falloff = 1` — 1 = the damage fades linearly to zero at the radius; 0 or absent = full damage everywhere inside the radius.
-- 🟢 `disable_genesis = 1` — Vehicle only, every class including Host Stations. `1` removes the Genesis plasma at creation and death: the unit appears instantly with no plasma, scale-in or sound (`dest_fx` create effects still play) and dies without plasma (the wreck still falls and explodes). `at_death` (any case) removes only the death plasma. `0`, absent or invalid = vanilla.
+- 🟢 `disable_genesis = 1` — Vehicle only, every class including Host Stations. `1` removes the Genesis plasma at creation and death: the unit appears instantly with no plasma, scale-in or sound (`dest_fx` create effects still play) and dies without plasma (the wreck still falls and explodes). `at_death` removes only the death plasma, `at_birth` only the creation Genesis (both any case). `0`, absent or invalid = vanilla.
 - 🟢 `air_dead = 1` — Flyer and UFO only: `1` skips the falling wreck (`CrashOrLand`) and plays `DEATH2` in mid-air at the death position (the player destroyed-unit camera/message stays in the sky). Add `disable_genesis = at_death` to remove the mid-air death plasma too. Ground vehicles ignore it; `0`, absent or invalid = vanilla.
 
 Mobile Power turns a vehicle into an energy source for itself and nearby allies.
@@ -348,15 +348,18 @@ Support role rules (AI Host Stations only):
 - With no squad to follow it waits around its Host Station, at the same distance and outside the station's hull, and does not engage.
 - If the generator is destroyed the unit becomes a normal unit and the Host Station can give it other jobs.
 
-AI fight affinities extend the broad flyer/tank targeting families to the newer model classes. When omitted, the legacy affinity is used.
+AI fight affinities split the broad flyer/tank families into the newer model classes.
 
-- 🟢 `job_fightplane = 6` — AI fight affinity against model = plane. Absent = job_fightflyer.
-- 🟢 `job_fightglider = 6` — AI fight affinity against model = glider. Absent = job_fightflyer.
-- 🟢 `job_fightzeppelin = 6` — AI fight affinity against model = zeppelin. Absent = job_fightflyer.
-- 🟢 `job_fightcruiser = 6` — AI fight affinity against model = cruiser. Absent = job_fightflyer.
-- 🟢 `job_fightufo = 6` — AI fight affinity against model = ufo. Absent = job_fightflyer.
-- 🟢 `job_fightcar = 6` — AI fight affinity against model = car. Absent = job_fighttank.
-- 🟢 `job_fightgun = 6` — AI fight affinity against model = gun/module. Absent = legacy AI-path behavior.
+- A vehicle with none of the keys below keeps the vanilla behavior: plane, glider, zeppelin, cruiser and ufo use `job_fightflyer`, car uses `job_fighttank`, gun keeps the legacy AI paths, and the unit info panel shows the vanilla six job rows.
+- A vehicle with at least one of them uses only its own keys: every job left out counts as 0 and its row is hidden in the unit info panel. `job_fightflyer` then only matters against flying targets without a model class.
+
+- 🟢 `job_fightplane = 6` — AI fight affinity against model = plane.
+- 🟢 `job_fightglider = 6` — AI fight affinity against model = glider.
+- 🟢 `job_fightzeppelin = 6` — AI fight affinity against model = zeppelin.
+- 🟢 `job_fightcruiser = 6` — AI fight affinity against model = cruiser.
+- 🟢 `job_fightufo = 6` — AI fight affinity against model = ufo.
+- 🟢 `job_fightcar = 6` — AI fight affinity against model = car.
+- 🟢 `job_fightgun = 6` — AI fight affinity against model = gun/module.
 
 Three-stage attack loop replacing the old sector/bact pairs: attack, retreat when too close, re-engage once enough separation is recovered. For a Weapon with an `ai_fire_trigger_*` volume these values only steer maneuvering; the volume authorizes fire.
 
@@ -416,7 +419,7 @@ Universal Unit Guns extend the Host Station gun system so guns and functional mo
 - 🟢 `unit_gun_icon = Graphics/StatusIcons/mobile_flak.svg` — Optional Data-relative status icon shown on the parent unit for a mounted gun/module. After `unit_act_gun` it belongs to that gun; before any `unit_act_gun` it is the default for every gun without its own icon. The icon disappears when its gun/module is destroyed.
 - 🟢 `unit_gun_pos_xyz = 0.0|-200.0|55.0` — Mounted gun local `X|Y|Z` position. Format: `x|y|z`.
 - 🟢 `unit_gun_dir_xyz = 0.0|0.0|1.0` — Mounted gun initial `X|Y|Z` direction component. Format: `x|y|z`. The turret's `gun_side_angle` is centred on this direction: point it away from the hull to keep the turret from swinging into it.
-- 🟢 `unit_gun_type = 95` — Gun/module type ID. A gun mounted on a unit that is still in Genesis is born with it: same Genesis time and scale, on the scaled mount point, turning with the carrier.
+- 🟢 `unit_gun_type = 95` — Gun/module type ID. A gun mounted on a unit that is still in Genesis is born with it: same Genesis time and scale, on the scaled mount point, turning with the carrier. A gun destroyed on a flying carrier dies in the air: it plays its own `airexplode` sound, palette and shake and explodes at once (`explode` and `destroyed` FX included) instead of hanging in the sky; on a ground or landed carrier it keeps the vanilla delayed explosion.
 - 🟢 `unit_gun_name = FLAK` — Display/internal name assigned to this mounted gun.
 - 🟢 `unit_gun_protect = 1` — 1 makes this gun/module absorb damage and require destruction before direct damage can reach the parent vehicle. It does not make the module visible: use `unit_gun_show_ui`.
 - 🟢 `unit_gun_show_ui = 1` — 1 makes this gun/module a target of its own, on a vehicle or a Host Station: mouse cursor and life bar, weapon lock, Cycle Target and squad attack orders. It stays off the map, radar and squad lists. 0, absent or invalid = hidden, counted as the parent unit.
@@ -522,7 +525,7 @@ end
 
 ### Sounds, palette flashes and shakes
 
-- 🔵 `snd_<event>_sample = sounds/engine.wav` — Sound file played for the event. Events: normal (engine loop), fire, wait, genesis, explode, airexplode (OpenNeoUA: explosion in flight), crashland (hits the ground), crashvhcl (hits a vehicle), goingdown (falling), cockpit, beamin, beamout, build, spawn (OpenNeoUA: loops while the spawn state of `vp_spawn` is active, see below).
+- 🔵 `snd_<event>_sample = sounds/engine.wav` — Sound file played for the event. Events: normal (engine loop), fire, wait, genesis, explode, airexplode (OpenNeoUA: explosion in flight, also for a gun mounted on a flying unit), crashland (hits the ground), crashvhcl (hits a vehicle), goingdown (falling), cockpit, beamin, beamout, build, spawn (OpenNeoUA: loops while the spawn state of `vp_spawn` is active, see below).
 - 🔵 `snd_<event>_volume = 120` — Volume of the event sound.
 - 🔵🟢 `snd_<event>_pitch = 0` — Pitch of the event sound. Accepts `min~max`.
 - 🔵 `snd_<event>_ext = 1_100_22050_0_0_sounds/extra.wav` — Additional sample for the event. Format loop_volume_sampleRate_offset_sampleCount_file.
@@ -971,7 +974,7 @@ Cluster Weapons split into child Weapons after a timer or on impact. Child count
 
 ### Identity and cost
 
-- 🔵 `new_building = 10` — Opens the definition of a new Building with the given numeric ID. If the ID already exists, the prototype is rebuilt from scratch.
+- 🔵 `new_building = 10` — Opens the definition of a new Building with the given numeric ID, 0-127 as in vanilla (0 cannot be placed on a map). If the ID already exists, the prototype is rebuilt from scratch.
 - 🔵 `modify_building = 10` — Reopens an existing Building so that only the listed values change. Typical use is level files and tech-upgrade blocks.
 - 🔵 `end` — Closes the current new_building / modify_building block.
 - 🔵 `enable = 1` — Makes the Building available to the given faction (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghorkov, 7 neutral/tutorial). One line per faction.
@@ -1430,7 +1433,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 - 🟢 `game.powerstation_energy_multiplier = 2.0` — Multiplies energy recharge and drain at Power Stations, Host Stations and mobile power sources. 1.0 = vanilla behavior. GUN actors (Host Station Robo-Guns, building turrets, flak and radar modules) never regenerate: no sector or mobile power heals them and they never show the Regen icon or particles; enemy drain still applies.
 - 🟢 `game.fall_energy = 2%` — Energy removed by real fall/crash damage. With %, uses a percentage of maximum HP; without %, uses a fixed amount. Shield reduces the energy loss. Absent = vanilla behavior.
 - 🟢 `game.push_at_death_mult = 2.0` — Multiplies push and Blast_Push only when the hit kills the target. Range: 0..10; final effective intensity remains capped at 10. Absent or 1.0 = no extra push. Does not increase damage.
-- 🟢 `game.gun_fall_tolerance = 2` — Building turrets (flaks, radars, other GUN actors on a building): how far the first surface under the turret may drop below the support found by its first check before it loses its base and is destroyed. The first check reaches `height` plus the tolerance; later checks reach the measured support (at most `height`) plus the tolerance, so terrain or a low ruin under a destroyed platform never keeps it up. 0..10, decimals allowed, 60 world units per step (3 = 180, 10 = 600); 0 = no tolerance. Absent or invalid = 0 (vanilla). Host Station Robo-Guns and levitating guns are never affected.
+- 🟢 `game.gun_fall_tolerance = 5` — Building turrets (flaks, radars, other GUN actors on a building): length of the ray that looks for their support. 0..10, decimals allowed, 5 = vanilla (`height` alone); each step away from 5 adds or removes 60 world units (7 = `height` + 120, 3 = `height` - 120, 0 = -300, 10 = +300); out of range is clamped. Below 5 turrets lose their base more easily; with no length left they always fall. Above 5 later checks reach the measured support (at most `height`) plus the extra, so terrain or a low ruin under a destroyed platform never keeps them up. Absent or invalid = 5. Host Station Robo-Guns and levitating guns are never affected.
 - 🟢 `game.mgun_range = 1800` — Range of MGUN hit-scan fire in world units; also the range of `gun_type = mg` flaks. Default 1000; values above 6000 are capped.
 - 🟢 `game.unit_enemy_collision_energy = 5%` — Energy removed from enemy units in a collision. With %, uses a percentage of target maximum HP; without %, uses a fixed amount. Shield reduces the energy loss. 0 or absent = no energy removed.
 - 🟢 `game.unit_friendly_collision_energy = 1%` — Energy removed from allied units in a collision. With %, uses a percentage of target maximum HP; without %, uses a fixed amount. Shield reduces the energy loss. 0 or absent = no energy removed.
@@ -2177,7 +2180,7 @@ OpenNeoUA Studio resolves Bruch IDs for entity and sector effect previews using 
 - **Entity Designer, Add:** accepts supported effects and routes model, decal and crater keys to their rows. Unknown keys inside `begin_fx` are preserved in the saved text. Several rows (for example `crater_*` with `ground_decal_id`) can be written in one Add. Model, decal and crater keys cannot share an effect with `begin_fx`, `dest_fx` or sound keys; an unknown key or an unknown sound event gets a message that names the key.
 - **Visuals & FX:** lists existing items or drafts; craters, decals and Death behavior are marked red because vanilla does not support them. Each `begin_fx` row shows its header comment, the number and IDs of its VPs and any BASE or 3DS names. Click an effect in the 3D view to select its row (white border; the smallest wins when they overlap); double-click away to deselect; dragging orbits; the unit and hidden effects cannot be clicked. The timeline starts at 0.25x, with a speed menu. The flight altitude starts at 300 for flying units and the weapon preview starts at 300 (an artillery shell uses its arc height). Weapon preview modes: Hits a unit, Hits the ground, and No cluster detonation (enabled only for a weapon with a cluster: it hits the ground with all its own effects and never splits).
 - **Crater and Ground decal rows:** values typed in a new effect are transferred to the Crater row. Delete removes the Crater and Ground decal settings from the definition's scripts, `modify_*` blocks included. For cluster weapons put craters on the child that hits the ground: the cluster preview shows them read-only, and a parent's crater applies to its own impact only. When a cluster weapon spawns itself, both crater rows share the same settings.
-- **Death behavior row (vehicles only):** edits `disable_genesis` and `air_dead` as free text, like the Crater and Ground decal rows; values typed in a new effect are routed here. The death-sequence preview follows them: `air_dead = 1` on a Flyer or UFO model skips the falling wreck and plays the terminal state in place, in mid-air; `disable_genesis = 1` or `at_death` removes the death plasma from the preview (the row's tooltip explains both keys, and a note under the timeline confirms which rule fired). Weapons never show this row; saving either key on a weapon block is refused.
+- **Death behavior row (vehicles only):** edits `disable_genesis` and `air_dead` as free text, like the Crater and Ground decal rows; values typed in a new effect are routed here. The death-sequence preview follows them: `air_dead = 1` on a Flyer or UFO model skips the falling wreck and plays the terminal state in place, in mid-air; `disable_genesis = 1` or `at_death` removes the death plasma from the preview (`at_birth` keeps it) (the row's tooltip explains both keys, and a note under the timeline confirms which rule fired). Weapons never show this row; saving either key on a weapon block is refused.
 - **Yes/no values:** Studio reads every yes/no form the engine accepts (`1`, `yes`, `true`, `on`, any non-zero number, and their opposites) in effect and Death behavior definitions, and saves scripts in the vanilla `0`/`1` form.
 - **Kamikaze payload:** Visuals & FX opens Payload effects to edit the charge effects in place; the menu switches to the carrier model and its destruction sequence.
 - **Wireframe Editor:** previews components from other entities or files and saves them as separate files linked to the vehicle or weapon. Right-click a file and choose Copy Path to copy its path.
@@ -2193,7 +2196,8 @@ OpenNeoUA Studio resolves Bruch IDs for entity and sector effect previews using 
 - **Play:** The Sector Editor opens with playback enabled. Play/Pause keeps the same preview, camera, zoom and selection. All editors share the same Play/Pause button. Play, `>>` and Speed animate the entire sector in the main preview, including every cell's animated textures and emitters. The explicitly selected model preview still plays that model alone. Changing damage state while playing shows each cell's outgoing destruction effects at its sector position; an effect whose FX vehicle is not defined in the scripts is reported in the status bar.
 - **Destruction effects:** Definitions shows named effect choices and separate Side X, Forward Z and Height fields. Forward Z is displayed in model-space coordinates; the editor converts it back to the original file axes on save. Preview selected plays that row in the main sector view. Unknown effect IDs are preserved and identified as missing from the scripts.
 - **Definitions** follows the model of the selected cell in the current damage state.
-- **MCP:** `export_external_sector` (with `map_icons`, default true) and `import_external_sector` operations of `studio_set_edit` (see `studio_help('sets')`).
+- **Buildings tab:** a blinking red `!` beside a turret means it loses its base once spawned: the engine's support ray (vehicle `height` changed by `game.gun_fall_tolerance`, `height` alone when the key is missing or 5) finds no collision of the intact sector below it; hover it for the numbers. Levitating guns and unreadable collisions show no mark. Every building edit, turrets included, is one step of the Sector Editor Undo/Redo; leaving a building with unsaved edits offers Overwrite Building, Discard or Cancel.
+- **MCP:** `export_external_sector` (with `map_icons`, default true) and `import_external_sector` operations of `studio_set_edit` (see `studio_help('sets')`). `sector_map_icons` draws the map icons of an existing .sector into its `Map_Icons/` folder and changes only its `map_icon` lines.
 
 ### Gun points
 

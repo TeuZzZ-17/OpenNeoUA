@@ -419,10 +419,11 @@ class ModelSpaceGizmo(QWidget):
             cx, cy, depth = self._camera_direction(direction)
             denominator = max(1.45, 2.75 - depth * 0.36)
             active_axes = sum(value != 0 for value in direction)
+            span = 0.72 if active_axes == 2 else 1.0
             radius = (14.0 if active_axes == 1 else (
-                11.0 if active_axes == 2 else 9.0)) * self._handle_scale
+                5.5 if active_axes == 2 else 9.0)) * self._handle_scale
             projected.append((
-                direction, cx / denominator, -cy / denominator,
+                direction, (cx * span) / denominator, -(cy * span) / denominator,
                 depth, radius))
 
         # Fit the complete hit geometry inside compact layouts. Text labels
@@ -664,8 +665,9 @@ class AxisMoveGizmo(ModelSpaceGizmo):
     authored script data.  Shared by the Entity Designer and the Sector Editor.
     """
 
-    def __init__(self, parent=None) -> None:
+    def __init__(self, parent=None, *, include_diagonals: bool = False) -> None:
         super().__init__(parent)
+        self._include_diagonals = bool(include_diagonals)
         self.set_visual_scale(
             extent_ratio=1.10, margin=12.0,
             handle_scale=1.35, line_scale=1.30)
@@ -682,9 +684,14 @@ class AxisMoveGizmo(ModelSpaceGizmo):
 
     @property
     def directions(self) -> tuple[tuple[int, int, int], ...]:
-        return (
+        axes = (
             (0, 0, 1), (0, 1, 0), (1, 0, 0),
             (0, 0, -1), (0, -1, 0), (-1, 0, 0),
+        )
+        if not self._include_diagonals:
+            return axes
+        return axes + (
+            (1, 0, 1), (-1, 0, 1), (1, 0, -1), (-1, 0, -1),
         )
 
     def sizeHint(self) -> QSize:  # noqa: N802

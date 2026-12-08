@@ -5,6 +5,7 @@ begin_sector
     cells = piece1
     ground = 5
     map_symbol = 24
+    map_icon = Map_Icons/sector_0.svg|Map_Icons/sector_1.svg
 end
 
 begin_piece piece1
@@ -18,6 +19,7 @@ begin_model SR_MOUNT
     collision_mode = 0
     map_symbol = 112
     shield = 30
+    map_icon = Map_Icons/SR_MOUNT_0.svg|Map_Icons/SR_MOUNT_1.svg|Map_Icons/SR_MOUNT_2.svg
     explosion = 172|0|0|90
     explosion = 173|60|40|35
 end
@@ -28,6 +30,7 @@ begin_model SRxMOUNT
     collision_mode = 0
     map_symbol = 112
     shield = 30
+    map_icon = Map_Icons/SRxMOUNT_0.svg|Map_Icons/SRxMOUNT_1.svg|Map_Icons/SRxMOUNT_2.svg
     explosion = 172|0|0|90
     explosion = 173|60|40|35
 end
@@ -38,6 +41,7 @@ begin_model SRyMOUNT
     collision_mode = 0
     map_symbol = 112
     shield = 30
+    map_icon = Map_Icons/SRyMOUNT_0.svg|Map_Icons/SRyMOUNT_1.svg|Map_Icons/SRyMOUNT_2.svg
     explosion = 172|0|0|90
     explosion = 173|60|40|35
 end
@@ -48,5 +52,6 @@ begin_model SRzMOUNT
     collision_mode = 0
     map_symbol = 112
     shield = 0
+    map_icon = Map_Icons/SRzMOUNT_0.svg|Map_Icons/SRzMOUNT_1.svg|Map_Icons/SRzMOUNT_2.svg
     explosion = none
 end

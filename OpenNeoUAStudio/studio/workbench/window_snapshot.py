@@ -1038,33 +1038,14 @@ class _SnapshotMixin:
 
         size = self._snapshot_output_size()
         format_label = self.snapshot_format_combo.currentText()
-        dialog = QDialog(self)
-        dialog.setWindowTitle(f"{title} preview")
-        layout = QVBoxLayout(dialog)
-        header = QLabel(
+        header_text = (
             f"Export Zoom: {round(self._snapshot_export_zoom_percent())}%"
             f"   |   Output: {size.width()} x {size.height()}"
             f"   |   Format: {format_label}")
-        header_font = header.font()
-        header_font.setBold(True)
-        header.setFont(header_font)
-        layout.addWidget(header)
-        picture = QLabel()
-        picture.setPixmap(QPixmap.fromImage(image))
-        layout.addWidget(picture)
-        files = QLabel("Contents:\n" + "\n".join(file_names))
-        files.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse)
-        layout.addWidget(files)
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok
-            | QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(
-            QDialogButtonBox.StandardButton.Ok).setText(confirm_text)
-        buttons.accepted.connect(dialog.accept)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
-        return dialog.exec() == QDialog.DialogCode.Accepted
+        from studio.ui.widgets import show_export_image_preview
+        return show_export_image_preview(
+            self, title, image, confirm_text=confirm_text,
+            header_text=header_text, file_names=file_names)
 
     def _update_export_zoom_display(self) -> None:
         """Show the zoom Image Set and Contact Sheet would use right now."""

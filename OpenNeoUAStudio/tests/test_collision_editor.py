@@ -623,8 +623,8 @@ class CollisionEditorTests(unittest.TestCase):
         window.add_compound(OPENNEOUA)
         window._gizmo_nudge((1, 0, 0))
         self.assertEqual(window.project.compound[0].x, 1.0)
-        window.viewport._mode_label_rect = object()
-        window.viewport._draw_mode_label(None, None, False)
+        self.assertFalse(window.viewport.edit_mode_available)
+        self.assertFalse(window.viewport.enter_edit_mode())
         self.assertIsNone(window.viewport._mode_label_rect)
 
     def test_36_view_presets_match_existing_viewport_functions(self):
@@ -3652,18 +3652,19 @@ class CollisionEditorTests(unittest.TestCase):
 
         gun_menu = window._create_gun_point_context_menu()
         gun_texts = [action.text() for action in gun_menu.actions()]
-        self.assertIn("Add Gun Point", gun_texts)
-        self.assertIn("Delete", gun_texts)
-        self.assertIn("Restore Loaded Position", gun_texts)
-        self.assertIn("Move to 0 / 0 / 0", gun_texts)
+        # Same turret menu as the Sector Editor Buildings tab, plus the script tools.
+        for text in ("Add Gun Point", "Duplicate Selected", "Reset Position (0, 0, 0)",
+                     "Remove Selected", "Remove All Gun Points", "Show Turret Limits",
+                     "Show Gun Points", "Restore Loaded Position", "Reset All"):
+            self.assertIn(text, gun_texts)
         self.assertNotIn("Add Legacy Radius", gun_texts)
-        self.assertIn("Reset All", gun_texts)
-        self.assertNotIn("Reset All Gun Points", gun_texts)
+        self.assertNotIn("Reset View", gun_texts)
         gun_submenus = {
             action.text(): action.menu() for action in gun_menu.actions()
             if action.menu() is not None
         }
         self.assertIn("Gun Point Type", gun_submenus)
+        self.assertIn("View Preset", gun_submenus)
 
         cockpit_menu = window._create_cockpit_context_menu()
         cockpit_texts = [action.text() for action in cockpit_menu.actions()]

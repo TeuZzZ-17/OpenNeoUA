@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+
+from studio.ui.shell import set_active_set_text
 from .. import bootstrap
 from ..core.asset_bridge import SetAssets
 from ..core.game_installation import GameInstallation
@@ -21,12 +23,12 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QInputDialog,
     QLabel,
+    QListWidgetItem,
     QMessageBox,
     QVBoxLayout,
 )
 from studio.exchange.portable import backup_existing_file
 from studio.ui.cursor_themes import studio_cursor
-from studio.ui.sorting import SortableListItem
 from studio.ui.widgets import loading_set
 
 
@@ -278,7 +280,7 @@ class _DocumentMixin:
         self.map_issues_list.clear()
         for issue in issues:
             col, row = issue.cell
-            item = SortableListItem(f'{issue.severity.upper()} · ({col}, {row}) · {issue.message}')
+            item = QListWidgetItem(f'{issue.severity.upper()} · ({col}, {row}) · {issue.message}')
             item.setToolTip(item.text())
             item.setData(Qt.ItemDataRole.UserRole, issue.cell)
             item.setForeground(QColor({'error': '#ff8787', 'warning': '#f0c36b', 'info': '#aab8c8'}[issue.severity]))
@@ -369,8 +371,9 @@ class _DocumentMixin:
         set_number = self.doc.set_number if self.doc else "—"
         self.setWindowTitle(f"{'*' if self.dirty else ''}{name} · Set {set_number} - OpenNeoUA Studio · Map Editor")
         action = getattr(self, "change_set_action", None)
-        if action is not None:      # always show the loaded set next to Change Set
-            action.setText("Change Set" if not self.doc else f"Change Set (Active set: {set_number})")
+        badge = getattr(self, "change_set_badge", None)
+        if action is not None and badge is not None:      # always show the loaded set next to Change Set
+            set_active_set_text(badge.parentWidget(), action, set_number if self.doc else None)
         self.undo_action.setEnabled(self.history.can_undo or self._script_pending or self._live_pending)
         self.redo_action.setEnabled(self.history.can_redo)
         self._sync_save_action()

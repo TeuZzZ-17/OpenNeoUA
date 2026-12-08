@@ -459,6 +459,22 @@ def op_export_external_sector(ctx, sector=None, name=None, archive: bool = False
     return result
 
 
+@set_op("sector_map_icons")
+def op_sector_map_icons(ctx, source=None):
+    """Draw the strategic-map icons (the LEGO map symbols, every zoom and damage state) of an existing external
+    sector (its .sector file or folder; Data/... path) and write them into its Map_Icons/ folder. Only the map_icon
+    lines of the sector and of its own models change; names, comments, collisions and effects stay, and this set is
+    not touched. Set models keep their vanilla map symbol. Written at once (no set undo)."""
+    path = _data_relative_path(source)
+    try:
+        result = ctx.doc.update_sector_file_icons(path)
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise core.McpToolError(str(exc)) from exc
+    data = core.data_root()
+    result["sector_file"] = "Data/" + Path(result["sector_file"]).resolve().relative_to(data.resolve()).as_posix()
+    return result
+
+
 @set_op("import_external_sector")
 def op_import_external_sector(ctx, source=None, to=None):
     """Open an external sector (its .sector file, its folder, or a .onua archive; Data/... path) into a free slot

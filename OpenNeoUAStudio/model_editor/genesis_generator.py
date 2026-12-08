@@ -120,8 +120,11 @@ def generate_genesis(family, obj):
         blocks.append(block)
     if not blocks:
         raise MappingEditError("This model contains no polygon surfaces.")
-    blocks.extend(block for block in obj.base_object.ades
-                  if (block.class_id or "").casefold() not in ("amesh.class", "area.class"))
+    blocks.extend(
+        block for block in obj.base_object.ades
+        if (block.class_id or "").casefold() not in ("amesh.class", "area.class", "particle.class")
+        and getattr(block, "particle_attributes", None) is None
+    )
     # FX2 belongs to the active SET palette. Prefer that SET's existing atlas.
     if not any(name.casefold() == "fx2.ilbm" for name in family.textures):
         from studio.assets.family import _load_texture, SETBAS_OVERRIDE_PREFIX

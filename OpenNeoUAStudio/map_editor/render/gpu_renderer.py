@@ -68,14 +68,24 @@ uniform usampler2D backdrop;
 uniform samplerBuffer tints;
 uniform ivec2 mapSize;
 uniform bool groundOnly;
+#ifdef ADDITIVE_PASS
+uniform sampler2D palette;
+uniform sampler2D depthMap;
+layout(location=0) out vec4 additiveOut;
+#else
 layout(location=0) out uint indexOut;
 #ifndef FLAT_PASS
 layout(location=1) out int cellOut;
 layout(location=2) out vec4 edgesOut;
 #endif
 layout(location=3) out vec4 tintOut;
+#endif
 void main(){
     if(groundOnly && mode.z<0.0) discard;
+#ifdef ADDITIVE_PASS
+    float sceneDepth=texelFetch(depthMap,ivec2(gl_FragCoord.xy),0).r;
+    if(gl_FragCoord.z>sceneDepth+1e-5) discard;
+#endif
     int rawMode=int(mode.x);
     int tracyMode=rawMode&3;
     int tintIdx=rawMode>>2;
@@ -87,6 +97,15 @@ void main(){
         if(tracyMode==1 && source==0u) discard;
     }
     if(mat.w>=0.0) source=texelFetch(shades,ivec2(int(source),int(mat.w)),0).r;
+#ifdef ADDITIVE_PASS
+    if(source==0u) discard;
+    vec4 tint=tintIdx>0 ? texelFetch(tints,tintIdx) : vec4(1.0);
+    vec3 rgb=texelFetch(palette,ivec2(int(source),0),0).rgb;
+    if(tint.rgb!=vec3(1.0)) rgb=vec3(max(max(rgb.r,rgb.g),rgb.b))*tint.rgb;
+    rgb*=tint.a;
+    if(rgb==vec3(0.0)) discard;
+    additiveOut=vec4(rgb,0.0);
+#else
     tintOut=tintIdx>0 ? texelFetch(tints,tintIdx) : vec4(1.0);
     int code=int(mode.z);
     vec2 sector=vec2(world.x,-world.z)/1200.0;
@@ -105,6 +124,7 @@ void main(){
                              length(vec2(dFdx(world.z),dFdy(world.z)))),vec2(0.00001));
     edgesOut=vec4(distances.x,1200.0-distances.x,distances.y,1200.0-distances.y)
              /vec4(derivative.x,derivative.x,derivative.y,derivative.y);
+#endif
 #endif
 }
 '''
@@ -316,6 +336,7 @@ class GpuRenderer:
                         _program(VERTEX, FRAGMENT.replace('#version 330 core', '#version 330 core\n#define FLAT_PASS')),
                         _program(SCREEN_VERTEX, SCREEN_FRAGMENT))
         self.opaque_program, self.flat_program, self.screen_program = programs
+        self.additive_program = _program(VERTEX, FRAGMENT.replace('#version 330 core', '#version 330 core\n#define ADDITIVE_PASS'))
         self.screen_vao = int(gl.glGenVertexArrays(1))
         self._locations = {}
         self.textures = [int(x) for x in gl.glGenTextures(15)]
@@ -339,6 +360,7 @@ class GpuRenderer:
         self.buffers = {}
         self.flat_buffer = Buffer()
         self.flat_offsets = {}
+        self.additive_buffer = Buffer()
         self.instance_buffers = {}
         # Template whose vertices each instance buffer currently holds: a rebuilt
         # template under the same key (animated frames) must be uploaded again.
@@ -466,12 +488,17 @@ class GpuRenderer:
             self.buffers[key].upload(geometry.opaque)
         if changed:
             arrays, offset = [], 0
+            add_arrays = []
             self.flat_offsets.clear()
             for key, geometry in scene.chunks.items():
                 self.flat_offsets[key] = offset
                 arrays.append(geometry.flat)
                 offset += len(geometry.flat)
+                add = getattr(geometry, 'additive', None)
+                if add is not None and len(add):
+                    add_arrays.append(add)
             self.flat_buffer.upload(np.concatenate(arrays) if arrays else np.empty((0, STRIDE), np.float32))
+            self.additive_buffer.upload(np.concatenate(add_arrays) if add_arrays else np.empty((0, STRIDE), np.float32))
 
     def _upload_materials(self, materials):
         count = len(materials)
@@ -659,6 +686,23 @@ class GpuRenderer:
                       sky=sky, hover=hover, pixel_scale=pixel_scale, overlays=overlays,
                       transparent_background=transparent_background,
                       cursor_color=cursor_color, preview_tint=preview_tint)
+        if self.additive_buffer.count and not clear_view:
+            gl.glDisable(gl.GL_DEPTH_TEST)
+            gl.glDisable(gl.GL_CULL_FACE)
+            gl.glDepthMask(False)
+            gl.glEnable(gl.GL_BLEND)
+            gl.glBlendFunc(gl.GL_ONE, gl.GL_ONE)
+            self._geometry_program(self.additive_program, matrix)
+            gl.glUniform1i(self.uniform(self.additive_program, 'groundOnly'), False)
+            self._bind(self.palette, 6)
+            gl.glUniform1i(self.uniform(self.additive_program, 'palette'), 6)
+            self._bind(self.depth, 7)
+            gl.glUniform1i(self.uniform(self.additive_program, 'depthMap'), 7)
+            gl.glBindVertexArray(self.additive_buffer.vao)
+            gl.glDrawArrays(gl.GL_TRIANGLES, 0, self.additive_buffer.count)
+            self.draw_calls += 1
+            gl.glDisable(gl.GL_BLEND)
+            gl.glDepthMask(True)
 
     def _begin(self, width, height):
         self._resize(width, height)
@@ -819,12 +863,14 @@ class GpuRenderer:
             buffer.delete()
         self.buffers.clear()
         self.flat_buffer.delete()
+        self.additive_buffer.delete()
         gl.glDeleteTextures(self.textures)
         gl.glDeleteFramebuffers(1, [self.fbo])
         gl.glDeleteBuffers(1, [self.height_buffer])
         gl.glDeleteBuffers(1, [self.unit_buffer])
         gl.glDeleteBuffers(1, [self.tint_buffer])
         gl.glDeleteVertexArrays(1, [self.screen_vao])
+        gl.glDeleteProgram(self.additive_program)
         if self.owns_programs:
             for program in (self.opaque_program, self.flat_program, self.screen_program):
                 gl.glDeleteProgram(program)

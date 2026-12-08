@@ -65,6 +65,23 @@ ORIGINAL_COLORS_ROLE = MODIFIED_ROLE + 1
 MODIFIED_COLOR = QColor(255, 80, 80)
 
 
+class CompactDoubleSpinBox(QDoubleSpinBox):
+    """Decimal spin box that hides trailing zeros (``300`` rather than ``300,00``)."""
+
+    def textFromValue(self, value):  # noqa: N802 - Qt override
+        text = self.locale().toString(float(value), 'f', self.decimals())
+        point = self.locale().decimalPoint()
+        if point in text:
+            text = text.rstrip('0').rstrip(point)
+        return '0' if text in ('-0', '') else text
+
+    def valueFromText(self, text):  # noqa: N802 - Qt override
+        # Focusing or re-reading the compact text keeps the full stored value.
+        if text == self.textFromValue(self.value()):
+            return self.value()
+        return super().valueFromText(text)
+
+
 def _theme_row_color(name: str, fallback: str) -> QColor:
     """Row color of the active theme (studio/themes/*.json, section ``lists``)."""
 
@@ -963,3 +980,51 @@ class LiveRotateDialog(QDialog):
 
     def _emit_rotation(self, _value=None) -> None:
         self.rotationChanged.emit(self.axis(), self.angle_degrees())
+
+
+def show_export_image_preview(
+        parent,
+        title: str,
+        image: QImage,
+        confirm_text: str = "Export...",
+        header_text: str | None = None,
+        file_names: list[str] | None = None) -> bool:
+    """Show a preview dialog with dimensions, optional files list, and Export/Cancel actions."""
+
+    dialog = QDialog(parent)
+    dialog.setWindowTitle(f"{title} preview")
+    layout = QVBoxLayout(dialog)
+    if header_text:
+        header = QLabel(header_text)
+        header_font = header.font()
+        header_font.setBold(True)
+        header.setFont(header_font)
+        layout.addWidget(header)
+    picture = QLabel()
+    picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    pixmap = QPixmap.fromImage(image)
+    if image.width() > 900 or image.height() > 620:
+        picture.setPixmap(pixmap.scaled(
+            880, 600,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        ))
+        size_note = QLabel(f"Preview scaled to fit ({image.width()} x {image.height()} actual px)")
+        layout.addWidget(picture)
+        layout.addWidget(size_note)
+    else:
+        picture.setPixmap(pixmap)
+        layout.addWidget(picture)
+    if file_names:
+        files = QLabel("Contents:\n" + "\n".join(file_names))
+        files.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(files)
+    buttons = QDialogButtonBox(
+        QDialogButtonBox.StandardButton.Ok
+        | QDialogButtonBox.StandardButton.Cancel)
+    buttons.button(QDialogButtonBox.StandardButton.Ok).setText(confirm_text)
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    layout.addWidget(buttons)
+    return dialog.exec() == QDialog.DialogCode.Accepted
