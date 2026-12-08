@@ -51,9 +51,13 @@ def main():
         compile_args[compile_args.index("-c") + 1] = str(source)
         subprocess.run(compile_args, cwd=build, check=True)
         args = [source.stem + ".obj" if item.replace("\\", "/").endswith("/main.cpp.obj") else item
-                for item in link if item != "-mwindows"]
+                for item in link if item != "-mwindows"
+                # The SDL entry stub needs the game's SDL_main; probes bring their own main.
+                and not item.replace("\\", "/").endswith("/sdl_entry.cpp.obj")]
         args[args.index("-o") + 1] = source.stem + ".exe"
         args.append("runtime_probe_globals.obj")
+        # Same 16 MB stack as run_native_probe.py: large world fixtures overflow the default 2 MB.
+        args.append("-Wl,--stack,16777216")
         args = [f"-Wl,--out-implib,{source.stem}.dll.a" if item.startswith("-Wl,--out-implib,")
                 else item for item in args]
         response = build / (source.stem + ".rsp")

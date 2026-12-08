@@ -5,15 +5,17 @@ from __future__ import annotations
 from copy import deepcopy
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QColorDialog,
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -27,9 +29,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from map_editor.core.building_defs import WHITE_TINT
-from studio.rendering.gizmo import ModelSpaceGizmo
+from studio.rendering.gizmo import AxisMoveGizmo
 from studio.ui.sorting import add_list_sort
+from studio.ui.style import theme_accent_color
 from studio.ui.widgets import use_standard_list_style
 from .building_store import (
     BUILDING_MODELS,
@@ -41,36 +43,29 @@ from .interactions import SectorList
 
 
 def make_type_badge_icon(kind: str, size: int = 20) -> QIcon:
-    """Draw a crisp vector badge icon for flak/radar/power/building types."""
+    """Small flak (crosshair), radar (arcs) or other (square) badge in the active theme colors."""
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     c = size / 2.0
-    k = (kind or "").casefold()
-    if k == "radar":
-        p.setPen(QPen(QColor(95, 225, 255), 1.8))
+    if (kind or "").casefold() == "radar":
+        p.setPen(QPen(QApplication.palette().color(QPalette.ColorRole.Highlight), 1.8))
         p.drawArc(QRectF(3, 3, size - 6, size - 6), 30 * 16, 120 * 16)
         p.drawArc(QRectF(6, 6, size - 12, size - 12), 30 * 16, 120 * 16)
-        p.setBrush(QColor(95, 225, 255))
+        p.setBrush(QApplication.palette().color(QPalette.ColorRole.Highlight))
         p.drawEllipse(QPointF(c, c + 3), 2.3, 2.3)
-    elif k == "kraftwerk":
-        p.setPen(QPen(QColor(255, 215, 70), 1.6))
-        p.setBrush(QColor(255, 215, 70))
-        bolt = QPolygonF([
-            QPointF(c + 1, 2), QPointF(c - 4, c + 1), QPointF(c, c + 1),
-            QPointF(c - 1, size - 2), QPointF(c + 4, c - 1), QPointF(c, c - 1),
-        ])
-        p.drawPolygon(bolt)
-    elif k in ("gun", "defcenter", "flak"):
-        p.setPen(QPen(QColor(255, 130, 85), 1.8))
+    elif (kind or "").casefold() == "building":
+        color = QApplication.palette().color(QPalette.ColorRole.Text)
+        p.setPen(QPen(color, 1.6))
+        color.setAlpha(70)
+        p.setBrush(color)
+        p.drawRect(QRectF(4, 5, size - 8, size - 9))
+    else:
+        p.setPen(QPen(theme_accent_color(), 1.8))
         p.drawEllipse(QPointF(c, c), c - 4, c - 4)
         p.drawLine(QPointF(c, 2), QPointF(c, size - 2))
         p.drawLine(QPointF(2, c), QPointF(size - 2, c))
-    else:
-        p.setPen(QPen(QColor(170, 200, 220), 1.6))
-        p.setBrush(QColor(170, 200, 220, 70))
-        p.drawRect(QRectF(4, 5, size - 8, size - 9))
     p.end()
     return QIcon(pm)
 
@@ -87,7 +82,6 @@ class BuildingBrowserWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._records: dict[int, BuildingRecord] = {}
-        self._icons: dict[int, QIcon] = {}
         self._suppress = False
 
         layout = QVBoxLayout(self)
@@ -97,7 +91,7 @@ class BuildingBrowserWidget(QWidget):
         self.header = QLabel("Buildings")
         self.header.setWordWrap(True)
         top_row.addWidget(self.header, 1)
-        self.sectors_btn = QPushButton("Sectors browser")
+        self.sectors_btn = QPushButton("Sectors")
         self.sectors_btn.setToolTip("Switch the left browser to Sectors so you can inspect or edit sector cells.")
         self.sectors_btn.clicked.connect(self.switchToSectorsRequested)
         top_row.addWidget(self.sectors_btn)
@@ -135,20 +129,9 @@ class BuildingBrowserWidget(QWidget):
         self.counts.setWordWrap(True)
         layout.addWidget(self.counts)
 
-    def set_buildings(self, records: dict[int, BuildingRecord], icons: dict[int, QIcon] | None = None,
-                      select_id: int | None = None) -> None:
+    def set_buildings(self, records: dict[int, BuildingRecord], select_id: int | None = None) -> None:
         self._records = dict(records)
-        if icons is not None:
-            self._icons = dict(icons)
         self._rebuild_list(select_id=select_id)
-
-    def update_icon(self, building_id: int, icon: QIcon) -> None:
-        self._icons[building_id] = icon
-        for i in range(self.list_widget.count()):
-            item = self.list_widget.item(i)
-            if item.data(Qt.ItemDataRole.UserRole) == building_id:
-                item.setIcon(icon)
-                break
 
     def current_building_id(self) -> int | None:
         item = self.list_widget.currentItem()
@@ -192,8 +175,6 @@ class BuildingBrowserWidget(QWidget):
                     f"Flaks: {len(rec.guns)}\n"
                     f"Source: {rec.source or 'new'}"
                 )
-                if bid in self._icons:
-                    item.setIcon(self._icons[bid])
                 self.list_widget.addItem(item)
                 shown += 1
                 if bid == wanted:
@@ -219,7 +200,6 @@ class BuildingEditorWidget(QWidget):
     """Complete parameter editor for ``new_building`` inside the Buildings tab."""
 
     recordChanged = Signal()
-    saveRequested = Signal()
     revertRequested = Signal()
     useCurrentSectorRequested = Signal()
     flakSelectionChanged = Signal(int)
@@ -235,35 +215,119 @@ class BuildingEditorWidget(QWidget):
 
         root = QVBoxLayout(self)
 
-        # Header & Save bar
+        # Header & Revert
         self.title_label = QLabel("No building selected")
         font = self.title_label.font()
         font.setBold(True)
         self.title_label.setFont(font)
         self.title_label.setWordWrap(True)
-        root.addWidget(self.title_label)
-
-        self.source_label = QLabel("")
-        self.source_label.setWordWrap(True)
-        root.addWidget(self.source_label)
 
         action_row = QHBoxLayout()
-        self.save_btn = QPushButton("Save building")
-        self.save_btn.clicked.connect(self.saveRequested)
-        action_row.addWidget(self.save_btn)
+        action_row.addWidget(self.title_label, 1)
         self.revert_btn = QPushButton("Revert")
+        self.revert_btn.setToolTip("Discard the unsaved changes of this building.")
         self.revert_btn.clicked.connect(self.revertRequested)
         action_row.addWidget(self.revert_btn)
         root.addLayout(action_row)
 
-        # 1. Terrain / Sector
-        sec_box = QGroupBox("Terrain / Sector (sec_type)")
+        # Mounted flaks / turrets (sbact_*): first, the most edited section
+        flak_box = QGroupBox("Flaks")
+        flak_box.setToolTip("sbact_*: turret vehicles mounted on the building.")
+        flak_layout = QVBoxLayout(flak_box)
+
+        self.flak_list = QListWidget()
+        self.flak_list.setMaximumHeight(90)
+        self.flak_list.currentRowChanged.connect(self._on_flak_selected)
+        flak_layout.addWidget(self.flak_list)
+
+        flak_btns = QHBoxLayout()
+        self.add_flak_btn = QPushButton("Add")
+        self.add_flak_btn.setToolTip("Mount a new turret.")
+        self.add_flak_btn.clicked.connect(self._add_flak)
+        flak_btns.addWidget(self.add_flak_btn)
+        self.dup_flak_btn = QPushButton("Duplicate")
+        self.dup_flak_btn.setToolTip("Copy the selected turret, shifted along X.")
+        self.dup_flak_btn.clicked.connect(self._duplicate_flak)
+        flak_btns.addWidget(self.dup_flak_btn)
+        self.rem_flak_btn = QPushButton("Remove")
+        self.rem_flak_btn.clicked.connect(self.remove_selected_flak)
+        flak_btns.addWidget(self.rem_flak_btn)
+        self.place_flak_btn = QPushButton("Place")
+        self.place_flak_btn.setCheckable(True)
+        self.place_flak_btn.setToolTip("Click in the 3D view to place the selected turret at its current height.")
+        self.place_flak_btn.toggled.connect(self.flakPlacementToggled)
+        flak_btns.addWidget(self.place_flak_btn)
+        flak_layout.addLayout(flak_btns)
+
+        flak_form = QFormLayout()
+        self.flak_vehicle_combo = QComboBox()
+        self.flak_vehicle_combo.currentIndexChanged.connect(self._flak_fields_changed)
+        flak_form.addRow("Turret", self.flak_vehicle_combo)
+
+        pos_row = QHBoxLayout()
+        self.flak_pos = [self._coord_spin(-2000.0, 2000.0, 10.0) for _ in range(3)]
+        for axis, spin in zip(("X", "Y", "Z"), self.flak_pos):
+            pos_row.addWidget(QLabel(axis))
+            pos_row.addWidget(spin, 1)
+            spin.valueChanged.connect(self._flak_fields_changed)
+        position_label = QLabel("Position")
+        position_label.setToolTip("sbact_pos: offset from the sector center. Negative Y is up.")
+        flak_form.addRow(position_label, pos_row)
+
+        dir_row = QHBoxLayout()
+        self.flak_dir = [self._coord_spin(-10.0, 10.0, 0.25) for _ in range(3)]
+        for axis, spin in zip(("X", "Y", "Z"), self.flak_dir):
+            dir_row.addWidget(QLabel(axis))
+            dir_row.addWidget(spin, 1)
+            spin.valueChanged.connect(self._flak_fields_changed)
+        facing_label = QLabel("Facing")
+        facing_label.setToolTip("sbact_dir: direction the turret faces at rest.")
+        flak_form.addRow(facing_label, dir_row)
+
+        quick_dir = QHBoxLayout()
+        for label, vec in (("N", (0, 0, 1)), ("E", (1, 0, 0)), ("S", (0, 0, -1)), ("W", (-1, 0, 0))):
+            btn = QPushButton(label)
+            btn.setToolTip(f"Face {label} ({vec[0]}, {vec[1]}, {vec[2]})")
+            btn.clicked.connect(lambda _c=False, v=vec: self._set_flak_dir(v))
+            quick_dir.addWidget(btn)
+        flak_form.addRow("", quick_dir)
+        flak_layout.addLayout(flak_form)
+
+        self.flak_gizmo = AxisMoveGizmo()
+        # The sector view keeps UA's left-handed screen: mirror X so arrows match it.
+        self.flak_gizmo.set_mirrored(True)
+        self.flak_gizmo.setMinimumSize(0, 190)
+        self.flak_gizmo.setMaximumHeight(230)
+        self.flak_gizmo.directionTriggered.connect(self._nudge_selected_flak)
+        flak_layout.addWidget(self.flak_gizmo)
+
+        gizmo_row = QHBoxLayout()
+        step_label = QLabel("Step")
+        step_label.setToolTip("Distance of one gizmo click.")
+        gizmo_row.addWidget(step_label)
+        self.gizmo_step = QDoubleSpinBox()
+        self.gizmo_step.setRange(1.0, 200.0)
+        self.gizmo_step.setValue(10.0)
+        self.gizmo_step.setSingleStep(5.0)
+        self.gizmo_step.setToolTip(step_label.toolTip())
+        gizmo_row.addWidget(self.gizmo_step, 1)
+        self.show_arc_check = QCheckBox("Attack arc")
+        self.show_arc_check.setToolTip("Show the turret limits (gun_side_angle, gun_up_angle, gun_down_angle).")
+        self.show_arc_check.setChecked(True)
+        self.show_arc_check.toggled.connect(self.attackArcToggled)
+        gizmo_row.addWidget(self.show_arc_check)
+        flak_layout.addLayout(gizmo_row)
+        root.addWidget(flak_box)
+
+        # Terrain / Sector
+        sec_box = QGroupBox("Sector")
+        sec_box.setToolTip("sec_type: the SET sector drawn for this building, or an external .sector file.")
         sec_form = QFormLayout(sec_box)
         sec_row = QHBoxLayout()
         self.sec_type_combo = QComboBox()
         self.sec_type_combo.currentIndexChanged.connect(self._emit_changed)
         sec_row.addWidget(self.sec_type_combo, 1)
-        self.use_current_sec_btn = QPushButton("Use active sector")
+        self.use_current_sec_btn = QPushButton("Active")
         self.use_current_sec_btn.setToolTip("Link this building to the sector currently selected in the Sector Editor.")
         self.use_current_sec_btn.clicked.connect(self.useCurrentSectorRequested)
         sec_row.addWidget(self.use_current_sec_btn)
@@ -271,17 +335,18 @@ class BuildingEditorWidget(QWidget):
 
         ext_row = QHBoxLayout()
         self.sector_file_edit = QLineEdit()
-        self.sector_file_edit.setPlaceholderText("Optional Data/Models/Sector/.../*.sector")
+        self.sector_file_edit.setPlaceholderText("Data/Models/Sector/…/*.sector")
+        self.sector_file_edit.setToolTip("Optional external sector; it replaces the SET sector when it loads.")
         self.sector_file_edit.textChanged.connect(self._emit_changed)
         ext_row.addWidget(self.sector_file_edit, 1)
-        self.browse_sector_btn = QPushButton("Browse…")
+        self.browse_sector_btn = QPushButton("Browse")
         self.browse_sector_btn.clicked.connect(self._browse_sector_file)
         ext_row.addWidget(self.browse_sector_btn)
-        sec_form.addRow("External .sector", ext_row)
+        sec_form.addRow("External", ext_row)
         root.addWidget(sec_box)
 
-        # 2. Identity & Cost
-        id_box = QGroupBox("Identity & Cost")
+        # Identity & cost
+        id_box = QGroupBox("Identity")
         id_form = QFormLayout(id_box)
         self.id_spin = QSpinBox()
         self.id_spin.setRange(0, 65535)
@@ -298,7 +363,7 @@ class BuildingEditorWidget(QWidget):
         id_form.addRow("Class (model)", self.model_combo)
 
         self.type_icon_edit = QLineEdit()
-        self.type_icon_edit.setPlaceholderText("e.g. P, R, F, U+2605")
+        self.type_icon_edit.setPlaceholderText("P, R, F, U+2605")
         self.type_icon_edit.textChanged.connect(self._emit_changed)
         id_form.addRow("Type icon", self.type_icon_edit)
 
@@ -318,27 +383,26 @@ class BuildingEditorWidget(QWidget):
         id_form.addRow("Building time", self.build_time_spin)
 
         self.desc_edit = QLineEdit()
-        self.desc_edit.setPlaceholderText("Optional Database description")
+        self.desc_edit.setToolTip("Optional Database description.")
         self.desc_edit.textChanged.connect(self._emit_changed)
         id_form.addRow("Description", self.desc_edit)
 
         factions_widget = QWidget()
-        factions_layout = QVBoxLayout(factions_widget)
+        factions_layout = QGridLayout(factions_widget)
         factions_layout.setContentsMargins(0, 0, 0, 0)
+        factions_layout.setHorizontalSpacing(10)
+        factions_layout.setVerticalSpacing(2)
         self.faction_checks: dict[int, QCheckBox] = {}
-        row1 = QHBoxLayout()
-        row2 = QHBoxLayout()
         for idx, (fid, fname) in enumerate(FACTIONS):
-            cb = QCheckBox(f"{fid} {fname}")
+            cb = QCheckBox(fname)
+            cb.setToolTip(f"Owner {fid}")
             cb.toggled.connect(self._emit_changed)
             self.faction_checks[fid] = cb
-            (row1 if idx < 4 else row2).addWidget(cb)
-        factions_layout.addLayout(row1)
-        factions_layout.addLayout(row2)
+            factions_layout.addWidget(cb, idx // 2, idx % 2)
         id_form.addRow("Factions", factions_widget)
         root.addWidget(id_box)
 
-        # 3. Stats
+        # Stats
         stats_box = QGroupBox("Stats")
         stats_form = QFormLayout(stats_box)
         self.energy_spin = QSpinBox()
@@ -367,85 +431,8 @@ class BuildingEditorWidget(QWidget):
         stats_form.addRow("Radar radius", self.radar_spin)
         root.addWidget(stats_box)
 
-        # 4. Mounted Flaks / Turrets (sbact_*)
-        flak_box = QGroupBox("Mounted Flaks / Turrets (sbact_*)")
-        flak_layout = QVBoxLayout(flak_box)
-
-        self.flak_list = QListWidget()
-        self.flak_list.setMaximumHeight(110)
-        self.flak_list.currentRowChanged.connect(self._on_flak_selected)
-        flak_layout.addWidget(self.flak_list)
-
-        flak_btns = QHBoxLayout()
-        self.add_flak_btn = QPushButton("Add flak")
-        self.add_flak_btn.clicked.connect(self._add_flak)
-        flak_btns.addWidget(self.add_flak_btn)
-        self.dup_flak_btn = QPushButton("Duplicate")
-        self.dup_flak_btn.clicked.connect(self._duplicate_flak)
-        flak_btns.addWidget(self.dup_flak_btn)
-        self.rem_flak_btn = QPushButton("Remove")
-        self.rem_flak_btn.clicked.connect(self._remove_flak)
-        flak_btns.addWidget(self.rem_flak_btn)
-        flak_layout.addLayout(flak_btns)
-
-        self.place_flak_btn = QPushButton("Place selected flak in 3D viewport")
-        self.place_flak_btn.setCheckable(True)
-        self.place_flak_btn.setToolTip("When active, click on the building in the 3D viewport to place the selected flak.")
-        self.place_flak_btn.toggled.connect(self.flakPlacementToggled)
-        flak_layout.addWidget(self.place_flak_btn)
-
-        arc_row = QHBoxLayout()
-        self.show_arc_check = QCheckBox("Show attack arc (gun_*_angle)")
-        self.show_arc_check.setChecked(True)
-        self.show_arc_check.toggled.connect(self.attackArcToggled)
-        arc_row.addWidget(self.show_arc_check)
-        arc_row.addWidget(QLabel("Step"))
-        self.gizmo_step = QDoubleSpinBox()
-        self.gizmo_step.setRange(1.0, 200.0)
-        self.gizmo_step.setValue(10.0)
-        self.gizmo_step.setSingleStep(5.0)
-        arc_row.addWidget(self.gizmo_step)
-        flak_layout.addLayout(arc_row)
-
-        self.flak_gizmo = ModelSpaceGizmo()
-        self.flak_gizmo.setMinimumSize(180, 180)
-        self.flak_gizmo.setMaximumHeight(200)
-        self.flak_gizmo.directionTriggered.connect(self._nudge_selected_flak)
-        flak_layout.addWidget(self.flak_gizmo)
-
-        flak_form = QFormLayout()
-        self.flak_vehicle_combo = QComboBox()
-        self.flak_vehicle_combo.currentIndexChanged.connect(self._flak_fields_changed)
-        flak_form.addRow("Turret vehicle", self.flak_vehicle_combo)
-
-        pos_row = QHBoxLayout()
-        self.flak_pos = [self._coord_spin(-2000.0, 2000.0, 10.0) for _ in range(3)]
-        for axis, spin in zip(("X", "Y", "Z"), self.flak_pos):
-            pos_row.addWidget(QLabel(axis))
-            pos_row.addWidget(spin)
-            spin.valueChanged.connect(self._flak_fields_changed)
-        flak_form.addRow("Position (Y neg=up)", pos_row)
-
-        dir_row = QHBoxLayout()
-        self.flak_dir = [self._coord_spin(-10.0, 10.0, 0.25) for _ in range(3)]
-        for axis, spin in zip(("X", "Y", "Z"), self.flak_dir):
-            dir_row.addWidget(QLabel(axis))
-            dir_row.addWidget(spin)
-            spin.valueChanged.connect(self._flak_fields_changed)
-        flak_form.addRow("Facing dir", dir_row)
-
-        quick_dir = QHBoxLayout()
-        for label, vec in (("N (0,0,1)", (0, 0, 1)), ("E (1,0,0)", (1, 0, 0)),
-                           ("S (0,0,-1)", (0, 0, -1)), ("W (-1,0,0)", (-1, 0, 0))):
-            btn = QPushButton(label)
-            btn.clicked.connect(lambda _c=False, v=vec: self._set_flak_dir(v))
-            quick_dir.addWidget(btn)
-        flak_form.addRow("Quick facing", quick_dir)
-        flak_layout.addLayout(flak_form)
-        root.addWidget(flak_box)
-
-        # 5. Appearance (tint & particle_fx_*)
-        app_box = QGroupBox("Appearance (tint & particle_fx_*)")
+        # Appearance (tint & particle_fx_*)
+        app_box = QGroupBox("Appearance")
         app_form = QFormLayout(app_box)
         tint_row = QHBoxLayout()
         self.tint_spins = []
@@ -457,20 +444,20 @@ class BuildingEditorWidget(QWidget):
             self.tint_spins.append(sp)
             tint_row.addWidget(QLabel(ch))
             tint_row.addWidget(sp)
-        self.tint_pick_btn = QPushButton("Color…")
+        self.tint_pick_btn = QPushButton("Color")
         self.tint_pick_btn.clicked.connect(self._pick_tint)
         tint_row.addWidget(self.tint_pick_btn)
-        app_form.addRow("Tint RGBA", tint_row)
+        app_form.addRow("Tint", tint_row)
 
         self.pfx_edit = QPlainTextEdit()
         self.pfx_edit.setMaximumHeight(90)
-        self.pfx_edit.setPlaceholderText("One particle_fx_<key> = <value> per line (optional)")
+        self.pfx_edit.setPlaceholderText("particle_fx_<key> = <value>")
         self.pfx_edit.textChanged.connect(self._emit_changed)
         app_form.addRow("particle_fx_*", self.pfx_edit)
         root.addWidget(app_box)
 
-        # 6. Briefing
-        brief_box = QGroupBox("Briefing Preview")
+        # Briefing
+        brief_box = QGroupBox("Briefing")
         brief_form = QFormLayout(brief_box)
         self.brief_size_spin = QDoubleSpinBox()
         self.brief_size_spin.setRange(0.0, 10000.0)
@@ -487,8 +474,8 @@ class BuildingEditorWidget(QWidget):
         brief_form.addRow("briefing_xyz", bxyz_row)
         root.addWidget(brief_box)
 
-        # 7. Sounds & Construction Effects
-        snd_box = QGroupBox("Sounds & Construction Effects")
+        # Sounds & construction effects
+        snd_box = QGroupBox("Sounds & genesis")
         snd_form = QFormLayout(snd_box)
         self.snd_norm_sample = QLineEdit()
         self.snd_norm_sample.setPlaceholderText("e.g. sounds/power.wav")
@@ -578,6 +565,8 @@ class BuildingEditorWidget(QWidget):
         sp.setRange(lo, hi)
         sp.setDecimals(2)
         sp.setSingleStep(step)
+        # Three per row: let them shrink so the row label stays readable in a narrow panel.
+        sp.setMinimumWidth(56)
         return sp
 
     def set_game_data_dir(self, path: Path | None) -> None:
@@ -621,12 +610,12 @@ class BuildingEditorWidget(QWidget):
             self.setEnabled(enabled)
             if not enabled:
                 self.title_label.setText("No building selected")
-                self.source_label.setText("")
+                self.title_label.setToolTip("")
                 self.flak_list.clear()
                 return
             rec = self._record
-            self.title_label.setText(f"Building {rec.id} · {rec.display_name}")
-            self.source_label.setText(f"Script: {rec.source or '(unsaved)'}")
+            self.title_label.setText(f"{rec.id} · {rec.display_name}")
+            self.title_label.setToolTip(f"Script: {rec.source or 'unsaved'}")
             self.id_spin.setValue(rec.id)
             self.name_edit.setText(rec.display_name)
             idx = self.model_combo.findText(rec.model, Qt.MatchFlag.MatchFixedString)
@@ -675,7 +664,9 @@ class BuildingEditorWidget(QWidget):
             return None
         rec = deepcopy(self._record)
         rec.id = self.id_spin.value()
-        rec.name = self.name_edit.text().strip()
+        # The field shows the display name (spaces); the script keeps underscores.
+        text = self.name_edit.text().strip()
+        rec.name = self._record.name if text == self._record.display_name else text.replace(" ", "_")
         rec.model = self.model_combo.currentText().strip() or "building"
         sec_data = self.sec_type_combo.currentData()
         rec.sec_type = int(sec_data) if sec_data is not None else 0
@@ -854,7 +845,7 @@ class BuildingEditorWidget(QWidget):
         self._rebuild_flak_list(select_row=len(self._record.guns) - 1)
         self._emit_changed()
 
-    def _remove_flak(self) -> None:
+    def remove_selected_flak(self) -> None:
         if self._record is None:
             return
         row = self.flak_list.currentRow()

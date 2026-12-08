@@ -3085,7 +3085,7 @@ class CollisionEditorTests(unittest.TestCase):
             ["Collision Spheres", "Collision Shape", "Ground Alignment",
              "Fire Points", "Gun Points", "Cockpit View",
              "Briefing Model Settings", "Visuals && FX", "Wireframe Generator",
-             "Icon Selector", "Fire Area"])
+             "Icon Selector", "Fire Area", "Genesis"])
         self.assertIs(
             window.ground_alignment_box.parentWidget(), window.ground_tab)
         self.assertIs(window.spheres_box.parentWidget(), window.collision_tab)
@@ -3136,7 +3136,7 @@ class CollisionEditorTests(unittest.TestCase):
                          ["Collision Spheres", "Collision Shape", "Ground Alignment",
              "Fire Points", "Gun Points", "Cockpit View",
              "Briefing Model Settings", "Visuals && FX", "Wireframe Generator",
-             "Icon Selector", "Fire Area"])
+             "Icon Selector", "Fire Area", "Genesis"])
         self.assertGreaterEqual(strip.row_count(), 2)
         strip.buttons()[window.ground_tab_index].click()
         self.assertEqual(
@@ -4010,6 +4010,46 @@ class CollisionEditorTests(unittest.TestCase):
         self.assertNotIn("gun_side_angle = 2550", updated)
         self.assertIn("-    gun_side_angle = 2550", preview)
         self.assertIn("+    gun_side_angle = 500", preview)
+
+    def test_unit_gun_flags_stay_on_their_own_mount(self):
+        text = (
+            "new_vehicle 80\n"
+            "    model = plane\n"
+            "    name = Zeppelin\n"
+            "    unit_num_guns = 2\n"
+            "    unit_act_gun = 0\n"
+            "    unit_gun_pos_xyz = 0|-45|25\n"
+            "    unit_gun_type = 106\n"
+            "    unit_gun_protect = 1\n"
+            "    unit_gun_show_ui = 1\n"
+            "    unit_act_gun = 1\n"
+            "    unit_gun_pos_xyz = 0|45|-52\n"
+            "    unit_gun_type = 107\n"
+            "    unit_gun_no_switch = maybe\n"
+            "end\n"
+        )
+        block = find_script_blocks(text)[0]
+        _enabled, points, default_icon = import_gun_points_block(text, block)
+        self.assertEqual(
+            [(p.protect, p.no_switch, p.show_ui) for p in points],
+            [(True, False, True), (False, False, False)])
+
+        points[1].no_switch = True
+        project = CollisionProject(
+            name="Zeppelin", source_model="VP_ZEPP.sklt",
+            target_category=VEHICLE, gun_points_enabled=True,
+            gun_points=points, unit_gun_default_icon=default_icon)
+        updated, _preview, _name = plan_script_update(
+            text, "new_vehicle", 80, project, replace_all_managed=True)
+
+        first, second = updated.split("unit_act_gun = 1", 1)
+        self.assertIn("unit_gun_protect = 1", first)
+        self.assertIn("unit_gun_show_ui = 1", first)
+        self.assertNotIn("unit_gun_no_switch", first)
+        self.assertIn("unit_gun_no_switch = 1", second)
+        self.assertNotIn("unit_gun_protect", second)
+        self.assertNotIn("unit_gun_show_ui", second)
+        self.assertNotIn("maybe", updated)
 
     def test_136_export_round_trip_preserves_unmanaged_data_and_updates_all_workspaces(self):
         text = (

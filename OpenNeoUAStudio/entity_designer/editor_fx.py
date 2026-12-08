@@ -256,6 +256,8 @@ class _FxPreviewMixin:
         self._prepare_collision_tracer(top_values)
         self._fx_catalog = self._build_fx_catalog(text, objects)
         self._sync_wireframe_current(text, block)
+        # A new definition (or the same one after a save) may change its Genesis.
+        self.genesis_panel.refresh()
         if not keep_view:
             self._fx_changed_assets.clear()
         if not keep_view or self._fx_source_from_catalog:

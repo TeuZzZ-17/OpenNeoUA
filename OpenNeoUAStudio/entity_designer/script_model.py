@@ -13,6 +13,7 @@ import sys
 
 
 from studio.formats.script_numbers import format_number as _number
+from studio.formats.script_numbers import parse_bool as _parse_bool
 
 from entity_designer.fire_area import (
     FIRE_AREA_KEYS,
@@ -235,6 +236,7 @@ _PARAM_RE = re.compile(
     r"robo_gun_type|robo_gun_name|"
     r"unit_num_guns|unit_act_gun|unit_gun_pos_xyz|unit_gun_dir_xyz|"
     r"unit_gun_type|unit_gun_name|unit_gun_icon|"
+    r"unit_gun_protect|unit_gun_no_switch|unit_gun_show_ui|"
     r"coll_num|coll_act|"
     r"coll_xyz|coll_radius)\s*=\s*(?P<value>[^;#\r\n]+)",
     re.IGNORECASE,
@@ -516,6 +518,10 @@ class GunPoint:
     name: str = ""
     icon: str = ""
     loaded_position: tuple[float, float, float] | None = field(default=None, compare=False)
+    # Per-mount unit_gun_protect / unit_gun_no_switch / unit_gun_show_ui.
+    protect: bool = False
+    no_switch: bool = False
+    show_ui: bool = False
 
     @property
     def position(self) -> tuple[float, float, float]:
@@ -530,6 +536,7 @@ class GunPoint:
             self.scheme, self.x, self.y, self.z,
             self.dir_x, self.dir_y, self.dir_z,
             self.gun_type, self.name, self.icon, self.loaded_position,
+            self.protect, self.no_switch, self.show_ui,
         )
 
 
@@ -676,6 +683,7 @@ class CollisionProject:
                 point.scheme, point.x, point.y, point.z,
                 point.dir_x, point.dir_y, point.dir_z, point.gun_type,
                 point.name, point.icon, point.loaded_position,
+                point.protect, point.no_switch, point.show_ui,
             ) for point in self.gun_points),
             tuple((
                 vehicle_id, limits.enabled, limits.side, limits.up,
@@ -1513,6 +1521,7 @@ _GUN_POINT_KEYS = {
     "unit_num_guns", "unit_act_gun",
     "unit_gun_pos_xyz", "unit_gun_dir_xyz",
     "unit_gun_type", "unit_gun_name", "unit_gun_icon",
+    "unit_gun_protect", "unit_gun_no_switch", "unit_gun_show_ui",
 }
 
 
@@ -1776,8 +1785,19 @@ def _import_vehicle_gun_points_block(
             point.name = raw.strip().strip('"')
         elif leaf == "gun_icon" and scheme == "unit":
             point.icon = raw.strip().strip('"')
+        elif leaf in _GUN_FLAG_ATTRS and scheme == "unit":
+            # Engine StrGetBool: invalid text = off.
+            setattr(point, _GUN_FLAG_ATTRS[leaf],
+                    bool(_parse_bool(raw.split(";")[0].strip() or "0")))
 
     return enabled, families["robo"] + families["unit"], unit_default_icon
+
+
+_GUN_FLAG_ATTRS = {
+    "gun_protect": "protect",
+    "gun_no_switch": "no_switch",
+    "gun_show_ui": "show_ui",
+}
 
 
 _TURRET_LIMIT_KEYS = {
@@ -1936,6 +1956,11 @@ def _vehicle_gun_data_lines(project: CollisionProject) -> list[str]:
                 lines.append(f"{scheme}_gun_name = {point.name}")
             if scheme == "unit" and point.icon:
                 lines.append(f"unit_gun_icon = {point.icon}")
+            if scheme == "unit":
+                lines.extend(
+                    f"unit_{leaf} = 1"
+                    for leaf, attr in _GUN_FLAG_ATTRS.items()
+                    if getattr(point, attr))
     return lines
 
 

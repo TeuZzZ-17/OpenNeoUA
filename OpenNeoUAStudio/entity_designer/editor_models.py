@@ -414,6 +414,7 @@ class _ModelBrowserMixin:
         self._sync_animation_controls()
         self._sync_gizmo_camera()
         self._update_reset_view_controls()
+        self.genesis_panel.refresh()
 
     def _script_model_state_vps(self, text, block, reference) -> dict[str, int]:
         """State -> VP of every extra model state the unit defines and can show."""

@@ -162,6 +162,7 @@ class _TabBaselineMixin:
                 authored_number(point.dir_x), authored_number(point.dir_y),
                 authored_number(point.dir_z), int(point.gun_type),
                 point.name, point.icon,
+                point.protect, point.no_switch, point.show_ui,
             ) for point in authored_points)
             default_icon = (
                 project.unit_gun_default_icon
@@ -411,6 +412,7 @@ class _TabBaselineMixin:
                     point.scheme, point.x, point.y, point.z,
                     point.dir_x, point.dir_y, point.dir_z,
                     point.gun_type, point.name, point.icon,
+                    point.protect, point.no_switch, point.show_ui,
                 ) for point in project.gun_points),
                 tuple((
                     vehicle_id, limits.enabled, limits.side, limits.up,

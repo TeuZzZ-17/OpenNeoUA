@@ -615,7 +615,7 @@ class FxPreviewViewportMixin:
                 helper.load_family(family, None)
                 helper._fx_base_faces = [
                     (face, [tuple(vertex) for vertex in face.vertices])
-                    for face in helper._faces]
+                    for face in helper._faces if face.billboard_center is None]
                 helper._fx_flat = str(family.base_path).casefold().endswith(".3ds")
                 helper._fx_source_path = family.base_path
             self._fx_external_cache[path] = helper
@@ -649,7 +649,11 @@ class FxPreviewViewportMixin:
             shared._fx_flat = False
             shared._fx_base_faces = []
             shared._fx_owner_faces = {}
+            # Billboards are the model viewer's own particle burst: the
+            # preview simulates the emitters itself (_draw_fx_particles).
             for face in shared._faces:
+                if face.billboard_center is not None:
+                    continue
                 shared._fx_owner_faces.setdefault(face.owner, []).append(
                     (face, [tuple(vertex) for vertex in face.vertices]))
             self._fx_external_cache[key] = shared

@@ -47,7 +47,7 @@ from entity_designer.script_model import (
     TYPE_LABELS,
 )
 from entity_designer.sphere_generator import ACCURACY_PRESETS, UNIT_COLL_MAX_COUNT
-from entity_designer.viewport import CollisionMoveGizmo
+from studio.rendering.gizmo import AxisMoveGizmo
 from entity_designer.widgets import _type_button_stylesheet, CompactScaleSpinBox, GeometryPartSelectionWidget
 from studio.rendering.asset_viewport import VIEW_PRESETS
 from studio.ui.shell import compat_color, MIXED, OPENNEOUA as COMPAT_OPENNEOUA, RISKY, VANILLA
@@ -495,6 +495,14 @@ class _EditorLayoutMixin:
         self.fire_area_tab = self._build_fire_area_tab()
         self.fire_area_tab_index = self.properties_tabs.addTab(
             self.fire_area_tab, "Fire Area")
+        # Genesis: the plasma the vehicle has now, or a new one generated from its normal model.
+        from entity_designer.genesis_panel import (
+            TAB_TITLE as GENESIS_TAB_TITLE, GenesisPanel)
+        self.genesis_panel = GenesisPanel(self)
+        self.genesis_tab_index = self.properties_tabs.addTab(
+            self.genesis_panel, GENESIS_TAB_TITLE)
+        self.renderer_badge.add_viewport(self.genesis_panel.preview)
+        self.viewport_layout.addWidget(self.genesis_panel.preview, 0, 0)
         self.properties_tabs.currentChanged.connect(
             self._properties_tab_changed)
         self.properties_tabs.setMinimumHeight(0)
@@ -544,6 +552,9 @@ class _EditorLayoutMixin:
                 COMPAT_OPENNEOUA, "ai_fire_trigger_* of a weapon are read "
                 "only by OpenNeoUA, and only by the AI: they decide where "
                 "it opens fire. Vanilla ignores them."),
+            self.genesis_panel: (
+                COMPAT_OPENNEOUA, "base_genesis is read only by OpenNeoUA; the vanilla "
+                "engine keeps the vp_genesis model of the set."),
             self.icon_tab: (
                 MIXED, "type_icon is vanilla. New symbols are one byte in "
                 "TYPE_NS.FON, as vanilla reads them. Plain ASCII symbols work "
@@ -1468,7 +1479,7 @@ class _EditorLayoutMixin:
         transform_layout = QVBoxLayout(transform_box)
         transform_layout.setContentsMargins(6, 5, 6, 5)
         transform_layout.setSpacing(4)
-        self.gizmo = CollisionMoveGizmo()
+        self.gizmo = AxisMoveGizmo()
         self.gizmo.setMinimumSize(300, 150)
         self.gizmo.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)

@@ -6,7 +6,7 @@ from dataclasses import replace
 import math
 
 from PySide6.QtCore import QEvent, QRectF, QPointF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QPainter, QPalette, QPen, QPolygonF
 from PySide6.QtWidgets import QApplication, QToolTip
 
 from entity_designer.script_model import turret_limit_grid
@@ -14,7 +14,9 @@ from map_editor.render.gpu_viewport import GpuMapViewport, available
 from map_editor.render.sector_mesh import SectorMesh
 from map_editor.core.ldf_model import DEFAULT_HGT, LdfDocument
 from studio.rendering.asset_viewport import PickShape, resolve_pick_shape
+from studio.rendering.axis_handles import axis_drag_amount, axis_handle_at, axis_handles, draw_axis_handles
 from studio.ui.cursor_themes import studio_cursor
+from studio.ui.style import theme_accent_color
 from studio.rendering.indexed import retail_source_face_front_facing
 
 
@@ -115,9 +117,13 @@ class SectorViewport(GpuMapViewport):
         self.flak_limits = None
         self.flak_show_arc = True
         self.flak_kinds = []
+        # Buildings tab: the mouse edits only turrets and the camera, never sector cells.
+        self.building_mode = False
         self._dragging_flak = None
         self._drag_flak_start = None
         self._drag_flak_origin = None
+        self._drag_flak_axis = None
+        self._flak_axis_hover = None
         self.setAcceptDrops(True)
         self.setMouseTracking(True)
         self.contextRequested.connect(self._request_context)
@@ -397,6 +403,8 @@ class SectorViewport(GpuMapViewport):
             painter.drawPolygon(head)
 
     def _request_context(self, point, global_point):
+        if self.building_mode:
+            return
         cell = self.pick_subcell(point)
         if cell is not None:
             self.cellContextRequested.emit(cell, global_point)
@@ -472,11 +480,47 @@ class SectorViewport(GpuMapViewport):
             px, py, pz = gun.pos
             sp = QPointF(*self.camera.world_to_screen((600.0 + px, py, -600.0 + pz))[0])
             dist = (sp - point).manhattanLength()
-            if dist <= 18.0 and (best is None or dist < best[0]):
+            if dist <= 22.0 and (best is None or dist < best[0]):
                 best = (dist, idx)
         return best[1] if best is not None else -1
 
+    _FLAK_AXES = {"X": (1.0, 0.0, 0.0), "Y": (0.0, 1.0, 0.0), "Z": (0.0, 0.0, 1.0)}
+
+    def _flak_axis_vectors(self, pos):
+        """Screen pixels covered by one unit along each axis at a turret position."""
+        world = (600.0 + pos[0], pos[1], -600.0 + pos[2])
+        center = QPointF(*self.camera.world_to_screen(world)[0])
+        vectors = {}
+        for axis, unit in self._FLAK_AXES.items():
+            tip = QPointF(*self.camera.world_to_screen(tuple(w + u * 100.0 for w, u in zip(world, unit)))[0])
+            vectors[axis] = ((tip.x() - center.x()) / 100.0, (tip.y() - center.y()) / 100.0)
+        return center, vectors
+
+    def _flak_axis_handles(self):
+        """Model Editor style X/Y/Z arrows on the selected turret (Buildings tab only)."""
+        if (not self.building_mode or self.flak_placement_mode
+                or not 0 <= self.selected_flak < len(self.flak_mounts)):
+            return {}
+        center, vectors = self._flak_axis_vectors(self.flak_mounts[self.selected_flak].pos)
+        return axis_handles(center, vectors)
+
+    def _end_flak_drag(self):
+        self._dragging_flak = self._drag_flak_start = self._drag_flak_origin = self._drag_flak_axis = None
+        self.setCursor(studio_cursor("point"))
+        self.update()
+
     def mousePressEvent(self, event):
+        if self.building_mode and event.button() == Qt.MouseButton.LeftButton:
+            axis = axis_handle_at(event.position(), self._flak_axis_handles())
+            if axis is not None:
+                self.setFocus(Qt.FocusReason.MouseFocusReason)
+                self._dragging_flak = self.selected_flak
+                self._drag_flak_axis = axis
+                self._drag_flak_start = event.position()
+                self._drag_flak_origin = tuple(self.flak_mounts[self.selected_flak].pos)
+                self.setCursor(studio_cursor("closed"))
+                event.accept()
+                return
         if self.flak_mounts and event.button() == Qt.MouseButton.LeftButton and not self.model_preview:
             hit_idx = self._hit_flak(event.position())
             if hit_idx >= 0 and not self.flak_placement_mode:
@@ -500,6 +544,10 @@ class SectorViewport(GpuMapViewport):
                 self.flakPositionPicked.emit(round(wx - 600.0, 1), round(wy, 1), round(wz + 600.0, 1))
             event.accept()
             return
+        if self.building_mode and event.button() == Qt.MouseButton.LeftButton:
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
+            event.accept()
+            return
         if self.rotation_choices is not None:
             quarter = self._rotation_at(event.position()) if event.button() == Qt.MouseButton.LeftButton else None
             if quarter is None:
@@ -521,7 +569,12 @@ class SectorViewport(GpuMapViewport):
     def mouseMoveEvent(self, event):
         if self._dragging_flak is not None and 0 <= self._dragging_flak < len(self.flak_mounts):
             ox, oy, oz = self._drag_flak_origin
-            if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            if self._drag_flak_axis is not None:
+                _center, vectors = self._flak_axis_vectors(self._drag_flak_origin)
+                moved = axis_drag_amount(self._drag_flak_start, event.position(), vectors[self._drag_flak_axis])
+                unit = self._FLAK_AXES[self._drag_flak_axis]
+                self.flakPositionPicked.emit(*(round(o + u * moved, 1) for o, u in zip(self._drag_flak_origin, unit)))
+            elif event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
                 dy = (event.position().y() - self._drag_flak_start.y()) * 2.0
                 self.flakPositionPicked.emit(round(ox, 1), round(oy + dy, 1), round(oz, 1))
             else:
@@ -530,6 +583,17 @@ class SectorViewport(GpuMapViewport):
                     wx, wy, wz = hit
                     self.flakPositionPicked.emit(round(wx - 600.0, 1), round(oy, 1), round(wz + 600.0, 1))
             event.accept()
+            return
+        if self.building_mode:
+            if self._drag_button is None:
+                hover = axis_handle_at(event.position(), self._flak_axis_handles())
+                if hover != self._flak_axis_hover:
+                    self._flak_axis_hover = hover
+                    self.update()
+                over = hover is not None or self._hit_flak(event.position()) >= 0
+                self.setCursor(studio_cursor("place" if self.flak_placement_mode else "open" if over else "point"))
+            else:
+                super().mouseMoveEvent(event)
             return
         if self.rotation_choices is not None:
             hover = self._rotation_at(event.position())
@@ -568,10 +632,10 @@ class SectorViewport(GpuMapViewport):
 
     def mouseReleaseEvent(self, event):
         if self._dragging_flak is not None and event.button() == Qt.MouseButton.LeftButton:
-            self._dragging_flak = None
-            self._drag_flak_start = None
-            self._drag_flak_origin = None
-            self.setCursor(studio_cursor("point"))
+            self._end_flak_drag()
+            event.accept()
+            return
+        if self.building_mode and event.button() == Qt.MouseButton.LeftButton:
             event.accept()
             return
         if event.button() == Qt.MouseButton.LeftButton and not self.model_preview:
@@ -600,7 +664,7 @@ class SectorViewport(GpuMapViewport):
         self.setCursor(studio_cursor("point"))
 
     def mouseDoubleClickEvent(self, event):
-        if self.rotation_choices is not None:
+        if self.rotation_choices is not None or (self.building_mode and event.button() == Qt.MouseButton.LeftButton):
             event.accept()
             return
         if event.button() == Qt.MouseButton.LeftButton and not self.model_preview:
@@ -654,9 +718,16 @@ class SectorViewport(GpuMapViewport):
                 self.flakNudged.emit(0.0, step, 0.0)
                 event.accept()
                 return
-        if event.key() == Qt.Key.Key_Escape:
+        if event.key() == Qt.Key.Key_Escape and self._dragging_flak is not None:
+            self.flakPositionPicked.emit(*self._drag_flak_origin)  # cancel: back where the drag began
+            self._end_flak_drag()
+            event.accept()
+        elif event.key() == Qt.Key.Key_Escape:
             self.cancel_gesture()
             self.operationCancelled.emit()
+            event.accept()
+        elif self.building_mode and event.key() in (Qt.Key.Key_W, Qt.Key.Key_A, Qt.Key.Key_S, Qt.Key.Key_D,
+                                                    Qt.Key.Key_Return, Qt.Key.Key_Enter):
             event.accept()
         elif event.key() in (Qt.Key.Key_W, Qt.Key.Key_A, Qt.Key.Key_S, Qt.Key.Key_D):
             self.navigationRequested.emit(event.key(), event.modifiers())
@@ -677,6 +748,10 @@ class SectorViewport(GpuMapViewport):
         self.flak_show_arc = bool(show_arc)
         self.update()
 
+    def set_building_mode(self, active):
+        self.building_mode = bool(active)
+        self.cancel_gesture()
+
     def set_flak_placement_mode(self, active):
         self.flak_placement_mode = bool(active)
         if self.flak_placement_mode:
@@ -688,8 +763,8 @@ class SectorViewport(GpuMapViewport):
     def _draw_flak_attack_arc(self, painter):
         if not self.flak_show_arc or self.flak_limits is None:
             return
-        origin, direction, side, up, down = self.flak_limits
-        curves = turret_limit_grid(origin, direction, side, up, down, 160.0)
+        origin, direction, side, up, down, radius = self.flak_limits
+        curves = turret_limit_grid(origin, direction, side, up, down, radius)
         if not curves:
             return
         ox, oy, oz = 600.0, 0.0, -600.0
@@ -703,11 +778,15 @@ class SectorViewport(GpuMapViewport):
                 for a, b in zip(screen_pts, screen_pts[1:]):
                     painter.drawLine(a, b)
 
-        guide_pen = QPen(QColor(180, 215, 235, 130), 1.1, Qt.PenStyle.DashLine)
-        draw_groups(curves.get("meridians", ()), guide_pen)
-        draw_groups(curves.get("side", ()), QPen(QColor(255, 195, 70, 220), 2.0))
-        draw_groups(curves.get("up", ()), QPen(QColor(95, 225, 145, 210), 1.8))
-        draw_groups(curves.get("down", ()), QPen(QColor(255, 115, 95, 210), 1.8))
+        guide = QColor(self.palette().color(QPalette.ColorRole.Mid))
+        guide.setAlpha(110)
+        side = theme_accent_color()
+        side.setAlpha(200)
+        draw_groups(curves.get("meridians", ()), QPen(guide, 1.0, Qt.PenStyle.DotLine))
+        draw_groups(curves.get("side", ()), QPen(side, 1.6))
+        # Up and down limits keep the axis meaning used by every Studio gizmo (Y green, below red).
+        draw_groups(curves.get("up", ()), QPen(QColor(78, 205, 102, 190), 1.4))
+        draw_groups(curves.get("down", ()), QPen(QColor(235, 82, 82, 190), 1.4))
 
     def _draw_flak_mounts(self, painter):
         self._draw_flak_attack_arc(painter)
@@ -724,13 +803,17 @@ class SectorViewport(GpuMapViewport):
             p_tip = QPointF(*self.camera.world_to_screen(world_tip)[0])
             selected = idx == self.selected_flak
             kind = self.flak_kinds[idx] if idx < len(self.flak_kinds) else "gun"
-            color = QColor(255, 185, 55, 245) if selected else QColor(80, 220, 255, 225)
-            painter.setPen(QPen(QColor(color.red(), color.green(), color.blue(), 120), 1, Qt.PenStyle.DashLine))
+            color = theme_accent_color() if selected else QColor(self.palette().color(QPalette.ColorRole.Highlight))
+            stem = QColor(color)
+            stem.setAlpha(120)
+            painter.setPen(QPen(stem, 1, Qt.PenStyle.DashLine))
             painter.drawLine(p_base, p_pos)
             painter.setPen(QPen(color, 2.5 if selected else 1.8))
             painter.drawLine(p_pos, p_tip)
-            radius = 9 if selected else 7
-            painter.setBrush(QColor(18, 24, 34, 210))
+            radius = 11 if selected else 8
+            fill = QColor(self.palette().color(QPalette.ColorRole.Base))
+            fill.setAlpha(215)
+            painter.setBrush(fill)
             painter.drawEllipse(p_pos, radius, radius)
             # Crisp type glyph inside node: radar arc or flak crosshair
             if kind == "radar":
@@ -742,6 +825,7 @@ class SectorViewport(GpuMapViewport):
             painter.setPen(color)
             painter.drawText(QRectF(p_pos.x() + 11, p_pos.y() - 10, 48, 18),
                              Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, tag)
+        draw_axis_handles(painter, self._flak_axis_handles(), self._drag_flak_axis or self._flak_axis_hover)
 
     def draw_interaction_overlay(self, painter):
         window = self.window()
@@ -750,6 +834,9 @@ class SectorViewport(GpuMapViewport):
         painter.save()
         if self.flak_mounts:
             self._draw_flak_mounts(painter)
+        if self.building_mode:
+            painter.restore()
+            return
         if not self.top_down and hasattr(window, "grid_action") and not window.grid_action.isChecked() and not self.target_cells and self.rotation_choices is None:
             painter.restore()
             return

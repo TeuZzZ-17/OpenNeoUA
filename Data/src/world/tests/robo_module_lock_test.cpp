@@ -59,10 +59,31 @@ int main() {
     queen._roboGuns.resize(1);
     queen._roboGuns[0].gun_obj = &module;
     queen._roboGuns[0].protect = 1;
-    Check(!module.ShouldHideFromTargetUI(), "protective module is shown to the target UI");
+    Check(module.ShouldHideFromTargetUI(), "protect alone keeps the module hidden from the target UI");
+    queen._roboGuns[0].showUi = 1;
+    Check(!module.ShouldHideFromTargetUI(), "unit_gun_show_ui shows the module to the target UI");
+    queen._roboGuns[0].showUi = 0;
     queen._roboGuns[0].protect = 0;
     Check(module.ShouldHideFromTargetUI(), "plain robo gun stays hidden from the target UI");
     queen._roboGuns[0].protect = 1;
+    queen._roboGuns[0].showUi = 1;
+
+    // Vehicle module: hidden by default, shown only with unit_gun_show_ui.
+    {
+        TestActor<NC_STACK_ypaflyer> carrier;
+        TestActor<NC_STACK_ypagun> vehicleModule;
+        vehicleModule._bact_type = BACT_TYPES_GUN;
+        vehicleModule._isUnitGunChild = true;
+        vehicleModule._parent = &carrier;
+        carrier._unitGuns.resize(1);
+        carrier._unitGuns[0].gun_obj = &vehicleModule;
+        carrier._unitGuns[0].protect = 1;
+        Check(vehicleModule.ShouldHideFromTargetUI(), "vehicle module stays hidden without unit_gun_show_ui");
+        carrier._unitGuns[0].showUi = 1;
+        Check(!vehicleModule.ShouldHideFromTargetUI(), "unit_gun_show_ui shows a vehicle module");
+        Check(vehicleModule.ShouldHideFromStrategicUI(), "shown vehicle module stays off the strategic UI");
+        carrier._unitGuns.clear();
+    }
     module._shield = 75;
 
     Live(player, world, BACT_TYPES_FLYER, 1, vec3d(0, -150, 0), 20);

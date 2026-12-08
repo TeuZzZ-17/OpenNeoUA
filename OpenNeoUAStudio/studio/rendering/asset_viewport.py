@@ -20,6 +20,12 @@ from studio.ui.cursor_themes import studio_cursor
 from studio.rendering.indexed import (
     IndexedFamilyAdapter,
 )
+from studio.rendering.axis_handles import (
+    AXIS_HANDLE_COLORS,
+    AXIS_HANDLE_DEAD_ZONE,
+    AXIS_HANDLE_GRAB_RADIUS,
+    AXIS_HANDLE_LENGTH,
+)
 from studio.rendering.geometry import GeometryEditSession
 from studio.rendering.particles import ParticleEmitter
 from studio.rendering.asset_viewport_common import (  # re-exported for existing callers
@@ -593,11 +599,7 @@ class AssetViewport(
 
     # -- in-viewport axis handles ----------------------------------------------
 
-    _GIZMO_LENGTH = 64.0
-    _GIZMO_DEAD_ZONE = 14.0
-    _GIZMO_GRAB_RADIUS = 7.0
-    _GIZMO_COLORS = {
-        "X": QColor(240, 100, 100),
-        "Y": QColor(110, 230, 110),
-        "Z": QColor(110, 160, 250),
-    }
+    _GIZMO_LENGTH = AXIS_HANDLE_LENGTH
+    _GIZMO_DEAD_ZONE = AXIS_HANDLE_DEAD_ZONE
+    _GIZMO_GRAB_RADIUS = AXIS_HANDLE_GRAB_RADIUS
+    _GIZMO_COLORS = AXIS_HANDLE_COLORS

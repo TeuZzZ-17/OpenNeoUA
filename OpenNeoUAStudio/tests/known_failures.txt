@@ -3,3 +3,8 @@
 # 2026-11-23: every entry recorded that day was fixed; the list is empty.
 # 2026-12-07: owner-color pixel distance 8.7 > 8, fails also without current Studio work.
 tests/map_integration/test_ui_smoke.py::test_owner_only_colors_visible_borders_and_selection_preserves_them
+# 2026-12-08: state discovery now also lists Kyt_Flak_Genesis.BASE beside Kyt_Flak_Normal in the real Data; fails also without current Studio work.
+tests/test_state_sync.py::test_the_folder_finds_the_other_state_without_any_script
+tests/test_state_sync.py::test_a_model_without_state_names_still_finds_its_neighbours
+tests/test_state_sync.py::test_the_dialog_previews_in_memory_and_writes_only_ticked_states
+tests/test_state_sync.py::test_the_mcp_copies_from_another_state

@@ -271,14 +271,22 @@ bool NC_STACK_ypabact::ShouldHideFromStrategicUI() const
     return gun && (gun->_gunFlags & NC_STACK_ypagun::GUN_FLAGS_ROBO);
 }
 
-bool NC_STACK_ypabact::IsExposedHostModule() const
+bool NC_STACK_ypabact::IsExposedModule() const
 {
+    if ( _isUnitGunChild && _parent && _parent != this )
+    {
+        for (const World::TRoboGun &unitGun : _parent->_unitGuns)
+            if ( unitGun.gun_obj == this )
+                return unitGun.showUi != 0;
+        return false;
+    }
+
     if ( _bact_type != BACT_TYPES_GUN || !_host_station || !IsRoboGunOf(_host_station) )
         return false;
 
     for (const World::TRoboGun &roboGun : _host_station->GetGuns())
         if ( roboGun.gun_obj == this )
-            return roboGun.protect != 0;
+            return roboGun.showUi != 0;
 
     return false;
 }

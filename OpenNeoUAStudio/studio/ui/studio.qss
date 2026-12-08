@@ -128,6 +128,13 @@ QWidget#wireframeInfoPanel QLabel#mutedValue { color: @Disabled.Text; }
 QWidget#wireframeInfoPanel QLabel#metricValue { color: @Accent; font-size: 16px; font-weight: 600; }
 QLabel[studioRole="warning"] { color: @Accent; }
 
+/* Genesis tab: card of the new Genesis. */
+QFrame#genesisCard { background-color: @Base; border: 1px solid @Mid; border-radius: 6px; }
+QFrame#genesisCard QLabel#genesisCardTitle { color: @WindowText; font-size: 13px; font-weight: 600; }
+QFrame#genesisCard QLabel#genesisCardFile { color: @WindowText; }
+QFrame#genesisCard QLabel#genesisCardMetric { color: @Accent; font-size: 22px; font-weight: 600; }
+QFrame#genesisCard QLabel#genesisCardDetail { color: @Disabled.Text; }
+
 /* Rows of the Asset Dependencies tree that belong to the active model, and the hover of
    the Asset Textures list (the generic grey hover reads as "texture not loaded"). */
 QTreeWidget[studioList="dependency"]::item:selected,

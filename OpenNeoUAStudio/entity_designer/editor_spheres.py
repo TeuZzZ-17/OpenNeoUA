@@ -1234,14 +1234,22 @@ class _SpheresMixin:
         QTimer.singleShot(0, self._fit_cockpit_tab_height)
         briefing_active = self.properties_tabs.currentIndex() == self.briefing_tab_index
         icon_active = self.properties_tabs.currentIndex() == self.icon_tab_index
-        self.renderer_badge.set_viewport(self.briefing_preview if briefing_active else self.viewport)
+        genesis_active = self._genesis_tab_active()
+        self.renderer_badge.set_viewport(
+            self.briefing_preview if briefing_active
+            else self.genesis_panel.preview if genesis_active else self.viewport)
         self.briefing_preview.setVisible(briefing_active)
         self.icon_tab.view.setVisible(icon_active)
-        self.viewport.setVisible(not briefing_active and not icon_active)
+        self.genesis_panel.preview.setVisible(genesis_active)
+        self.viewport.setVisible(not briefing_active and not icon_active and not genesis_active)
         if briefing_active:
             self.briefing_preview.refresh()
         if icon_active:
             self.icon_tab.activate()
+        if genesis_active:
+            self.genesis_panel.activate()
+        else:
+            self.genesis_panel.deactivate()
         cockpit_selected = self._is_cockpit_tab_selected()
         cockpit_active = self._is_cockpit_tab_active()
         shape_tab_active = (
@@ -1276,6 +1284,7 @@ class _SpheresMixin:
         if hasattr(self, "transform_box"):
             self.transform_box.setVisible(
                 not shape_tab_active and not briefing_active and not icon_active
+                and not genesis_active
                 and self.properties_tabs.currentIndex() != self.ground_tab_index
                 and self.properties_tabs.currentIndex() != self.wireframe_tab_index
                 and not self._is_fx_tab_active()

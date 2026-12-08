@@ -1773,6 +1773,11 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         if (TRoboGun *gun = getUnitGun())
             gun->noSwitch = StrGetBool(p2) ? 1 : 0;
     }
+    else if ( !StriCmp(p1, "unit_gun_show_ui") )
+    {
+        if (TRoboGun *gun = getUnitGun())
+            gun->showUi = StrGetBool(p2) ? 1 : 0;
+    }
     else if ( !StriCmp(p1, "robo_dock_x") )
     {
         robo->dock.x = parser.stof(p2, 0);

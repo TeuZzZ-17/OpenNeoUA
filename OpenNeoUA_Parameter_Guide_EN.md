@@ -418,7 +418,8 @@ Universal Unit Guns extend the Host Station gun system so guns and functional mo
 - 🟢 `unit_gun_dir_xyz = 0.0|0.0|1.0` — Mounted gun initial `X|Y|Z` direction component. Format: `x|y|z`. The turret's `gun_side_angle` is centred on this direction: point it away from the hull to keep the turret from swinging into it.
 - 🟢 `unit_gun_type = 95` — Gun/module type ID. A gun mounted on a unit that is still in Genesis is born with it: same Genesis time and scale, on the scaled mount point, turning with the carrier.
 - 🟢 `unit_gun_name = FLAK` — Display/internal name assigned to this mounted gun.
-- 🟢 `unit_gun_protect = 1` — 1 makes this gun/module absorb damage and require destruction before direct damage can reach the parent vehicle. On a Host Station it is also a target of its own: mouse cursor and life bar, weapon lock, Cycle Target and squad attack orders; other Host Station guns stay hidden and count as the station.
+- 🟢 `unit_gun_protect = 1` — 1 makes this gun/module absorb damage and require destruction before direct damage can reach the parent vehicle. It does not make the module visible: use `unit_gun_show_ui`.
+- 🟢 `unit_gun_show_ui = 1` — 1 makes this gun/module a target of its own, on a vehicle or a Host Station: mouse cursor and life bar, weapon lock, Cycle Target and squad attack orders. It stays off the map, radar and squad lists. 0, absent or invalid = hidden, counted as the parent unit.
 - 🟢 `unit_gun_no_switch = 1` — 1 prevents the player from cycling from the parent unit into this gun with F6 (or the next-unit button). 0, absent or invalid = the gun remains reachable as before. Weapons fired by a mounted gun never hit the parent unit or the other guns mounted on it.
 
 ### Appearance (models, VP, 3DS)

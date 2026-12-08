@@ -102,6 +102,18 @@ def test_loose_fx_extension_alias_is_resolved_through_family_loader(tmp_path):
     assert family.texture_refs["FX2.ILBM"].path == atlas
 
 
+def test_generated_fx_atlas_uses_set_hi_alpha_override(tmp_path):
+    """The engine draws the Genesis plasma from HI/ALPHA/FX2.PNG (blue), not the raw atlas."""
+    family, obj = model()
+    (tmp_path / "FX2.ILBM").write_bytes(genesis_reference.synthetic_fx_texture())
+    override = tmp_path / "HI" / "ALPHA" / "FX2.PNG"
+    override.parent.mkdir(parents=True)
+    override.write_bytes(b"png")
+    family.search_roots = [str(tmp_path)]
+    generate_genesis(family, obj)
+    assert family.effect_override_paths["fx2.ilbm"] == override
+
+
 def test_ngon_animation_collision_stays_within_native_name_capacity():
     family, obj = model()
     original = parse_anm_bytes(genesis_reference.TRIANGLE_ANIMATION)
@@ -283,3 +295,46 @@ def test_real_family_genesis_undo_redo_and_export_roundtrip(app):
     finally:
         window._geom_dirty.clear()
         window.close()
+
+
+def _set1_family():
+    archive = Path(__file__).resolve().parents[2] / "Data/Sets/Set1/Objects/Set.BAS"
+    if not archive.exists():
+        pytest.skip("Local game reference is unavailable")
+    from studio.assets.family import load_asset_family
+    return load_asset_family(archive, setbas=archive), archive
+
+
+def test_genesis_export_writes_only_own_files_and_reloads(tmp_path):
+    """A SET model's Genesis is a new BASE plus new .ANM: set resources stay references."""
+    from model_editor.genesis_export import prepare_genesis, write_genesis
+    from studio.assets.family import load_asset_family
+    family, archive = _set1_family()
+    obj = next(o for o in family.all_objects()
+               if o.skeleton is not None and o.base_object.name.casefold() == "vp_simpl")
+    polygons = copy.deepcopy(obj.skeleton.polygons)
+    blocks = list(obj.base_object.ades)
+    draft = prepare_genesis(family, obj, archive)
+    try:
+        # The loaded model is untouched; the plasma uses the set's HI/ALPHA atlas.
+        assert obj.base_object.ades == blocks
+        assert draft.obj.skeleton.polygons == polygons
+        assert "fx2.ilbm" in draft.family.effect_override_paths
+        # The preview draws only Genesis materials, never the normal textures.
+        assert all(group.block.polflags == 0x8a for group in draft.obj.materials
+                   if group.block is not None and group.block.class_id == "area.class")
+        assert not any(group.block.class_id == "amesh.class" for group in draft.obj.materials
+                       if group.block is not None)
+        files = write_genesis(draft, tmp_path / "VP_SIMPL_GENESIS.BASE")
+    finally:
+        draft.close()
+    names = {path.name.casefold() for path in files}
+    assert "vp_simpl_genesis.base" in names
+    # Never a copy of a SET resource: skeleton, GENES3-1.ANM, FX2 and palettes resolve from the set.
+    assert not names & {"genes3-1.anm", "fx2.ilbm", "standard.pal"}
+    assert not any(name.endswith(".sklt") for name in names)
+    assert {path.name.casefold() for path in tmp_path.iterdir()} == names
+    reloaded = load_asset_family(tmp_path / "VP_SIMPL_GENESIS.BASE", setbas=archive)
+    assert reloaded.root_object.skeleton.polygons == polygons
+    assert all(block.polflags == 0x8a for block in reloaded.root_object.base_object.ades
+               if block.class_id == "area.class")

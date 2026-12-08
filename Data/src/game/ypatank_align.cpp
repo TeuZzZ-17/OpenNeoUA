@@ -11,7 +11,9 @@
 #include "game/yparobo.h"
 #include "game/yw_impl.h"
 #include "common/log.h"
+#include "system/gfx.h"
 #include "system/inivals.h"
+#include "system/tform.h"
 #include "game/yw_net.h"
 #include "game/ypatank_parts.h"
 
@@ -718,6 +720,28 @@ void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
             _groundVisualUp = _rotation.AxisY();
         }
         return;
+    }
+
+    // Purely visual 5-raycast suspension: skip for tanks well outside the
+    // camera view or beyond draw distance so physics stays untouched while
+    // saving CPU on large battles.
+    if ( _world )
+    {
+        if ( TF::TForm3D *view = TF::Engine.GetViewPoint() )
+        {
+            const vec3d viewPos = view->CalcSclRot.Transform(_position - view->CalcPos);
+            const float visualMargin = std::max(_radius * 4.0f, 400.0f);
+            if ( (float)viewPos.length() - visualMargin > _world->GetEffectDrawDistance() ||
+                 !GFX::Engine.IsViewSphereVisible(viewPos, visualMargin) )
+            {
+                _groundVisualPoseActive = false;
+                _groundVisualOffsetY = 0.0f;
+                _groundVisualUp = _rotation.AxisY();
+                _groundVisualLastPhysY = _position.y;
+                _groundVisualLastPos = _position;
+                return;
+            }
+        }
     }
 
     const float v5 = getBACT_viewer() ? _viewer_overeof : _overeof;

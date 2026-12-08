@@ -259,6 +259,16 @@ int main() {
     Check(mother.unit_guns.size()==3 && mother.unit_guns[0].noSwitch==1 &&
           mother.unit_guns[1].noSwitch==0 && mother.unit_guns[2].noSwitch==0,
           "unit_gun_no_switch enables on a true value, invalid and absent stay off");
+
+    // unit_gun_show_ui is independent of unit_gun_protect; invalid and absent stay hidden.
+    Check(Parse(w, {"new_vehicle 4", "model = tank", "unit_num_guns = 3",
+                    "unit_act_gun = 0", "unit_gun_show_ui = 1",
+                    "unit_act_gun = 1", "unit_gun_protect = 1", "unit_gun_show_ui = maybe",
+                    "unit_act_gun = 2", "unit_gun_protect = 1", "end"}), "unit_gun_show_ui parses");
+    auto &shown = w._vhclProtos[4];
+    Check(shown.unit_guns.size()==3 && shown.unit_guns[0].showUi==1 && shown.unit_guns[0].protect==0 &&
+          shown.unit_guns[1].showUi==0 && shown.unit_guns[2].showUi==0 && shown.unit_guns[2].protect==1,
+          "unit_gun_show_ui enables on a true value, protect alone does not show the module");
     std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
     return failures ? 1 : 0;
 }

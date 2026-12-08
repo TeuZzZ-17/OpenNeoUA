@@ -714,10 +714,11 @@ NC_STACK_ypabact *ypabact_GetHomingCycleLogicalTarget(NC_STACK_ypabact *target)
         return nullptr;
 
     // Attached Unit Guns/modules belong to their carrying vehicle for manual
-    // target cycling. They remain independent damageable actors everywhere else.
+    // target cycling, unless unit_gun_show_ui makes them targets of their own.
+    // They remain independent damageable actors everywhere else.
     if ( (target->_isUnitGunChild || target->_isDummy) &&
          target->_parent && target->_parent != target )
-        return target->_parent;
+        return target->IsExposedModule() ? target : target->_parent;
 
     // Host Station Robo-Guns have their own GIDs, but presenting those children
     // as separate TAB targets makes one Host Station look like several targets.
@@ -727,8 +728,8 @@ NC_STACK_ypabact *ypabact_GetHomingCycleLogicalTarget(NC_STACK_ypabact *target)
         if ( gun && gun->IsRoboGun() && target->_host_station &&
              target->_host_station != target )
         {
-            // Protective modules are destroyable extensions: own TAB targets.
-            if ( target->IsExposedHostModule() )
+            // Modules with unit_gun_show_ui are own TAB targets.
+            if ( target->IsExposedModule() )
                 return target;
 
             return target->_host_station;

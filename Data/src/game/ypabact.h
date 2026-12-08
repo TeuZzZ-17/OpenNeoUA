@@ -802,10 +802,10 @@ public:
     virtual bool IsHidden() const;
     virtual bool IsHiddenFor(uint8_t owner) const;
     bool ShouldHideFromStrategicUI() const;
-    // Host Station module with unit_gun_protect: a destroyable extension the
-    // player must see and target (cursor, life bar, attack orders, TAB).
-    bool IsExposedHostModule() const;
-    bool ShouldHideFromTargetUI() const { return ShouldHideFromStrategicUI() && !IsExposedHostModule(); }
+    // Vehicle or Host Station module with unit_gun_show_ui: a target of its
+    // own for the player (cursor, life bar, lock, attack orders, TAB).
+    bool IsExposedModule() const;
+    bool ShouldHideFromTargetUI() const { return ShouldHideFromStrategicUI() && !IsExposedModule(); }
 
     // OpenNeoUA Buff invisibility: stealth-until-first-attack.
     // IsInvisibleUnrevealed()  -> true while the unit is still cloaked (no render,

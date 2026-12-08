@@ -5,15 +5,21 @@ from __future__ import annotations
 import math
 import zlib
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
+from PySide6.QtCore import QPoint, QPointF, QRectF
 from PySide6.QtGui import (
     QColor,
     QImage,
     QPainter,
-    QPen,
 )
 
 from studio.assets.family import AssetFamily, FamilyObject
+from studio.rendering.axis_handles import (
+    axis_drag_amount,
+    axis_handle_at,
+    axis_handles,
+    distance_along_segment,
+    draw_axis_handles,
+)
 from studio.rendering.geometry import AXIS_VECTORS, mat_apply
 from studio.rendering.particles import ParticleEmitter
 from studio.rendering.asset_viewport_common import (
@@ -45,8 +51,6 @@ class _AxisHandlesMixin:
         """Axis handles as ``{axis: (center, tip)}`` in widget pixels.
 
         Empty while nothing is selected or another operation owns the mouse.
-        An axis pointing straight at the camera has no usable direction and
-        gets no handle.
         """
 
         session = self._edit_session
@@ -59,46 +63,15 @@ class _AxisHandlesMixin:
             return {}
         world = _apply(session.matrix, pivot, session.position)
         center = self._project(self._camera_vertex(world))
-        handles = {}
-        for axis in "XYZ":
-            dx, dy = self._axis_screen_vector(axis, pivot)
-            length = math.hypot(dx, dy)
-            if length < 1e-6:
-                continue
-            tip = QPointF(
-                center.x() + dx / length * self._GIZMO_LENGTH,
-                center.y() + dy / length * self._GIZMO_LENGTH)
-            handles[axis] = (center, tip)
-        return handles
+        return axis_handles(center, {axis: self._axis_screen_vector(axis, pivot) for axis in "XYZ"},
+                            self._GIZMO_LENGTH)
 
-    @staticmethod
-    def _distance_along_segment(point, start, end) -> tuple[float, float]:
-        """Distance of ``point`` to the segment and how far along it (pixels)."""
-
-        sx, sy = end.x() - start.x(), end.y() - start.y()
-        length = math.hypot(sx, sy)
-        if length < 1e-9:
-            return math.inf, 0.0
-        along = ((point.x() - start.x()) * sx
-                 + (point.y() - start.y()) * sy) / length
-        along_clamped = max(0.0, min(length, along))
-        px = start.x() + sx / length * along_clamped
-        py = start.y() + sy / length * along_clamped
-        return math.hypot(point.x() - px, point.y() - py), along
+    _distance_along_segment = staticmethod(distance_along_segment)
 
     def _gizmo_axis_at(self, position: QPoint) -> str | None:
         """Axis handle under ``position``; the part near the pivot is skipped."""
 
-        best = None
-        point = QPointF(position)
-        for axis, (center, tip) in self._gizmo_handles().items():
-            distance, along = self._distance_along_segment(point, center, tip)
-            if along < self._GIZMO_DEAD_ZONE \
-                    or distance > self._GIZMO_GRAB_RADIUS:
-                continue
-            if best is None or distance < best[0]:
-                best = (distance, axis)
-        return best[1] if best is not None else None
+        return axis_handle_at(position, self._gizmo_handles(), self._GIZMO_DEAD_ZONE, self._GIZMO_GRAB_RADIUS)
 
     def _begin_gizmo_drag(self, axis: str, position: QPoint) -> None:
         """Start the active direct transform locked to one model axis."""
@@ -122,51 +95,17 @@ class _AxisHandlesMixin:
         pivot = session.selection_pivot() if session is not None else None
         if axis is None or pivot is None:
             return None
-        dx, dy = self._axis_screen_vector(axis, pivot)
-        pixels_per_unit = math.hypot(dx, dy)
-        if pixels_per_unit < 1e-6:
-            return (0.0, 0.0, 0.0)
-        moved = ((position.x() - self._modal_start.x()) * dx
-                 + (position.y() - self._modal_start.y()) * dy
-                 ) / (pixels_per_unit * pixels_per_unit)
+        moved = axis_drag_amount(self._modal_start, position, self._axis_screen_vector(axis, pivot))
         unit = AXIS_VECTORS[axis]
         return (unit[0] * moved, unit[1] * moved, unit[2] * moved)
 
     def _draw_gizmo_handles(self, painter: QPainter, target: QRectF) -> None:
-        handles = self._gizmo_handles()
-        if not handles:
-            return
         scale_x = target.width() / max(1, self.width())
         scale_y = target.height() / max(1, self.height())
-
-        def to_target(point: QPointF) -> QPointF:
-            return QPointF(target.left() + point.x() * scale_x,
-                           target.top() + point.y() * scale_y)
-
-        for axis, (center, tip) in handles.items():
-            color = self._GIZMO_COLORS[axis]
-            hovered = axis == self._gizmo_hover_axis
-            start, end = to_target(center), to_target(tip)
-            painter.setPen(QPen(
-                color.lighter(130) if hovered else color,
-                3.4 if hovered else 2.2))
-            painter.drawLine(start, end)
-            direction = end - start
-            length = math.hypot(direction.x(), direction.y())
-            if length < 1e-9:
-                continue
-            ux, uy = direction.x() / length, direction.y() / length
-            head = 11.0 if hovered else 9.0
-            base = QPointF(end.x() - ux * head, end.y() - uy * head)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(color.lighter(130) if hovered else color)
-            painter.drawPolygon([
-                end,
-                QPointF(base.x() - uy * head * 0.45,
-                        base.y() + ux * head * 0.45),
-                QPointF(base.x() + uy * head * 0.45,
-                        base.y() - ux * head * 0.45),
-            ])
+        draw_axis_handles(
+            painter, self._gizmo_handles(), self._gizmo_hover_axis,
+            lambda point: QPointF(target.left() + point.x() * scale_x, target.top() + point.y() * scale_y),
+            self._GIZMO_COLORS)
 
     def _numeric_value(self) -> float | None:
         if not self._modal_numeric:

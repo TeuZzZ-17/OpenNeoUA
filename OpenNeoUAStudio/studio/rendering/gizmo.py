@@ -12,6 +12,8 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPalette, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
+from studio.ui.cursor_themes import studio_cursor
+
 # ----------------------------------------------------------------------------
 # Small screen-space label placement helpers used by editor overlays.
 # (formerly screen_label_layout.py)
@@ -270,6 +272,7 @@ class ModelSpaceGizmo(QWidget):
         self._visual_margin = 22.0
         self._handle_scale = 1.0
         self._line_scale = 1.0
+        self._mirrored = False
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt override
         return QSize(300, 300)
@@ -330,6 +333,14 @@ class ModelSpaceGizmo(QWidget):
             return
         self._yaw = float(yaw)
         self._pitch = float(pitch)
+        self.update()
+
+    def set_mirrored(self, mirrored: bool) -> None:
+        """Mirror screen X for left-handed views (the map camera), keeping true depth."""
+        if self._mirrored == bool(mirrored):
+            return
+        self._mirrored = bool(mirrored)
+        self._handles = ()
         self.update()
 
     def set_model_matrix(self, matrix) -> None:
@@ -396,7 +407,7 @@ class ModelSpaceGizmo(QWidget):
         xz_x = x * math.cos(yaw) + z * math.sin(yaw)
         xz_z = -x * math.sin(yaw) + z * math.cos(yaw)
         return (
-            xz_x,
+            -xz_x if self._mirrored else xz_x,
             y * math.cos(pitch) - xz_z * math.sin(pitch),
             y * math.sin(pitch) + xz_z * math.cos(pitch),
         )
@@ -642,3 +653,112 @@ class ModelSpaceGizmo(QWidget):
         self._hover = self.hit_test(event.position())
         self.update()
         event.accept()
+
+
+class AxisMoveGizmo(ModelSpaceGizmo):
+    """Six-arrow X/Y/Z move gizmo with an independently orbitable presentation.
+
+    The arrows always emit the same model-space X/Y/Z directions.  Dragging
+    empty gizmo space only rotates the *drawing* so depth-aligned handles can
+    be brought into view; it never rotates the model, viewport camera or any
+    authored script data.  Shared by the Entity Designer and the Sector Editor.
+    """
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.set_visual_scale(
+            extent_ratio=1.10, margin=12.0,
+            handle_scale=1.35, line_scale=1.30)
+        self._anchor_yaw = -35.0
+        self._anchor_pitch = 20.0
+        self._view_yaw_offset = 0.0
+        self._view_pitch_offset = 0.0
+        self._view_dragging = False
+        self._view_drag_last = QPointF()
+        self.setToolTip(
+            "Move in model space. Drag empty gizmo space to rotate only the "
+            "gizmo view; double-click empty space to realign it. Red=X, "
+            "green=Y, blue=Z.")
+
+    @property
+    def directions(self) -> tuple[tuple[int, int, int], ...]:
+        return (
+            (0, 0, 1), (0, 1, 0), (1, 0, 0),
+            (0, 0, -1), (0, -1, 0), (-1, 0, 0),
+        )
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(330, 285)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return QSize(285, 220)
+
+    def set_camera_orientation(self, yaw: float, pitch: float) -> None:
+        """Set the reference orientation without discarding user orbit."""
+
+        self._anchor_yaw = float(yaw)
+        self._anchor_pitch = float(pitch)
+        self._apply_gizmo_view_orientation()
+
+    def _apply_gizmo_view_orientation(self) -> None:
+        pitch = max(
+            -89.0,
+            min(89.0, self._anchor_pitch + self._view_pitch_offset),
+        )
+        super().set_camera_orientation(
+            self._anchor_yaw + self._view_yaw_offset, pitch)
+
+    def reset_view_orientation(self) -> None:
+        self._view_yaw_offset = 0.0
+        self._view_pitch_offset = 0.0
+        self._apply_gizmo_view_orientation()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if (event.button() == Qt.MouseButton.LeftButton
+                and self.isEnabled()
+                and self.hit_test(event.position()) is None):
+            self._repeat_timer.stop()
+            self._view_dragging = True
+            self._view_drag_last = QPointF(event.position())
+            self.setCursor(studio_cursor("closed"))
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if (self._view_dragging
+                and event.buttons() & Qt.MouseButton.LeftButton):
+            current = QPointF(event.position())
+            delta = current - self._view_drag_last
+            self._view_drag_last = current
+            self._view_yaw_offset += delta.x() * 0.55
+            target_pitch = max(
+                -89.0,
+                min(
+                    89.0,
+                    self._anchor_pitch + self._view_pitch_offset
+                    + delta.y() * 0.55,
+                ),
+            )
+            self._view_pitch_offset = target_pitch - self._anchor_pitch
+            self._apply_gizmo_view_orientation()
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if (event.button() == Qt.MouseButton.LeftButton
+                and self._view_dragging):
+            self._view_dragging = False
+            self.unsetCursor()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if (event.button() == Qt.MouseButton.LeftButton
+                and self.hit_test(event.position()) is None):
+            self.reset_view_orientation()
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)

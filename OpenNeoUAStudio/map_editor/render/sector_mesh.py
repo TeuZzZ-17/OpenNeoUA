@@ -479,6 +479,12 @@ class SectorMeshLibrary:
             cache[building_id] = mesh
         return mesh
 
+    def set_building_definition(self, definition) -> None:
+        """Replace one building definition and drop its cached mounted actors and decoration."""
+        self.buildings[definition.id] = definition
+        for cache in (self._gun_meshes, getattr(self, '_building_decorations', {})):
+            cache.pop(definition.id, None)
+
     def building_preview(self, building_id):
         definition = self.buildings.get(building_id)
         if definition is None:

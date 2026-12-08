@@ -902,7 +902,8 @@ struct Scene::Impl
     {
         std::vector<Body *> result;
         const Common::Point slotCell = slot ? World::PositionToSectorID(*slot) : Common::Point(-1, -1);
-        std::set<std::tuple<int, int, bool>> visited;
+        std::vector<int64_t> visited;
+        visited.reserve(25);
         int x0 = std::max(1, (int)floor((std::min(from.x, to.x) - radius) / 300.0) - 1);
         int x1 = std::min(world.GetMapSize().x * 4 - 2, (int)ceil((std::max(from.x, to.x) + radius) / 300.0) + 1);
         int z0 = std::max(1, (int)floor((-std::max(from.z, to.z) - radius) / 300.0) - 1);
@@ -920,23 +921,38 @@ struct Scene::Impl
             // A whole-sector LEGO is returned for all nine interior grid cells.
             // Cache and query that physical building only once.
             const bool whole = tile.CollisionType == 1 && world._cells(tile.Cell).SectorType == 1;
-            const auto key = std::make_tuple(whole ? tile.Cell.x * 4 + 1 : x,
-                                             whole ? tile.Cell.y * 4 + 1 : z, supported);
-            if (!visited.insert(key).second) continue;
+            const int kx = whole ? tile.Cell.x * 4 + 1 : x;
+            const int kz = whole ? tile.Cell.y * 4 + 1 : z;
+            const int64_t visitKey = (static_cast<int64_t>(kx) << 32) | static_cast<uint32_t>(kz);
+            if (std::find(visited.begin(), visited.end(), visitKey) != visited.end()) continue;
+            visited.push_back(visitKey);
+            const auto key = std::make_tuple(kx, kz, supported);
             if (tile.CollisionType != 1) world.sub_44E07C(tile);
             const auto *s = tile.sklt->GetSkelet();
             uint64_t signature = reinterpret_cast<uintptr_t>(tile.sklt);
-            // Filler skeletons are shared mutable scratch geometry. Copy only
-            // after preparing this tile and invalidate on actual vertex changes.
-            for (const auto &v : s->POO)
-                for (double n : {v.x, v.y, v.z})
-                    signature = signature * 1099511628211ULL ^ std::hash<double>()(n);
-            for (const auto &f : s->polygons)
+            if (tile.CollisionType != 1)
             {
-                signature = signature * 1099511628211ULL ^ (uint64_t)f.num_vertices;
-                signature = signature * 1099511628211ULL ^ std::hash<double>()(f.B);
-                for (int i = 0; i < f.num_vertices; ++i)
-                    signature = signature * 1099511628211ULL ^ (uint64_t)f.v[i];
+                // Filler skeletons are shared mutable scratch geometry. Copy only
+                // after preparing this tile and invalidate on actual vertex changes.
+                for (const auto &v : s->POO)
+                    for (double n : {v.x, v.y, v.z})
+                        signature = signature * 1099511628211ULL ^ std::hash<double>()(n);
+                for (const auto &f : s->polygons)
+                {
+                    signature = signature * 1099511628211ULL ^ (uint64_t)f.num_vertices;
+                    signature = signature * 1099511628211ULL ^ std::hash<double>()(f.B);
+                    for (int i = 0; i < f.num_vertices; ++i)
+                        signature = signature * 1099511628211ULL ^ (uint64_t)f.v[i];
+                }
+            }
+            else
+            {
+                // LEGO and crater collision copies are immutable for a given pointer;
+                // mix lightweight O(1) metadata to guard against allocator address reuse.
+                signature = signature * 1099511628211ULL ^ (uint64_t)s->POO.size();
+                signature = signature * 1099511628211ULL ^ (uint64_t)s->polygons.size();
+                if (!s->POO.empty())
+                    signature = signature * 1099511628211ULL ^ std::hash<double>()(s->POO[s->POO.size() / 2].y);
             }
             auto &slot = tiles[key];
             if (!slot || slot->signature != signature)
@@ -1652,10 +1668,13 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
     }
     const bool terrainSupported = GroundDrive(a) ||
         (a->_bact_type == BACT_TYPES_ROBO && (a->_status_flg & BACT_STFLAG_LAND));
+    const double terrainQueryMargin = 30.0;
+    btVector3 terrainLo = lo - btVector3(terrainQueryMargin, terrainQueryMargin, terrainQueryMargin);
+    btVector3 terrainHi = hi + btVector3(terrainQueryMargin, terrainQueryMargin, terrainQueryMargin);
     if (a->HasCollisionShape() && a->getBACT_exactCollisions() && a->_status != BACT_STATUS_CREATE)
         // Ground controllers supply their own support height and slope.
         // Landed aircraft still need hull/terrain checks while levelling out.
-        terrain = impl->Terrain(fromPosition + bodyOffset, a->GetBodyPosition(), radius, terrainSupported);
+        terrain = impl->Terrain(fromPosition + bodyOffset, a->GetBodyPosition(), radius + terrainQueryMargin, terrainSupported);
     nearby.insert(nearby.end(), terrain.begin(), terrain.end());
     if (a->HasCollisionShape() && a->getBACT_bactCollisions())
         for (Body *body : nearby)
@@ -1686,6 +1705,16 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
     };
     bool changed = false;
     std::set<NC_STACK_ypabact *> damageContacts;
+    const std::vector<double> emptySupportHeights;
+    std::vector<std::pair<const Body *, std::vector<double>>> supportCache;
+    supportCache.reserve(16);
+    auto getSupportHeights = [&](const Body *body) -> const std::vector<double> & {
+        if (!body->terrain || !GroundDrive(a)) return emptySupportHeights;
+        for (const auto &entry : supportCache)
+            if (entry.first == body) return entry.second;
+        supportCache.emplace_back(body, TerrainSupportHeights(*body, supportNormal));
+        return supportCache.back().second;
+    };
     vec3d safePosition = fromPosition, desiredPosition = a->_position;
     mat3x3 safeRotation = fromRotation, desiredRotation = a->_rotation;
     mat3x3 rotationGoal = desiredRotation;
@@ -1704,8 +1733,14 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
             nearby = impl->Nearby(low - pad, high + pad);
             if (a->HasCollisionShape() && a->getBACT_exactCollisions() && a->_status != BACT_STATUS_CREATE)
             {
-                auto geometry = impl->Terrain(safePosition + bodyOffset, desiredPosition + bodyOffset, radius, terrainSupported);
-                nearby.insert(nearby.end(), geometry.begin(), geometry.end());
+                if (low.x() < terrainLo.x() || low.z() < terrainLo.z() ||
+                    high.x() > terrainHi.x() || high.z() > terrainHi.z())
+                {
+                    terrain = impl->Terrain(safePosition + bodyOffset, desiredPosition + bodyOffset, radius + terrainQueryMargin, terrainSupported);
+                    terrainLo = low - btVector3(terrainQueryMargin, terrainQueryMargin, terrainQueryMargin);
+                    terrainHi = high + btVector3(terrainQueryMargin, terrainQueryMargin, terrainQueryMargin);
+                }
+                nearby.insert(nearby.end(), terrain.begin(), terrain.end());
             }
             impl->Order(nearby);
         }
@@ -1722,8 +1757,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
             if (body->terrain)
                 body->object.getCollisionShape()->getAabb(body->object.getWorldTransform(),
                                                         terrainBounds.minimum, terrainBounds.maximum);
-            const auto supportHeights=body->terrain&&GroundDrive(a)?
-                TerrainSupportHeights(*body,supportNormal):std::vector<double>();
+            const auto &supportHeights = getSupportHeights(body);
             const double supportHeight=(supportPoint-body->object.getWorldTransform().getOrigin()).dot(supportNormal)-tolerance;
             for (size_t i = 0; i < self.parts.size(); ++i)
             {
@@ -1952,8 +1986,14 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
             nearby = impl->Nearby(p - pad, p + pad);
             if (a->HasCollisionShape() && a->getBACT_exactCollisions() && a->_status != BACT_STATUS_CREATE)
             {
-                auto geometry = impl->Terrain(a->GetBodyPosition(), a->GetBodyPosition(), radius, terrainSupported);
-                nearby.insert(nearby.end(), geometry.begin(), geometry.end());
+                if (p.x() < terrainLo.x() || p.z() < terrainLo.z() ||
+                    p.x() > terrainHi.x() || p.z() > terrainHi.z())
+                {
+                    terrain = impl->Terrain(a->GetBodyPosition(), a->GetBodyPosition(), radius + terrainQueryMargin, terrainSupported);
+                    terrainLo = p - btVector3(terrainQueryMargin, terrainQueryMargin, terrainQueryMargin);
+                    terrainHi = p + btVector3(terrainQueryMargin, terrainQueryMargin, terrainQueryMargin);
+                }
+                nearby.insert(nearby.end(), terrain.begin(), terrain.end());
             }
             impl->Order(nearby);
         }
@@ -1961,8 +2001,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         for (Body *body : nearby)
         {
             if (!allowed(body)) continue;
-            const auto supportHeights=body->terrain&&GroundDrive(a)?
-                TerrainSupportHeights(*body,supportNormal):std::vector<double>();
+            const auto &supportHeights = getSupportHeights(body);
             ContactCollector result(&self.object, HorizontalPair(a, body->actor),
                 a->_bact_type == BACT_TYPES_ROBO || (body->actor &&
                     (body->actor->_bact_type == BACT_TYPES_ROBO ||

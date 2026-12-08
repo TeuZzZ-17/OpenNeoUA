@@ -268,7 +268,7 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
         self.preview_timer.setSingleShot(True)
         self.preview_timer.setInterval(60)
         self.preview_timer.timeout.connect(self._request_previews)
-        for browser in (self.sectors, self.models):
+        for browser in (self.sectors, self.models, self.building_browser.list_widget):
             browser.previewsRequested.connect(self.preview_timer.start)
         self.tabs.currentChanged.connect(lambda: self.preview_timer.start())
         self.reload_game_resources(initial=True)
@@ -317,6 +317,12 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
         self.actions["export_sector"].setToolTip(
             "External sector (.sector in its own folder) or .onua archive (current sector), "
             "or native SET.SDF definitions (.sdf)")
+        file.addSeparator()
+        self._add_actions(file, (
+            ("overwrite_building", "Overwrite Building", None, self._save_current_building),
+        ))
+        self.actions["overwrite_building"].setEnabled(False)
+        self.actions["overwrite_building"].setToolTip("Write the edited building back to its script file")
         file.addSeparator()
         self._add_actions(file, (("textures", "Import custom textures", None, self.import_custom_textures),))
         file.addSeparator()
@@ -490,6 +496,7 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
         self.view.flakPositionPicked.connect(self._on_flak_position_picked)
         self.view.flakSelected.connect(self._on_flak_picked_in_viewport)
         self.view.flakNudged.connect(self._on_flak_nudged_in_viewport)
+        self.view.cameraChanged.connect(self._sync_flak_gizmo_camera)
         self.view.backendChanged.connect(lambda name: (self.statusBar().showMessage(name, 5000), self._update_preview_status()))
         layout.addWidget(self.view, 1)
         self.play_view = None          # Entity Designer viewport (FX pass), created on the first Play
@@ -699,7 +706,6 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
 
         self.building_editor = BuildingEditorWidget()
         self.building_editor.recordChanged.connect(self._on_building_edited)
-        self.building_editor.saveRequested.connect(self._save_current_building)
         self.building_editor.revertRequested.connect(self._revert_building)
         self.building_editor.useCurrentSectorRequested.connect(self._use_active_sector_for_building)
         self.building_editor.flakSelectionChanged.connect(self._on_flak_selection_changed)
@@ -799,6 +805,8 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
                 self.preview_cell_placement(target)
             else:
                 self._update_ghost()
+            if self._is_buildings_tab_active():
+                self._show_building_preview()
             self._reload_play()
         except (ValueError, OSError, RuntimeError, IndexError) as exc:
             self.preview_status.setText(f"Preview unavailable: {exc}")
@@ -811,8 +819,11 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
         except (ValueError, OSError, RuntimeError, IndexError):
             return
         messages = mesh.missing + (mesh.resolved.warnings if mesh.resolved else [])
+        controls = ("Drag arrow: move on one axis | Drag marker: move (Shift: height) | Arrows, PgUp/PgDn: nudge | Delete: remove"
+                    if self._is_buildings_tab_active() else
+                    "WASD: browse | Enter: apply | Drag selected: move | Drag background: select | Right click: tools")
         self.preview_status.setText("Missing: " + ", ".join(messages) if messages else
-                                    f"{len(mesh.faces)} faces | {self.view.renderer_name} | WASD: browse | Enter: apply | Drag selected: move | Drag background: select | Right click: tools")
+                                    f"{len(mesh.faces)} faces | {self.view.renderer_name} | {controls}")
 
     def _run_edit(self, callback, *, reset=False):
         if self.document is None:
@@ -852,6 +863,8 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
             self.model_combo.setCurrentIndex(self.model_combo.findData(result))
 
     def copy_cells(self, checked=False, *, preview=True):
+        if self._is_buildings_tab_active():
+            return None  # cell clipboard never edits the sector behind a building
         if self.selected_cells and self.document and self.current_sector in self.document.sdf.sectors:
             self._commit_sector_fields()
             try:
@@ -865,6 +878,8 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
                 QMessageBox.warning(self, "Cannot copy cells", str(exc))
 
     def paste_cells(self):
+        if self._is_buildings_tab_active():
+            return
         if self._placement is not None and self._placement["kind"] == "paste":
             self.confirm_placement()
         else:

@@ -60,6 +60,7 @@ from entity_designer.editor_collision_shape import _CollisionShapeMixin
 from entity_designer.editor_models import _ModelBrowserMixin
 from entity_designer.editor_spheres import _SpheresMixin
 from entity_designer.editor_fx import _FxPreviewMixin
+from entity_designer.editor_genesis import _GenesisMixin
 from entity_designer.editor_points import _WeaponPointsMixin
 from entity_designer.editor_baseline import _TabBaselineMixin
 from entity_designer.editor_controls import _EditControlsMixin
@@ -74,6 +75,7 @@ class CollisionEditorWindow(_EditorLayoutMixin, _EditorSyncMixin,
     _ModelBrowserMixin,
     _SpheresMixin,
     _FxPreviewMixin,
+    _GenesisMixin,
     _WeaponPointsMixin,
     _TabBaselineMixin,
     _EditControlsMixin,

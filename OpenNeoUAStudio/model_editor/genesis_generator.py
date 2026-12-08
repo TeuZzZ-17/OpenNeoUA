@@ -148,3 +148,7 @@ def generate_genesis(family, obj):
     family.animations.clear()
     family.animations.update(animations)
     obj.base_object.ades[:] = blocks
+    # The engine draws flat-tracy FX2 from the set's HI/ALPHA PNG (the blue
+    # Genesis plasma), so the preview needs the same override as a loaded model.
+    from studio.assets.family import _find_engine_effect_overrides
+    _find_engine_effect_overrides(family)

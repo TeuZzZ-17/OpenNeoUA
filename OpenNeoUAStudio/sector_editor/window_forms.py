@@ -133,12 +133,21 @@ class _SectorFormsMixin:
             return
         sdf = self.document.sdf
         requests = []
-        for kind, browser in (("sector", self.sectors), ("model", self.models)):
+        browsers = (("sector", self.sectors), ("model", self.models),
+                    ("building", self.building_browser.list_widget))
+        for kind, browser in browsers:
             # Render at the tile's real pixel size, so zoomed tiles stay sharp.
             size = min(256, max(48, round(browser.image_side * browser.devicePixelRatioF())))
             for item in visible_items(browser):
                 number = item.data(Qt.ItemDataRole.UserRole)
-                if kind == "sector":
+                if kind == "building":
+                    definition = self.library.buildings.get(number)
+                    if definition is None:
+                        continue
+                    # Any visual change of the definition (sector, flaks, tint) redraws the card.
+                    signature = (definition.sec_type, definition.sector_file, definition.tint,
+                                 tuple((g.vehicle, tuple(g.pos), tuple(g.direction)) for g in definition.guns))
+                elif kind == "sector":
                     sector = sdf.sectors.get(number)
                     if sector is None:
                         continue
@@ -159,7 +168,8 @@ class _SectorFormsMixin:
         self.previews.request(requests)
 
     def _card_ready(self, key, icon):
-        browser = self.sectors if key[1] == "sector" else self.models
+        browser = {"sector": self.sectors, "model": self.models,
+                   "building": self.building_browser.list_widget}[key[1]]
         item = self._item_by_id(browser, key[2])
         if item is not None and item.data(PREVIEW_ROLE) == key:
             item.setIcon(icon)
@@ -346,6 +356,8 @@ class _SectorFormsMixin:
         self._load_sector_fields()
 
     def _select_all(self):
+        if self._is_buildings_tab_active():
+            return
         sector = self.document.sdf.sectors.get(self.current_sector) if self.document else None
         self._commit_sector_fields()
         self.selected_cells = {4} if sector is None or sector.single else set(range(9))

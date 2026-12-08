@@ -535,7 +535,7 @@ class _EditorSyncMixin:
                         self.fire_area_tab_index)):
             self.properties_tabs.setCurrentIndex(self.collision_tab_index)
         for index in (self.ground_tab_index, self.fire_points_tab_index,
-                      self.cockpit_tab_index):
+                      self.cockpit_tab_index, self.genesis_tab_index):
             self.properties_tabs.setTabEnabled(index, vehicle_mode)
         for index in (self.briefing_tab_index, self.icon_tab_index):
             self.properties_tabs.setTabEnabled(index, vehicle_mode or building_mode)
@@ -640,9 +640,9 @@ class _EditorSyncMixin:
         shape_tab_active = (
             self.properties_tabs.currentIndex()
             == self.collision_shape_tab_index)
-        # Briefing and Icon Selector pages replace the viewport: nothing to move.
+        # Briefing, Icon Selector and Genesis pages replace the viewport: nothing to move.
         briefing_active = self.properties_tabs.currentIndex() in (
-            self.briefing_tab_index, self.icon_tab_index)
+            self.briefing_tab_index, self.icon_tab_index, self.genesis_tab_index)
         self.transform_box.setVisible(
             not shape_tab_active and not briefing_active
             and self.properties_tabs.currentIndex() != self.ground_tab_index

@@ -884,6 +884,7 @@ struct TRoboGun
     uint8_t robo_gun_type = 0;
     int protect = 0; // OpenNeoUA: optional damage-sponge attachment, unified attachment protection
     int noSwitch = 0; // OpenNeoUA: 1 = the player cannot cycle (F6/button) from the carrier into this gun
+    int showUi = 0; // OpenNeoUA: 1 = the module is a target of its own (cursor, life bar, lock, TAB, attack orders)
 
     TRoboGun()
     {}
@@ -903,6 +904,7 @@ struct TRoboGun
         robo_gun_type = b.robo_gun_type;
         protect = b.protect;
         noSwitch = b.noSwitch;
+        showUi = b.showUi;
     }
 
     TRoboGun& operator=(const TRoboGun &b)
@@ -915,6 +917,7 @@ struct TRoboGun
         robo_gun_type = b.robo_gun_type;
         protect = b.protect;
         noSwitch = b.noSwitch;
+        showUi = b.showUi;
         return *this;
     }
 };

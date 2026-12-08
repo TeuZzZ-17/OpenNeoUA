@@ -234,10 +234,6 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
             v20 = 3;
         }
 
-        TF::TForm3D *view = TF::Engine.GetViewPoint();
-        const float shadowDist = (float)System::IniConf::GfxShadowDistance.Get<int32_t>();
-        const float pieceRadius = (pcell->SectorType == 1) ? 1100.0f : 500.0f;
-
         for (int zz = 0; zz < v20; zz++)
         {
             for (int xx = 0; xx < v20; xx++)
@@ -249,18 +245,6 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
                     if ( !renderSectorContents )
                         continue;
 
-                    bool pieceShadowOnly = false;
-                    if ( view )
-                    {
-                        const vec3d viewPos = view->CalcSclRot.Transform(pos - view->CalcPos);
-                        if ( !GFX::Engine.IsViewSphereVisible(viewPos, pieceRadius) )
-                        {
-                            if ( shadowDist <= 0.0f || (float)viewPos.length() - pieceRadius > shadowDist )
-                                continue;
-                            pieceShadowOnly = true;
-                        }
-                    }
-
                     NC_STACK_base *bld = _legoArray[ _secTypeArray[ pcell->type_id ].SubSectors.At(xx, zz)->HPModels[0] ].Base;
 
                     bld->SetStatic(false);
@@ -270,12 +254,8 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
 
                     NC_STACK_base::CheckOpts( &pcell->BldVPOpts.At(xx, zz), bld );
 
-                    const uint32_t savedFlags = bs77->flags;
-                    if ( pieceShadowOnly )
-                        bs77->flags |= GFX::RFLAGS_SHADOW_ONLY;
                     renderBuilding(bld, pcell->BldVPOpts.At(xx, zz), buildingTint,
                                    constructionGenesis, constructionOwner);
-                    bs77->flags = savedFlags;
 
                     bld->SetStatic(true);
                 }
@@ -291,18 +271,6 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
 
                     if ( !renderSectorContents && !borderWallModel )
                         continue;
-
-                    bool pieceShadowOnly = false;
-                    if ( !borderWallModel && view )
-                    {
-                        const vec3d viewPos = view->CalcSclRot.Transform(pos - view->CalcPos);
-                        if ( !GFX::Engine.IsViewSphereVisible(viewPos, pieceRadius) )
-                        {
-                            if ( shadowDist <= 0.0f || (float)viewPos.length() - pieceRadius > shadowDist )
-                                continue;
-                            pieceShadowOnly = true;
-                        }
-                    }
 
                     const bool hideBorderWall = _hideMapBorderWalls && borderWallModel;
                     const bool straightenBorderWall =
@@ -354,12 +322,8 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
                             ? nullptr
                             : TerrainCraterPieceMeshes(*pcell, xx, zz, legoId, pos);
 
-                    const uint32_t savedFlags = bs77->flags;
-                    if ( pieceShadowOnly )
-                        bs77->flags |= GFX::RFLAGS_SHADOW_ONLY;
                     renderBuilding(bld, pcell->BldVPOpts.At(xx, zz),
                                    hasBuildingVisual ? buildingTint : World::TVisualTint());
-                    bs77->flags = savedFlags;
 
                     if ( pieceOpts )
                         pieceOpts->meshOverride = nullptr;

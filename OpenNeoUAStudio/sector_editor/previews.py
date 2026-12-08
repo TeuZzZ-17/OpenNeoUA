@@ -77,13 +77,14 @@ class CardPreviews(QObject):
         self.busy = True
         self.active = key
         self.rendered += 1
+        building = number if kind == "building" else None
+        typ = 0 if kind in ("model", "building") else number
         try:
-            sprite = self.viewport.render_icon(library, 0 if kind == "model" else number,
-                                               1, max_dimension=size)
+            sprite = self.viewport.render_icon(library, typ, 1, building_id=building, max_dimension=size)
             if sprite is not None:
                 self._complete(key, sprite.image)
                 return
-            mesh = library.mesh(0 if kind == "model" else number)
+            mesh = library.building_preview(building) if building is not None else library.mesh(typ)
             if not mesh.faces:
                 self._complete(key, None)
                 return

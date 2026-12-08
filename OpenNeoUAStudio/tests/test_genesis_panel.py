@@ -1,0 +1,81 @@
+import os
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PySide6.QtWidgets import QApplication
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+def _skeleton(polygons, points):
+    return SimpleNamespace(polygons=[()] * polygons, points=[(0, 0, 0)] * points)
+
+
+class _Host:
+    def __init__(self, normal=True):
+        self.family = SimpleNamespace(base_path="X.BASE")
+        self.normal = (SimpleNamespace(display_name="VP_JET1.sklt", owner_path="root")
+                       if normal else None)
+
+    def genesis_source(self):
+        if self.normal is None:
+            return None, None, "The normal model of this definition was not found."
+        return self.family, self.normal, None
+
+    def genesis_export_path(self):
+        from pathlib import Path
+        return Path("Data/Models/Base/VP_JET1_Genesis/VP_JET1_GENESIS.BASE")
+
+
+def _panel(host):
+    from entity_designer.genesis_panel import GenesisPanel
+
+    draft = SimpleNamespace(family=host.family, close=Mock(),
+                            obj=SimpleNamespace(skeleton=_skeleton(33, 40)))
+    panel = GenesisPanel(host)
+    panel.preview = Mock()
+    with patch("model_editor.genesis_export.prepare_genesis", return_value=draft):
+        panel.activate()
+    return panel
+
+
+def test_card_shows_the_new_genesis_and_export_is_ready(app):
+    panel = _panel(_Host())
+    assert [label.text() for label in panel.new_card._values] == ["33", "40"]
+    assert [label.text() for label in panel.new_card._keys] == ["normal", "output"]
+    assert panel.new_card._texts == ["VP_JET1.sklt", "VP_JET1_GENESIS.BASE"]
+    assert panel.new_card._files[1].toolTip().endswith("VP_JET1_GENESIS.BASE")
+    assert panel.export_button.isEnabled()
+    assert not hasattr(panel, "current_card")
+    panel.preview.load_family.assert_called_once()
+
+
+def test_without_a_normal_model_the_error_shows_and_export_stays_off(app):
+    panel = _panel(_Host(normal=False))
+    assert not panel.export_button.isEnabled()
+    assert "normal model" in panel.error_label.text()
+    assert [label.text() for label in panel.new_card._values] == ["–", "–"]
+
+
+def test_set_model_genesis_is_suggested_under_models_base(tmp_path):
+    from entity_designer.editor_genesis import _GenesisMixin
+
+    data = tmp_path / "Data"
+    (data / "Scripts").mkdir(parents=True)
+    obj = SimpleNamespace(base_object=SimpleNamespace(name="VP_JET1"),
+                          owner_path="root", skeleton=object())
+    host = SimpleNamespace(
+        family=SimpleNamespace(base_path=data / "Sets" / "Set1" / "Objects" / "Set.BAS",
+                               all_objects=lambda: [obj]),
+        _normal_state_owner="root", _current_owner="root",
+        _active_script_path=data / "Scripts" / "Vehicles.cfg",
+        _active_base_path=None, _last_directory=str(data / "Scripts"))
+    host._genesis_object = lambda: _GenesisMixin._genesis_object(host)
+    path = _GenesisMixin.genesis_export_path(host)
+    assert path == data / "Models" / "Base" / "VP_JET1_Genesis" / "VP_JET1_GENESIS.BASE"

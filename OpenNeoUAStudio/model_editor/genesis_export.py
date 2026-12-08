@@ -1,0 +1,155 @@
+"""Genesis of a loaded model as a standalone BASE, shared by the Entity Designer.
+
+``prepare_genesis`` converts a copy of one model (a loose BASE or a SET.BAS object)
+without touching the loaded one. ``write_genesis`` saves it as a BASE beside the
+files it needs that are ours: loose skeletons and the new .ANM files. Resources of
+the installed SET (skeletons, GENES3-1.ANM, FX2.ILBM...) stay references and are
+never copied.
+"""
+
+from __future__ import annotations
+
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from studio.assets.family import (
+    AssetFamily, FamilyObject, load_asset_family, rebuild_materials,
+)
+from studio.assets.mapping import (
+    MappingEditError, export_base_object_bytes, save_model_base_copy,
+)
+from studio.exchange.portable import backup_existing_file, commit_verified_files
+from studio.formats.animation import export_anm_bytes
+from studio.rendering.geometry import build_topology_states
+
+from .genesis_generator import generate_genesis
+
+
+@dataclass
+class GenesisDraft:
+    """A generated Genesis held in memory, ready to preview or write."""
+
+    family: AssetFamily
+    obj: FamilyObject
+    base_bytes: bytes
+    setbas: Path | None
+    # Loose skeleton files of the source (ours): written beside the new BASE.
+    skeletons: dict[str, Path] = field(default_factory=dict)
+    folder: tempfile.TemporaryDirectory | None = None
+
+    def close(self) -> None:
+        if self.folder is not None:
+            self.folder.cleanup()
+            self.folder = None
+
+
+def _is_set_resource(family: AssetFamily, name: str, class_id: str) -> bool:
+    archive = family.setbas_archive
+    return archive is not None and bool(archive.find(name, class_id))
+
+
+def prepare_genesis(family: AssetFamily, fam_obj: FamilyObject,
+                    setbas: str | Path | None = None) -> GenesisDraft:
+    """Genesis of ``fam_obj`` (with its KIDS), built from a copy of its BASE object."""
+
+    if family is None or family.base_asset is None or family.base_asset.tree is None:
+        raise MappingEditError("Load a BASE model first: a 3DS model has no BASE to convert.")
+    if fam_obj is None or fam_obj.skeleton is None:
+        raise MappingEditError("The model has no skeleton to convert.")
+    base_bytes = export_base_object_bytes(family.base_asset.tree.data, fam_obj.base_object)
+    roots = []
+    for obj in fam_obj.iter_tree():
+        ref = obj.skeleton_ref
+        if ref is not None and ref.path is not None:
+            roots.append(Path(ref.path).parent)
+    if family.base_path is not None and Path(family.base_path).suffix.casefold() != ".bas":
+        roots.append(Path(family.base_path).parent)
+    folder = tempfile.TemporaryDirectory(prefix="onua_genesis_")
+    try:
+        stem = (fam_obj.base_object.name or "MODEL").replace("/", "_").replace("\\", "_")
+        # The resolver also searches the parent folder: keep it empty, never the system temp.
+        staged = Path(folder.name) / "model" / f"{stem}.BASE"
+        staged.parent.mkdir()
+        staged.write_bytes(base_bytes)
+        setbas = setbas if setbas is not None else family.setbas_path
+        draft_family = load_asset_family(staged, extra_roots=list(dict.fromkeys(roots)),
+                                         setbas=setbas)
+        obj = draft_family.root_object
+        if obj is None or obj.skeleton is None:
+            raise MappingEditError(
+                "This model keeps its surfaces in sub-objects only: generate its Genesis "
+                "in the Model Editor.")
+        generate_genesis(draft_family, obj)
+        # The preview draws the material groups: they must follow the new blocks.
+        rebuild_materials(obj, draft_family)
+    except Exception:
+        folder.cleanup()
+        raise
+    skeletons = {}
+    for current in obj.iter_tree():
+        ref = current.skeleton_ref
+        if ref is not None and ref.path is not None and ref.source == "loose":
+            skeletons[Path(str(current.base_object.skeleton_name).replace("\\", "/")).name] = Path(ref.path)
+    return GenesisDraft(draft_family, obj, base_bytes,
+                        Path(setbas) if setbas is not None else None, skeletons, folder)
+
+
+def _new_animations(draft: GenesisDraft) -> dict[str, bytes]:
+    """The .ANM files the Genesis blocks play that the installed SET does not hold."""
+
+    names = {block.texture.name for block in draft.obj.base_object.ades
+             if block.texture is not None and block.texture.kind == "bmpanim"}
+    files = {}
+    for name in sorted(names, key=str.casefold):
+        animation = next((anm for key, anm in draft.family.animations.items()
+                          if key.casefold() == name.casefold()), None)
+        if animation is None:
+            raise MappingEditError(f"The Genesis animation {name} is missing.")
+        if not _is_set_resource(draft.family, name, "bmpanim.class"):
+            files[Path(name.replace("\\", "/")).name] = export_anm_bytes(animation)
+    return files
+
+
+def write_genesis(draft: GenesisDraft, target: str | Path) -> list[Path]:
+    """Write the Genesis BASE at ``target`` plus the files of ours it needs; returns them.
+
+    Everything is staged and reloaded first: if the new model does not load with all its
+    resources, no file is written.
+    """
+
+    target = Path(target)
+    if target.suffix.casefold() != ".base":
+        target = target.with_suffix(".BASE")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    states = build_topology_states(draft.base_bytes, draft.obj, draft.family.animations)
+    with tempfile.TemporaryDirectory(prefix=".genesis_", dir=target.parent) as folder:
+        stage = Path(folder)
+        save_model_base_copy(draft.base_bytes, [], [], stage / target.name,
+                             structural_blocks=states)
+        names = [target.name]
+        for name, source in draft.skeletons.items():
+            (stage / name).write_bytes(source.read_bytes())
+            names.append(name)
+        for name, data in _new_animations(draft).items():
+            (stage / name).write_bytes(data)
+            names.append(name)
+        check = load_asset_family(stage / target.name, setbas=draft.setbas)
+        root = check.root_object
+        if root is None or root.skeleton is None:
+            raise MappingEditError("The new Genesis did not reload with its skeleton; nothing was written.")
+        if len(root.base_object.ades) != len(draft.obj.base_object.ades):
+            raise MappingEditError("The new Genesis did not reload with all its materials; nothing was written.")
+        missing = [name for refs in (check.texture_refs, check.animation_refs)
+                   for name, ref in refs.items() if not ref.found]
+        missing += [obj.display_name for obj in check.all_objects()
+                    if obj.base_object.skeleton_name and obj.skeleton is None]
+        if missing:
+            raise MappingEditError(
+                "The new Genesis would miss these resources, so nothing was written: "
+                + ", ".join(sorted(set(missing))[:6]))
+        pairs = [(stage / name, target.parent / name) for name in names]
+        for _source, destination in pairs:
+            backup_existing_file(destination)
+        commit_verified_files(pairs)
+    return [destination for _source, destination in pairs]

@@ -156,8 +156,12 @@ def _add_particle(sprites, instance, index, emitter_index, emitter, time_ms,
         for o, p, v, a in zip(origin, point, velocity, accel))
     size = emitter.start_size + (emitter.end_size - emitter.start_size) \
         * age / emitter.lifetime
-    size *= max(scale) if max(scale) > 0 else 1.0
+    # Born while its instance has no size (start_size = 0): the engine scales
+    # the quad to nothing, so the particle never shows.
+    size *= max(abs(value) for value in scale)
     size *= math.sqrt(instance.trail[0] * instance.trail[1])
+    if size <= 0:
+        return
     stage =min(int(age / (emitter.lifetime / emitter.stages)), emitter.stages - 1)
     sprites.append(ParticleSprite(
         # emitter_key: the VP, or (BASE path, VP) when a loose BASE replaces it.

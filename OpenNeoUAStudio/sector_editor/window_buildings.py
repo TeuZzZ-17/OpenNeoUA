@@ -4,12 +4,10 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import QMessageBox
 
 from map_editor import bootstrap
-from map_editor.core.building_defs import BuildingDef, GunMount
-from map_editor.render.sector_sprite import rasterize_sprite, sprite_input
+from map_editor.core.building_defs import BuildingDef, DecorationVisual, GunMount
 from studio.exchange.portable import find_existing_path
 from .building_store import (
     BuildingRecord,
@@ -62,12 +60,12 @@ class _SectorBuildingsMixin:
         )
         self.building_editor.set_vehicle_choices(choices)
         self._refresh_building_sector_choices()
-        icons = self._render_building_icons()
-        self.building_browser.set_buildings(self._building_records, icons=icons, select_id=select_id)
+        self._show_building_records(select_id)
         if not self._building_records:
             self._building_original_id = None
             self.building_editor.load_record(None)
             self.view.set_flak_mounts([], -1)
+        self._update_overwrite_building_action()
 
     def _refresh_building_sector_choices(self) -> None:
         if getattr(self, "document", None) is None:
@@ -82,6 +80,7 @@ class _SectorBuildingsMixin:
         self.building_editor.set_sector_choices(choices)
 
     def _record_to_building_def(self, rec: BuildingRecord) -> BuildingDef:
+        known = getattr(getattr(self, "library", None), "buildings", {}).get(rec.id)
         return BuildingDef(
             id=rec.id,
             name=rec.display_name,
@@ -99,50 +98,22 @@ class _SectorBuildingsMixin:
             guns=[GunMount(vehicle=g.vehicle, pos=g.pos, direction=g.direction) for g in rec.guns],
             enabled_factions=set(rec.enabled_factions),
             tint=rec.tint,
+            decoration=known.decoration if known is not None else DecorationVisual(),
         )
 
-    def _render_building_icons(self) -> dict[int, QIcon]:
-        icons: dict[int, QIcon] = {}
+    def _sync_library_buildings(self) -> None:
+        """Let the shared mesh library draw unsaved (new or duplicated) records too."""
         library = getattr(self, "library", None)
-        if library is None:
-            return icons
-        sec_cache: dict[tuple[int, int], QIcon] = {}
-        for bid, rec in self._building_records.items():
-            # Ensure library knows this building definition so building_preview includes flaks & tint
-            if hasattr(library, "buildings") and bid not in library.buildings:
-                library.buildings[bid] = self._record_to_building_def(rec)
-            icon = self._render_single_building_icon(library, bid, rec.sec_type, sec_cache)
-            if icon is not None:
-                icons[bid] = icon
-        return icons
+        if library is not None:
+            for bid, rec in self._building_records.items():
+                if bid not in library.buildings:
+                    library.set_building_definition(self._record_to_building_def(rec))
 
-    def _render_single_building_icon(self, library, bid: int, sec_num: int,
-                                     sec_cache: dict[tuple[int, int], QIcon]) -> QIcon | None:
-        try:
-            if hasattr(self.view, "render_icon"):
-                sprite = self.view.render_icon(
-                    library, sec_num, 1.0, building_id=bid, target_size=96, yaw=-0.65, pitch=0.58
-                )
-                if sprite is not None and sprite.image is not None:
-                    return QIcon(QPixmap.fromImage(sprite.image))
-        except Exception:
-            pass
-        key = (bid, sec_num)
-        if key in sec_cache:
-            return sec_cache[key]
-        try:
-            mesh = library.building_preview(bid) if hasattr(library, "building_preview") and bid in getattr(library, "buildings", {}) else library.mesh(sec_num)
-            if mesh is None or not mesh.faces:
-                return None
-            data = sprite_input(library, mesh, -0.65, 0.58, 0.13, fast=True, fit=True, target_size=96)
-            sprite = rasterize_sprite(data, library.tables, 1.0)
-            if sprite is None or sprite.image is None:
-                return None
-            icon = QIcon(QPixmap.fromImage(sprite.image))
-            sec_cache[key] = icon
-            return icon
-        except Exception:
-            return None
+    def _show_building_records(self, select_id: int | None = None) -> None:
+        """List the records; their cards are drawn lazily by the shared card previews."""
+        self._sync_library_buildings()
+        self.building_browser.set_buildings(self._building_records, select_id=select_id)
+        self.preview_timer.start()
 
     def _refresh_buildings_for_active_set(self) -> None:
         """Called whenever the active Set or document changes."""
@@ -151,9 +122,8 @@ class _SectorBuildingsMixin:
         self._refresh_building_sector_choices()
         if not self._building_records:
             return
-        icons = self._render_building_icons()
-        for bid, icon in icons.items():
-            self.building_browser.update_icon(bid, icon)
+        self._sync_library_buildings()
+        self.preview_timer.start()
         if self._is_buildings_tab_active():
             self._preview_current_building()
 
@@ -162,6 +132,7 @@ class _SectorBuildingsMixin:
 
     def _sync_buildings_tab_state(self) -> None:
         active = self._is_buildings_tab_active()
+        self.view.set_building_mode(active)
         if hasattr(self, "left_stack"):
             self.left_stack.setCurrentIndex(1 if active else 0)
         if active:
@@ -182,47 +153,87 @@ class _SectorBuildingsMixin:
             self.left_stack.setCurrentIndex(0)
 
     def _on_building_selected(self, building_id: int) -> None:
+        # Unsaved edits are dropped on selection: the previous card returns to its saved record.
+        previous = self._building_records.get(self._building_original_id)
+        library = getattr(self, "library", None)
+        if previous is not None and library is not None and previous.id != building_id:
+            library.set_building_definition(self._record_to_building_def(previous))
+            self.preview_timer.start()
         rec = self._building_records.get(building_id)
         self._building_original_id = building_id if rec is not None else None
         self.building_editor.load_record(rec)
+        self._update_overwrite_building_action()
         if self._is_buildings_tab_active():
             self._preview_current_building()
 
     def _on_building_edited(self) -> None:
+        self._update_overwrite_building_action()
         if self._is_buildings_tab_active():
             self._preview_current_building()
 
+    def _building_has_changes(self) -> bool:
+        """True for a new or duplicated building, or when the editor differs from the saved record."""
+        editor = getattr(self, "building_editor", None)
+        rec = editor.collect_record() if editor is not None else None
+        if rec is None:
+            return False
+        saved = self._building_records.get(self._building_original_id)
+        return self._building_original_id is None or saved is None or rec != saved
+
+    def _update_overwrite_building_action(self) -> None:
+        dirty = self._building_has_changes()
+        action = getattr(self, "actions", {}).get("overwrite_building")
+        if action is not None:
+            action.setEnabled(dirty)
+        editor = getattr(self, "building_editor", None)
+        if editor is not None:
+            editor.revert_btn.setEnabled(dirty and self._building_original_id is not None)
+
     def _flak_limits_for_selected(self, rec: BuildingRecord, selected_idx: int):
+        """Turret limits in engine units (1000 = 1 radian); missing keys are 0 like the engine."""
         if not (0 <= selected_idx < len(rec.guns)):
             return None
         gun = rec.guns[selected_idx]
         vinfo = self._building_vehicle_catalog.get(gun.vehicle)
-        side = vinfo.gun_side_angle if vinfo and vinfo.gun_side_angle > 0 else 180.0
-        up = vinfo.gun_up_angle if vinfo and vinfo.gun_up_angle > 0 else 45.0
-        down = vinfo.gun_down_angle if vinfo and vinfo.gun_down_angle > 0 else 15.0
-        return (gun.pos, gun.direction, side, up, down)
+        if vinfo is None:
+            return None
+        side, up, down = vinfo.gun_side_angle, vinfo.gun_up_angle, vinfo.gun_down_angle
+        if max(side, up, down) <= 0:
+            return None  # fixed turret: the facing line already shows where it aims
+        radius = 160.0
+        library = getattr(self, "library", None)
+        if library is not None:
+            try:
+                bounds = library.vehicle_mesh(gun.vehicle).bounds
+                radius = max(radius, 0.75 * max(bounds[3] - bounds[0], bounds[5] - bounds[2]))
+            except (OSError, ValueError, RuntimeError, IndexError):
+                pass
+        return (gun.pos, gun.direction, side, up, down, radius)
 
     def _preview_current_building(self) -> None:
         rec = self.building_editor.collect_record()
+        if (rec is not None and getattr(self, "document", None) is not None
+                and rec.sec_type in self.document.sdf.sectors and self.current_sector != rec.sec_type):
+            self.current_sector = rec.sec_type
+            self._preview(reset=False)  # ends in _show_building_preview
+            return
+        self._show_building_preview(rec)
+
+    def _show_building_preview(self, rec: BuildingRecord | None = None) -> None:
+        """Draw the edited building with its mounted turret models and the flak markers."""
+        rec = rec or self.building_editor.collect_record()
         if rec is None:
             self.view.set_flak_mounts([], -1)
             return
-        if getattr(self, "document", None) is not None and rec.sec_type in self.document.sdf.sectors:
-            if self.current_sector != rec.sec_type:
-                self.current_sector = rec.sec_type
-                self._preview(reset=False)
-        # Render real 3D building + mounted flak models via shared SectorMeshLibrary.building_preview
         library = getattr(self, "library", None)
-        if library is not None and hasattr(library, "building_preview"):
+        if library is not None:
+            library.set_building_definition(self._record_to_building_def(rec))
             try:
-                library.buildings[rec.id] = self._record_to_building_def(rec)
-                if hasattr(library, "_building_cache"):
-                    library._building_cache.pop(rec.id, None)
                 mesh = library.building_preview(rec.id)
-                if mesh is not None and mesh.faces:
-                    self.view.set_library(PreviewLibrary(library, state=self.state.currentIndex(), mesh_override=mesh))
-            except Exception:
-                pass
+            except (OSError, ValueError, RuntimeError, IndexError):
+                mesh = None
+            if mesh is not None and mesh.faces:
+                self.view.set_library(PreviewLibrary(library, state=self.state.currentIndex(), mesh_override=mesh))
         sel = self.building_editor.selected_flak_index()
         limits = self._flak_limits_for_selected(rec, sel)
         kinds = [
@@ -233,6 +244,12 @@ class _SectorBuildingsMixin:
         ]
         show_arc = self.building_editor.show_arc_check.isChecked()
         self.view.set_flak_mounts(rec.guns, sel, limits=limits, kinds=kinds, show_arc=show_arc)
+        self._sync_flak_gizmo_camera()
+        self._update_preview_status()
+
+    def _sync_flak_gizmo_camera(self) -> None:
+        if self._is_buildings_tab_active():
+            self.building_editor.flak_gizmo.set_camera_orientation(self.view.camera.yaw, self.view.camera.pitch)
 
     def _on_flak_selection_changed(self, row: int) -> None:
         if self._is_buildings_tab_active():
@@ -249,7 +266,6 @@ class _SectorBuildingsMixin:
             return
         px, py, pz = rec.guns[row].pos
         self.building_editor.set_selected_flak_position(round(px + dx, 1), round(py + dy, 1), round(pz + dz, 1))
-        self._preview_current_building()
 
     def _on_flak_placement_toggled(self, active: bool) -> None:
         self.view.set_flak_placement_mode(active)
@@ -258,7 +274,6 @@ class _SectorBuildingsMixin:
 
     def _on_flak_position_picked(self, x: float, y: float, z: float) -> None:
         self.building_editor.set_selected_flak_position(x, y, z)
-        self._preview_current_building()
 
     def _use_active_sector_for_building(self) -> None:
         if getattr(self, "current_sector", None) is not None:
@@ -278,9 +293,9 @@ class _SectorBuildingsMixin:
         )
         self._building_records[next_id] = rec
         self._building_original_id = None
-        icons = self._render_building_icons()
-        self.building_browser.set_buildings(self._building_records, icons=icons, select_id=next_id)
+        self._show_building_records(next_id)
         self.building_editor.load_record(rec)
+        self._update_overwrite_building_action()
         self._preview_current_building()
 
     def _duplicate_building(self) -> None:
@@ -295,15 +310,16 @@ class _SectorBuildingsMixin:
             dup.source = self._building_default_source
         self._building_records[next_id] = dup
         self._building_original_id = None
-        icons = self._render_building_icons()
-        self.building_browser.set_buildings(self._building_records, icons=icons, select_id=next_id)
+        self._show_building_records(next_id)
         self.building_editor.load_record(dup)
+        self._update_overwrite_building_action()
         self._preview_current_building()
 
     def _revert_building(self) -> None:
         bid = self.building_browser.current_building_id()
         if bid is not None and bid in self._building_records:
             self.building_editor.load_record(self._building_records[bid])
+            self._update_overwrite_building_action()
             self._preview_current_building()
 
     def _save_current_building(self) -> None:

@@ -333,6 +333,9 @@ class _SectorCellsMixin:
             self._arm_clipboard()
 
     def clear_cells(self):
+        if self._is_buildings_tab_active():
+            self.building_editor.remove_selected_flak()  # Delete removes the selected turret here
+            return
         if self.selected_cells and self.document and self.current_sector in self.document.sdf.sectors:
             self._run_edit(lambda: self.document.assign_building(self.current_sector, self.selected_cells, 0))
 

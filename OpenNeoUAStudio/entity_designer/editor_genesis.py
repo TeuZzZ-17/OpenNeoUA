@@ -1,0 +1,102 @@
+"""CollisionEditorWindow mixin: what the Genesis tab needs from the loaded definition."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from entity_designer import fx_visuals
+from entity_designer.script_model import VEHICLE, _data_root_for_path
+
+
+class _GenesisMixin:
+    """Part of CollisionEditorWindow; `self` is always the CollisionEditorWindow."""
+
+    def _genesis_values(self) -> dict[str, str]:
+        """Effective model-state keys of the loaded definition (``modify_*`` included)."""
+
+        session = getattr(self.fx_panel, "state_session", None)
+        return dict(session.values) if session is not None else {}
+
+    def _genesis_object(self):
+        """The loaded normal model: the object the Model state "Normal" shows."""
+
+        family = self.family
+        if family is None:
+            return None
+        owner = getattr(self, "_normal_state_owner", None) or self._current_owner
+        objects = [obj for obj in family.all_objects() if obj.skeleton is not None]
+        return next((obj for obj in objects if obj.owner_path == owner),
+                    objects[0] if objects and owner in (None, "root") else None)
+
+    def genesis_source(self):
+        """(family, normal object, SET.BAS) the new Genesis is built from.
+
+        None when nothing is loaded; (None, None, reason) when it cannot be converted.
+        """
+
+        if self.family is None:
+            return None
+        if self.project.target_category != VEHICLE:
+            return None, None, "Only vehicles have a Genesis."
+        if str(getattr(self.family, "base_path", "")).casefold().endswith(".3ds"):
+            return None, None, "A 3DS model has no BASE to convert: use base_normal or vp_normal."
+        obj = self._genesis_object()
+        if obj is None:
+            return None, None, "The normal model of this definition was not found."
+        return self.family, obj, self._resource_set_bas_path()
+
+    def genesis_export_path(self) -> Path:
+        """Suggested file: <Name>_Genesis beside a <Name>_Normal folder, else the last folder."""
+
+        obj = self._genesis_object()
+        base_path = getattr(self.family, "base_path", None)
+        loose = base_path is not None and Path(base_path).suffix.casefold() == ".base"
+        stem = Path(base_path).stem if loose else (obj.base_object.name if obj else "") or "MODEL"
+        stem = re.sub(r"(?i)_normal$", "", re.sub(r"[^\w.-]+", "_", stem))
+        name = f"{stem}_GENESIS.BASE"
+        if loose:
+            folder = Path(base_path).parent
+            if folder.name.casefold().endswith("_normal"):
+                return folder.parent / (folder.name[:-len("_normal")] + "_Genesis") / name
+        else:
+            # A SET model has no folder of ours: a new one under Data/Models/Base.
+            root = _data_root_for_path(self._active_script_path, self._active_base_path)
+            if root is not None:
+                return Path(root) / "Models" / "Base" / f"{stem}_Genesis" / name
+        return Path(self._last_directory or ".") / name
+
+    def genesis_exported(self, path: Path) -> str:
+        """Point ``base_genesis`` of the definition to a newly exported BASE."""
+
+        data_root = _data_root_for_path(self._active_script_path, self._active_base_path, path)
+        try:
+            value = "Data/" + path.resolve().relative_to(data_root.resolve()).as_posix()
+        except (AttributeError, ValueError):
+            return (f"Genesis exported to {path}. It is outside the game Data folder, "
+                    "so base_genesis was not changed.")
+        if any(character.isspace() for character in value):
+            return (f"Genesis exported to {path}. Its path has spaces, so "
+                    "base_genesis was not changed.")
+        if self._active_script_path is None:
+            return f"Genesis exported: {value}."
+        panel = self.fx_panel
+        session = panel.state_session
+        if session.is_dirty(fx_visuals.MODEL_INDEX) or panel.text_session.dirty:
+            return (f"Genesis exported to {path}. Visuals & FX has unsaved drafts, so "
+                    f"base_genesis was not written: set base_genesis = {value} there.")
+        values = fx_visuals.parse_model_text(session.drafts.get(fx_visuals.MODEL_INDEX, ""))
+        values = {key: item for key, item in values.items() if item}
+        values["base_genesis"] = value
+        values.pop("3ds_genesis", None)   # it would win over the new BASE
+        try:
+            session.set_draft(fx_visuals.MODEL_INDEX, fx_visuals.model_text(values))
+            panel.save_rows([fx_visuals.MODEL_INDEX])
+        except (OSError, ValueError) as exc:
+            session.revert(fx_visuals.MODEL_INDEX)
+            return f"Genesis exported to {path}, but base_genesis was not written: {exc}"
+        return f"Genesis exported: base_genesis = {value} written to the script."
+
+    def _genesis_tab_active(self) -> bool:
+        return (hasattr(self, "genesis_tab_index")
+                and self.properties_tabs.currentIndex() == self.genesis_tab_index)
