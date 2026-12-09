@@ -30,6 +30,31 @@ int yw_write_callSign(NC_STACK_ypaworld *yw, const char *filename, const char *c
     return 1;
 }
 
+// Workshop profile: ownership, equipped Host and upgrade levels (only entries with a level above 0).
+void yw_write_workshop(NC_STACK_ypaworld *yw, FSMgr::FileHandle *fil)
+{
+    using Workshop::Stat;
+    for(int id:yw->GetWorkshopOwned())
+        fil->printf("    workshop_owned = %d\n",id);
+    if(yw->GetWorkshopHost()>=0)
+        fil->printf("    workshop_host = %d\n",yw->GetWorkshopHost());
+    for(int id:yw->GetWorkshopBuildings())
+        fil->printf("    workshop_building = %d\n",id);
+    for(const auto &e:yw->_workshopVehicleLevels)
+        if(e.second.Any())
+        {
+            const auto &l=e.second;
+            fil->printf("    workshop_upgrade = %d|%d|%d|%d|%d|%d|%d|%d|%d\n",e.first,l.Get(Stat::Attack),l.Get(Stat::Defense),
+                        l.Get(Stat::Energy),l.Get(Stat::Speed),l.Get(Stat::AttackSpeed),l.Get(Stat::Radar),l.Get(Stat::Production),l.Get(Stat::Deploy));
+        }
+    for(const auto &e:yw->_workshopBuildingLevels)
+        if(e.second.Any())
+        {
+            const auto &l=e.second;
+            fil->printf("    workshop_building_upgrade = %d|%d|%d|%d|%d|%d\n",e.first,l.energy,l.defense,l.radar,l.production,l.placements);
+        }
+}
+
 int yw_write_user(FSMgr::FileHandle *fil, UserData *usr)
 {
     NC_STACK_ypaworld *yw = usr->p_YW;
@@ -41,10 +66,7 @@ int yw_write_user(FSMgr::FileHandle *fil, UserData *usr)
     if ( yw->GetPlasmaCurrencyBank() != 0 )
         fil->printf("    plasma_bank = %" PRIu64 "\n", yw->GetPlasmaCurrencyBank());
 
-    for(int id:yw->GetWorkshopOwned())
-        fil->printf("    workshop_owned = %d\n",id);
-    if(yw->GetWorkshopHost()>=0)
-        fil->printf("    workshop_host = %d\n",yw->GetWorkshopHost());
+    yw_write_workshop(yw, fil);
 
     for (int i = 0; i < 8; i++)
     {

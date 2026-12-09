@@ -56,8 +56,7 @@ bool UserParser::IsScope(ScriptParser::Parser &parser, const std::string &word, 
 
     // Profiles and older saves without this field start with an empty reserve.
     _o._plasmaCurrencyBank = 0;
-    _o._workshopOwned.clear();
-    _o._workshopHost=-1;
+    _o.ResetWorkshopProfile();
 
     if (!_o._GameShell->remoteMode)
     {
@@ -89,6 +88,39 @@ int UserParser::Handle(ScriptParser::Parser &parser, const std::string &p1, cons
             if(end==p2.size()&&id>=0&&id<(int)_o._vhclProtos.size()) {
                 if(!StriCmp(p1,"workshop_owned"))_o._workshopOwned.insert(id);
                 else _o._workshopHost=id;
+            }
+        } catch(const std::exception &) {}
+    }
+    else if(!StriCmp(p1,"workshop_building"))
+    {
+        try {
+            size_t end=0;const int id=std::stoi(p2,&end);
+            if(end==p2.size()&&id>=0&&id<(int)_o._buildProtos.size())_o._workshopBuildings.insert(id);
+        } catch(const std::exception &) {}
+    }
+    else if(!StriCmp(p1,"workshop_upgrade")||!StriCmp(p1,"workshop_building_upgrade"))
+    {
+        // id|level|level...: missing fields are 0, levels are clamped, an invalid id drops the line.
+        const bool building=!StriCmp(p1,"workshop_building_upgrade");
+        const auto fields=Stok::Split(p2,"|");
+        try {
+            size_t end=0;const int id=fields.empty()?-1:std::stoi(fields[0],&end);
+            const int count=building?(int)_o._buildProtos.size():(int)_o._vhclProtos.size();
+            if(!fields.empty()&&end==fields[0].size()&&id>=0&&id<count)
+            {
+                static const Workshop::Stat vehicleOrder[]={Workshop::Stat::Attack,Workshop::Stat::Defense,Workshop::Stat::Energy,
+                    Workshop::Stat::Speed,Workshop::Stat::AttackSpeed,Workshop::Stat::Radar,Workshop::Stat::Production,Workshop::Stat::Deploy};
+                static const Workshop::Stat buildingOrder[]={Workshop::Stat::Energy,Workshop::Stat::Defense,Workshop::Stat::Radar,
+                    Workshop::Stat::Production,Workshop::Stat::Placements};
+                Workshop::VehicleLevels vehicle;Workshop::BuildingLevels levels;
+                const size_t n=building?5:8;
+                for(size_t i=0;i<n&&i+1<fields.size();++i)
+                {
+                    int level=0;
+                    try {level=std::stoi(fields[i+1]);} catch(const std::exception &) {}
+                    if(building)levels.Set(buildingOrder[i],level);else vehicle.Set(vehicleOrder[i],level);
+                }
+                if(building)_o._workshopBuildingLevels[id]=levels;else _o._workshopVehicleLevels[id]=vehicle;
             }
         } catch(const std::exception &) {}
     }

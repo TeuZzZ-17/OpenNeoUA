@@ -99,6 +99,15 @@ void blocks(SDL_Surface *s,int x,int y,int width,int line,int count)
 }
 }
 
+void NC_STACK_ypaworld::ResetWorkshopProfile()
+{
+    _workshopOwned.clear();
+    _workshopHost=-1;
+    _workshopBuildings.clear();
+    _workshopVehicleLevels.clear();
+    _workshopBuildingLevels.clear();
+}
+
 bool NC_STACK_ypaworld::WorkshopPurchase(int id,uint64_t cost,bool host)
 {
     if(!IsPlasmaCurrencyEnabled()||!_GameShell||_GameShell->UserName.empty()||

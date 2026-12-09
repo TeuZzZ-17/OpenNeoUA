@@ -99,6 +99,7 @@ int yw_write_levels_statuses(FSMgr::FileHandle *fil, NC_STACK_ypaworld *yw);
 int yw_write_buddies(FSMgr::FileHandle *fil, NC_STACK_ypaworld *yw);
 int yw_write_shell(FSMgr::FileHandle *fil, UserData *usr);
 int yw_write_item_modifers(NC_STACK_ypaworld *yw, FSMgr::FileHandle *fil);
+void yw_write_workshop(NC_STACK_ypaworld *yw, FSMgr::FileHandle *fil);
 
 void sb_0x44ac24(NC_STACK_ypaworld *yw);
 

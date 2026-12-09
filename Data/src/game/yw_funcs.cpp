@@ -378,6 +378,12 @@ bool NC_STACK_ypaworld::RestartCompletedMission()
 
     const int32_t levelID = _missionMapStatusSnapshotLevel;
     const uint64_t plasmaBank = _plasmaCurrencyBank;
+    // Workshop ownership and upgrades are bought outside missions: keep them like the bank.
+    const auto owned = _workshopOwned;
+    const auto buildings = _workshopBuildings;
+    const auto vehicleLevels = _workshopVehicleLevels;
+    const auto buildingLevels = _workshopBuildingLevels;
+    const int host = _workshopHost;
 
     // Reuse the mission-start rollback already used by the abort/net paths so
     // buddies, upgrades, player totals and first-contact state return to their
@@ -388,6 +394,11 @@ bool NC_STACK_ypaworld::RestartCompletedMission()
                        false);
     // Restarting from the victory screen keeps Plasma already earned by winning.
     _plasmaCurrencyBank = plasmaBank;
+    _workshopOwned = owned;
+    _workshopBuildings = buildings;
+    _workshopVehicleLevels = vehicleLevels;
+    _workshopBuildingLevels = buildingLevels;
+    _workshopHost = host;
     if ( !restored )
     {
         ypa_log_out("Restart Mission: unable to restore pre-mission settings.\n");

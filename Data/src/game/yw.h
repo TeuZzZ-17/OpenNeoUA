@@ -29,6 +29,7 @@
 #include "game/ypabact.h"
 #include "game/ypamissile.h"
 #include "game/ypagun.h"
+#include "game/workshop_rules.h"
 
 #include "gui/lstvw.h"
 #include "common/listnode.h"
@@ -3136,6 +3137,12 @@ public:
     uint64_t GetPlasmaCurrencyBank() const { return _plasmaCurrencyBank; }
     const std::set<int> &GetWorkshopOwned() const { return _workshopOwned; }
     int GetWorkshopHost() const { return _workshopHost; }
+    const std::set<int> &GetWorkshopBuildings() const { return _workshopBuildings; }
+    Workshop::VehicleLevels GetVehicleLevels(int id) const
+    { auto it = _workshopVehicleLevels.find(id); return it != _workshopVehicleLevels.end() ? it->second : Workshop::VehicleLevels(); }
+    Workshop::BuildingLevels GetBuildingLevels(int id) const
+    { auto it = _workshopBuildingLevels.find(id); return it != _workshopBuildingLevels.end() ? it->second : Workshop::BuildingLevels(); }
+    void ResetWorkshopProfile();
     bool WorkshopPurchase(int id, uint64_t cost, bool host);
     bool WorkshopEquip(int id);
     static uint64_t ParsePlasmaCurrencyAmount(const std::string &value);
@@ -3801,6 +3808,9 @@ public:
     uint64_t _plasmaCurrencyBank = 0;
     std::set<int> _workshopOwned;
     int _workshopHost = -1;
+    std::set<int> _workshopBuildings;
+    std::map<int, Workshop::VehicleLevels> _workshopVehicleLevels;
+    std::map<int, Workshop::BuildingLevels> _workshopBuildingLevels;
     uint64_t _plasmaCurrency = 0;
     uint64_t _plasmaCurrencyHudStartValue = 0;
     uint64_t _plasmaCurrencyHudTargetValue = 0;
