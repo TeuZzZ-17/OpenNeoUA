@@ -554,6 +554,18 @@ class BuildingEditorWidget(QWidget):
         self.prod_cost_spin.valueChanged.connect(self._emit_changed)
         id_form.addRow("Production cost", self.prod_cost_spin)
 
+        self.upgrade_cost_spin = QSpinBox()
+        self.upgrade_cost_spin.setRange(-1, 1_000_000_000)
+        self.upgrade_cost_spin.setSpecialValueText("Formula (25 x Score²)")
+        self.upgrade_cost_spin.valueChanged.connect(self._emit_changed)
+        id_form.addRow("Upgrade cost", self.upgrade_cost_spin)
+
+        self.max_placements_spin = QSpinBox()
+        self.max_placements_spin.setRange(0, 999)
+        self.max_placements_spin.setSpecialValueText("No limit")
+        self.max_placements_spin.valueChanged.connect(self._emit_changed)
+        id_form.addRow("Max placements", self.max_placements_spin)
+
         self.build_time_spin = CompactDoubleSpinBox()
         self.build_time_spin.setRange(-0.5, 100.0)
         self.build_time_spin.setDecimals(2)
@@ -871,6 +883,8 @@ class BuildingEditorWidget(QWidget):
             ((self.type_icon_edit, self.type_icon_browse_btn),
              "type_icon: H_FINDER glyph key.", f"{extended}: U+XXXX keys and the OpenNeoUA icon page."),
             ((self.prod_cost_spin,), "production_cost: Genesis price; 0 keeps the vanilla price (Energy / 100).", new),
+            ((self.upgrade_cost_spin,), "upgrade_cost: Workshop Plasma cost of level 1 (level n costs n times); Formula = 25 x Score squared.", new),
+            ((self.max_placements_spin,), "max_placements: player placements per mission; No limit = vanilla.", new),
             ((self.build_time_spin,), "building_time: construction time in seconds (0-100).", new),
             ((self.desc_edit,), "building_description: Database description.", new),
             ((self.energy_spin,), "energy: hit points (and vanilla price).", vanilla),
@@ -1017,6 +1031,8 @@ class BuildingEditorWidget(QWidget):
             self.type_icon_edit.setText(rec.type_icon)
             self._refresh_type_icon_preview()
             self.prod_cost_spin.setValue(rec.production_cost)
+            self.upgrade_cost_spin.setValue(rec.upgrade_cost if rec.upgrade_cost >= 0 else -1)
+            self.max_placements_spin.setValue(rec.max_placements)
             self.build_time_spin.setValue(-0.5 if rec.building_time is None else max(0.0, rec.building_time))
             self.desc_edit.setPlainText(rec.building_description)
             self.energy_spin.setValue(rec.energy)
@@ -1068,6 +1084,8 @@ class BuildingEditorWidget(QWidget):
         rec.sec_type = 0 if rec.sector_file or sec_data is None else int(sec_data)
         rec.type_icon = self.type_icon_edit.text().strip()
         rec.production_cost = self.prod_cost_spin.value()
+        rec.upgrade_cost = self.upgrade_cost_spin.value()
+        rec.max_placements = self.max_placements_spin.value()
         bt = self.build_time_spin.value()
         rec.building_time = None if bt < 0 else bt
         rec.building_description = " ".join(self.desc_edit.toPlainText().splitlines()).strip()

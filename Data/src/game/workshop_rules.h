@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 
 // Pure Workshop upgrade rules (Plasma single-player only): level limits, multipliers and costs.
 namespace Workshop
@@ -18,6 +19,7 @@ int DeployLimit(int base, int level);       // base <= 0 -> base; level >= 9 -> 
 int PlacementLimit(int base, int level);    // base <= 0 -> 0 (no limit); else base + level
 int64_t UnitCost(int64_t upgradeCost, bool defined, int baseScore); // N: authored cost, or 25 * score^2
 int64_t LevelCost(int64_t n, int nextLevel);                        // N * nextLevel
+bool ParseCost(const std::string &value, int64_t *out);            // non-negative integer cost; false = invalid
 
 // Vehicle levels indexed by Stat (Placements unused): units, Host Stations and guns.
 struct VehicleLevels

@@ -1002,6 +1002,8 @@ struct TVhclProto
     int model_id = 0;
     std::string description;
     int64_t purchase_cost = -1;
+    int64_t upgrade_cost = -1;        // OpenNeoUA: Workshop cost of level 1; -1 = formula from the Score
+    bool upgrade_cost_defined = false;
     std::string script_class;
     bool shield_defined = false;
     bool energy_defined = false;
@@ -1844,6 +1846,9 @@ struct TBuildingProto
     float building_time = -1.0f; // Seconds to emerge and become operational; negative keeps vanilla.
     int Energy = 0;
     int production_cost = 0; // OpenNeoUA: displayed Genesis price; 0 keeps vanilla Energy-as-cost
+    int64_t upgrade_cost = -1;        // OpenNeoUA: Workshop cost of level 1; -1 = formula from the Score
+    bool upgrade_cost_defined = false;
+    int max_placements = 0;           // OpenNeoUA: player placements per mission; 0 = no limit
     int GetProductionCost() const
     {
         // Explicit price wins over Energy. Stored as shown in the list,

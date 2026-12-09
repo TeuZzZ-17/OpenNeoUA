@@ -36,6 +36,14 @@ void TestAuthoredParserFields() {
     Check(Parse(w, {"new_vehicle 5", "model = tank", "map_direction = no", "end"}, World::Database::Vehicle) && !w._vhclProtos[5].map_direction, "map_direction = no parses");
     Check(Parse(w, {"new_building 2", "model = building", "building_description = Relay", "energy = 77", "type_icon = B", "end"}, World::Database::Building), "building metadata parses");
     Check(w._buildProtos[2].script_class == "building" && w._buildProtos[2].description == "Relay" && w._buildProtos[2].energy_defined, "building metadata persists");
+    Check(!w._vhclProtos[1].upgrade_cost_defined && w._vhclProtos[1].upgrade_cost == -1 && w._buildProtos[2].max_placements == 0, "upgrade fields default to formula and no limit");
+    Check(Parse(w, {"modify_vehicle 1", "upgrade_cost = 250", "end"}, 0) && w._vhclProtos[1].upgrade_cost == 250 && w._vhclProtos[1].upgrade_cost_defined, "vehicle upgrade_cost parses");
+    Check(Parse(w, {"modify_vehicle 1", "upgrade_cost = -4", "end"}, 0) && !w._vhclProtos[1].upgrade_cost_defined, "negative upgrade_cost falls back to the formula");
+    Check(Parse(w, {"modify_vehicle 1", "upgrade_cost = 0", "end"}, 0) && w._vhclProtos[1].upgrade_cost == 0 && w._vhclProtos[1].upgrade_cost_defined, "zero upgrade_cost is free");
+    Check(Parse(w, {"new_building 2", "model = building", "upgrade_cost = 250", "max_placements = 3", "end"}, World::Database::Building) &&
+          w._buildProtos[2].upgrade_cost == 250 && w._buildProtos[2].upgrade_cost_defined && w._buildProtos[2].max_placements == 3, "building upgrade fields parse");
+    Check(Parse(w, {"new_building 2", "model = building", "upgrade_cost = bad", "max_placements = -2", "end"}, World::Database::Building) &&
+          !w._buildProtos[2].upgrade_cost_defined && w._buildProtos[2].max_placements == 0, "invalid building upgrade fields fall back");
 }
 void TestCatalogEligibilityAndRatings() {
     WorldProbe w;

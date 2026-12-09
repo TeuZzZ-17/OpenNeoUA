@@ -96,3 +96,15 @@ void BuildingLevels::Set(Stat s, int level)
     }
 }
 }
+
+namespace Workshop
+{
+bool ParseCost(const std::string &value, int64_t *out)
+{
+    if(value.empty()||value.find_first_not_of("0123456789")!=std::string::npos)
+        return false;
+    try { *out=std::stoll(value); }
+    catch(const std::exception &) { return false; }
+    return true;
+}
+}

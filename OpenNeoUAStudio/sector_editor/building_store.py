@@ -79,6 +79,8 @@ class BuildingRecord:
     enabled_factions: list[int] = field(default_factory=list)
     type_icon: str = ""
     production_cost: int = 0
+    upgrade_cost: int = -1
+    max_placements: int = 0
     building_time: float | None = None
     building_description: str = ""
     energy: int = 0
@@ -170,6 +172,11 @@ def _apply_kv(record: BuildingRecord, key: str, value: str, gun_slot: list[int])
         record.type_icon = value.strip()
     elif low == "production_cost":
         record.production_cost = max(0, _int(value, 0))
+    elif low == "upgrade_cost":
+        text = value.strip()
+        record.upgrade_cost = int(text) if text.isdigit() else -1
+    elif low == "max_placements":
+        record.max_placements = max(0, _int(value, 0))
     elif low == "building_time":
         record.building_time = parse_building_time(value)
     elif low == "building_description":
@@ -378,6 +385,10 @@ def format_building_block(record: BuildingRecord) -> str:
         lines.append(f"    radar = {record.radar}")
     if record.production_cost > 0:
         lines.append(f"    production_cost = {record.production_cost}")
+    if record.upgrade_cost >= 0:
+        lines.append(f"    upgrade_cost = {record.upgrade_cost}")
+    if record.max_placements > 0:
+        lines.append(f"    max_placements = {record.max_placements}")
     if record.building_time is not None:
         lines.append(f"    building_time = {_fmt_num(record.building_time)}")
     if record.briefing_size >= 1.0:

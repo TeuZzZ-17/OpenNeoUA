@@ -346,13 +346,12 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if (!StriCmp(p1,"purchase_cost"))
     {
-        const auto value=parser.FullLineValue();
-        if(!value.empty()&&value.find_first_not_of("0123456789")==std::string::npos)
-        {
-            try { _vhcl->purchase_cost=std::stoll(value); }
-            catch(const std::exception &) { _vhcl->purchase_cost=-1; }
-        }
-        else _vhcl->purchase_cost=-1;
+        if(!Workshop::ParseCost(parser.FullLineValue(),&_vhcl->purchase_cost))_vhcl->purchase_cost=-1;
+    }
+    else if (!StriCmp(p1,"upgrade_cost"))
+    {
+        _vhcl->upgrade_cost_defined=Workshop::ParseCost(parser.FullLineValue(),&_vhcl->upgrade_cost);
+        if(!_vhcl->upgrade_cost_defined)_vhcl->upgrade_cost=-1;
     }
     else if ( !StriCmp(p1, "vehicle_description") )
         _vhcl->description = parser.FullLineValue();

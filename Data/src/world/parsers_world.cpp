@@ -187,6 +187,18 @@ int BuildProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1
         _bld->production_cost = value > 0 ? (int)value : 0;
         _bld->production_cost_defined = value >= 0;
     }
+    else if ( !StriCmp(p1, "upgrade_cost") )
+    {
+        _bld->upgrade_cost_defined = Workshop::ParseCost(parser.FullLineValue(), &_bld->upgrade_cost);
+        if ( !_bld->upgrade_cost_defined )
+            _bld->upgrade_cost = -1;
+    }
+    else if ( !StriCmp(p1, "max_placements") )
+    {
+        // Player placements per mission. Absent, zero or invalid = no limit.
+        const long value = parser.stol(p2, nullptr, 0);
+        _bld->max_placements = value > 0 ? (int)value : 0;
+    }
     else if ( ParseTintParam(parser, "tint", p1, p2, _bld->tint, true) )
     {
     }
