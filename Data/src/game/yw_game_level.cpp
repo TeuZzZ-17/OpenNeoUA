@@ -422,6 +422,10 @@ bool NC_STACK_ypaworld::yw_createRobos(const std::vector<MapRobo> &Robos)
                 if(id>=0&&id<(int)_vhclProtos.size()&&_vhclProtos[id].Index>=0&&
                    _vhclProtos[id].model_id!=BACT_TYPES_ROBO)
                     _vhclProtos[id].disable_enable_bitmask|=_levelInfo.UserMask;
+        if(IsPlasmaCurrencyEnabled())
+            for(int id:_workshopBuildings)
+                if(id>=0&&id<(int)_buildProtos.size()&&_buildProtos[id].Index>=0)
+                    _buildProtos[id].EnableMask|=_levelInfo.UserMask;
         bool first = true;
 
         for ( const MapRobo &roboInf : Robos)

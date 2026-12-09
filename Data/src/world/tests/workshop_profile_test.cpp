@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <algorithm>
 #undef main
 
 using Workshop::Stat;
@@ -82,6 +83,24 @@ int main()
         ScriptParser::ParseStringList({"new_user", "end"}, handlers, 0);
     }
     check(world._workshopVehicleLevels.empty() && world.GetWorkshopBuildings().empty(), "new profile scope resets the workshop");
+    // Ownership only grows: Resistance (owner 1) bits join the profile and survive a level reset.
+    world._vhclProtos[7].Index = 7; world._vhclProtos[7].model_id = BACT_TYPES_TANK;
+    world._vhclProtos[7].disable_enable_bitmask = 1 << 1;
+    world._vhclProtos[8].Index = 8; world._vhclProtos[8].model_id = BACT_TYPES_TANK;
+    world._vhclProtos[8].disable_enable_bitmask = 1 << 3;
+    world._vhclProtos[56].Index = 56; world._vhclProtos[56].model_id = BACT_TYPES_ROBO;
+    world._vhclProtos[57].Index = 57; world._vhclProtos[57].model_id = BACT_TYPES_ROBO;
+    world._vhclProtos[57].disable_enable_bitmask = 1 << 1;
+    world._buildProtos[32].Index = 32; world._buildProtos[32].EnableMask = 1 << 1;
+    world.WorkshopCollectOwned();
+    check(world.GetWorkshopOwned().count(7) && !world.GetWorkshopOwned().count(8), "vehicle enabled for the Resistance becomes owned");
+    check(!world.GetWorkshopOwned().count(57), "Host Stations are not collected from enable bits");
+    check(world.GetWorkshopBuildings().count(32), "enabled building becomes owned");
+    world._vhclProtos[7].disable_enable_bitmask = 0; world._buildProtos[32].EnableMask = 0;
+    world.WorkshopCollectOwned();
+    check(world.GetWorkshopOwned().count(7) && world.GetWorkshopBuildings().count(32), "a later level with fewer enables never removes ownership");
+    const auto owned = world.WorkshopOwnedVehicles();
+    check(!owned.empty() && owned.front() == 56 && std::count(owned.begin(), owned.end(), 7) == 1, "Resistance Host Station is always owned and listed first");
     std::remove((std::string(fixtureDir) + "/workshop-profile.txt").c_str());
     world._GameShell = nullptr;
     std::printf("CHECKS %d FAILURES %d\n", checks, failures);

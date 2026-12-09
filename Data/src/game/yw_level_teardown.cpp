@@ -74,6 +74,8 @@ void NC_STACK_ypaworld::DeleteLevel()
             if ( fil )
                 delete fil;
 
+            if ( IsPlasmaCurrencyEnabled() )
+                WorkshopCollectOwned();
             SaveSettings(_GameShell, fmt::sprintf("%s/user.txt", _GameShell->UserName), World::SDF_ALL);
 
             fil = uaOpenFileAlloc("env:user.def", "w");

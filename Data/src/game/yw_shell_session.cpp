@@ -1178,6 +1178,10 @@ size_t NC_STACK_ypaworld::LoadSettings(const std::string &fileName, const std::s
         return 0;
     }
 
+    // Profiles from before the Workshop: Resistance bits already saved become owned.
+    if ( (sdfMask & World::SDF_USER) && (sdfMask & World::SDF_PROTO) && IsPlasmaCurrencyEnabled() )
+        WorkshopCollectOwned();
+
     if (playIntro && !_GameShell->remoteMode)
         SetGameShellVideoMode( _GameShell->IsWindowedFlag() );
 

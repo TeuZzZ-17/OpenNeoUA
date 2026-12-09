@@ -110,6 +110,34 @@ void NC_STACK_ypaworld::ResetWorkshopProfile()
     _workshopBuildingLevels.clear();
 }
 
+// Ownership only grows: every vehicle (not Host Station) and building enabled for the Resistance joins the profile.
+void NC_STACK_ypaworld::WorkshopCollectOwned()
+{
+    const uint8_t bit=1<<WorkshopResistanceOwner;
+    for(size_t id=0;id<_vhclProtos.size();++id)
+    {
+        const auto &p=_vhclProtos[id];
+        if(p.Index>=0&&(p.disable_enable_bitmask&bit)&&p.model_id!=BACT_TYPES_ROBO)_workshopOwned.insert((int)id);
+    }
+    for(size_t id=0;id<_buildProtos.size();++id)
+        if(_buildProtos[id].Index>=0&&(_buildProtos[id].EnableMask&bit))_workshopBuildings.insert((int)id);
+}
+
+// Owned vehicles with the Host Stations first; the Resistance Host Station is always owned.
+std::vector<int> NC_STACK_ypaworld::WorkshopOwnedVehicles() const
+{
+    std::set<int> ids=_workshopOwned;
+    if(WorkshopResistanceHost<(int)_vhclProtos.size()&&_vhclProtos[WorkshopResistanceHost].Index>=0)ids.insert(WorkshopResistanceHost);
+    std::vector<int> hosts,units;
+    for(int id:ids)
+    {
+        if(id<0||id>=(int)_vhclProtos.size()||_vhclProtos[id].Index<0)continue;
+        (_vhclProtos[id].model_id==BACT_TYPES_ROBO?hosts:units).push_back(id);
+    }
+    hosts.insert(hosts.end(),units.begin(),units.end());
+    return hosts;
+}
+
 bool NC_STACK_ypaworld::WorkshopPurchase(int id,uint64_t cost,bool host)
 {
     if(!IsPlasmaCurrencyEnabled()||!_GameShell||_GameShell->UserName.empty()||

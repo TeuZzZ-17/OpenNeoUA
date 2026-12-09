@@ -3143,6 +3143,9 @@ public:
     Workshop::BuildingLevels GetBuildingLevels(int id) const
     { auto it = _workshopBuildingLevels.find(id); return it != _workshopBuildingLevels.end() ? it->second : Workshop::BuildingLevels(); }
     void ResetWorkshopProfile();
+    void WorkshopCollectOwned();
+    std::vector<int> WorkshopOwnedVehicles() const;
+    enum { WorkshopResistanceOwner = 1, WorkshopResistanceHost = 56 };
     bool WorkshopPurchase(int id, uint64_t cost, bool host);
     bool WorkshopEquip(int id);
     static uint64_t ParsePlasmaCurrencyAmount(const std::string &value);
