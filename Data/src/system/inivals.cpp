@@ -105,6 +105,8 @@ Common::Ini::Key IniConf::UiRetroInterface("ui.retro_interface", Common::Ini::KT
 // opt-in so missing/disabled configuration preserves the original interface.
 Common::Ini::Key IniConf::UiWeaponName("ui.weapon_name", Common::Ini::KT_BOOL, false);
 Common::Ini::Key IniConf::UiMapMarkerSound("ui.map_marker_sound", Common::Ini::KT_STRING, std::string());
+Common::Ini::Key IniConf::UiWorkshopUpgradeSound("ui.workshop_upgrade_sound", Common::Ini::KT_STRING, std::string());
+Common::Ini::Key IniConf::UiWorkshopEquipSound("ui.workshop_equip_sound", Common::Ini::KT_STRING, std::string());
 // OpenNeoUA Genesis/Creation list geometry defaults. Numeric parsing keeps invalid
 // authored values on the declared defaults automatically.
 Common::Ini::Key IniConf::UiGenesisListX("ui.genesis_list_x", Common::Ini::KT_DIGIT, (int32_t)IniConf::UiGenesisListDefaultX);
@@ -868,6 +870,8 @@ void IniConf::Init()
         , &UiRetroInterface
         , &UiWeaponName
         , &UiMapMarkerSound
+        , &UiWorkshopUpgradeSound
+        , &UiWorkshopEquipSound
         , &UiGenesisListX
         , &UiGenesisListWidth
         , &UiGenesisListHeight

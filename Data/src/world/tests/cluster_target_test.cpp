@@ -202,7 +202,7 @@ int main() {
         Check(allFree, "empty search area keeps children free-flying");
     }
 
-    // Real flight: a plate that flies into an enemy unit must still split (direct hit).
+    // Real flight: a bolt that flies into an enemy unit must still split (direct hit).
     {
         Unit victim; victim.Bind(w, vec3d(2400, -300, -2500), 2, 21);
         ParentProbe parent;

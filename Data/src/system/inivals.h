@@ -391,6 +391,8 @@ public:
     static Common::Ini::Key UiRetroCursors; // OpenNeoUA: ui.retro_cursors (default no) - alpha mouse cursors from Res/Retro
     static Common::Ini::Key UiRetroInterface; // OpenNeoUA: ui.retro_interface (default yes) - nearest vs smooth virtual UI scaling
     static Common::Ini::Key UiWeaponName; // OpenNeoUA: optional Weapon-name panel; default false preserves vanilla HUD
+    static Common::Ini::Key UiWorkshopUpgradeSound; // OpenNeoUA: optional Data-relative WAV played after a successful Workshop upgrade; empty/unloadable = silent
+    static Common::Ini::Key UiWorkshopEquipSound; // OpenNeoUA: optional Data-relative WAV played after equipping a Host Station; empty = the upgrade sound
     static Common::Ini::Key UiMapMarkerSound; // OpenNeoUA: optional Data-relative WAV played when a Map Marker is placed; empty/unloadable = silent
     static constexpr int UiGenesisListDefaultX = 0;
     static constexpr int UiGenesisListDefaultWidth = 180;

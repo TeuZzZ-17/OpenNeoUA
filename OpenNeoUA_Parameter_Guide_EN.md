@@ -192,13 +192,13 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 - A missing file falls back to the vanilla voice (`vo_type`). A Mimic uses the voice pack of the vehicle it copies.
 - WAV files may be mono or stereo, 8 or 16 bit PCM; voice filters are not applied. Restart after changing scripts or audio.
 
-- 🟢 `max_active_at_once = 15` — Maximum number of active units of this type, not counting units placed by the level. GEM unlocks can raise it. 0 or absent = no limit (vanilla). The classic GEM popup shows a MAX row only when a limit is set (not in network games). With Plasma enabled, the Workshop Max Deployable Units upgrade raises the player's limit by 10 per level (levels 1 to 8); level 9 removes it.
+- 🟢 `max_active_at_once = 15` — Maximum number of active units of this type, not counting units placed by the level. GEM unlocks can raise it. 0 or absent = no limit (vanilla). The classic GEM popup shows a MAX row only when a limit is set (not in network games). With Plasma enabled, the Workshop Deployable Units upgrade raises the player's limit by 10 per level (levels 1 to 8); level 9 removes it.
 - 🟢 `add_max_active_at_once = 3` — GEM upgrade value used inside modify_vehicle to increase and persist max_active_at_once.
 - 🟢 `production_cost = 150` — Displayed Genesis price for this vehicle. Overrides the vanilla energy-derived price (energy x 2 / 100) without changing hit points. The Genesis list is sorted by this final price. 0 or absent = vanilla behavior.
 - 🟢 `building_time = 4.4` — Construction time in real seconds, 0-100, dot decimals; 0 = done on the first update; absent, negative, above 100 or invalid = vanilla timing. Vehicles: Genesis and production wait; the Genesis sound pitch follows it (4.4 = pitch of cost 440, 10 = cost 1000, above 10 only the duration grows). A vehicle's Genesis always grows from 10% to full size over the whole Genesis time. Buildings: time to emerge and become operational, no pitch. `disable_genesis = 1` and preplaced scripted buildings stay instant. Cost, hit points and death plasma unchanged.
 - 🟢 `vehicle_description = Heavy assault unit` — Optional vehicle description shown in the Database. If absent, the Description row is not shown.
-- 🟢 `purchase_cost = 1000` — Plasma cost to unlock a rare vehicle or Host Station in the Workshop Upgrade tab. If absent, the vehicle is not offered for purchase. Zero allows a free unlock. Purchases and the equipped Host Station are stored in the player profile. Upgrades are bought separately with upgrade_cost.
-- 🟢 `upgrade_cost = 400` — Plasma cost of Workshop upgrade level 1 for this vehicle, Host Station or gun; level n costs n times this value, for every stat. 0 = free. Absent, negative or invalid = 25 x the base Score squared (25 to 2500). Upgrades need game.plasma_currency_enable and apply only to the player's units.
+- 🟢 `purchase_cost = 1000` — Plasma cost to unlock a rare vehicle or Host Station in the Workshop. If absent, the vehicle is not offered for purchase. Zero allows a free unlock. Purchases and the equipped Host Station are stored in the player profile. Upgrades are bought separately with upgrade_cost.
+- 🟢 `upgrade_cost = 400` — Plasma cost of Workshop upgrade level 1 for this vehicle, Host Station or gun; level n costs n times this value, for every stat. 0 = free. Absent, negative or invalid = 25 x the base Score squared (25 to 2500). Upgrades need game.plasma_currency_enable and apply only to the player's units. Each vehicle, Host Station or gun takes at most 10 upgrades in total, over all its stats; the Workshop shows the remaining ones as Upgrades Left.
 - 🟢 `briefing_size = 100` — Size of the unit in the briefing and debriefing preview, 1-10000: larger = bigger model. 0, absent or invalid = classic radius framing. Gameplay geometry, collisions and saves are unchanged.
 - 🟢 `briefing_xyz = 0|0|0` — Preview offset in camera axes (X right, Y down, Z away from the camera), independent of `briefing_size`. Applied after screen placement, so it does not rotate with the model. Each axis -100000..100000; an invalid group keeps the previous value; absent or `0|0|0` = classic placement.
 
@@ -216,7 +216,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 - 🔵 `vwr_radius = 20` — Collision radius used by the viewer / player camera while the unit is controlled or observed.
 - 🔵 `vwr_overeof = 30` — Vertical offset used by the viewer. In practice it sets the camera height when the player enters the unit.
 - 🔵 `max_pitch = 1.2` — Scales the engine sound pitch with speed. Despite the name it does not tilt the model; it is used by the movement-sound code.
-- 🔵 `radar = 2` — Radius, in sectors, of the area the unit reveals around itself on the map (fog of war). 0 means no radar.
+- 🔵 `radar = 2` — Radius, in sectors, of the area the unit reveals around itself on the map (fog of war). 0 means no radar. Absent = 1. The Database and Workshop show a Radar bar of at least 1 for every vehicle and Host Station; guns and UFOs show a Radar bar only when `radar` is set above 0.
 - 🔵 `unhide_radar = 1` — Radius, in sectors, in which the unit reveals enemy units that use hidden. Sectors uncovered this way make hidden enemies visible to this faction.
 - 🔵 `hidden = yes` — Makes the unit invisible to other factions. It is revealed only inside the area covered by another unit's unhide_radar.
 - 🔵 `add_energy = 200` — Upgrade-only (gem / script): adds the value to the current energy instead of replacing it.
@@ -984,7 +984,7 @@ Cluster Weapons split into child Weapons after a timer or on impact. Child count
 - 🔵🟢 `sec_type = 20` — Building sector: a map-set sector number 0-255 (vanilla) or a `Data/....sector` file (`sec_type = Data/Models/Sectors/Sulg_Power/Sulg_Power.sector`), never both. A file that cannot be loaded gives sector 0. See [External sector files (.sector)](#external-sector-files-sector). Invalid = previous sector kept.
 - 🔵🟢 `type_icon = P` — Icon glyph key of the Building, mapped through TYPE_NS.FON into the H_FINDER graphic. Same syntax as the Vehicle `type_icon`.
 - 🟢 `production_cost = 1400` — Displayed Genesis price for this building. Overrides the vanilla Energy-derived price without changing hit points. 0 or absent = vanilla behavior (Energy / 100).
-- 🟢 `upgrade_cost = 400` — Plasma cost of Workshop upgrade level 1 for this building; level n costs n times this value. 0 = free. Absent, negative or invalid = 25 x the base Score squared. A building upgrades Production Cost and Max Placements; its guns are upgraded as vehicles, with their own cost.
+- 🟢 `upgrade_cost = 400` — Plasma cost of Workshop upgrade level 1 for this building; level n costs n times this value. 0 = free. Absent, negative or invalid = 25 x the base Score squared. A building upgrades only Max Placements; its guns are upgraded as vehicles, with their own cost.
 - 🟢 `max_placements = 2` — How many times the player can place this building in one mission; destroyed buildings still count and the count is kept in mission saves. With Plasma enabled, the Workshop adds 1 per level (up to 5). Absent, 0 or invalid = no limit. Player only, not in network games.
 - 🟢 `building_time = 4.4` — Construction time in seconds (0-100) for the building to emerge from the terrain and become operational. Same rules as for Vehicles; buildings have no Genesis pitch.
 - 🟢 `snd_genesis_sample = sounds/lowapp.wav` — Construction sound of this building, emitted at its position and looped from placement until completion. Overrides the Host Station `snd_build` only when a `snd_genesis_*` key is authored; 0 disables it; without Genesis keys the legacy sound is kept. Independent of `game.building_visual_genesis`.
@@ -1003,7 +1003,7 @@ Cluster Weapons split into child Weapons after a timer or on impact. Child count
 ### Stats
 
 - 🔵 `energy = 50000` — Hit points of the Building. In vanilla it is also its cost; production_cost overrides the price only.
-- 🔵 `power = 100` — Energy produced or supplied by the Building. Mainly used by power stations.
+- 🔵🟢 `power = 100` — Energy produced or supplied by the Building, 0-255. Mainly used by power stations. A value above 0 adds a Power Production bar (ten blocks over 0-255) to the Database and Workshop card, and counts in the Score like any support effect.
 - 🔵 `shield = 20` — Armor as a percentage from 0 to 100, reducing incoming damage. Values outside the range are ignored.
 - 🔵 `radar = 2` — Radius in sectors the Building reveals around itself (radar). Negative values are clamped to 0.
 
@@ -1488,7 +1488,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 
 ### Plasma
 
-- 🟢 `game.plasma_currency_enable = yes` — Enables the global Plasma reserve in single-player and the Workshop: Owned and Upgrade tabs, purchase of rare units and Host Stations, and Plasma upgrades (+5% per level) of the player's units, Host Stations, guns and buildings, applied when they are created. Always off in network games. Absent or no = disabled and vanilla behavior.
+- 🟢 `game.plasma_currency_enable = yes` — Enables the global Plasma reserve in single-player and the Workshop: purchase of rare units and Host Stations, and Plasma upgrades (+5% per level) of the player's units, Host Stations, guns and buildings, applied when they are created. Always off in network games. Absent or no = disabled and vanilla behavior.
 - 🟢 `game.plasma_currency_gain = 0.1%` — Plasma added to the global reserve when collected. With %, grants a fraction of the collected Plasma; without %, adds a fixed amount.
 - 🟢 `game.ai_plasma_recovery = no` — Allows friendly AI units in single-player to recover energy by collecting death plasma, independent of `game.plasma_currency_enable`. Absent or no = vanilla behavior (only the player-controlled unit heals from plasma).
 - 🟢 `game.plasma_death_duration_mult = 10` — Multiplies how long Plasma dropped by dead units remains in single-player. 1.0/absent/0/negative/invalid = vanilla duration. Netgame always uses vanilla behavior.
@@ -1592,6 +1592,8 @@ Regen and Drain feedback can use external VP/BASE/3DS visuals; without one, Open
 - 🟢 `ui.status_icon_sprint = Graphics/StatusIcons/sprint.svg` — Data-relative Sprint icon path. Empty/invalid = disables only this icon.
 - 🟢 `ui.status_icon_handbrake = Graphics/StatusIcons/handbrake.svg` — Data-relative Handbrake icon path. Empty/invalid = disables only this icon.
 - 🟢 `ui.map_marker_sound = sounds/alarm.wav` — Sound played once after a map marker is created successfully. Empty/unloadable = no sound.
+- 🟢 `ui.workshop_upgrade_sound = sounds/new/upgrade.wav` — Data-relative WAV played once after a Workshop upgrade succeeds. Empty/absent/unloadable = no sound.
+- 🟢 `ui.workshop_equip_sound = sounds/new/upgrade.wav` — Data-relative WAV played once after a Host Station is equipped in the Workshop. Empty/absent = `ui.workshop_upgrade_sound`; unloadable = no sound.
 - 🟢 `ui.genesis_list_x = 0` — X position of the Genesis/Creation list. 0 = attached to the left edge; absent/invalid = legacy position.
 - 🟢 `ui.genesis_list_width = 180` — Width of the Genesis/Creation list. Absent/invalid/`<= 0` = legacy width.
 - 🟢 `ui.genesis_list_height = 220` — Height of the Genesis/Creation list. Absent/invalid/`<= 0` = legacy height.
@@ -1800,8 +1802,8 @@ Palette balance rules for the events explode, airexplode, goingdown, launch, hit
 - 🟢 `workshop_owned = 42` — ID of a vehicle owned in the Workshop. One line per vehicle. Ownership only grows: every vehicle enabled for the Resistance at the end of a mission is added, and owned vehicles stay available in every level. The Resistance Host Station (34) is always owned.
 - 🟢 `workshop_host = 35` — ID of the Host Station selected in the Workshop.
 - 🟢 `workshop_building = 32` — ID of a building owned in the Workshop. One line per building; it grows like `workshop_owned`. An invalid ID drops the line.
-- 🟢 `workshop_upgrade = 12|3|1|0|2|1|1|3|9` — Workshop levels of a vehicle, Host Station or gun: `id|attack|defense|energy|speed|attack_speed|radar|production|deploy`. Levels go from 0 to 3; radar up to 1, deploy up to 9. Missing fields = 0, values outside the limits are clamped, an invalid ID drops the line. Only entries with a level above 0 are written.
-- 🟢 `workshop_building_upgrade = 32|1|0|1|2|5` — Workshop levels of a building: `id|energy|defense|radar|production|placements`. Levels go from 0 to 3; radar up to 1, placements up to 5. Same reading rules as `workshop_upgrade`.
+- 🟢 `workshop_upgrade = 12|3|1|0|2|1|1|9` — Workshop levels of a vehicle, Host Station or gun: `id|attack|defense|energy|speed|attack_speed|radar|deploy`. Levels go from 0 to 3; radar up to 1, deploy up to 9. Missing fields = 0, values outside the limits are clamped, an invalid ID drops the line. Only entries with a level above 0 are written.
+- 🟢 `workshop_building_upgrade = 32|1|0|1|5` — Workshop levels of a building: `id|energy|defense|radar|placements`. Levels go from 0 to 3; radar up to 1, placements up to 5. Missing fields = 0 and extra trailing fields are ignored, so older profiles still load. Same reading rules as `workshop_upgrade`.
 - 🔵 `maxroboenergy = 0` — Highest Host Station energy reached so far, kept as a record.
 - 🔵 `maxreloadconst = 0` — Highest reload constant reached so far, kept as a record.
 - 🔵 `beamenergy = 500` — Current beam energy capacity of the player.
@@ -2123,7 +2125,7 @@ Location blocks belong in an LDF, never in OpenNeoUA.ini or Nucleus.ini. Without
 
 ## Debug controls (F1-F12)
 
-- 🟢 `F1` — Debug: toggles an info panel at the top left: build, FPS (measured, average, 1% low), frame time, display refresh rate (Hz), VSync, FPS cap, resolution, graphics chip in use (integrated/iGPU or dedicated) and graphics API, position and sector, level and time, draw distance, sectors, polygons, unit and effect counts.
+- 🟢 `F1` — Debug: in the Workshop menu it adds 10000 Plasma to the profile bank and saves it, without a message. In game it toggles an info panel at the top left: build, FPS (measured, average, 1% low), frame time, display refresh rate (Hz), VSync, FPS cap, resolution, graphics chip in use (integrated/iGPU or dedicated) and graphics API, position and sector, level and time, draw distance, sectors, polygons, unit and effect counts.
 - 🟢 `F2` — New debug mode: slows the world to 20% of normal speed; the controlled unit, its mounted parts, actions and player-fired projectiles remain at normal speed. Other allies stay slowed. Toggles on/off; F4 still freezes everything. Single-player only.
 - 🟢 `F3` — New debug mode: speeds game time up to 200% of normal speed (+100%); toggles on/off.
 - 🟢 `F4` — New debug mode: toggles game-time freeze; useful for screenshots and video capture. It can freeze time while slow or fast debug speed is active.

@@ -89,7 +89,9 @@ void NC_STACK_ypaworld::sb_0x456384(const Common::Point &cellId, int ownerid2, i
         }
 
         if ( bld->ModelID == 1 )
+        {
             SetupPowerStationInfo(&cell, bld->Power, blg_id);
+        }
 
         CellSetOwner(&cell, ownerid2);
 

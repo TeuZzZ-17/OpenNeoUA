@@ -294,15 +294,25 @@ void TestWorkshopOverlay() {
     const auto armored=catalog.Describe(w,0,1,&defense);
     const auto *d0=Rating(base,Metric::Defense),*d1=Rating(armored,Metric::Defense);
     Check(d0&&d1&&d1->value==35&&d1->upgraded==std::min(3,10-d0->blocks),"defense upgrade scales shield and glows");
-    World::Database::Overlay deploy;deploy.vehicles[1].Set(Workshop::Stat::Deploy,9);deploy.vehicles[1].Set(Workshop::Stat::Production,3);
+    World::Database::Overlay deploy;deploy.vehicles[1].Set(Workshop::Stat::Deploy,9);
     const auto limits=catalog.Describe(w,0,1,&deploy);
-    Check(limits.score==base.score&&limits.scoreUpgraded==0,"deploy and production stay out of the score");
+    Check(limits.score==base.score&&limits.scoreUpgraded==0,"deploy stays out of the score");
     World::Database::Overlay strong;
     for(int id:{1,4})for(auto s:{Workshop::Stat::Attack,Workshop::Stat::Defense,Workshop::Stat::Energy,Workshop::Stat::Speed,Workshop::Stat::AttackSpeed})
         strong.vehicles[id].Set(s,3);
     const auto maxed=catalog.Describe(w,0,1,&strong);
     Check(maxed.score+maxed.scoreUpgraded>=up.score+up.scoreUpgraded,"more upgrades never lower the score");
     Check(Rating(maxed,Metric::AttackSpeed)->value>speed->value,"attack speed upgrade raises shots per minute");
+    // Gun Speed is always zero and never modifies the gun's Score.
+    w._vhclProtos[4].type_icon='G';w._vhclProtos[4].type_icon_defined=true;
+    World::Database::Catalog gunCatalogBase;gunCatalogBase.Build(w);
+    const int gunScoreBase=gunCatalogBase.BaseScore(0,4);
+    w._vhclProtos[4].force=500;w._vhclProtos[4].airconst=2;w._vhclProtos[4].mass=5;w._vhclProtos[4].maxrot=1;
+    World::Database::Catalog gunCatalog;gunCatalog.Build(w);
+    const auto gunCard=gunCatalog.Describe(w,0,4);
+    Check(Rating(gunCard,Metric::Speed)&&Rating(gunCard,Metric::Speed)->value==0&&Rating(gunCard,Metric::Speed)->blocks==0,
+          "gun Speed stays zero regardless of force");
+    Check(gunCard.score==gunScoreBase,"gun Score ignores Speed");
 }
 
 int main() {

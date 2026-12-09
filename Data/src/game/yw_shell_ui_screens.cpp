@@ -768,7 +768,7 @@ bool NC_STACK_ypaworld::CreateDatabaseControls()
         b.txt_r=_iniColors[68].r;b.txt_g=_iniColors[68].g;b.txt_b=_iniColors[68].b;
         return panel->Add(&b)!=0;
     };
-    // Two tabs: Units / Buildings in the Database, Owned / Upgrade in the Workshop.
+    // Two tabs: Units / Buildings in the Database, single Workshop bar in the Workshop.
     const int half=_screenSize.x/2;
     if(!add(UIWidgets::DB_BTN_UNITS,UIWidgets::DB_UP_UNITS,0,0,half,Locale::Text::OpenUA(Locale::OUA_DB_UNITS)))return false;
     if(!add(UIWidgets::DB_BTN_BUILDINGS,UIWidgets::DB_UP_BUILDINGS,half,0,_screenSize.x-half,Locale::Text::OpenUA(Locale::OUA_DB_BUILDINGS)))return false;

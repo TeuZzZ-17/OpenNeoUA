@@ -1,4 +1,4 @@
-// Live data probe: the modernized Air_Stick (vehicle 47) and its electric plate (weapon 73) with
+// Live data probe: the modernized Air_Stick (vehicle 47) and its electric relay bolt (weapon 73) with
 // the homing, chain-jumping micro bolts (weapon 74) parse from the shipped scripts as designed,
 // and every model and collision file they name exists.
 #include "game/yw.h"
@@ -58,22 +58,22 @@ int main()
     Check(Exists(stick.collision_shape),
           "Air_Stick collision file exists");
 
-    const auto &plate = world.GetWeaponsProtos()[73];
-    Check(plate.name == "Bolt Relay" && plate.energy == 10000, "plate does 100 (10000 energy)");
-    const auto &cl = plate.cluster;
+    const auto &relay = world.GetWeaponsProtos()[73];
+    Check(relay.name == "Bolt Relay" && relay.energy == 10000, "relay does 100 (10000 energy)");
+    const auto &cl = relay.cluster;
     Check(cl.IsActive() && cl.weapon_id == 74 && cl.count == 3 && cl.count_max == 3,
-          "plate bursts into 3 children of weapon 74");
+          "relay bursts into 3 children of weapon 74");
     Check(cl.target_radius == 2000.0f && cl.trigger_time == 0, "burst on any detonation with 2000 target radius");
     Check(cl.horizontal_angle_set && cl.horizontal_angle_min == 0.0f && cl.horizontal_angle_max == 360.0f &&
           cl.vertical_angle_set && cl.vertical_angle_min == -90.0f && cl.vertical_angle_max == 90.0f,
           "children fan out in every direction");
-    Check(plate.start_speed >= 500.0f && plate.life_time * plate.start_speed / 1000.0 >= 700.0,
-          "plate reaches far before the life-time burst");
-    Check(Exists(plate.visual_base.normal) && Exists(plate.collision_shape),
-          "plate BASE and collision exist");
+    Check(relay.start_speed >= 500.0f && relay.life_time * relay.start_speed / 1000.0 >= 700.0,
+          "relay reaches far before the life-time burst");
+    Check(Exists(relay.visual_base.normal) && Exists(relay.collision_shape),
+          "relay BASE and collision exist");
 
     const auto &bolt = world.GetWeaponsProtos()[74];
-    Check(bolt.name == "Microbolt" && bolt.energy == 3000, "micro bolt does 30 (3000 energy)");
+    Check(bolt.name == "Bolt" && bolt.energy == 3000, "bolt does 30 (3000 energy)");
     Check((bolt._weaponFlags & World::TWeapProto::WEAPON_FLAG_TARGETED) != 0, "micro bolt is a targeted missile");
     Check(bolt.chain.allow && bolt.chain.max_jumps == 2 && bolt.chain.radius == 2000.0f &&
           bolt.chain.jump_delay == 150,

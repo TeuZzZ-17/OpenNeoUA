@@ -222,10 +222,10 @@ bool DatabaseSession::LoadDefinitions(const NC_STACK_ypaworld &source)
     return ok;
 }
 
-// Owned: Host Stations, Units and Buildings under their titles, each element
-// followed by its mounted guns (one row per gun type). Upgrade adds the
-// unowned units and Host Stations that have a purchase_cost.
-void DatabaseSession::LoadWorkshopList(const NC_STACK_ypaworld &profile, bool upgrade)
+// Workshop: Host Stations, Units and Buildings under their titles, each element
+// followed by its mounted guns (one row per gun type), plus unowned units and
+// Host Stations that have a purchase_cost.
+void DatabaseSession::LoadWorkshopList(const NC_STACK_ypaworld &profile)
 {
     workshopRows.clear();
     if(!definitions)return;
@@ -254,10 +254,9 @@ void DatabaseSession::LoadWorkshopList(const NC_STACK_ypaworld &profile, bool up
     for(int id:profile.GetWorkshopBuildings())
         if(id>=0&&id<(int)buildings.size()&&buildings[id].Index>=0)groups[2].push_back(id);
     std::vector<int> sale[2];
-    if(upgrade)
-        for(int id:catalog.Entries(World::Database::Vehicle))
-            if(valid(id)&&vehicles[id].purchase_cost>=0&&!owned.count(id)&&vehicles[id].model_id!=BACT_TYPES_GUN)
-                sale[vehicles[id].model_id==BACT_TYPES_ROBO?0:1].push_back(id);
+    for(int id:catalog.Entries(World::Database::Vehicle))
+        if(valid(id)&&vehicles[id].purchase_cost>=0&&!owned.count(id)&&vehicles[id].model_id!=BACT_TYPES_GUN)
+            sale[vehicles[id].model_id==BACT_TYPES_ROBO?0:1].push_back(id);
     for(int group=0;group<3;++group)
     {
         const int category=group==2?World::Database::Building:World::Database::Vehicle;
@@ -277,9 +276,8 @@ DatabaseLayout DatabaseLayout::For(const NC_STACK_ypaworld &world, bool workshop
     r.bottom=h-world._fontH;
     // Workshop: sopra la lista c'è il tasto Purchase/Equip (sotto l'etichetta pagina).
     r.listTop=(workshop?4:2)*r.line;
-    // Workshop: sotto la lista resta la riga dei messaggi.
-    const int listBottom=workshop?r.bottom-r.line:r.bottom;
-    r.rows=std::max(1,std::min((int)MaxRows,(listBottom-r.listTop)/r.line));
+    // La lista scende fino ai tasti di navigazione; i messaggi del Workshop stanno nel pannello destro.
+    r.rows=std::max(1,std::min((int)MaxRows,(r.bottom-r.listTop)/r.line));
     r.listWidth=w*32/100;r.right=w*34/100;r.width=w-r.right-8;
     r.previewTop=3*r.line;
     r.previewWidth=r.width*54/100;

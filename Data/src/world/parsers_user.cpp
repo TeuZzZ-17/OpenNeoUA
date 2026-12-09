@@ -109,11 +109,11 @@ int UserParser::Handle(ScriptParser::Parser &parser, const std::string &p1, cons
             if(!fields.empty()&&end==fields[0].size()&&id>=0&&id<count)
             {
                 static const Workshop::Stat vehicleOrder[]={Workshop::Stat::Attack,Workshop::Stat::Defense,Workshop::Stat::Energy,
-                    Workshop::Stat::Speed,Workshop::Stat::AttackSpeed,Workshop::Stat::Radar,Workshop::Stat::Production,Workshop::Stat::Deploy};
+                    Workshop::Stat::Speed,Workshop::Stat::AttackSpeed,Workshop::Stat::Radar,Workshop::Stat::Deploy};
                 static const Workshop::Stat buildingOrder[]={Workshop::Stat::Energy,Workshop::Stat::Defense,Workshop::Stat::Radar,
-                    Workshop::Stat::Production,Workshop::Stat::Placements};
+                    Workshop::Stat::Placements};
                 Workshop::VehicleLevels vehicle;Workshop::BuildingLevels levels;
-                const size_t n=building?5:8;
+                const size_t n=building?4:7;
                 for(size_t i=0;i<n&&i+1<fields.size();++i)
                 {
                     int level=0;

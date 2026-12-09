@@ -74,14 +74,7 @@ int main()
     check(world.GetVehicleProductionLimitRemaining(1, 5) == 5, "Plasma off ignores deploy upgrades");
     System::IniConf::GamePlasmaCurrencyEnable.Value = true;
 
-    // Production Cost.
-    world._workshopVehicleLevels[5].Set(Stat::Production, 3);
-    check(world.PlayerProductionCost(World::Database::Vehicle, 5, 1000) == 850, "production level 3 costs 15% less");
-    check(world.PlayerProductionCost(World::Database::Vehicle, 6, 1000) == 1000, "no level keeps the cost");
-    world._workshopBuildingLevels[2].production = 1;
-    check(world.PlayerProductionCost(World::Database::Building, 2, 1000) == 950, "building production level");
     System::IniConf::GamePlasmaCurrencyEnable.Value = false;
-    check(world.PlayerProductionCost(World::Database::Vehicle, 5, 1000) == 1000, "Plasma off keeps the cost");
     // Max Placements: counted per mission, destroyed buildings still count.
     check(!world.IsBuildingPlacementLimitReached(1, 2), "no placement yet");
     world.CountBuildingPlacement(1, 2); world.CountBuildingPlacement(1, 2);

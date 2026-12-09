@@ -14,7 +14,7 @@ from studio.rendering.geometry import (
     fx_bilateral_twin_polygon, fx_has_bilateral_twin, fx_mirrored_corners)
 
 DATA = Path(__file__).resolve().parents[2] / "Data"
-BASE = DATA / "Models/Base/New/Mykonian/Myko_Plate_Bolt/Myko_Plate_Bolt_Normal.BASE"
+BASE = DATA / "Models/Base/New/Mykonian/Myko_Bolt/Myko_Bolt_Normal.BASE"
 SETBAS = DATA / "Sets/Set1/Objects/Set.BAS"
 
 

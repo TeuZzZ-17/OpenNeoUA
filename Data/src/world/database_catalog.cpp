@@ -140,7 +140,9 @@ void DescribeVehicle(Card &card, const TVhclProto &v, const std::vector<TVhclPro
     if (v.energy_defined && v.energy >= 0) AddRating(card, Metric::Health, v.energy, -2);
     const double den = static_cast<double>(v.airconst);
     const double rotDen = 1.0 + static_cast<double>(v.maxrot);
-    if (std::isfinite(v.force) && std::isfinite(v.airconst) && std::isfinite(v.mass) && std::isfinite(v.maxrot) &&
+    if (v.model_id == BACT_TYPES_GUN)
+        AddRating(card, Metric::Speed, 0.0, 0);
+    else if (std::isfinite(v.force) && std::isfinite(v.airconst) && std::isfinite(v.mass) && std::isfinite(v.maxrot) &&
         v.airconst > 0.0 && v.mass > 0.0 && rotDen > 0.0)
         AddRating(card, Metric::Speed, std::round((v.force / den) * (1.0 - std::exp(-2.0 * v.airconst / v.mass)) *
                                       (0.8 + 0.4 * v.maxrot / rotDen)));
@@ -157,7 +159,8 @@ void DescribeBuilding(Card &card, const TBuildingProto &b, const std::vector<TVh
     card.icon = b.TypeIcon; card.productionCost = b.production_cost_defined ? b.production_cost : -1;
     if(b.shield>=0&&b.shield<=100)AddRating(card,Metric::Defense,b.shield,(int)std::floor(b.shield/10.0+0.499999));
     if (b.energy_defined && b.Energy >= 0) AddRating(card, Metric::Health, b.Energy, -2);
-    card.healingPower=b.Power;
+    // Power stations: the generated power is a bar of its own (0..255 on ten blocks), not a text line.
+    if(b.Power>0)AddRating(card,Metric::PowerProduction,b.Power,std::max(1,(int)std::floor(b.Power/25.5+0.499999)));
     for (const TBuildingProto::TGun &gun : b.Guns) {
         if (!gun.VhclID) break;
         ++card.guns;
@@ -709,10 +712,12 @@ double TreeShots(int id,const std::vector<TVhclProto> &vehicles,const std::vecto
 }
 
 // Own radar plus one sector with the Workshop radar level; children keep their own.
+// Every vehicle but guns and UFOs has a base radar of 1 (the prototype default); guns and UFOs show only an authored radar.
 int VehicleRadar(int id,const std::vector<TVhclProto> &vehicles,const Overlay *o)
 {
     const auto &v=vehicles[id];
-    const int radar=v.radar_defined?std::max(0,(int)v.radar):0;
+    const bool baseRadar=v.model_id!=BACT_TYPES_GUN&&v.model_id!=BACT_TYPES_UFO;
+    const int radar=(v.radar_defined||baseRadar)?std::max(0,(int)v.radar):0;
     return radar>0?radar+LevelsOf(o,id).Get(Workshop::Stat::Radar):0;
 }
 
@@ -968,6 +973,8 @@ Card Catalog::Describe(const NC_STACK_ypaworld &world, int category, int id, con
         rating.value=Workshop::ShieldValue((int)rating.value,rating.upgraded);break;
     case Metric::Health:rating.value=std::round(t.energy);rating.upgraded=treeLevel(Stat::Energy);break;
     case Metric::Speed:rating.upgraded=ownLevel(Stat::Speed);rating.value=std::round(rating.value*Workshop::Multiplier(rating.upgraded));break;
+    case Metric::PowerProduction:
+        rating.upgraded=0;break;
     default:break;
     }
     // Attack Speed is always shown (empty when unarmed); Radar only above 0.
@@ -978,7 +985,7 @@ Card Catalog::Describe(const NC_STACK_ypaworld &world, int category, int id, con
     {
         const std::vector<Metric> order=category==Vehicle?
             std::vector<Metric>{Metric::Attack,Metric::AttackSpeed,Metric::Speed,Metric::Defense,Metric::Health,Metric::Radar}:
-            std::vector<Metric>{Metric::Attack,Metric::AttackSpeed,Metric::Health,Metric::Radar};
+            std::vector<Metric>{Metric::Attack,Metric::AttackSpeed,Metric::Health,Metric::PowerProduction,Metric::Radar};
         std::vector<Rating> sorted;
         for(Metric kind:order)for(const auto &rating:card.ratings)if(rating.kind==kind){sorted.push_back(rating);break;}
         card.ratings=sorted;

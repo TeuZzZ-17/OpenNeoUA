@@ -505,6 +505,8 @@ enum SOUND_ID
     SOUND_ID_CHAT = 21,
     SOUND_ID_GEM_UNLOCK = 22,
     SOUND_ID_MAP_MARKER = 23,
+    SOUND_ID_WORKSHOP_UPGRADE = 24,
+    SOUND_ID_WORKSHOP_EQUIP = 25,
 
     SOUND_ID_MAX
 };
@@ -904,7 +906,7 @@ public:
     int db_entry_tab = -1;
     int db_entry_id = -1;
     std::shared_ptr<DatabaseSession> db_session;
-    enum { DB_DATABASE, DB_OWNED, DB_UPGRADE };
+    enum { DB_DATABASE, DB_WORKSHOP };
     int db_mode = DB_DATABASE;
     int db_text_scroll = 0;
 
@@ -2400,7 +2402,6 @@ public:
     NC_STACK_ypabact *SpawnVehiclePrototype(ypaworld_arg146 *request, World::TVhclProto &prototype, bool bruch);
     int GetVehicleProductionLimitRemaining(int owner, int vehicleId);
     void ApplyWorkshopUpgrades(NC_STACK_ypabact *unit, int owner = -1); // owner < 0 = the unit's own
-    int64_t PlayerProductionCost(int category, int id, int64_t base) const;
     bool IsWorkshopPlayerOwner(int owner) const;
     bool IsBuildingPlacementLimitReached(int owner, int buildingId) const;
     void CountBuildingPlacement(int owner, int buildingId);
@@ -3113,6 +3114,8 @@ public:
     // True while the classic GEM popup is on screen; outVehicleId = vehicle it shows (0 = building).
     bool IsGemPopupVisible(int32_t *outVehicleId = nullptr) const;
     void PlayConfiguredMapMarkerSound();
+    void PlayConfiguredWorkshopUpgradeSound();
+    void PlayConfiguredWorkshopEquipSound();
     void StartAmbientLevelSound(const TLevelDescription &mapp);
     void UpdateAmbientLevelSound();
     void StopAmbientLevelSound();
@@ -3155,6 +3158,7 @@ public:
     enum { WorkshopResistanceOwner = 1, WorkshopResistanceHost = 34 }; // Resistance_Host_Station in Vehicles.cfg
     bool WorkshopPurchase(int id, uint64_t cost, bool host);
     bool WorkshopEquip(int id);
+    bool WorkshopDebugPlasma(uint64_t amount);
     bool WorkshopUpgrade(int category, int id, Workshop::Stat stat, int64_t cost);
     static uint64_t ParsePlasmaCurrencyAmount(const std::string &value);
     void RestorePlasmaCurrency(uint64_t amount);
@@ -3654,6 +3658,8 @@ public:
     // Vehicle whose max_active_at_once the last GEM raised (0 = none): only its popup row blinks.
     int32_t _upgradeMaxActiveVehicleId = 0;
     std::string _gemUnlockSoundAttemptedPath;
+    std::string _workshopUpgradeSoundAttemptedPath;
+    std::string _workshopEquipSoundAttemptedPath;
     std::string _mapMarkerSoundAttemptedPath;
 
     TMapRegionsNet _globalMapRegions; // level selector

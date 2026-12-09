@@ -44,14 +44,14 @@ void yw_write_workshop(NC_STACK_ypaworld *yw, FSMgr::FileHandle *fil)
         if(e.second.Any())
         {
             const auto &l=e.second;
-            fil->printf("    workshop_upgrade = %d|%d|%d|%d|%d|%d|%d|%d|%d\n",e.first,l.Get(Stat::Attack),l.Get(Stat::Defense),
-                        l.Get(Stat::Energy),l.Get(Stat::Speed),l.Get(Stat::AttackSpeed),l.Get(Stat::Radar),l.Get(Stat::Production),l.Get(Stat::Deploy));
+            fil->printf("    workshop_upgrade = %d|%d|%d|%d|%d|%d|%d|%d\n",e.first,l.Get(Stat::Attack),l.Get(Stat::Defense),
+                        l.Get(Stat::Energy),l.Get(Stat::Speed),l.Get(Stat::AttackSpeed),l.Get(Stat::Radar),l.Get(Stat::Deploy));
         }
     for(const auto &e:yw->_workshopBuildingLevels)
         if(e.second.Any())
         {
             const auto &l=e.second;
-            fil->printf("    workshop_building_upgrade = %d|%d|%d|%d|%d|%d\n",e.first,l.energy,l.defense,l.radar,l.production,l.placements);
+            fil->printf("    workshop_building_upgrade = %d|%d|%d|%d|%d\n",e.first,l.energy,l.defense,l.radar,l.placements);
         }
 }
 

@@ -217,7 +217,7 @@ int NC_STACK_ypabact::GetEffectiveOutgoingEnergy(int baseDamage) const
     if ( baseDamage == 0 )
         return 0;
 
-    float multiplier = GetEliteStatMultiplier() * _upgradeAttack; // Workshop Attack Power (1.0 = vanilla)
+    float multiplier = GetEliteStatMultiplier() * _upgradeAttack; // Workshop Combat Power (1.0 = vanilla)
 
     // A Debuff with damage_malus lowers everything this unit deals, through the same single
     // choke point as the Elite bonus (units, missiles, lasers, MGUN, blast, buildings).

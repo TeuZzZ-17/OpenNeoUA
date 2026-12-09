@@ -163,10 +163,33 @@ int main(int argc,char **argv)
         const std::vector<M> unitOrder{M::Attack,M::AttackSpeed,M::Speed,M::Defense,M::Health,M::Radar};
         bool ordered=true;size_t at=0;
         for(const auto &r:unit.ratings){while(at<unitOrder.size()&&unitOrder[at]!=r.kind)++at;ordered=ordered&&at<unitOrder.size();}
-        check(ordered&&!unit.ratings.empty()&&unit.ratings.back().kind==M::Radar,"unit bars: Attack Power, Attack Speed, Speed, Defense, Energy, Radar");
+        check(ordered&&!unit.ratings.empty()&&unit.ratings.back().kind==M::Radar,"unit bars: Combat Power, Combat Speed, Speed, Defense, Energy, Radar");
         const auto building=user.db_session->catalog.Describe(*user.db_session->definitions,2,user.db_session->catalog.Entries(2)[0]);
         std::vector<M> kinds;for(const auto &r:building.ratings)kinds.push_back(r.kind);
-        check(kinds==std::vector<M>({M::Attack,M::AttackSpeed,M::Health,M::Radar}),"building bars: Attack Power, Attack Speed, Energy, Radar");
+        // Power Production sits under Energy, only for buildings that generate power.
+        const int firstId=user.db_session->catalog.Entries(2)[0];
+        const bool powered=user.db_session->definitions->GetBuildProtos()[firstId].Power>0;
+        std::vector<M> expected{M::Attack,M::AttackSpeed,M::Health};
+        if(powered)expected.push_back(M::PowerProduction);
+        expected.push_back(M::Radar);
+        check(kinds==expected,"building bars: Combat Power, Combat Speed, Energy, [Power Production], Radar");
+        for(int id:user.db_session->catalog.Entries(2))
+        {
+            const int power=user.db_session->definitions->GetBuildProtos()[id].Power;
+            if(power<=0)continue;
+            const auto base=user.db_session->catalog.Describe(*user.db_session->definitions,2,id);
+            const World::Database::Rating *bar=nullptr;for(const auto &r:base.ratings)if(r.kind==M::PowerProduction)bar=&r;
+            check(bar&&bar->value==power&&bar->blocks>=1&&bar->blocks<=10&&bar->upgraded==0,"power station shows an un-upgraded Power Production bar");
+            break;
+        }
+        for(int id:user.db_session->catalog.Entries(2))
+            if(user.db_session->definitions->GetBuildProtos()[id].Power<=0)
+            {
+                const auto none=user.db_session->catalog.Describe(*user.db_session->definitions,2,id);
+                bool has=false;for(const auto &r:none.ratings)has=has||r.kind==M::PowerProduction;
+                check(!has,"a building without power shows no Power Production bar");
+                break;
+            }
     }
     draw("database-units");
     check(user.db_session->preview.Available(),"normal-state unit preview");
@@ -214,6 +237,17 @@ int main(int argc,char **argv)
     check(!world->WorkshopUpgrade(0,1,Workshop::Stat::Radar,10)&&world->GetPlasmaCurrencyBank()==100000,"maxed stat cannot be upgraded");
     check(!world->WorkshopUpgrade(0,2,Workshop::Stat::Attack,10)&&world->GetPlasmaCurrencyBank()==100000,"unowned unit cannot be upgraded");
     {
+        // At most Workshop::MaxUpgrades upgrades per vehicle, summed over all its stats.
+        const auto before=world->_workshopVehicleLevels[1];
+        auto &levels=world->_workshopVehicleLevels[1];
+        levels.Set(Workshop::Stat::Attack,3);levels.Set(Workshop::Stat::Defense,3);
+        levels.Set(Workshop::Stat::Energy,3);levels.Set(Workshop::Stat::Radar,1);levels.Set(Workshop::Stat::Speed,0);
+        check(levels.Used()==10&&levels.Left()==0,"ten upgrades bought leaves none");
+        check(!world->WorkshopUpgrade(0,1,Workshop::Stat::Speed,10)&&world->GetVehicleLevels(1).Get(Workshop::Stat::Speed)==0&&
+              world->GetPlasmaCurrencyBank()==100000,"no upgrade past the per-vehicle limit");
+        world->_workshopVehicleLevels[1]=before;
+    }
+    {
         auto file=uaOpenFile("save:probe/user.txt","r");std::string text;
         while(file.ReadLine(&line))text+=line;
         check(text.find("workshop_upgrade = 1|1")!=std::string::npos,"upgrade level persisted in user profile");
@@ -228,60 +262,237 @@ int main(int argc,char **argv)
         user.HandleDatabaseInput();
     };
     user.ShowWorkshopMenu();
-    check(user.db_mode==UserData::DB_OWNED&&user.EnvMode==ENVMODE_WORKSHOP,"Workshop opens on Owned");
-    for(int id:{UIWidgets::DB_BTN_UNITS,UIWidgets::DB_BTN_BUILDINGS})
-    {const auto &b=user.database_button->field_d8[user.database_button->GetIndexByID(id)];check((b.flags&NC_STACK_button::FLAG_DRAW)!=0,"workshop uses the same real navigation buttons");check(b.ypos==0,"workshop navigation touches the top edge");}
-    bool headers=false,hostGun=false;
-    for(const auto &row:user.db_session->workshopRows)
-    {headers=headers||row.header;hostGun=hostGun||(!row.header&&row.category==0&&row.parent==NC_STACK_ypaworld::WorkshopResistanceHost);}
-    check(headers,"Owned list has group titles");
+    check(user.db_mode==UserData::DB_WORKSHOP&&user.EnvMode==ENVMODE_WORKSHOP,"Workshop opens in single Workshop mode");
+    {
+        const int idxU=user.database_button->GetIndexByID(UIWidgets::DB_BTN_UNITS);
+        const int idxB=user.database_button->GetIndexByID(UIWidgets::DB_BTN_BUILDINGS);
+        const auto &bU=user.database_button->field_d8[idxU];
+        const auto &bB=user.database_button->field_d8[idxB];
+        check((bU.flags&NC_STACK_button::FLAG_DRAW)!=0&&bU.ypos==0&&bU.width==world->_screenSize.x&&bU.caption=="Workshop",
+              "Workshop shows one full-width Workshop bar at the top");
+        check(user.database_button->buttons[idxU].w==0&&user.database_button->buttons[idxU].h==0,
+              "Workshop top bar is non-clickable");
+        check(!(bB.flags&NC_STACK_button::FLAG_DRAW),"second tab is hidden in Workshop");
+    }
+    bool headers=false,headersNonClickable=true,hostGun=false;
+    const auto workshopLayout=DatabaseLayout::For(*world,true);
+    for(size_t i=0;i<user.db_session->workshopRows.size();++i)
+    {
+        const auto &row=user.db_session->workshopRows[i];
+        headers=headers||row.header;
+        if(row.header&&(int)i<workshopLayout.rows)
+        {
+            const int idx=user.database_button->GetIndexByID(DatabaseLayout::ListButton+(int)i);
+            if(idx>=0&&(user.database_button->buttons[idx].w!=0||user.database_button->buttons[idx].h!=0))
+                headersNonClickable=false;
+        }
+        hostGun=hostGun||(!row.header&&row.category==0&&row.parent==NC_STACK_ypaworld::WorkshopResistanceHost);
+    }
+    check(headers,"Workshop list has group titles");
+    check(headersNonClickable,"blue group title bars are non-clickable");
     check(hostGun,"a Host Station gun sits under its Host Station");
     check(user.db_session->card.valid&&user.db_session->card.score>=1,"workshop uses the shared scored card");
-    check(!user.db_session->statRows.empty(),"Owned card shows Workshop stat rows");
-    draw("workshop-owned");
-    const auto workshopLayout=DatabaseLayout::For(*world,true);
+    check(!user.db_session->statRows.empty(),"Workshop card shows stat rows");
     check(workshopLayout.line+2+world->_guiTiles[15]->h+2*std::max(4,world->_guiTiles[15]->h/3)<=workshopLayout.previewTop,"unchanged plasma badge fits below navigation above preview");
     check(workshopLayout.statsTop+DatabaseLayout::StatRows*workshopLayout.line<=workshopLayout.bottom,"every Workshop stat line fits on screen");
-    click(UIWidgets::DB_BTN_BUILDINGS);
-    check(user.db_mode==UserData::DB_UPGRADE,"second tab opens Upgrade");
     int unitRow=-1;
     for(size_t i=0;i<user.db_session->workshopRows.size();++i)
         if(!user.db_session->workshopRows[i].header&&user.db_session->workshopRows[i].category==0&&user.db_session->workshopRows[i].id==1){unitRow=(int)i;break;}
-    check(unitRow>=0,"owned unit is listed in Upgrade");
+    check(unitRow>=0,"owned unit is listed in Workshop");
     if(unitRow>=0)
     {
         user.db_page=unitRow/workshopLayout.rows;user.db_selected=unitRow%workshopLayout.rows;user.PopulateDatabasePage();
         int plus=-1;
         for(size_t i=0;i<user.db_session->statRows.size();++i)if(user.db_session->statRows[i].stat==Workshop::Stat::Defense)plus=(int)i;
         check(plus>=0&&user.db_session->statRows[plus].upgradable&&user.db_session->statRows[plus].cost>=0,"Defense line offers an upgrade with its cost");
+        check(!user.db_session->statRows.empty()&&user.db_session->statRows[0].label=="Combat Power","Attack Power is renamed to Combat Power");
+        {
+            bool hasCombatSpeed=false;
+            for(const auto &r:user.db_session->statRows)if(r.stat==Workshop::Stat::AttackSpeed&&r.label=="Combat Speed")hasCombatSpeed=true;
+            check(hasCombatSpeed,"Attack Speed is renamed to Combat Speed");
+        }
+        {
+            // Upgrades Left: a blue bar under the deploy limit, full minus the upgrades already bought.
+            const WorkshopStatRow *left=nullptr;
+            for(const auto &r:user.db_session->statRows)if(r.stat==Workshop::Stat::Count&&r.blue)left=&r;
+            check(left&&left->label=="Upgrades Left"&&left->total==Workshop::MaxUpgrades&&
+                  left->base==world->GetVehicleLevels(1).Left()&&!left->upgradable,"Upgrades Left is a blue, non-upgradable row");
+            for(const auto &r:user.db_session->statRows)check(r.label!="Max Deployable Units","deploy row is named Deployable Units");
+        }
         if(plus>=0)
         {
+            // Regression: disabling + when unaffordable must not permanently zero its hitbox height.
+            const auto savedBank=world->_plasmaCurrencyBank;
+            world->_plasmaCurrencyBank=0;
+            user.PopulateDatabasePage();
+            const int plusBtnIdx=user.database_button->GetIndexByID(DatabaseLayout::PlusButton+plus);
+            check(user.database_button->buttons[plusBtnIdx].h==0,"unaffordable + button has disabled hitbox");
+            world->_plasmaCurrencyBank=savedBank;
+            user.PopulateDatabasePage();
+            check(user.database_button->buttons[plusBtnIdx].w>0&&user.database_button->buttons[plusBtnIdx].h>0,
+                  "re-enabled + button restores its clickable hitbox");
+
             const auto cost=user.db_session->statRows[plus].cost;
+            user.db_session->rotationTime=8000;user.db_session->angle=200;
             click(DatabaseLayout::PlusButton+plus);
+            check(user.db_session->rotationTime==8000&&user.db_session->angle==200,"upgrade keeps the model rotation");
+            {
+                const WorkshopStatRow *left=nullptr;
+                for(const auto &r:user.db_session->statRows)if(r.stat==Workshop::Stat::Count&&r.blue)left=&r;
+                check(left&&left->base==world->GetVehicleLevels(1).Left(),"Upgrades Left follows the purchase");
+            }
             check(world->GetVehicleLevels(1).Get(Workshop::Stat::Defense)==1&&world->GetPlasmaCurrencyBank()==(uint64_t)(100000-cost),"+ buys the next Defense level");
+            check(user.db_session->flashStatRow==plus,"clicking + triggers a momentary glow flash on that row");
             check(user.db_session->card.ratings.size()>0,"card refreshes after the upgrade");
+            // Auto-MAX: a stat whose bar is already full (10/10 blocks) is automatically MAX and cannot be upgraded further.
+            {
+                const int savedPage=user.db_page,savedSel=user.db_selected;
+                for(size_t i=0;i<user.db_session->workshopRows.size();++i)
+                    if(!user.db_session->workshopRows[i].header&&user.db_session->workshopRows[i].category==0&&user.db_session->workshopRows[i].id==NC_STACK_ypaworld::WorkshopResistanceHost)
+                    {user.db_page=(int)i/workshopLayout.rows;user.db_selected=(int)i%workshopLayout.rows;break;}
+                user.PopulateDatabasePage();
+                bool fullIsMaxed=true;
+                for(const auto &r:user.db_session->statRows)
+                    if(r.upgradable&&r.base+r.glow>=r.total&&(!r.maxed||r.cost>=0))fullIsMaxed=false;
+                check(fullIsMaxed,"a full 10/10 stat bar automatically enters MAX state");
+                user.db_page=savedPage;user.db_selected=savedSel;user.PopulateDatabasePage();
+            }
+            // Mounted guns align identically to other rows (no leading indentation or "> " prefix).
+            int gunRow=-1;
+            for(size_t i=0;i<user.db_session->workshopRows.size();++i)
+                if(!user.db_session->workshopRows[i].header&&user.db_session->workshopRows[i].parent==NC_STACK_ypaworld::WorkshopResistanceHost){gunRow=(int)i;break;}
+            if(gunRow>=0&&gunRow<workshopLayout.rows)
+            {
+                const int gIdx=user.database_button->GetIndexByID(DatabaseLayout::ListButton+gunRow);
+                const std::string &gCap=user.database_button->field_d8[gIdx].caption;
+                const std::string &expectedName=user.db_session->definitions->GetVhclProtos()[user.db_session->workshopRows[gunRow].id].name;
+                check(gCap==expectedName,"mounted gun row uses the exact name without extra indentation");
+            }
+            // Deployable Units can upgrade all the way from base through 75 -> 85 -> unlimited (level 9).
+            world->_plasmaCurrencyBank=500000;
+            world->_workshopVehicleLevels[1]=Workshop::VehicleLevels();
+            user.PopulateDatabasePage();
+            int deployIdx=-1;
+            for(size_t i=0;i<user.db_session->statRows.size();++i)if(user.db_session->statRows[i].stat==Workshop::Stat::Deploy)deployIdx=(int)i;
+            if(deployIdx>=0)
+            {
+                for(int step=1;step<=9;++step)click(DatabaseLayout::PlusButton+deployIdx);
+                check(world->GetVehicleLevels(1).Get(Workshop::Stat::Deploy)==9&&
+                      user.db_session->statRows[deployIdx].maxed&&
+                      user.db_session->statRows[deployIdx].value=="\xE2\x88\x9E",
+                      "Deployable Units upgrades smoothly past 75/85 to level 9 (unlimited)");
+            }
+            // Reset unit 1 to Defense=1 for the screenshot and remaining checks.
+            world->_workshopVehicleLevels[1]=Workshop::VehicleLevels();
+            world->_workshopVehicleLevels[1].Set(Workshop::Stat::Defense,1);
+            world->_plasmaCurrencyBank=100000-cost;
+            user.PopulateDatabasePage();
         }
         draw("workshop-upgrade");
+    }
+    // Unarmed units cannot upgrade Combat or Attack Speed.
+    {
+        int unarmed=-1;
+        for(int id:user.db_session->catalog.Entries(0))
+        {
+            const auto &vp=user.db_session->definitions->GetVhclProtos()[id];
+            if(vp.model_id==BACT_TYPES_UFO&&vp.weapon<0&&!vp.mgun_set&&vp.mgun_shot_time<=0&&!vp.radial_shot_enable&&vp.orbiter_weapon<=0)
+            {unarmed=id;break;}
+        }
+        if(unarmed>=0)
+        {
+            world->_workshopOwned.insert(unarmed);
+            check(!world->WorkshopUpgrade(0,unarmed,Workshop::Stat::Attack,0)&&
+                  !world->WorkshopUpgrade(0,unarmed,Workshop::Stat::AttackSpeed,0),
+                  "unarmed unit cannot upgrade Combat or Attack Speed");
+            user.db_session->LoadWorkshopList(*world);
+            for(size_t i=0;i<user.db_session->workshopRows.size();++i)
+                if(!user.db_session->workshopRows[i].header&&user.db_session->workshopRows[i].parent<0&&user.db_session->workshopRows[i].id==unarmed)
+                {user.db_page=(int)i/workshopLayout.rows;user.db_selected=(int)i%workshopLayout.rows;break;}
+            user.PopulateDatabasePage();
+            bool combatUp=false,speedUp=false;
+            for(const auto &r:user.db_session->statRows)
+            {
+                if(r.stat==Workshop::Stat::Attack)combatUp=r.upgradable;
+                if(r.stat==Workshop::Stat::AttackSpeed)speedUp=r.upgradable;
+            }
+            check(!combatUp&&!speedUp,"unarmed unit leaves Combat and Attack Speed + slots empty");
+        }
+    }
+    // Equip button: glowing bar with the same width as the list rows.
+    {
+        int otherHost=-1;
+        for(int id:user.db_session->catalog.Entries(0))
+            if(id!=NC_STACK_ypaworld::WorkshopResistanceHost&&user.db_session->definitions->GetVhclProtos()[id].model_id==BACT_TYPES_ROBO){otherHost=id;break;}
+        if(otherHost>=0)
+        {
+            world->_workshopOwned.insert(otherHost);
+            user.db_session->LoadWorkshopList(*world);
+            for(size_t i=0;i<user.db_session->workshopRows.size();++i)
+                if(!user.db_session->workshopRows[i].header&&user.db_session->workshopRows[i].parent<0&&user.db_session->workshopRows[i].id==otherHost)
+                {user.db_page=(int)i/workshopLayout.rows;user.db_selected=(int)i%workshopLayout.rows;break;}
+            user.PopulateDatabasePage();
+            const int pi=user.database_button->GetIndexByID(UIWidgets::DB_BTN_PURCHASE);
+            check(pi>=0&&user.database_button->field_d8[pi].caption=="Equip"&&user.database_button->field_d8[pi].width==workshopLayout.listWidth,
+                  "Equip button is as wide as the list rows");
+            draw("workshop-equip");
+        }
     }
     auto &defs=*user.db_session->definitions;
     int rare=-1;
     for(int id:user.db_session->catalog.Entries(0))
         if(!world->GetWorkshopOwned().count(id)&&id!=NC_STACK_ypaworld::WorkshopResistanceHost&&defs._vhclProtos[id].model_id!=BACT_TYPES_GUN){rare=id;break;}
     if(rare>=0)defs._vhclProtos[rare].purchase_cost=250;
-    user.db_session->LoadWorkshopList(*world,true);
+    user.db_session->LoadWorkshopList(*world);
     bool purchasable=false;
     for(const auto &row:user.db_session->workshopRows)purchasable=purchasable||(row.purchasable&&row.id==rare);
-    check(rare>=0&&purchasable,"Upgrade lists units for sale");
-    user.db_session->LoadWorkshopList(*world,false);
-    purchasable=false;
-    for(const auto &row:user.db_session->workshopRows)purchasable=purchasable||row.purchasable;
-    check(!purchasable,"Owned lists nothing for sale");
+    check(rare>=0&&purchasable,"Workshop lists units for sale alongside owned units");
+    // Buildings only upgrade Max Placements (attached guns upgrade as vehicles).
+    {
+        int bWithLimit=-1,bPower=-1;
+        for(int bid:user.db_session->catalog.Entries(2))
+        {
+            const auto &bp=defs._buildProtos[bid];
+            if(bWithLimit<0&&bp.max_placements>0)bWithLimit=bid;
+            if(bPower<0&&bp.Power>0)bPower=bid;
+        }
+        if(bPower>=0)
+        {
+            world->_workshopBuildings.insert(bPower);
+            check(!world->WorkshopUpgrade(2,bPower,Workshop::Stat::Energy,0)&&
+                  !world->WorkshopUpgrade(2,bPower,Workshop::Stat::Defense,0)&&
+                  !world->WorkshopUpgrade(2,bPower,Workshop::Stat::Radar,0),
+                  "buildings cannot upgrade non-placement stats");
+        }
+        if(bWithLimit>=0)
+        {
+            world->_workshopBuildings.insert(bWithLimit);
+            check(world->WorkshopUpgrade(2,bWithLimit,Workshop::Stat::Placements,0)&&
+                  world->GetBuildingLevels(bWithLimit).placements==1,
+                  "buildings can upgrade Max Placements");
+            user.db_session->LoadWorkshopList(*world);
+            for(size_t i=0;i<user.db_session->workshopRows.size();++i)
+                if(!user.db_session->workshopRows[i].header&&user.db_session->workshopRows[i].category==2&&user.db_session->workshopRows[i].id==bWithLimit)
+                {user.db_page=(int)i/workshopLayout.rows;user.db_selected=(int)i%workshopLayout.rows;break;}
+            user.PopulateDatabasePage();
+            int upCount=0;bool placementsUp=false;
+            for(const auto &r:user.db_session->statRows)if(r.upgradable){++upCount;if(r.stat==Workshop::Stat::Placements)placementsUp=true;}
+            check(upCount==1&&placementsUp,"building Workshop card offers only Max Placements as upgradable");
+        }
+    }
     user.CloseDatabaseMenu();
     System::IniConf::GamePlasmaCurrencyEnable.Value=false;
     user.ShowWorkshopMenu();
     check(!user.db_session&&user.EnvMode!=ENVMODE_WORKSHOP,"Plasma off: Workshop opens nothing");
     System::IniConf::GamePlasmaCurrencyEnable.Value=true;
     user.ShowDatabaseMenu();
+    {
+        const int idxU=user.database_button->GetIndexByID(UIWidgets::DB_BTN_UNITS);
+        const int idxB=user.database_button->GetIndexByID(UIWidgets::DB_BTN_BUILDINGS);
+        check(user.database_button->buttons[idxU].w>0&&user.database_button->buttons[idxU].h>0&&
+              user.database_button->buttons[idxB].w>0&&user.database_button->buttons[idxB].h>0,
+              "Database restores clickable Units and Buildings tabs after Workshop");
+    }
     click(UIWidgets::DB_BTN_UNITS);
     check(user.db_mode==UserData::DB_DATABASE&&user.db_tab==0&&user.EnvMode==ENVMODE_DATABASE,"Units tab shows the unit database");
     const int last=DatabaseLayout::For(*world).rows-1;

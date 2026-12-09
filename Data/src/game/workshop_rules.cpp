@@ -38,11 +38,6 @@ int ShieldValue(int base, int level)
     return std::min(99, static_cast<int>(std::lround(base * Multiplier(level))));
 }
 
-double ProductionFactor(int level)
-{
-    return 1.0 - 0.05 * Clamp(level, 0, 3);
-}
-
 int DeployLimit(int base, int level)
 {
     if (base <= 0)
@@ -76,7 +71,6 @@ int BuildingLevels::Get(Stat s) const
     case Stat::Energy: return energy;
     case Stat::Defense: return defense;
     case Stat::Radar: return radar;
-    case Stat::Production: return production;
     case Stat::Placements: return placements;
     default: return 0;
     }
@@ -90,7 +84,6 @@ void BuildingLevels::Set(Stat s, int level)
     case Stat::Energy: energy = l; break;
     case Stat::Defense: defense = l; break;
     case Stat::Radar: radar = l; break;
-    case Stat::Production: production = l; break;
     case Stat::Placements: placements = l; break;
     default: break;
     }

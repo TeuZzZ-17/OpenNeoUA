@@ -1,6 +1,6 @@
 begin_collision_shape
 version = 1
-source = VPMPLBN.sklt
+source = VPMBLTN.sklt
 source_hash = 255670b388b9040a1f3f5f544f76cba227bf88e98446055f2f165aa93d1cd8c6
 scale = 1|1|1
 rotation = 0|0|0

@@ -25,6 +25,9 @@ struct WorkshopStatRow
     int base = 0, glow = 0, total = 10;
     std::string value;
     bool upgradable = false;
+    bool maxed = false; // upgradable stat already at its top level
+    bool blue = false;  // blocks drawn deep blue (Upgrades Left)
+    bool nullBar = false; // stat value is zero: draw a horizontal cyan line instead of empty blocks
     int64_t cost = -1;
 };
 
@@ -35,7 +38,7 @@ struct DatabaseSession
     bool LoadResources();
     void LoadDetailFont(int size);
     bool LoadDefinitions(const NC_STACK_ypaworld &source);
-    void LoadWorkshopList(const NC_STACK_ypaworld &profile, bool upgrade);
+    void LoadWorkshopList(const NC_STACK_ypaworld &profile);
     void StopAudio();
     void SelectAudio(const World::TVhclSound *definition, bool loop);
 
@@ -51,6 +54,13 @@ struct DatabaseSession
     std::vector<WorkshopRow> workshopRows;
     std::vector<WorkshopStatRow> statRows;
     std::string transactionMessage;
+    uint32_t transactionMessageTime = 0;
+    static constexpr uint32_t MessageMs = 5000;
+    int flashStatRow = -1;
+    uint32_t flashStatTime = 0;
+    static constexpr uint32_t FlashMs = 260;
+    void Say(const std::string &message, uint32_t now) { transactionMessage = message; transactionMessageTime = now; }
+    bool HasMessage(uint32_t now) const { return !transactionMessage.empty() && now - transactionMessageTime < MessageMs; }
     std::vector<std::string> text;
     std::vector<std::pair<int,int>> weaponRows;
     std::vector<std::pair<int,int>> versusRows;

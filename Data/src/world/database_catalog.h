@@ -31,7 +31,8 @@ enum class Metric
     Health,
     Speed,
     AttackSpeed,
-    Radar
+    Radar,
+    PowerProduction // buildings that generate power (the building proto's Power)
 };
 
 struct Rating

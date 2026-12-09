@@ -266,15 +266,6 @@ void NC_STACK_ypaworld::CountBuildingPlacement(int owner, int buildingId)
         _buildingPlacements[buildingId]++;
 }
 
-// Energy the player's Host Station pays to produce a unit (category 0) or build a building (2).
-int64_t NC_STACK_ypaworld::PlayerProductionCost(int category, int id, int64_t base) const
-{
-    if ( !IsPlasmaCurrencyEnabled() )
-        return base;
-    const int level = category == 2 ? GetBuildingLevels(id).production : GetVehicleLevels(id).Get(Workshop::Stat::Production);
-    return level ? (int64_t)std::llround(base * Workshop::ProductionFactor(level)) : base;
-}
-
 NC_STACK_ypabact * NC_STACK_ypaworld::ypaworld_func146(ypaworld_arg146 *vhcl_id)
 {
     if ( vhcl_id->vehicle_id <= 0 || (size_t)vhcl_id->vehicle_id >= _vhclProtos.size() )
