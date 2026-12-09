@@ -330,6 +330,7 @@ NC_STACK_ypabact *ypabact_CreateCarrierSpawnedUnit(NC_STACK_ypabact *carrier, co
         return nullptr;
 
     unit->_owner = carrier->_owner;
+    world->ApplyWorkshopUpgrades(unit);
     unit->_carrier_spawn_root_gid = carrier->_carrier_spawn_root_gid ? carrier->_carrier_spawn_root_gid : carrier->_gid;
     unit->_carrier_spawn_root_vehicle = carrier->_carrier_spawn_root_vehicle > 0 ? carrier->_carrier_spawn_root_vehicle : carrier->_vehicleID;
 
@@ -536,6 +537,7 @@ NC_STACK_ypabact *ypabact_CreateSpawnAtDeathUnit(NC_STACK_ypabact *parent, const
 
     const bool foreign = ypabact_IsForeignDeathSpawn(parent);
     unit->_owner = foreign ? (uint8_t)parent->_at_death_spawn_owner : parent->_owner;
+    world->ApplyWorkshopUpgrades(unit);
     unit->_carrier_spawn_root_gid = 0;
     unit->_carrier_spawn_root_vehicle = 0;
     // A recycled bact keeps the aggression of its previous life (Renew() does not reset it):

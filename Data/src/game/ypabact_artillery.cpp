@@ -244,7 +244,7 @@ float NC_STACK_ypabact::GetArtilleryShellReadinessRatio()
         return 0.0f;
 
     const World::TWeapProto &wproto = _world->GetWeaponsProtos().at(weaponId);
-    int cooldown = wproto.artillery_shell_barrage_cooldown > 0 ? wproto.artillery_shell_barrage_cooldown : 10000;
+    int cooldown = actor->UpgradedInterval(wproto.artillery_shell_barrage_cooldown > 0 ? wproto.artillery_shell_barrage_cooldown : 10000);
     if ( cooldown <= 0 || actor->_clock >= actor->_artillery_shell_next_activation_time )
         return 1.0f;
 
@@ -717,8 +717,8 @@ void ypabact_QueueArtilleryShellTarget(NC_STACK_ypabact *unit, const World::TWea
 void ypabact_FireArtilleryShellShotAndAdvance(NC_STACK_ypabact *unit, int weaponId,
                                              const World::TWeapProto &wproto)
 {
-    int delay    = wproto.artillery_shell_barrage_shot_time > 0 ? wproto.artillery_shell_barrage_shot_time : 0;
-    int cooldown = wproto.artillery_shell_barrage_cooldown  > 0 ? wproto.artillery_shell_barrage_cooldown  : 10000;
+    int delay    = unit->UpgradedInterval(wproto.artillery_shell_barrage_shot_time > 0 ? wproto.artillery_shell_barrage_shot_time : 0);
+    int cooldown = unit->UpgradedInterval(wproto.artillery_shell_barrage_cooldown  > 0 ? wproto.artillery_shell_barrage_cooldown  : 10000);
 
     if ( !ypabact_FireArtilleryShell(unit, weaponId, wproto, unit->_artillery_shell_target_center) )
     {

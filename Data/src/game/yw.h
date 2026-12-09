@@ -2398,6 +2398,9 @@ public:
                                       const World::TChainFXConfig &config = {});
     NC_STACK_ypabact *SpawnVehiclePrototype(ypaworld_arg146 *request, World::TVhclProto &prototype, bool bruch);
     int GetVehicleProductionLimitRemaining(int owner, int vehicleId);
+    void ApplyWorkshopUpgrades(NC_STACK_ypabact *unit, int owner = -1); // owner < 0 = the unit's own
+    int64_t PlayerProductionCost(int category, int id, int64_t base) const;
+    bool IsWorkshopPlayerOwner(int owner) const;
     bool IsVehicleProductionLimitReached(int owner, int vehicleId);
     virtual NC_STACK_ypamissile * ypaworld_func147(ypaworld_arg146 *arg);
     virtual size_t ypaworld_func148(ypaworld_arg148 *arg);

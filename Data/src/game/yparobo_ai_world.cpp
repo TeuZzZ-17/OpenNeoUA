@@ -1123,6 +1123,7 @@ bool NC_STACK_yparobo::MakeSquad(const std::vector<int> &VhclIDS, vec3d pos, boo
         squad_commander->_status_flg |= BACT_STFLAG_UNUSE;
 
     squad_commander->_owner = _owner;
+    _world->ApplyWorkshopUpgrades(squad_commander);
     squad_commander->_commandID = dword_5B1128;
     squad_commander->_host_station = this;
     squad_commander->InheritActiveStatusFromParent(this);
@@ -1166,6 +1167,7 @@ bool NC_STACK_yparobo::MakeSquad(const std::vector<int> &VhclIDS, vec3d pos, boo
             next_bact->_status_flg |= BACT_STFLAG_UNUSE;
 
         next_bact->_owner = _owner;
+        _world->ApplyWorkshopUpgrades(next_bact);
         next_bact->_commandID = dword_5B1128;
         next_bact->_host_station = this;
         next_bact->InheritActiveStatusFromParent(this);

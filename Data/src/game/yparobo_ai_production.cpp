@@ -96,7 +96,10 @@ int NC_STACK_ypaworld::GetVehicleProductionLimitRemaining(int owner, int vehicle
     if (IsDebugHostStationCheatEnabled())
         return -1;
 
-    const int effectiveMax = _vhclProtos[vehicleId].max_active_at_once;
+    // Workshop Max Deployable Units: +10 per level, level 9 = unlimited (0).
+    int effectiveMax = _vhclProtos[vehicleId].max_active_at_once;
+    if ( IsPlasmaCurrencyEnabled() )
+        effectiveMax = Workshop::DeployLimit(effectiveMax, GetVehicleLevels(vehicleId).Get(Workshop::Stat::Deploy));
     if ( effectiveMax <= 0 )
         return -1;
 
@@ -124,6 +127,7 @@ NC_STACK_ypabact *yparobo_TryCreateGenesisUnit(NC_STACK_yparobo *robo,
     if ( unit && !world->_isNetGame )
     {
         unit->_owner = robo->_owner;
+        world->ApplyWorkshopUpgrades(unit);
         unit->_isGenesisProduced = true;
     }
 

@@ -477,6 +477,11 @@ bool NC_STACK_ypaworld::yw_createRobos(const std::vector<MapRobo> &Robos)
                 robo->_owner = roboInf.Owner;
                 robo->_energy = v12;
                 robo->_energy_max = v12;
+                // Workshop: the final Host energy is scaled, so batteries and reload_const follow.
+                ApplyWorkshopUpgrades(robo);
+                v12 = robo->_energy_max;
+                for ( World::TRoboGun &gun : robo->_roboGuns )
+                    ApplyWorkshopUpgrades(gun.gun_obj, robo->_owner);
 
                 if ( !v20 )
                 {

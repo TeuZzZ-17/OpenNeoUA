@@ -305,12 +305,14 @@ void NC_STACK_ypaworld::ypaworld_func64__sub21__sub7()
     {
         if ( bzda.field_8EC != -1 )
         {
-            _updateMessage.energy = dround(sub_4498F4() * (2 * _vhclProtos[bzda.field_2DC[bzda.field_8EC]].GetProductionCost()));
+            const int id = bzda.field_2DC[bzda.field_8EC];
+            _updateMessage.energy = dround(sub_4498F4() * (2 * PlayerProductionCost(0, id, _vhclProtos[id].GetProductionCost())));
         }
     }
     else if ( bzda.field_1D0 == 16 && bzda.field_8F4 != -1 )
     {
-        _updateMessage.energy = dround(sub_4498F4() * _buildProtos[bzda.field_3DC[bzda.field_8F4]].GetProductionCost());
+        const int id = bzda.field_3DC[bzda.field_8F4];
+        _updateMessage.energy = dround(sub_4498F4() * PlayerProductionCost(2, id, _buildProtos[id].GetProductionCost()));
     }
 
     // New Debug F11 keeps the normal authored prices visible in the Genesis

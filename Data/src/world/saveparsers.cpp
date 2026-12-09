@@ -509,6 +509,14 @@ int SaveRoboParser::Handle(ScriptParser::Parser &parser, const std::string &p1, 
         if ( !_r->_reload_const )
             _r->_reload_const = _r->_energy_max;
 
+        // Workshop: the saved energy already holds the upgrade; the other stats come from the prototype.
+        const int energy = _r->_energy, energyMax = _r->_energy_max;
+        _o.ApplyWorkshopUpgrades(_r);
+        _r->_energy = energy;
+        _r->_energy_max = energyMax;
+        for ( World::TRoboGun &gun : _r->_roboGuns )
+            _o.ApplyWorkshopUpgrades(gun.gun_obj, _r->_owner);
+
         return ScriptParser::RESULT_SCOPE_END;
     }
 
@@ -586,7 +594,16 @@ int SaveSquadParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         return ScriptParser::RESULT_BAD_DATA;
 
     if ( !StriCmp(p1, "end") )
+    {
+        // Workshop: restored units take the profile levels once; the saved energy stays.
+        if ( _lastRobo )
+        {
+            const int energy = _c->_energy;
+            _o.ApplyWorkshopUpgrades(_c, _lastRobo->_owner);
+            _c->_energy = std::min(energy, _c->_energy_max);
+        }
         return ScriptParser::RESULT_SCOPE_END;
+    }
 
     if ( SaveBactParser(parser, _c, p1, p2) )
         return ScriptParser::RESULT_OK;

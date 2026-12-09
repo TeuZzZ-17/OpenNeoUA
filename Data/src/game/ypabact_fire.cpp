@@ -276,7 +276,7 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
         {
             // salve_delay is a separate burst-pattern cooldown. Entering it
             // resets Progressive Fire Rate to the authored base shot time.
-            v4 = cooldownProto.salve_delay;
+            v4 = UpgradedInterval(cooldownProto.salve_delay);
         }
         else
         {

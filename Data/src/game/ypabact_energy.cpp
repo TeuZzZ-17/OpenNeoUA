@@ -164,6 +164,10 @@ int NC_STACK_ypabact::GetEffectiveShotTime(int baseShotTime, bool minigun) const
     if ( eliteStatMultiplier > 0.0f )
         multiplier /= eliteStatMultiplier;
 
+    // Workshop Attack Speed of a player unit (1.0 = vanilla).
+    if ( _upgradeAttackSpeed > 0.0f )
+        multiplier /= _upgradeAttackSpeed;
+
     // Damaged fire-rate maluses reuse the same damaged-state gate as the
     // existing force/maxrot/sound penalties. Authoring follows the established
     // negative-percent malus convention: e.g. -50% halves fire rate, therefore
@@ -213,7 +217,7 @@ int NC_STACK_ypabact::GetEffectiveOutgoingEnergy(int baseDamage) const
     if ( baseDamage == 0 )
         return 0;
 
-    float multiplier = GetEliteStatMultiplier();
+    float multiplier = GetEliteStatMultiplier() * _upgradeAttack; // Workshop Attack Power (1.0 = vanilla)
 
     // A Debuff with damage_malus lowers everything this unit deals, through the same single
     // choke point as the Elite bonus (units, missiles, lasers, MGUN, blast, buildings).
@@ -229,6 +233,13 @@ int NC_STACK_ypabact::GetEffectiveOutgoingEnergy(int baseDamage) const
     if ( scaled == 0 )
         scaled = baseDamage < 0 ? -1 : 1;
     return scaled;
+}
+
+int NC_STACK_ypabact::UpgradedInterval(int ms) const
+{
+    if ( ms <= 0 || _upgradeAttackSpeed == 1.0f || _upgradeAttackSpeed <= 0.0f )
+        return ms;
+    return std::max(1, (int)floor(ms / _upgradeAttackSpeed + 0.5));
 }
 
 float NC_STACK_ypabact::GetEffectiveShieldWithAdditionalMalus(float additionalMalus) const

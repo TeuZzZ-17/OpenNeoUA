@@ -372,6 +372,9 @@ void NC_STACK_ypabact::Renew()
     _mgun_set = false;
     _mgun_shot_time = 0;
     _mgun_shot_time_user = 0;
+    _workshopApplied = false;
+    _upgradeAttack = 1.0f;
+    _upgradeAttackSpeed = 1.0f;
     _mgun_vp_dead = 0;
     _mgun_vp_megadeth = 0;
     _mgun_3ds_dead.clear();

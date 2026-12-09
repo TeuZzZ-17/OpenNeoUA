@@ -211,6 +211,51 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnInlinePhysicalFX(
     return fragment;
 }
 
+bool NC_STACK_ypaworld::IsWorkshopPlayerOwner(int owner) const
+{
+    if ( _userRobo )
+        return owner == _userRobo->_owner;
+    // While the level builds its Host Stations the player is the first one.
+    return owner >= 0 && owner < 8 && (_levelInfo.UserMask & (1 << owner)) != 0;
+}
+
+// Workshop upgrades, once, at the birth of a player unit (Plasma single-player only).
+// Values stored on the unit are scaled; shared weapon prototypes stay intact and are
+// read through the unit's own attack and attack speed factors.
+void NC_STACK_ypaworld::ApplyWorkshopUpgrades(NC_STACK_ypabact *unit, int owner)
+{
+    using Workshop::Stat;
+    if ( !unit || unit->_workshopApplied || !IsPlasmaCurrencyEnabled() || !IsWorkshopPlayerOwner(owner < 0 ? unit->_owner : owner) )
+        return;
+    unit->_workshopApplied = true;
+    const auto levels = GetVehicleLevels(unit->_vehicleID);
+    if ( !levels.Any() )
+        return;
+    if ( levels.Get(Stat::Energy) )
+    {
+        const double mult = Workshop::Multiplier(levels.Get(Stat::Energy));
+        unit->_energy_max = (int)std::lround(unit->_energy_max * mult);
+        unit->_energy = (int)std::lround(unit->_energy * mult);
+    }
+    if ( levels.Get(Stat::Defense) )
+        unit->_shield = (uint8_t)std::min(255, Workshop::ShieldValue(unit->_shield, levels.Get(Stat::Defense)));
+    if ( levels.Get(Stat::Speed) )
+        unit->_force *= (float)Workshop::Multiplier(levels.Get(Stat::Speed));
+    if ( levels.Get(Stat::Radar) && unit->_radar > 0 && unit->_radar < 255 )
+        unit->_radar++;
+    unit->_upgradeAttack = (float)Workshop::Multiplier(levels.Get(Stat::Attack));
+    unit->_upgradeAttackSpeed = (float)Workshop::Multiplier(levels.Get(Stat::AttackSpeed));
+}
+
+// Energy the player's Host Station pays to produce a unit (category 0) or build a building (2).
+int64_t NC_STACK_ypaworld::PlayerProductionCost(int category, int id, int64_t base) const
+{
+    if ( !IsPlasmaCurrencyEnabled() )
+        return base;
+    const int level = category == 2 ? GetBuildingLevels(id).production : GetVehicleLevels(id).Get(Workshop::Stat::Production);
+    return level ? (int64_t)std::llround(base * Workshop::ProductionFactor(level)) : base;
+}
+
 NC_STACK_ypabact * NC_STACK_ypaworld::ypaworld_func146(ypaworld_arg146 *vhcl_id)
 {
     if ( vhcl_id->vehicle_id <= 0 || (size_t)vhcl_id->vehicle_id >= _vhclProtos.size() )

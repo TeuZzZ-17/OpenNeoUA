@@ -551,6 +551,9 @@ NC_STACK_ypabact::NC_STACK_ypabact()
     _mgun_set = false;
     _mgun_shot_time = 0;
     _mgun_shot_time_user = 0;
+    _workshopApplied = false;
+    _upgradeAttack = 1.0f;
+    _upgradeAttackSpeed = 1.0f;
     _mgun_vp_dead = 0;
     _mgun_vp_megadeth = 0;
     _mgun_3ds_dead.clear();
@@ -1037,6 +1040,8 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
 
             NC_STACK_ypabact *gunObj = _world->ypaworld_func146(&gunReq);
             gun.gun_obj = gunObj;
+            // Mounted unit guns take the carrier's owner for the Workshop check.
+            _world->ApplyWorkshopUpgrades(gunObj, _owner);
 
             if ( gunObj )
             {

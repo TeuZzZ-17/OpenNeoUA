@@ -728,6 +728,7 @@ public:
     void PrepareSuicideControlHandoff();
     void ArmSuicideHandoffFireRelease() { _suicide_handoff_wait_fire_release = true; }
     int GetEffectiveOutgoingEnergy(int baseDamage) const;
+    int UpgradedInterval(int ms) const; // Workshop attack speed on intervals outside GetEffectiveShotTime
     float GetEffectiveShield() const;
     float GetEffectiveShieldWithAdditionalMalus(float additionalMalus) const;
     float CalcShieldedActionEnergyCost(float rawCost) const;
@@ -1158,6 +1159,9 @@ public:
     int _reload_const;
     uint8_t _shield;
     uint8_t _radar; // num sectors view
+    bool _workshopApplied = false;    // Workshop upgrades already applied at birth
+    float _upgradeAttack = 1.0f;      // Workshop damage factor of this unit (shared weapon protos stay intact)
+    float _upgradeAttackSpeed = 1.0f; // Workshop fire-rate factor of this unit
     uint8_t _owner;
     uint8_t _aggr;
     uint8_t _status;

@@ -232,12 +232,12 @@ void NC_STACK_ypabact::UpdateRadialShot(update_msg *)
     if ( _world->_isNetGame )
         return;
 
-    int interval = _radial_shot_interval > 0 ? _radial_shot_interval : 1000;
+    int interval = UpgradedInterval(_radial_shot_interval > 0 ? _radial_shot_interval : 1000);
     int shots = _radial_shot_shots > 0 ? _radial_shot_shots : 1;
 
     if ( _radial_shot_fire_mode == 1 && _radial_shot_sequence_active )
     {
-        int delay = _radial_shot_sequence_delay > 0 ? _radial_shot_sequence_delay : 100;
+        int delay = UpgradedInterval(_radial_shot_sequence_delay > 0 ? _radial_shot_sequence_delay : 100);
 
         if ( _clock < _radial_shot_next_shot_time )
             return;
@@ -267,7 +267,7 @@ void NC_STACK_ypabact::UpdateRadialShot(update_msg *)
 
     if ( _radial_shot_fire_mode == 1 )
     {
-        int delay = _radial_shot_sequence_delay > 0 ? _radial_shot_sequence_delay : 100;
+        int delay = UpgradedInterval(_radial_shot_sequence_delay > 0 ? _radial_shot_sequence_delay : 100);
         _radial_shot_sequence_active = true;
         _radial_shot_sequence_shots_fired = 1;
 

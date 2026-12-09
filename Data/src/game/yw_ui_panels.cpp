@@ -200,7 +200,7 @@ void gui_update_create_btn__sub0(NC_STACK_ypaworld *yw)
 
             const World::TVhclProto &proto = yw->_vhclProtos[v5];
 
-            int v17 = dround(yw->sub_4498F4() * 2 * proto.GetProductionCost() / 100.0);
+            int v17 = dround(yw->sub_4498F4() * 2 * yw->PlayerProductionCost(0, v5, proto.GetProductionCost()) / 100.0);
 
             const std::string v8 = yw->GetVehicleName(proto);
             const int remaining = yw->_userRobo
@@ -218,7 +218,7 @@ void gui_update_create_btn__sub0(NC_STACK_ypaworld *yw)
             int v9 = bzda.field_4DC[ v3 ].d;
             const World::TBuildingProto &v10 = yw->_buildProtos[v9];
 
-            int v18 = dround(yw->sub_4498F4() * v10.GetProductionCost() / 100.0);
+            int v18 = dround(yw->sub_4498F4() * yw->PlayerProductionCost(2, v9, v10.GetProductionCost()) / 100.0);
 
             std::string v13 = yw->GetBuildingName(v10, yw->_isNetGame);
 

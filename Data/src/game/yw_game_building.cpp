@@ -137,6 +137,7 @@ void NC_STACK_ypaworld::sb_0x456384(const Common::Point &cellId, int ownerid2, i
                     if ( gun_obj )
                     {
                         gun_obj->_owner = ownerid2;
+                        ApplyWorkshopUpgrades(gun_obj);
 
                         if (gunn)
                             gunn->ypagun_func128(GunProto.Dir, false);
