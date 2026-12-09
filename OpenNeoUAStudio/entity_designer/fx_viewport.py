@@ -1698,17 +1698,31 @@ class FxPreviewViewportMixin:
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(QColor(*_BLAST_RING_COLOR, _BLAST_RING_ALPHA), 1.0))
         x, y, z = mark.position
+        # A big sphere surrounds the camera: more segments keep it round, and every
+        # segment is cut exactly on the near plane instead of dropping its far point.
+        segments = _BLAST_RING_SEGMENTS * (4 if radius > 450.0 else 1)
         for axis in range(3):
-            previous = None
-            for index in range(_BLAST_RING_SEGMENTS + 1):
-                angle = 2.0 * math.pi * index / _BLAST_RING_SEGMENTS
+            ring = []
+            for index in range(segments + 1):
+                angle = 2.0 * math.pi * index / segments
                 a, b = math.cos(angle) * radius, math.sin(angle) * radius
                 # Same planes as the engine: XY, XZ and YZ.
                 world = ((x + a, y + b, z), (x + a, y, z + b), (x, y + a, z + b))[axis]
-                point = self._fx_project(world, target, camera)
-                if point is not None and previous is not None:
-                    painter.drawLine(previous, point)
-                previous = point
+                ring.append(self._camera_vertex(world, camera))
+            for start, end in zip(ring, ring[1:]):
+                start_depth = 4.0 - float(start[2])
+                end_depth = 4.0 - float(end[2])
+                if start_depth <= 0.2 and end_depth <= 0.2:
+                    continue
+                if start_depth <= 0.2 or end_depth <= 0.2:
+                    t = (0.2 - start_depth) / (end_depth - start_depth)
+                    cut = tuple(start[i] + (end[i] - start[i]) * t for i in range(3))
+                    if start_depth <= 0.2:
+                        start = cut
+                    else:
+                        end = cut
+                painter.drawLine(self._project(start, target, camera),
+                                 self._project(end, target, camera))
 
     def _draw_damage_label(self, painter, target, camera, sample) -> None:
         """Icon + damage number, floating next to the impact point or sphere center."""

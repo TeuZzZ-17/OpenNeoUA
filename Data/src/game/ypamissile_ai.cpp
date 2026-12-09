@@ -155,6 +155,10 @@ void NC_STACK_ypamissile::AI_layer3(update_msg *arg)
                     {
                         arg74.flag = 0;
                         ApplyHomingForce(v38);
+                        // Terminal guidance: inside the last ~0.4 s of flight the heading turns
+                        // fast onto the target, so the thrust cannot make the bomb circle it.
+                        if ( _mislHomingForce > 0.0f && v40 < _fly_dir_length * 6.0f * 0.4f )
+                            SteerFlightDirectionToTarget(v38, 10.0f);
                         arg74.vec = CalcForceVector();
                     }
                     else
