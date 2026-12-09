@@ -82,6 +82,23 @@ int main()
     check(world.PlayerProductionCost(World::Database::Building, 2, 1000) == 950, "building production level");
     System::IniConf::GamePlasmaCurrencyEnable.Value = false;
     check(world.PlayerProductionCost(World::Database::Vehicle, 5, 1000) == 1000, "Plasma off keeps the cost");
+    // Max Placements: counted per mission, destroyed buildings still count.
+    check(!world.IsBuildingPlacementLimitReached(1, 2), "no placement yet");
+    world.CountBuildingPlacement(1, 2); world.CountBuildingPlacement(1, 2);
+    check(world.IsBuildingPlacementLimitReached(1, 2), "two placements reach max_placements = 2 (Plasma off)");
+    check(!world.IsBuildingPlacementLimitReached(3, 2), "enemy is never limited");
+    world.CountBuildingPlacement(3, 2);
+    check(world._buildingPlacements[2] == 2, "enemy placements are not counted");
+    for (int i = 0; i < 5; ++i) world.CountBuildingPlacement(1, 3);
+    check(!world.IsBuildingPlacementLimitReached(1, 3), "absent max_placements never limits");
+    System::IniConf::GamePlasmaCurrencyEnable.Value = true;
+    world._workshopBuildingLevels[2].placements = 1;
+    check(!world.IsBuildingPlacementLimitReached(1, 2), "placements level 1 allows a third building");
+    world.CountBuildingPlacement(1, 2);
+    check(world.IsBuildingPlacementLimitReached(1, 2), "third placement reaches the upgraded limit");
+    world._isNetGame = true;
+    check(!world.IsBuildingPlacementLimitReached(1, 2), "network games are never limited");
+    world._isNetGame = false;
     System::IniConf::GamePlasmaCurrencyEnable.Reset();
     world._userRobo = nullptr;
     std::printf("CHECKS %d FAILURES %d\n", checks, failures);

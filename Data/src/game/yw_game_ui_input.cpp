@@ -48,6 +48,9 @@ int NC_STACK_ypaworld::UserActBuildCheck()
     if ( _updateMessage.energy > a4 )
         return 6; // TIP_NOENERGY
 
+    if ( IsBuildingPlacementLimitReached(_userRobo->_owner, bzda.field_3DC[bzda.field_8F4]) )
+        return 7; // TIP_UNITLIMIT (max_placements)
+
     if ( _cellOnMouse->owner && _cellOnMouse->owner != _userRobo->_owner )
         return 2; // TIP_NOTOWN
 
@@ -819,6 +822,10 @@ void NC_STACK_ypaworld::ypaworld_func64__sub21(TInputState *arg)
                         doAction = World::DOACTION_6;
                         mousePointer = 10;
                         tooltip = Locale::TIP_DO_BUILD;
+                        break;
+
+                    case 7:
+                        tooltip = Locale::TIP_UNITLIMIT;
                         break;
 
                     case 6:

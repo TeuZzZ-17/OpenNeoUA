@@ -900,6 +900,9 @@ int yw_write_globals(NC_STACK_ypaworld *yw, FSMgr::FileHandle *fil, bool isFinal
     // A .fin is the starting world for a new visit, not an unfinished run.
     if ( !isFinalSave && yw->GetPlasmaCurrency() != 0 )
         fil->printf("    plasma_currency = %" PRIu64 "\n", yw->GetPlasmaCurrency());
+    if ( !isFinalSave )
+        for ( const auto &placed : yw->_buildingPlacements )
+            fil->printf("    building_placements = %d|%d\n", placed.first, placed.second);
     if ( yw->_kamikazeFireTimeScaleDrainGid > 0 )
         fil->printf("    kamikaze_fire_latched_gid = %d\n",
                     yw->_kamikazeFireTimeScaleDrainGid);

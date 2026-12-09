@@ -557,6 +557,7 @@ bool NC_STACK_ypaworld::BuildingConstructBegin(cellArea *cell, uint8_t buildID, 
     if (it != _inBuildProcess.end())
         return false;
 
+    CountBuildingPlacement(owner, buildID); // destroyed buildings still count
     TConstructInfo &bldProc = _inBuildProcess[cell->Id];
     bldProc.CellID = cell->CellId;
     bldProc.Time = 0;

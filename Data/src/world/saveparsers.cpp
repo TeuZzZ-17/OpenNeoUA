@@ -730,6 +730,17 @@ int SaveGlobalsParser::Handle(ScriptParser::Parser &parser, const std::string &p
         _o._timeStamp = parser.stoi(p2);
     else if ( !StriCmp(p1, "plasma_currency") )
         _o.RestorePlasmaCurrency(NC_STACK_ypaworld::ParsePlasmaCurrencyAmount(p2));
+    else if ( !StriCmp(p1, "building_placements") )
+    {
+        // id|count of max_placements used in this mission.
+        const auto fields = Stok::Split(p2, "|");
+        if ( fields.size() == 2 )
+        {
+            const int id = parser.stoi(fields[0]), count = parser.stoi(fields[1]);
+            if ( id >= 0 && id < (int)_o._buildProtos.size() && count > 0 )
+                _o._buildingPlacements[id] = count;
+        }
+    }
     else if ( !StriCmp(p1, "kamikaze_fire_latched_gid") )
     {
         const int32_t gid = parser.stoi(p2);

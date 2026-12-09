@@ -82,6 +82,7 @@ int NC_STACK_ypaworld::LevelCommonLoader(TLevelDescription *mapp, int levelID, i
     _artilleryShellManualRadius = 0.0f;
     _viewerBact = nullptr;
     _userRobo = nullptr;
+    _buildingPlacements.clear();
     _userUnit = nullptr;
     _makingWaypointsMode = false;
     _gamePaused = false;

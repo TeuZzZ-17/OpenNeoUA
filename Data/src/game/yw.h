@@ -2401,6 +2401,9 @@ public:
     void ApplyWorkshopUpgrades(NC_STACK_ypabact *unit, int owner = -1); // owner < 0 = the unit's own
     int64_t PlayerProductionCost(int category, int id, int64_t base) const;
     bool IsWorkshopPlayerOwner(int owner) const;
+    bool IsBuildingPlacementLimitReached(int owner, int buildingId) const;
+    void CountBuildingPlacement(int owner, int buildingId);
+    std::map<int, int> _buildingPlacements; // player placements per building in this mission (max_placements)
     bool IsVehicleProductionLimitReached(int owner, int vehicleId);
     virtual NC_STACK_ypamissile * ypaworld_func147(ypaworld_arg146 *arg);
     virtual size_t ypaworld_func148(ypaworld_arg148 *arg);

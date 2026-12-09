@@ -247,6 +247,25 @@ void NC_STACK_ypaworld::ApplyWorkshopUpgrades(NC_STACK_ypabact *unit, int owner)
     unit->_upgradeAttackSpeed = (float)Workshop::Multiplier(levels.Get(Stat::AttackSpeed));
 }
 
+// max_placements: player only, not in network games; the Workshop adds one per level.
+bool NC_STACK_ypaworld::IsBuildingPlacementLimitReached(int owner, int buildingId) const
+{
+    if ( _isNetGame || buildingId < 0 || buildingId >= (int)_buildProtos.size() || !IsWorkshopPlayerOwner(owner) )
+        return false;
+    const int base = _buildProtos[buildingId].max_placements;
+    if ( base <= 0 )
+        return false;
+    const int limit = Workshop::PlacementLimit(base, IsPlasmaCurrencyEnabled() ? GetBuildingLevels(buildingId).placements : 0);
+    const auto it = _buildingPlacements.find(buildingId);
+    return it != _buildingPlacements.end() && it->second >= limit;
+}
+
+void NC_STACK_ypaworld::CountBuildingPlacement(int owner, int buildingId)
+{
+    if ( !_isNetGame && IsWorkshopPlayerOwner(owner) )
+        _buildingPlacements[buildingId]++;
+}
+
 // Energy the player's Host Station pays to produce a unit (category 0) or build a building (2).
 int64_t NC_STACK_ypaworld::PlayerProductionCost(int category, int id, int64_t base) const
 {
