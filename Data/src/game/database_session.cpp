@@ -222,15 +222,49 @@ bool DatabaseSession::LoadDefinitions(const NC_STACK_ypaworld &source)
     return ok;
 }
 
-void DatabaseSession::LoadOffers(const NC_STACK_ypaworld &source)
+// Owned: Host Stations, Units and Buildings under their titles, each element
+// followed by its mounted guns (one row per gun type). Upgrade adds the
+// unowned units and Host Stations that have a purchase_cost.
+void DatabaseSession::LoadWorkshopList(const NC_STACK_ypaworld &profile, bool upgrade)
 {
-    offers.clear();
-    for(int id:catalog.Entries(World::Database::Vehicle))
+    workshopRows.clear();
+    if(!definitions)return;
+    const auto &vehicles=definitions->GetVhclProtos();
+    const auto &buildings=definitions->GetBuildProtos();
+    auto valid=[&](int id){return id>0&&id<(int)vehicles.size()&&vehicles[id].Index>=0;};
+    auto element=[&](int category,int id,int parent,bool purchasable){
+        WorkshopRow row;row.category=category;row.id=id;row.parent=parent;row.purchasable=purchasable;
+        workshopRows.push_back(row);
+    };
+    auto guns=[&](int category,int parent){
+        std::set<int> seen;
+        auto add=[&](int gun){if(valid(gun)&&seen.insert(gun).second)element(0,gun,parent,false);};
+        if(category==World::Database::Vehicle)
+        {
+            for(const auto &gun:vehicles[parent].unit_guns)add(gun.robo_gun_type);
+            if(vehicles[parent].RoboProto)for(const auto &gun:vehicles[parent].RoboProto->guns)add(gun.robo_gun_type);
+        }
+        else for(const auto &gun:buildings[parent].Guns){if(!gun.VhclID)break;add(gun.VhclID);}
+    };
+    std::vector<int> groups[3];
+    std::set<int> owned;
+    for(int id:profile.WorkshopOwnedVehicles())
+        if(valid(id)&&vehicles[id].model_id!=BACT_TYPES_GUN)
+        {owned.insert(id);groups[vehicles[id].model_id==BACT_TYPES_ROBO?0:1].push_back(id);}
+    for(int id:profile.GetWorkshopBuildings())
+        if(id>=0&&id<(int)buildings.size()&&buildings[id].Index>=0)groups[2].push_back(id);
+    std::vector<int> sale[2];
+    if(upgrade)
+        for(int id:catalog.Entries(World::Database::Vehicle))
+            if(valid(id)&&vehicles[id].purchase_cost>=0&&!owned.count(id)&&vehicles[id].model_id!=BACT_TYPES_GUN)
+                sale[vehicles[id].model_id==BACT_TYPES_ROBO?0:1].push_back(id);
+    for(int group=0;group<3;++group)
     {
-        const auto &p=source.GetVhclProtos()[id];
-        if(p.purchase_cost<0)continue;
-        WorkshopOffer offer;offer.key=std::to_string(id);offer.vehicle=id;offer.cost=p.purchase_cost;
-        offers.push_back(offer);
+        const int category=group==2?World::Database::Building:World::Database::Vehicle;
+        if(groups[group].empty()&&(group==2||sale[group].empty()))continue;
+        WorkshopRow title;title.category=category;title.id=group;title.header=true;workshopRows.push_back(title);
+        for(int id:groups[group]){element(category,id,-1,false);guns(category,id);}
+        if(group<2)for(int id:sale[group])element(category,id,-1,true);
     }
 }
 
@@ -241,10 +275,10 @@ DatabaseLayout DatabaseLayout::For(const NC_STACK_ypaworld &world, bool workshop
     r.line=std::max(12,world._fontH+vertMenuSpace);
     r.detailLine=std::max(12,world._fontH*3/4+2);
     r.bottom=h-world._fontH;
-    // Workshop: sopra la lista c'è il tasto Purchase (sotto l'etichetta pagina).
+    // Workshop: sopra la lista c'è il tasto Purchase/Equip (sotto l'etichetta pagina).
     r.listTop=(workshop?4:2)*r.line;
-    // Workshop: sotto la lista restano messaggio e blocco "Owned Host Stations" (5 righe).
-    const int listBottom=workshop?r.bottom-5*r.line:r.bottom;
+    // Workshop: sotto la lista resta la riga dei messaggi.
+    const int listBottom=workshop?r.bottom-r.line:r.bottom;
     r.rows=std::max(1,std::min((int)MaxRows,(listBottom-r.listTop)/r.line));
     r.listWidth=w*32/100;r.right=w*34/100;r.width=w-r.right-8;
     r.previewTop=3*r.line;
@@ -252,5 +286,13 @@ DatabaseLayout DatabaseLayout::For(const NC_STACK_ypaworld &world, bool workshop
     r.previewHeight=std::max(5*r.detailLine,h*28/100);
     r.statsLeft=r.right+r.previewWidth+8;r.statsWidth=w-r.statsLeft-8;
     r.textTop=r.previewTop+r.previewHeight+8;
+    r.statsTop=r.textTop;
+    if(workshop)
+    {
+        // Workshop: full-width preview, then one line per stat (label, blocks, value, +, cost).
+        r.previewWidth=r.width;r.previewHeight=std::max(5*r.detailLine,h*22/100);
+        r.statsLeft=r.right;r.statsWidth=r.width;
+        r.statsTop=r.textTop=r.previewTop+r.previewHeight+4;
+    }
     return r;
 }

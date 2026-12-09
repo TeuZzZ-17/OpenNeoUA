@@ -4,11 +4,28 @@
 #include "game/model_preview.h"
 #include "world/database_catalog.h"
 
-struct WorkshopOffer
+// One Workshop list row: a group title (header, id = group: 0 Host Stations,
+// 1 Units, 2 Buildings) or an element; a mounted gun has parent = the id of
+// the element it is mounted on, otherwise -1.
+struct WorkshopRow
 {
-    std::string key;
-    int vehicle = -1;
-    uint64_t cost = 0;
+    int category = 0;
+    int id = -1;
+    int parent = -1;
+    bool header = false;
+    bool purchasable = false;
+};
+
+// One Workshop stat line: blocks lit (base), glowing blocks gained (glow) out
+// of total, optional value text and the cost of the next level (-1 = none).
+struct WorkshopStatRow
+{
+    Workshop::Stat stat = Workshop::Stat::Attack;
+    std::string label;
+    int base = 0, glow = 0, total = 10;
+    std::string value;
+    bool upgradable = false;
+    int64_t cost = -1;
 };
 
 struct DatabaseSession
@@ -18,7 +35,7 @@ struct DatabaseSession
     bool LoadResources();
     void LoadDetailFont(int size);
     bool LoadDefinitions(const NC_STACK_ypaworld &source);
-    void LoadOffers(const NC_STACK_ypaworld &source);
+    void LoadWorkshopList(const NC_STACK_ypaworld &profile, bool upgrade);
     void StopAudio();
     void SelectAudio(const World::TVhclSound *definition, bool loop);
 
@@ -31,8 +48,8 @@ struct DatabaseSession
     TTF_Font *detailFont = nullptr;
     int detailFontSize = 0;
     std::map<std::string, SDL_Surface *> captions;
-    std::vector<WorkshopOffer> offers;
-    std::vector<int> ownedHosts;
+    std::vector<WorkshopRow> workshopRows;
+    std::vector<WorkshopStatRow> statRows;
     std::string transactionMessage;
     std::vector<std::string> text;
     std::vector<std::pair<int,int>> weaponRows;
@@ -46,9 +63,10 @@ struct DatabaseSession
 // One layout is used for controls, model fitting and the information panel.
 struct DatabaseLayout
 {
-    enum { ListButton=2200, ListEvent=2300, MaxRows=64, WorkshopButton=2007, WorkshopEvent=2107 };
+    enum { ListButton=2200, ListEvent=2300, MaxRows=64, PlusButton=2050, PlusEvent=2150, StatRows=9 };
+    // Workshop: stat lines run below the preview from statsTop, one per line.
     int line, rows, listTop, listWidth, right, width, previewTop, previewWidth,
-        previewHeight, statsLeft, statsWidth, textTop, bottom, detailLine;
+        previewHeight, statsLeft, statsWidth, textTop, bottom, detailLine, statsTop;
     static DatabaseLayout For(const NC_STACK_ypaworld &world, bool workshop=false);
 };
 

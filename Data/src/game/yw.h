@@ -904,7 +904,8 @@ public:
     int db_entry_tab = -1;
     int db_entry_id = -1;
     std::shared_ptr<DatabaseSession> db_session;
-    bool db_workshop = false;
+    enum { DB_DATABASE, DB_OWNED, DB_UPGRADE };
+    int db_mode = DB_DATABASE;
     int db_text_scroll = 0;
 
     NC_STACK_button *network_button;
@@ -3151,9 +3152,10 @@ public:
     void ResetWorkshopProfile();
     void WorkshopCollectOwned();
     std::vector<int> WorkshopOwnedVehicles() const;
-    enum { WorkshopResistanceOwner = 1, WorkshopResistanceHost = 56 };
+    enum { WorkshopResistanceOwner = 1, WorkshopResistanceHost = 34 }; // Resistance_Host_Station in Vehicles.cfg
     bool WorkshopPurchase(int id, uint64_t cost, bool host);
     bool WorkshopEquip(int id);
+    bool WorkshopUpgrade(int category, int id, Workshop::Stat stat, int64_t cost);
     static uint64_t ParsePlasmaCurrencyAmount(const std::string &value);
     void RestorePlasmaCurrency(uint64_t amount);
     void CommitPlasmaCurrency();

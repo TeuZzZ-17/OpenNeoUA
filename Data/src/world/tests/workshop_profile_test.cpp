@@ -88,7 +88,7 @@ int main()
     world._vhclProtos[7].disable_enable_bitmask = 1 << 1;
     world._vhclProtos[8].Index = 8; world._vhclProtos[8].model_id = BACT_TYPES_TANK;
     world._vhclProtos[8].disable_enable_bitmask = 1 << 3;
-    world._vhclProtos[56].Index = 56; world._vhclProtos[56].model_id = BACT_TYPES_ROBO;
+    world._vhclProtos[NC_STACK_ypaworld::WorkshopResistanceHost].Index = NC_STACK_ypaworld::WorkshopResistanceHost; world._vhclProtos[NC_STACK_ypaworld::WorkshopResistanceHost].model_id = BACT_TYPES_ROBO;
     world._vhclProtos[57].Index = 57; world._vhclProtos[57].model_id = BACT_TYPES_ROBO;
     world._vhclProtos[57].disable_enable_bitmask = 1 << 1;
     world._buildProtos[32].Index = 32; world._buildProtos[32].EnableMask = 1 << 1;
@@ -100,7 +100,7 @@ int main()
     world.WorkshopCollectOwned();
     check(world.GetWorkshopOwned().count(7) && world.GetWorkshopBuildings().count(32), "a later level with fewer enables never removes ownership");
     const auto owned = world.WorkshopOwnedVehicles();
-    check(!owned.empty() && owned.front() == 56 && std::count(owned.begin(), owned.end(), 7) == 1, "Resistance Host Station is always owned and listed first");
+    check(!owned.empty() && owned.front() == NC_STACK_ypaworld::WorkshopResistanceHost && std::count(owned.begin(), owned.end(), 7) == 1, "Resistance Host Station is always owned and listed first");
     std::remove((std::string(fixtureDir) + "/workshop-profile.txt").c_str());
     world._GameShell = nullptr;
     std::printf("CHECKS %d FAILURES %d\n", checks, failures);

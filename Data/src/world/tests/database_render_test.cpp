@@ -106,7 +106,7 @@ int main(int argc,char **argv)
     auto draw=[&](const char *name){
         user.DTime=40;user.GlobalTime+=40;
         GFX::Engine.BeginFrame();GFX::Engine.BeginVirtualUI(world->_screenSize);
-        auto *background=user.db_workshop?workshopBackground:databaseBackground;
+        auto *background=user.db_mode!=UserData::DB_DATABASE?workshopBackground:databaseBackground;
         if(background)world->GameShellBlitBkg(background);
         user.database_button->Draw();user.RenderDatabaseEntryMedia();
         GFX::Engine.EndVirtualUI();GFX::Engine.EndFrame();
@@ -115,7 +115,7 @@ int main(int argc,char **argv)
     };
     const auto layout=DatabaseLayout::For(*world);
     check(layout.listTop+layout.rows*layout.line<=layout.bottom&&layout.bottom-(layout.listTop+layout.rows*layout.line)<layout.line,"unit list uses every complete available row");
-    const int tabs[]={UIWidgets::DB_BTN_UNITS,UIWidgets::DB_BTN_BUILDINGS,DatabaseLayout::WorkshopButton};
+    const int tabs[]={UIWidgets::DB_BTN_UNITS,UIWidgets::DB_BTN_BUILDINGS};
     int right=0;
     for(int tab:tabs)
     {
@@ -123,6 +123,10 @@ int main(int argc,char **argv)
         check(button.xpos==right,"top navigation has no gaps");right=button.xpos+button.width;
     }
     check(right==world->_screenSize.x,"top navigation spans the full screen");
+    check(user.database_button->GetIndexByID(2007)<0&&user.database_button->GetIndexByID(2040)<0,"Database has no Workshop button nor owned Host block");
+    check(user.db_session->statRows.empty(),"Database shows no Workshop stat or limit rows");
+    for(int i=0;i<DatabaseLayout::StatRows;++i)
+    {const int b=user.database_button->GetIndexByID(DatabaseLayout::PlusButton+i);check(b>=0&&!(user.database_button->field_d8[b].flags&NC_STACK_button::FLAG_DRAW),"Database hides upgrade buttons");}
     check(user.db_session->icons&&user.db_session->detailFont,"gameplay icon atlas and compact font loaded");
     const auto prefix=Common::Env.SetPrefix("rsrc","data:fonts");
     std::unique_ptr<TileMap> gameplayIcons(world->yw_LoadFont("type_ns.font"));
@@ -189,18 +193,20 @@ int main(int argc,char **argv)
     while(saved.ReadLine(&line))data+=line;
     check(data.find("workshop_owned = 1")!=std::string::npos,"ownership persisted in user profile");
     check(host<0||data.find("workshop_host = "+std::to_string(host))!=std::string::npos,"equipped host persisted");
-    // Explicit fixture costs exercise the real workshop layout without editing game scripts.
-    user.ShowWorkshopMenu();
-    auto &defs=*user.db_session->definitions;
-    for(int id:user.db_session->catalog.Entries(0))defs._vhclProtos[id].purchase_cost=250+id;
-    user.db_session->LoadOffers(defs);user.PopulateDatabasePage();draw("workshop");
-    for(int id:{UIWidgets::DB_BTN_UNITS,UIWidgets::DB_BTN_BUILDINGS})
-    {const auto &b=user.database_button->field_d8[user.database_button->GetIndexByID(id)];check((b.flags&NC_STACK_button::FLAG_DRAW)!=0,"workshop uses the same real navigation buttons");check(b.ypos==0,"workshop navigation touches the top edge");}
-    check(user.db_session->card.valid&&user.db_session->card.score>=1,"workshop uses the shared scored card");
-    const auto workshopLayout=DatabaseLayout::For(*world,true);
-    check(workshopLayout.line+2+world->_guiTiles[15]->h+2*std::max(4,world->_guiTiles[15]->h/3)<=workshopLayout.previewTop,"unchanged plasma badge fits below navigation above preview");
-    const auto &hostButton=user.database_button->field_d8[user.database_button->GetIndexByID(2040)];
-    check(host<0||hostButton.caption.find(std::to_string(250+host))==std::string::npos,"owned Host Station list does not duplicate its price");
+    // Upgrades: saved at once, refused when unaffordable, maxed or not owned.
+    world->_plasmaCurrencyBank=1000;
+    check(world->WorkshopUpgrade(0,1,Workshop::Stat::Attack,400)&&world->GetVehicleLevels(1).Get(Workshop::Stat::Attack)==1&&world->GetPlasmaCurrencyBank()==600,"upgrade raises the level and debits the bank");
+    world->_plasmaCurrencyBank=100;
+    check(!world->WorkshopUpgrade(0,1,Workshop::Stat::Attack,400)&&world->GetVehicleLevels(1).Get(Workshop::Stat::Attack)==1&&world->GetPlasmaCurrencyBank()==100,"unaffordable upgrade changes nothing");
+    world->_plasmaCurrencyBank=100000;
+    world->_workshopVehicleLevels[1].Set(Workshop::Stat::Radar,Workshop::MaxLevel(Workshop::Stat::Radar));
+    check(!world->WorkshopUpgrade(0,1,Workshop::Stat::Radar,10)&&world->GetPlasmaCurrencyBank()==100000,"maxed stat cannot be upgraded");
+    check(!world->WorkshopUpgrade(0,2,Workshop::Stat::Attack,10)&&world->GetPlasmaCurrencyBank()==100000,"unowned unit cannot be upgraded");
+    {
+        auto file=uaOpenFile("save:probe/user.txt","r");std::string text;
+        while(file.ReadLine(&line))text+=line;
+        check(text.find("workshop_upgrade = 1|1")!=std::string::npos,"upgrade level persisted in user profile");
+    }
     TInputState input{};user.Input=&input;
     auto click=[&](int id){
         input.KbdLastHit=0;input.ClickInf.selected_btn=user.database_button;
@@ -210,15 +216,68 @@ int main(int argc,char **argv)
         input.ClickInf.flag=TClickBoxInf::FLAG_OK|TClickBoxInf::FLAG_BTN_UP;
         user.HandleDatabaseInput();
     };
+    user.ShowWorkshopMenu();
+    check(user.db_mode==UserData::DB_OWNED&&user.EnvMode==ENVMODE_WORKSHOP,"Workshop opens on Owned");
+    for(int id:{UIWidgets::DB_BTN_UNITS,UIWidgets::DB_BTN_BUILDINGS})
+    {const auto &b=user.database_button->field_d8[user.database_button->GetIndexByID(id)];check((b.flags&NC_STACK_button::FLAG_DRAW)!=0,"workshop uses the same real navigation buttons");check(b.ypos==0,"workshop navigation touches the top edge");}
+    bool headers=false,hostGun=false;
+    for(const auto &row:user.db_session->workshopRows)
+    {headers=headers||row.header;hostGun=hostGun||(!row.header&&row.category==0&&row.parent==NC_STACK_ypaworld::WorkshopResistanceHost);}
+    check(headers,"Owned list has group titles");
+    check(hostGun,"a Host Station gun sits under its Host Station");
+    check(user.db_session->card.valid&&user.db_session->card.score>=1,"workshop uses the shared scored card");
+    check(!user.db_session->statRows.empty(),"Owned card shows Workshop stat rows");
+    draw("workshop-owned");
+    const auto workshopLayout=DatabaseLayout::For(*world,true);
+    check(workshopLayout.line+2+world->_guiTiles[15]->h+2*std::max(4,world->_guiTiles[15]->h/3)<=workshopLayout.previewTop,"unchanged plasma badge fits below navigation above preview");
+    check(workshopLayout.statsTop+DatabaseLayout::StatRows*workshopLayout.line<=workshopLayout.bottom,"every Workshop stat line fits on screen");
+    click(UIWidgets::DB_BTN_BUILDINGS);
+    check(user.db_mode==UserData::DB_UPGRADE,"second tab opens Upgrade");
+    int unitRow=-1;
+    for(size_t i=0;i<user.db_session->workshopRows.size();++i)
+        if(!user.db_session->workshopRows[i].header&&user.db_session->workshopRows[i].category==0&&user.db_session->workshopRows[i].id==1){unitRow=(int)i;break;}
+    check(unitRow>=0,"owned unit is listed in Upgrade");
+    if(unitRow>=0)
+    {
+        user.db_page=unitRow/workshopLayout.rows;user.db_selected=unitRow%workshopLayout.rows;user.PopulateDatabasePage();
+        int plus=-1;
+        for(size_t i=0;i<user.db_session->statRows.size();++i)if(user.db_session->statRows[i].stat==Workshop::Stat::Defense)plus=(int)i;
+        check(plus>=0&&user.db_session->statRows[plus].upgradable&&user.db_session->statRows[plus].cost>=0,"Defense line offers an upgrade with its cost");
+        if(plus>=0)
+        {
+            const auto cost=user.db_session->statRows[plus].cost;
+            click(DatabaseLayout::PlusButton+plus);
+            check(world->GetVehicleLevels(1).Get(Workshop::Stat::Defense)==1&&world->GetPlasmaCurrencyBank()==(uint64_t)(100000-cost),"+ buys the next Defense level");
+            check(user.db_session->card.ratings.size()>0,"card refreshes after the upgrade");
+        }
+        draw("workshop-upgrade");
+    }
+    auto &defs=*user.db_session->definitions;
+    int rare=-1;
+    for(int id:user.db_session->catalog.Entries(0))
+        if(!world->GetWorkshopOwned().count(id)&&id!=NC_STACK_ypaworld::WorkshopResistanceHost&&defs._vhclProtos[id].model_id!=BACT_TYPES_GUN){rare=id;break;}
+    if(rare>=0)defs._vhclProtos[rare].purchase_cost=250;
+    user.db_session->LoadWorkshopList(*world,true);
+    bool purchasable=false;
+    for(const auto &row:user.db_session->workshopRows)purchasable=purchasable||(row.purchasable&&row.id==rare);
+    check(rare>=0&&purchasable,"Upgrade lists units for sale");
+    user.db_session->LoadWorkshopList(*world,false);
+    purchasable=false;
+    for(const auto &row:user.db_session->workshopRows)purchasable=purchasable||row.purchasable;
+    check(!purchasable,"Owned lists nothing for sale");
+    user.CloseDatabaseMenu();
+    System::IniConf::GamePlasmaCurrencyEnable.Value=false;
+    user.ShowWorkshopMenu();
+    check(!user.db_session&&user.EnvMode!=ENVMODE_WORKSHOP,"Plasma off: Workshop opens nothing");
+    System::IniConf::GamePlasmaCurrencyEnable.Value=true;
+    user.ShowDatabaseMenu();
     click(UIWidgets::DB_BTN_UNITS);
-    check(!user.db_workshop&&user.db_tab==0&&user.EnvMode==ENVMODE_DATABASE,"Units returns from Workshop to database");
+    check(user.db_mode==UserData::DB_DATABASE&&user.db_tab==0&&user.EnvMode==ENVMODE_DATABASE,"Units tab shows the unit database");
     const int last=DatabaseLayout::For(*world).rows-1;
     click(DatabaseLayout::ListButton+last);
     check(user.db_selected==last&&user.db_entry_id==user.db_session->catalog.Entries(0)[last],"new bottom list row selects its real unit");
     click(UIWidgets::DB_BTN_BUILDINGS);
     check(user.db_tab==2&&user.db_session->card.valid,"Buildings button selects the building catalog");
-    click(DatabaseLayout::WorkshopButton);
-    check(user.db_workshop&&user.EnvMode==ENVMODE_WORKSHOP,"Workshop button opens the real Workshop");
     user.Input=nullptr;
     if(databaseBackground)databaseBackground->Delete();
     if(workshopBackground)workshopBackground->Delete();
