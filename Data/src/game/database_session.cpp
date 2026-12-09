@@ -283,7 +283,8 @@ DatabaseLayout DatabaseLayout::For(const NC_STACK_ypaworld &world, bool workshop
     r.listWidth=w*32/100;r.right=w*34/100;r.width=w-r.right-8;
     r.previewTop=3*r.line;
     r.previewWidth=r.width*54/100;
-    r.previewHeight=std::max(5*r.detailLine,h*28/100);
+    r.statLine=r.detailLine+r.detailLine/2+3;
+    r.previewHeight=std::max((StatSlots+1)*r.statLine,h*28/100);
     r.statsLeft=r.right+r.previewWidth+8;r.statsWidth=w-r.statsLeft-8;
     r.textTop=r.previewTop+r.previewHeight+8;
     r.statsTop=r.textTop;

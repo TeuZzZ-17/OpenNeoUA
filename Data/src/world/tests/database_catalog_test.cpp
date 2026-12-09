@@ -282,7 +282,7 @@ void TestWorkshopOverlay() {
     Check(Rating(bare,Metric::Attack)&&Rating(bare,Metric::Attack)->blocks==0&&Rating(bare,Metric::AttackSpeed)&&Rating(bare,Metric::AttackSpeed)->blocks==0,
           "unarmed unit shows empty Attack and Attack Speed bars");
     Check(Rating(base,Metric::Health)&&Rating(base,Metric::Health)->value==700,"energy sums parent and mounted gun");
-    Check(Rating(base,Metric::Radar)&&Rating(base,Metric::Radar)->value==3&&!Rating(bare,Metric::Radar),"radar is the highest of the tree, shown only above 0");
+    Check(Rating(base,Metric::Radar)&&Rating(base,Metric::Radar)->value==3&&Rating(bare,Metric::Radar)&&Rating(bare,Metric::Radar)->blocks==0,"radar is the highest of the tree; an element without radar shows an empty bar");
     Check(catalog.BaseScore(0,1)==base.score&&base.scoreUpgraded==0,"base score is exposed and never glows");
     World::Database::Overlay childAttack;childAttack.vehicles[4].Set(Workshop::Stat::Attack,3);
     const auto up=catalog.Describe(w,0,1,&childAttack);

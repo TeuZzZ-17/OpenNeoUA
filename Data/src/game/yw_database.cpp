@@ -552,20 +552,18 @@ void UserData::RenderDatabaseEntryMedia()
             SDL_BlitSurfaceScaled(font.Page(card.icon), &source, surface, &target, SDL_SCALEMODE_NEAREST);
         }
     }
-    int statRow=0;
-    if(!workshop)for(const auto &rating:card.ratings)
+    if(!workshop&&card.valid)
     {
-        const int top=l.previewTop+statRow++*2*l.detailLine;
-        if(top+2*l.detailLine>l.textTop)break;
-        smallCaption(*db_session,metricLabel(rating.kind),l.statsLeft,top,l.statsWidth);
-        if(rating.blocks>=0)blocks(surface,l.statsLeft,top+l.detailLine+2,l.statsWidth,l.detailLine,rating.blocks);
-        else smallCaption(*db_session,fmt::sprintf("%.0f",rating.value),l.statsLeft,top+l.detailLine,l.statsWidth);
-    }
-    if(card.valid&&!workshop)
-    {
-        const int top=l.previewTop+statRow*2*l.detailLine;
-        smallCaption(*db_session,"Score",l.statsLeft,top,l.statsWidth);
-        blocks(surface,l.statsLeft,top+l.detailLine+2,l.statsWidth,l.detailLine,card.score);
+        // Same slots for units and buildings: the bars from the top, Score always in the last slot.
+        auto slot=[&](int i,const std::string &label,int count,double value){
+            const int top=l.previewTop+i*l.statLine;
+            smallCaption(*db_session,label,l.statsLeft,top,l.statsWidth);
+            if(count>=0)blocks(surface,l.statsLeft,top+l.detailLine+1,l.statsWidth,l.detailLine,count);
+            else smallCaption(*db_session,fmt::sprintf("%.0f",value),l.statsLeft,top+l.detailLine,l.statsWidth);
+        };
+        for(size_t i=0;i<card.ratings.size()&&i<DatabaseLayout::StatSlots;++i)
+            slot((int)i,metricLabel(card.ratings[i].kind),card.ratings[i].blocks,card.ratings[i].value);
+        slot(DatabaseLayout::StatSlots,"Score",card.score,0);
     }
     int textTop=l.textTop;
     if(workshop)

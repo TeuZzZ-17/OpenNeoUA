@@ -63,10 +63,11 @@ struct DatabaseSession
 // One layout is used for controls, model fitting and the information panel.
 struct DatabaseLayout
 {
-    enum { ListButton=2200, ListEvent=2300, MaxRows=64, PlusButton=2050, PlusEvent=2150, StatRows=9 };
+    enum { ListButton=2200, ListEvent=2300, MaxRows=64, PlusButton=2050, PlusEvent=2150, StatRows=9, StatSlots=6 };
+    // Database: StatSlots bars then Score, statLine apart, at the same place for units and buildings.
     // Workshop: stat lines run below the preview from statsTop, one per line.
     int line, rows, listTop, listWidth, right, width, previewTop, previewWidth,
-        previewHeight, statsLeft, statsWidth, textTop, bottom, detailLine, statsTop;
+        previewHeight, statsLeft, statsWidth, textTop, bottom, detailLine, statsTop, statLine;
     static DatabaseLayout For(const NC_STACK_ypaworld &world, bool workshop=false);
 };
 

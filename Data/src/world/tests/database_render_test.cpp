@@ -156,7 +156,18 @@ int main(int argc,char **argv)
     }
     for(int category:{0,2})for(int id:user.db_session->catalog.Entries(category))
         check(user.db_session->catalog.Describe(*user.db_session->definitions,category,id).score>=1&&user.db_session->catalog.Describe(*user.db_session->definitions,category,id).score<=10,"real catalog score lies in 1..10");
-    check(layout.previewTop+10*layout.detailLine+2<=layout.textTop,"score below Speed fits above detail text");
+    check(layout.previewTop+(DatabaseLayout::StatSlots+1)*layout.statLine<=layout.textTop+8,"every stat slot and Score fit above detail text");
+    {
+        using M=World::Database::Metric;
+        const auto unit=user.db_session->catalog.Describe(*user.db_session->definitions,0,user.db_session->catalog.Entries(0)[0]);
+        const std::vector<M> unitOrder{M::Attack,M::AttackSpeed,M::Speed,M::Defense,M::Health,M::Radar};
+        bool ordered=true;size_t at=0;
+        for(const auto &r:unit.ratings){while(at<unitOrder.size()&&unitOrder[at]!=r.kind)++at;ordered=ordered&&at<unitOrder.size();}
+        check(ordered&&!unit.ratings.empty()&&unit.ratings.back().kind==M::Radar,"unit bars: Attack Power, Attack Speed, Speed, Defense, Energy, Radar");
+        const auto building=user.db_session->catalog.Describe(*user.db_session->definitions,2,user.db_session->catalog.Entries(2)[0]);
+        std::vector<M> kinds;for(const auto &r:building.ratings)kinds.push_back(r.kind);
+        check(kinds==std::vector<M>({M::Attack,M::AttackSpeed,M::Health,M::Radar}),"building bars: Attack Power, Attack Speed, Energy, Radar");
+    }
     draw("database-units");
     check(user.db_session->preview.Available(),"normal-state unit preview");
     user.db_session->card.description="Compact shared card with every authored combat class visible. Description stays beside the complete VS grid instead of pushing ratings below the screen.";

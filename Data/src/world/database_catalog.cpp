@@ -973,12 +973,16 @@ Card Catalog::Describe(const NC_STACK_ypaworld &world, int category, int id, con
     // Attack Speed is always shown (empty when unarmed); Radar only above 0.
     AddRating(card,Metric::AttackSpeed,std::round(t.shots*100.0)/100.0,-2);
     card.ratings.back().upgraded=treeLevel(Stat::AttackSpeed);
-    // Attack Speed is listed right under Attack Power.
+    AddRating(card,Metric::Radar,t.radar,-2);card.ratings.back().upgraded=treeLevel(Stat::Radar);
+    // Fixed order, shared by Database and Workshop. Buildings show only their own stats.
     {
-        auto attack=std::find_if(card.ratings.begin(),card.ratings.end(),[](const Rating &r){return r.kind==Metric::Attack;});
-        if(attack!=card.ratings.end())std::rotate(attack+1,card.ratings.end()-1,card.ratings.end());
+        const std::vector<Metric> order=category==Vehicle?
+            std::vector<Metric>{Metric::Attack,Metric::AttackSpeed,Metric::Speed,Metric::Defense,Metric::Health,Metric::Radar}:
+            std::vector<Metric>{Metric::Attack,Metric::AttackSpeed,Metric::Health,Metric::Radar};
+        std::vector<Rating> sorted;
+        for(Metric kind:order)for(const auto &rating:card.ratings)if(rating.kind==kind){sorted.push_back(rating);break;}
+        card.ratings=sorted;
     }
-    if(t.radar>0){AddRating(card,Metric::Radar,t.radar,-2);card.ratings.back().upgraded=treeLevel(Stat::Radar);}
     const auto found=results_[category].find(id);
     if(found!=results_[category].end())
     {
