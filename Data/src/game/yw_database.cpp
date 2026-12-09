@@ -76,6 +76,8 @@ std::string metricLabel(World::Database::Metric m)
         case M::Defense:return "Defense";
         case M::Health:return "Energy";
         case M::Speed:return "Speed";
+        case M::AttackSpeed:return "Attack Speed";
+        case M::Radar:return "Radar";
         default:return "";
     }
 }
@@ -253,7 +255,6 @@ void UserData::PopulateDetailPane()
     if(card.guns>0)add("Guns",std::to_string(card.guns));
     if(card.healingPower>0)add("Healing Power",fmt::sprintf("%g",(double)card.healingPower));
     if(card.guardians>0)add("Guardians",std::to_string(card.guardians));
-    if(card.radarPower>1)add("Radar Power","Enhanced reconnaissance");
 
     const auto l=DatabaseLayout::For(*p_YW,db_workshop);
     if(!card.weapons.empty())

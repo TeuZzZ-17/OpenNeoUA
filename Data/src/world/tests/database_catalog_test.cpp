@@ -257,7 +257,56 @@ void TestClusterDisplayEnergy() {
 }
 }
 
+// Workshop: Attack Speed, Radar, mounted children and the upgraded card.
+void TestWorkshopOverlay() {
+    using World::Database::Metric;
+    WorldProbe w;
+    auto &tank=w._vhclProtos[1];tank.Index=1;tank.type_icon='A';tank.type_icon_defined=true;tank.model_id=BACT_TYPES_TANK;
+    tank.energy_defined=true;tank.energy=500;tank.shield_defined=true;tank.shield=30;
+    tank.force=10;tank.airconst=2;tank.mass=5;tank.maxrot=1;tank.weapon=1;
+    World::TRoboGun mount;mount.robo_gun_type=4;tank.unit_guns.push_back(mount);
+    auto &unarmed=w._vhclProtos[2];unarmed.Index=2;unarmed.type_icon='B';unarmed.type_icon_defined=true;unarmed.model_id=BACT_TYPES_TANK;
+    unarmed.energy_defined=true;unarmed.energy=300;unarmed.weapon=-1;unarmed.force=10;unarmed.airconst=2;unarmed.mass=5;
+    auto &other=w._vhclProtos[3];other=tank;other.Index=3;other.unit_guns.clear();other.energy=800;other.weapon=3;
+    auto &gun=w._vhclProtos[4];gun.Index=4;gun.model_id=BACT_TYPES_GUN;gun.energy_defined=true;gun.energy=200;gun.weapon=2;
+    gun.radar_defined=true;gun.radar=3;
+    auto &weak=w._vhclProtos[5];weak=other;weak.Index=5;weak.type_icon='C';weak.energy=100;weak.weapon=3;
+    w._weaponProtos[1].energy=100;w._weaponProtos[1].shot_time=1000;
+    w._weaponProtos[2].energy=50;w._weaponProtos[2].shot_time=500;
+    w._weaponProtos[3].energy=80;w._weaponProtos[3].shot_time=800;
+    World::Database::Catalog catalog;catalog.Build(w);
+    const auto base=catalog.Describe(w,0,1);
+    const auto *speed=Rating(base,Metric::AttackSpeed);
+    Check(speed&&std::fabs(speed->value-180.0)<1e-6&&speed->blocks>=1,"attack speed sums shots per minute of parent and mounted gun");
+    const auto bare=catalog.Describe(w,0,2);
+    Check(Rating(bare,Metric::Attack)&&Rating(bare,Metric::Attack)->blocks==0&&Rating(bare,Metric::AttackSpeed)&&Rating(bare,Metric::AttackSpeed)->blocks==0,
+          "unarmed unit shows empty Attack and Attack Speed bars");
+    Check(Rating(base,Metric::Health)&&Rating(base,Metric::Health)->value==700,"energy sums parent and mounted gun");
+    Check(Rating(base,Metric::Radar)&&Rating(base,Metric::Radar)->value==3&&!Rating(bare,Metric::Radar),"radar is the highest of the tree, shown only above 0");
+    Check(catalog.BaseScore(0,1)==base.score&&base.scoreUpgraded==0,"base score is exposed and never glows");
+    World::Database::Overlay childAttack;childAttack.vehicles[4].Set(Workshop::Stat::Attack,3);
+    const auto up=catalog.Describe(w,0,1,&childAttack);
+    const auto *attack=Rating(base,Metric::Attack),*upAttack=Rating(up,Metric::Attack);
+    Check(attack&&upAttack&&upAttack->value>attack->value,"an upgraded child raises the parent's attack");
+    Check(upAttack&&attack&&upAttack->upgraded==std::min(3,10-attack->blocks)&&upAttack->blocks==attack->blocks,"upgraded attack glows on top of the base blocks");
+    Check(up.score==base.score&&up.scoreUpgraded>=0&&up.score+up.scoreUpgraded>=base.score,"upgraded score never drops");
+    World::Database::Overlay defense;defense.vehicles[1].Set(Workshop::Stat::Defense,3);
+    const auto armored=catalog.Describe(w,0,1,&defense);
+    const auto *d0=Rating(base,Metric::Defense),*d1=Rating(armored,Metric::Defense);
+    Check(d0&&d1&&d1->value==35&&d1->upgraded==std::min(3,10-d0->blocks),"defense upgrade scales shield and glows");
+    World::Database::Overlay deploy;deploy.vehicles[1].Set(Workshop::Stat::Deploy,9);deploy.vehicles[1].Set(Workshop::Stat::Production,3);
+    const auto limits=catalog.Describe(w,0,1,&deploy);
+    Check(limits.score==base.score&&limits.scoreUpgraded==0,"deploy and production stay out of the score");
+    World::Database::Overlay strong;
+    for(int id:{1,4})for(auto s:{Workshop::Stat::Attack,Workshop::Stat::Defense,Workshop::Stat::Energy,Workshop::Stat::Speed,Workshop::Stat::AttackSpeed})
+        strong.vehicles[id].Set(s,3);
+    const auto maxed=catalog.Describe(w,0,1,&strong);
+    Check(maxed.score+maxed.scoreUpgraded>=up.score+up.scoreUpgraded,"more upgrades never lower the score");
+    Check(Rating(maxed,Metric::AttackSpeed)->value>speed->value,"attack speed upgrade raises shots per minute");
+}
+
 int main() {
+    TestWorkshopOverlay();
     TestDisplayEnergy();
     TestClusterDisplayEnergy();
     TestLifeTimeNtRange();

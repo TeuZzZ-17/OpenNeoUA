@@ -45,8 +45,39 @@ void AddMountedGuns(const TVhclProto &v, int &count)
     if (v.RoboProto) count += static_cast<int>(v.RoboProto->guns.size());
 }
 
+Workshop::VehicleLevels LevelsOf(const Overlay *o, int id)
+{
+    if (!o) return Workshop::VehicleLevels();
+    const auto it = o->vehicles.find(id);
+    return it != o->vehicles.end() ? it->second : Workshop::VehicleLevels();
+}
+
+double Mult(const Overlay *o, int id, Workshop::Stat s) { return o ? Workshop::Multiplier(LevelsOf(o, id).Get(s)) : 1.0; }
+
+Workshop::BuildingLevels BuildingLevelsOf(const Overlay *o, int id)
+{
+    if (!o) return Workshop::BuildingLevels();
+    const auto it = o->buildings.find(id);
+    return it != o->buildings.end() ? it->second : Workshop::BuildingLevels();
+}
+
+// Mounted children of a vehicle (unit_guns, Host Station guns), recursively.
+void ChildIds(const TVhclProto &v, const std::vector<TVhclProto> &vehicles, std::set<int> &visited, std::vector<int> &out)
+{
+    auto mounts = [&](const std::vector<TRoboGun> &guns) {
+        for (const TRoboGun &gun : guns)
+            if (gun.robo_gun_type > 0 && Valid(gun.robo_gun_type, vehicles.size()) && visited.insert(gun.robo_gun_type).second)
+            {
+                out.push_back(gun.robo_gun_type);
+                ChildIds(vehicles[gun.robo_gun_type], vehicles, visited, out);
+            }
+    };
+    mounts(v.unit_guns);
+    if (v.RoboProto) mounts(v.RoboProto->guns);
+}
+
 int AttackForVehicle(int id, const std::vector<TVhclProto> &vehicles,
-                     const std::vector<TWeapProto> &weapons, std::set<int> &stack)
+                     const std::vector<TWeapProto> &weapons, std::set<int> &stack, const Overlay *o = nullptr)
 {
     if (!Valid(id, vehicles.size()) || !stack.insert(id).second) return 0;
     const TVhclProto &v = vehicles[static_cast<size_t>(id)];
@@ -58,10 +89,11 @@ int AttackForVehicle(int id, const std::vector<TVhclProto> &vehicles,
     else if(v.mgun_energy_set)total+=std::max(0.0,(double)v.mgun_energy);
     if (v.radial_shot_enable) addWeapon(v.radial_shot_weapon);
     if (v.orbiter_weapon > 0) addWeapon(v.orbiter_weapon); // OpenNeoUA Orbiter guardians
+    if (o) total = std::llround(total * Mult(o, id, Workshop::Stat::Attack));
     auto mounts = [&](const std::vector<TRoboGun> &guns) {
         for (const TRoboGun &gun : guns)
             if (Valid(gun.robo_gun_type, vehicles.size()))
-                total += AttackForVehicle(gun.robo_gun_type, vehicles, weapons, stack);
+                total += AttackForVehicle(gun.robo_gun_type, vehicles, weapons, stack, o);
     };
     mounts(v.unit_guns);
     if (v.RoboProto) mounts(v.RoboProto->guns);
@@ -115,7 +147,7 @@ void DescribeVehicle(Card &card, const TVhclProto &v, const std::vector<TVhclPro
     std::set<int> visited; AddWeaponIds(v, card.weapons, weapons.size(), vehicles, visited);
     card.healingPower=std::max(0,v.power);
     card.guardians=v.spawn_count_defined?std::max(0,v.spawn_count):0;
-    AddMountedGuns(v, card.guns); AddVersus(card, v); card.radarPower = v.radar_defined ? std::max(0, static_cast<int>(v.radar)) : 0;
+    AddMountedGuns(v, card.guns); AddVersus(card, v);
 }
 
 void DescribeBuilding(Card &card, const TBuildingProto &b, const std::vector<TVhclProto> &vehicles,
@@ -124,7 +156,6 @@ void DescribeBuilding(Card &card, const TBuildingProto &b, const std::vector<TVh
     card.valid = true; card.name = b.Name; card.description = b.description; card.className = DisplayClass(b.script_class);
     card.icon = b.TypeIcon; card.productionCost = b.production_cost_defined ? b.production_cost : -1;
     if(b.shield>=0&&b.shield<=100)AddRating(card,Metric::Defense,b.shield,(int)std::floor(b.shield/10.0+0.499999));
-    card.radarPower=b.radar_defined?b.radar:0;
     if (b.energy_defined && b.Energy >= 0) AddRating(card, Metric::Health, b.Energy, -2);
     card.healingPower=b.Power;
     for (const TBuildingProto::TGun &gun : b.Guns) {
@@ -572,12 +603,14 @@ Affliction Afflict(const Pressure &p,const Fighter &target)
 // carries this unit's debuffs (weaker shield, slower and weaker fire).
 struct Exchange { double dealt=0,taken=0,assist=0; };
 
-Exchange Duel(const Fighter &a,const Fighter &b,const std::vector<Fighter> &all)
+// allA and allB resolve each side's mounted guns and spawned units.
+Exchange Duel(const Fighter &a,const Fighter &b,const std::vector<Fighter> &allA,const std::vector<Fighter> &allB)
 {
-    Pressure pa,pb;Assess(a,b,all,0,1.0,pa);Assess(b,a,all,0,1.0,pb);
+    Pressure pa,pb;Assess(a,b,allA,0,1.0,pa);Assess(b,a,allB,0,1.0,pb);
     const auto onB=Afflict(pa,b),onA=Afflict(pb,a);
     // from's pressure on to; mine = debuffs carried by from, theirs = on to.
-    auto rate=[&](const Fighter &from,const Fighter &to,const Pressure &p,const Affliction &mine,const Affliction &theirs) {
+    auto rate=[&](const Fighter &from,const Fighter &to,const Pressure &p,const Affliction &mine,const Affliction &theirs,
+                  const std::vector<Fighter> &all) {
         if(to.invulnerable)return 0.0;
         double rounds=p.rounds;
         if(to.deflectRate>0&&p.hits>0)rounds*=1.0-std::min(1.0,to.deflectRate/p.hits);
@@ -596,8 +629,8 @@ Exchange Duel(const Fighter &a,const Fighter &b,const std::vector<Fighter> &all)
         return std::min(kInstantRate,Positive(r));
     };
     Exchange e;
-    e.dealt=rate(a,b,pa,onA,onB);
-    e.taken=rate(b,a,pb,onB,onA);
+    e.dealt=rate(a,b,pa,onA,onB,allA);
+    e.taken=rate(b,a,pb,onB,onA,allB);
     // Deflected rounds hurled back hurt their shooter.
     auto reflected=[&](const Fighter &deflector,const Fighter &shooter,const Pressure &p,const Affliction &onShooter) {
         if(!deflector.deflectReflect||deflector.deflectRate<=0||p.hits<=0||shooter.invulnerable)return 0.0;
@@ -646,7 +679,176 @@ double Unit(double value,double lo,double hi)
     return std::max(0.0,std::min(1.0,(value-lo)/(hi-lo)));
 }
 
+// Shots per minute of a vehicle and its mounted guns: best primary slot, MGUN and radial ring.
+double TreeShots(int id,const std::vector<TVhclProto> &vehicles,const std::vector<TWeapProto> &weapons,const Overlay *o,std::set<int> &stack)
+{
+    if(!Valid(id,vehicles.size())||!stack.insert(id).second)return 0;
+    const TVhclProto &v=vehicles[id];
+    double own=0;
+    auto slot=[&](int wid) {
+        if(!Valid(wid,weapons.size())||weapons[wid].IsOrbiter())return;
+        const double interval=Interval(weapons[wid]);
+        if(interval>0)own=std::max(own,60000.0/interval);
+    };
+    slot(v.weapon);
+    for(int wid:v.extra_weapons)if(wid>0)slot(wid);
+    const bool hasMgun=v.mgun_set?Valid(v.mgun,weapons.size()):v.mgun_shot_time>0;
+    if(hasMgun)own+=60000.0/std::max(1,v.mgun_shot_time>0?v.mgun_shot_time:weapons[v.mgun].shot_time);
+    if(v.radial_shot_enable&&Valid(v.radial_shot_weapon,weapons.size()))
+    {
+        const double shots=std::max(1,v.radial_shot_shots);
+        own+=shots*60000.0/std::max(1.0,std::max((double)v.radial_shot_interval,shots*Positive(v.radial_shot_sequence_delay)));
+    }
+    double total=own*Mult(o,id,Workshop::Stat::AttackSpeed);
+    auto mounts=[&](const std::vector<TRoboGun> &guns) {
+        for(const auto &gun:guns)if(gun.robo_gun_type>0)total+=TreeShots(gun.robo_gun_type,vehicles,weapons,o,stack);
+    };
+    mounts(v.unit_guns);if(v.RoboProto)mounts(v.RoboProto->guns);
+    stack.erase(id);
+    return total;
+}
+
+// Own radar plus one sector with the Workshop radar level; children keep their own.
+int VehicleRadar(int id,const std::vector<TVhclProto> &vehicles,const Overlay *o)
+{
+    const auto &v=vehicles[id];
+    const int radar=v.radar_defined?std::max(0,(int)v.radar):0;
+    return radar>0?radar+LevelsOf(o,id).Get(Workshop::Stat::Radar):0;
+}
+
+int BuildingRadar(int id,const TBuildingProto &b,const Overlay *o)
+{
+    const int radar=b.radar_defined?std::max(0,b.radar):0;
+    return radar>0?radar+BuildingLevelsOf(o,id).radar:0;
+}
+
+// Energy of a vehicle and every mounted gun (repeated mounts count each time); radar = the highest.
+double TreeEnergy(int id,const std::vector<TVhclProto> &vehicles,const Overlay *o,std::set<int> &stack,int &radar)
+{
+    if(!Valid(id,vehicles.size())||!stack.insert(id).second)return 0;
+    const TVhclProto &v=vehicles[id];
+    double total=Positive(v.energy)*Mult(o,id,Workshop::Stat::Energy);
+    radar=std::max(radar,VehicleRadar(id,vehicles,o));
+    auto mounts=[&](const std::vector<TRoboGun> &guns) {
+        for(const auto &gun:guns)if(gun.robo_gun_type>0)total+=TreeEnergy(gun.robo_gun_type,vehicles,o,stack,radar);
+    };
+    mounts(v.unit_guns);if(v.RoboProto)mounts(v.RoboProto->guns);
+    stack.erase(id);
+    return total;
+}
+
+struct TreeStats { double energy=0,shots=0; int radar=0; };
+
+// Energy (shown only when the element defines it), shots per minute and radar of a whole tree.
+TreeStats StatsOf(const NC_STACK_ypaworld &world,int category,int id,const Overlay *o)
+{
+    TreeStats t;const auto &vehicles=world.GetVhclProtos();const auto &weapons=world.GetWeaponsProtos();
+    std::set<int> stack;
+    if(category==Vehicle)
+    {
+        const double energy=TreeEnergy(id,vehicles,o,stack,t.radar);
+        t.energy=vehicles[id].energy_defined?energy:0.0;
+        t.shots=TreeShots(id,vehicles,weapons,o,stack);
+        return t;
+    }
+    const auto &b=world.GetBuildProtos()[id];
+    t.radar=BuildingRadar(id,b,o);
+    double energy=Positive(b.Energy)*Workshop::Multiplier(BuildingLevelsOf(o,id).energy);
+    for(const auto &gun:b.Guns)
+    {
+        if(!gun.VhclID)break;
+        energy+=TreeEnergy(gun.VhclID,vehicles,o,stack,t.radar);
+        t.shots+=TreeShots(gun.VhclID,vehicles,weapons,o,stack);
+    }
+    t.energy=b.energy_defined?energy:0.0;
+    return t;
+}
+
+// One tree: the element and its mounted children (Host guns, unit_guns, building Guns).
+struct Tree { std::vector<int> children; };
+
+Tree TreeOf(const NC_STACK_ypaworld &world,int category,int id)
+{
+    Tree t;const auto &vehicles=world.GetVhclProtos();std::set<int> visited;
+    if(category==Vehicle){visited.insert(id);ChildIds(vehicles[id],vehicles,visited,t.children);}
+    else for(const auto &gun:world.GetBuildProtos()[id].Guns)
+    {
+        if(!gun.VhclID)break;
+        if(Valid(gun.VhclID,vehicles.size())&&visited.insert(gun.VhclID).second)
+        {t.children.push_back(gun.VhclID);ChildIds(vehicles[gun.VhclID],vehicles,visited,t.children);}
+    }
+    return t;
+}
+
+// Workshop levels on a duel fighter: own weapons, energy, shield, speed and radar.
+void UpgradeFighter(Fighter &f,const Workshop::VehicleLevels &l,int radar)
+{
+    using Workshop::Stat;
+    const double attack=Workshop::Multiplier(l.Get(Stat::Attack)),cadence=Workshop::Multiplier(l.Get(Stat::AttackSpeed));
+    for(auto *list:{&f.primary,&f.constant})for(auto &a:*list)
+    {
+        if(a.weapon){a.scale*=attack;a.volleys*=cadence;}
+        else a.mgunDps*=attack*cadence;
+    }
+    if(l.Get(Stat::Energy))f.hp*=Workshop::Multiplier(l.Get(Stat::Energy));
+    if(l.Get(Stat::Defense))f.shield=std::min(100,Workshop::ShieldValue((int)std::lround(f.shield),l.Get(Stat::Defense)));
+    if(l.Get(Stat::Speed))f.speed*=Workshop::Multiplier(l.Get(Stat::Speed));
+    if(l.Get(Stat::Radar)&&radar>0)f.support+=25.0;
+}
+
+void UpgradeStructure(Fighter &f,const Workshop::BuildingLevels &l,int radar)
+{
+    if(l.energy)f.hp*=Workshop::Multiplier(l.energy);
+    if(l.defense)f.shield=std::min(100,Workshop::ShieldValue((int)std::lround(f.shield),l.defense));
+    if(l.radar&&radar>0)f.support+=25.0;
+}
+
+struct Scored { double combat=0,support=0,dealt=0; std::array<double,4> quality{}; };
+
+// Mean exchange against every catalog vehicle (and the buildings, for vehicles).
+// row = this side's precomputed duels; own = the side's allies; base = opponents.
+Scored Evaluate(const Fighter &f,bool vehicle,const std::vector<int> &opponents,const std::vector<Fighter> &own,
+                const std::vector<Fighter> &base,const std::vector<Fighter> &structures,const std::vector<double> &army,
+                const std::vector<Exchange> *row)
+{
+    // Mean share of an opponent destroyed per second (own fire plus the
+    // assist its debuffs give the army) and of itself destroyed by them.
+    // Plain means keep specialists (bombers, flak) from being zeroed by
+    // the targets they cannot reach. AI job preferences are ignored.
+    double dealt=0,taken=0;
+    for(size_t j=0;j<opponents.size();++j)
+    {
+        const Exchange e=row?(*row)[j]:Duel(f,base[opponents[j]],own,base);
+        dealt+=e.dealt+kTeam*army[j]*e.assist;
+        taken+=e.taken;
+    }
+    dealt/=std::max<size_t>(1,opponents.size());taken/=std::max<size_t>(1,opponents.size());
+    // Vehicles also duel the buildings: bombers earn their purpose and
+    // armed stations threaten whoever flies over them.
+    if(vehicle&&!structures.empty())
+    {
+        double razed=0,hit=0;
+        for(const auto &b:structures){const auto e=Duel(f,b,own,base);razed+=e.dealt;hit+=e.taken;}
+        dealt=(1-kStructureShare)*dealt+kStructureShare*razed/structures.size();
+        taken=(1-kStructureShare)*taken+kStructureShare*hit/structures.size();
+    }
+    const double offense=std::log(std::max(kNeverRate,dealt)),defense=-std::log(std::max(kNeverRate,taken));
+    Scored s;
+    s.combat=offense+defense+(vehicle?kMobility*std::log1p(f.speed/20.0):0.0);
+    s.support=f.support;s.dealt=dealt>kNeverRate?dealt:0.0;
+    s.quality={{std::exp(offense),std::exp(defense),f.speed,f.support}};
+    return s;
+}
+
 } // namespace
+
+struct Catalog::Model
+{
+    std::vector<Fighter> fighters,structures;
+    std::vector<double> army;
+    double cLo=0,cHi=0,sLo=0,sHi=0;
+    std::vector<double> finals[3];
+};
 
 void Catalog::Build(NC_STACK_ypaworld &world)
 {
@@ -661,7 +863,7 @@ void Catalog::Build(NC_STACK_ypaworld &world)
     for(size_t i=0;i<vehicles.size();++i)if(vehicles[i].Index>=0)fighters[i]=VehicleFighter(vehicles[i],vehicles,weapons);
     std::vector<Fighter> structures;
     for(int id:entries_[Building])structures.push_back(BuildingFighter(buildings[id],vehicles));
-    struct Pending { int category,id; double combat,support; std::array<double,4> quality; double attack,energy; };
+    struct Pending { int category,id; double combat,support; std::array<double,4> quality; double attack,energy,shots,radar; };
     std::vector<Pending> cards;
     const auto &opponents=entries_[Vehicle];
     // Every card duels every vehicle once; the grid also gives each vehicle
@@ -673,39 +875,16 @@ void Catalog::Build(NC_STACK_ypaworld &world)
     std::vector<double> army(opponents.size(),0.0);
     for(size_t i=0;i<sides.size();++i)for(size_t j=0;j<opponents.size();++j)
     {
-        grid[i][j]=Duel(*sides[i],fighters[opponents[j]],fighters);
+        grid[i][j]=Duel(*sides[i],fighters[opponents[j]],fighters,fighters);
         if(ids[i].first==Vehicle)army[j]+=grid[i][j].dealt/opponents.size();
     }
     for(size_t i=0;i<sides.size();++i)
     {
-        const Fighter &f=*sides[i];const int category=ids[i].first;
-        // Mean share of an opponent destroyed per second (own fire plus the
-        // assist its debuffs give the army) and of itself destroyed by them.
-        // Plain means keep specialists (bombers, flak) from being zeroed by
-        // the targets they cannot reach. AI job preferences are ignored.
-        double dealt=0,taken=0;
-        for(size_t j=0;j<opponents.size();++j)
-        {
-            dealt+=grid[i][j].dealt+kTeam*army[j]*grid[i][j].assist;
-            taken+=grid[i][j].taken;
-        }
-        dealt/=std::max<size_t>(1,opponents.size());taken/=std::max<size_t>(1,opponents.size());
-        // Vehicles also duel the buildings: bombers earn their purpose and
-        // armed stations threaten whoever flies over them.
-        if(category==Vehicle&&!structures.empty())
-        {
-            double razed=0,hit=0;
-            for(const auto &b:structures){const auto e=Duel(f,b,fighters);razed+=e.dealt;hit+=e.taken;}
-            dealt=(1-kStructureShare)*dealt+kStructureShare*razed/structures.size();
-            taken=(1-kStructureShare)*taken+kStructureShare*hit/structures.size();
-        }
-        const double offense=std::log(std::max(kNeverRate,dealt)),defense=-std::log(std::max(kNeverRate,taken));
-        const double combat=offense+defense+(category==Vehicle?kMobility*std::log1p(f.speed/20.0):0.0);
-        const int id=ids[i].second;
-        const double energy=category==Vehicle?(vehicles[id].energy_defined?Positive(vehicles[id].energy):0.0):
-                                              (buildings[id].energy_defined?Positive(buildings[id].Energy):0.0);
-        cards.push_back({category,id,combat,f.support,{std::exp(offense),std::exp(defense),f.speed,f.support},
-                         dealt>kNeverRate?dealt:0.0,energy});
+        const int category=ids[i].first,id=ids[i].second;
+        const Scored s=Evaluate(*sides[i],category==Vehicle,opponents,fighters,fighters,structures,army,&grid[i]);
+        // Energy, Attack Speed and Radar describe the whole tree (element and mounted guns).
+        const TreeStats t=StatsOf(world,category,id,nullptr);
+        cards.push_back({category,id,s.combat,s.support,s.quality,s.dealt,t.energy,t.shots,(double)t.radar});
     }
     std::vector<double> combat,support;
     for(const auto &c:cards){combat.push_back(c.combat);if(c.support>0)support.push_back(std::log1p(c.support));}
@@ -721,42 +900,112 @@ void Catalog::Build(NC_STACK_ypaworld &world)
     // Every bar ranks its own page (Units, Buildings), so the whole 1..10
     // range is used. Attack is the duel offense (cadence, debuffs, ticks,
     // chains, assist), never the raw energy of one shot.
+    auto model=std::make_shared<Model>();
     for(int category:{Vehicle,Building})
     {
-        std::vector<double> score,attack,energy,speed;
+        std::vector<double> score,attack,energy,speed,shots,radar;
         for(size_t i=0;i<cards.size();++i)if(cards[i].category==category)
         {
             score.push_back(finals[i]);attack.push_back(cards[i].attack);
             energy.push_back(cards[i].energy);speed.push_back(cards[i].quality[2]);
+            shots.push_back(cards[i].shots);radar.push_back(cards[i].radar);
         }
         for(size_t i=0;i<cards.size();++i)if(cards[i].category==category)
         {
             Result r;r.quality=cards[i].quality;
             r.score=RankBlocks(finals[i],score,1);
             r.blocks={{RankBlocks(cards[i].attack,attack,0),RankBlocks(cards[i].energy,energy,0),
-                       RankBlocks(cards[i].quality[2],speed,0)}};
+                       RankBlocks(cards[i].quality[2],speed,0),RankBlocks(cards[i].shots,shots,0),RankBlocks(cards[i].radar,radar,0)}};
             results_[category][cards[i].id]=r;
         }
+        model->finals[category]=score;
     }
+    model->fighters=std::move(fighters);model->structures=std::move(structures);model->army=std::move(army);
+    model->cLo=cLo;model->cHi=cHi;model->sLo=sLo;model->sHi=sHi;
+    model_=model;
 }
 
 const std::vector<int> &Catalog::Entries(int category) const { static const std::vector<int> empty; return category >= Vehicle && category <= Building ? entries_[category] : empty; }
 
-Card Catalog::Describe(const NC_STACK_ypaworld &world, int category, int id) const
+int Catalog::BaseScore(int category, int id) const
 {
+    if(category<Vehicle||category>Building)return 1;
+    const auto found=results_[category].find(id);
+    return found!=results_[category].end()?found->second.score:1;
+}
+
+Card Catalog::Describe(const NC_STACK_ypaworld &world, int category, int id, const Overlay *overlay) const
+{
+    using Workshop::Stat;
     Card card=RawCard(world,category,id);
     if(!card.valid)return card;
     card.score=1;
+    const auto &vehicles=world.GetVhclProtos();const auto &weapons=world.GetWeaponsProtos();
+    // Tree values (element and mounted guns), with the Workshop levels when an overlay is given.
+    const TreeStats t=StatsOf(world,category,id,overlay);
+    const Tree tree=TreeOf(world,category,id);
+    // Highest level among the tree members that feed a stat; Defense and Speed are the element's own.
+    auto treeLevel=[&](Stat s) {
+        int level=category==Vehicle?LevelsOf(overlay,id).Get(s):BuildingLevelsOf(overlay,id).Get(s);
+        for(int child:tree.children)level=std::max(level,LevelsOf(overlay,child).Get(s));
+        return level;
+    };
+    auto ownLevel=[&](Stat s) { return category==Vehicle?LevelsOf(overlay,id).Get(s):BuildingLevelsOf(overlay,id).Get(s); };
+    for(auto &rating:card.ratings)switch(rating.kind)
+    {
+    case Metric::Attack:
+        if(category==Vehicle){std::set<int> stack;rating.value=AttackForVehicle(id,vehicles,weapons,stack,overlay);}
+        else
+        {
+            double attack=0;
+            for(const auto &gun:world.GetBuildProtos()[id].Guns)
+            {if(!gun.VhclID)break;std::set<int> stack;attack+=AttackForVehicle(gun.VhclID,vehicles,weapons,stack,overlay);}
+            rating.value=attack;
+        }
+        rating.upgraded=treeLevel(Stat::Attack);break;
+    case Metric::Defense:
+        rating.upgraded=ownLevel(Stat::Defense);
+        rating.value=Workshop::ShieldValue((int)rating.value,rating.upgraded);break;
+    case Metric::Health:rating.value=std::round(t.energy);rating.upgraded=treeLevel(Stat::Energy);break;
+    case Metric::Speed:rating.upgraded=ownLevel(Stat::Speed);rating.value=std::round(rating.value*Workshop::Multiplier(rating.upgraded));break;
+    default:break;
+    }
+    // Attack Speed is always shown (empty when unarmed); Radar only above 0.
+    AddRating(card,Metric::AttackSpeed,std::round(t.shots*100.0)/100.0,-2);
+    card.ratings.back().upgraded=treeLevel(Stat::AttackSpeed);
+    if(t.radar>0){AddRating(card,Metric::Radar,t.radar,-2);card.ratings.back().upgraded=treeLevel(Stat::Radar);}
     const auto found=results_[category].find(id);
     if(found!=results_[category].end())
     {
         card.quality=found->second.quality;card.score=found->second.score;
         for(auto &rating:card.ratings)
         {
-            const int slot=rating.kind==Metric::Attack?0:rating.kind==Metric::Health?1:rating.kind==Metric::Speed?2:-1;
+            const int slot=rating.kind==Metric::Attack?0:rating.kind==Metric::Health?1:rating.kind==Metric::Speed?2:
+                           rating.kind==Metric::AttackSpeed?3:rating.kind==Metric::Radar?4:-1;
             if(slot>=0)rating.blocks=found->second.blocks[slot];
         }
     }
+    for(auto &rating:card.ratings)
+        rating.upgraded=rating.value>0?std::max(0,std::min(rating.upgraded,10-std::max(0,rating.blocks))):0;
+    if(!overlay||!model_)return card;
+    // Upgraded score: the same duels with the levels applied to this tree, ranked on the base page.
+    const Model &m=*model_;
+    std::vector<Fighter> own=m.fighters;
+    for(const auto &e:overlay->vehicles)if(Valid(e.first,own.size())&&own[e.first].valid)
+        UpgradeFighter(own[e.first],e.second,VehicleRadar(e.first,vehicles,nullptr));
+    Fighter self;
+    if(category==Vehicle){if(!Valid(id,own.size())||!own[id].valid)return card;self=own[id];}
+    else
+    {
+        const auto &list=entries_[Building];const auto at=std::find(list.begin(),list.end(),id);
+        if(at==list.end()||(size_t)(at-list.begin())>=m.structures.size())return card;
+        self=m.structures[at-list.begin()];
+        UpgradeStructure(self,BuildingLevelsOf(overlay,id),BuildingRadar(id,world.GetBuildProtos()[id],nullptr));
+    }
+    const Scored s=Evaluate(self,category==Vehicle,entries_[Vehicle],own,m.fighters,m.structures,m.army,nullptr);
+    const double a=Unit(s.combat,m.cLo,m.cHi),sup=s.support>0?kSupportCap*Unit(std::log1p(s.support),m.sLo,m.sHi):0.0;
+    const int upgraded=RankBlocks(std::max(a,sup)+0.2*std::min(a,sup),m.finals[category],1);
+    card.scoreUpgraded=std::max(0,upgraded-card.score);
     return card;
 }
 
