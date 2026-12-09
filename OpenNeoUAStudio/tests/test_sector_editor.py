@@ -1022,7 +1022,7 @@ def test_custom_textures_go_to_the_loose_folder_and_reload(real_window, tmp_path
 def test_imported_external_sector_scopes_models_and_auto_selects_single_texture_set(real_window):
     window = real_window
     data = bootstrap.game_data_dir()
-    sulg_power = data / "Models" / "Sector" / "Sulg_Power" / "Sulg_Power.sector"
+    sulg_power = data / "Models" / "Sectors" / "Sulg_Power" / "Sulg_Power.sector"
     assert sulg_power.is_file()
     window.open_set(bootstrap.set_dir(1))
     assert window.document.number == 1

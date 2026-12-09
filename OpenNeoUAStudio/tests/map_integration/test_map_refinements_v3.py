@@ -42,7 +42,9 @@ def test_hover_height_and_flatten_sample_are_explicit_without_editing_map(win):
 
 
 def test_host_viewangle_roundtrip_and_pov_follows_viewangle(win):
-    host = dict(owner=1, veh=56, x=3, y=3, pos_y=-700, energy=500000,
+    # A real host station of the data: vehicle IDs are renumbered from time to time.
+    robo = next(vid for vid, v in sorted(win._lib().vehicles.items()) if v.model.casefold() == 'robo')
+    host = dict(owner=1, veh=robo, x=3, y=3, pos_y=-700, energy=500000,
                 custom_name=None, hidden=False, viewangle=15)
     ensure_host_defaults(host)
     win.doc.host_stations = [host]

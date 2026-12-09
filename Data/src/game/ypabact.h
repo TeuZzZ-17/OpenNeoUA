@@ -1281,11 +1281,12 @@ public:
     int32_t _particle_fx_emitter_id = 0;
     int32_t _regen_fx_next_time = 0;
     int32_t _drain_fx_next_time = 0;
-    uint32_t _supportEscortCmdID = 0;   // commander of the squad this support escorts
+    Common::Point _supportZone = Common::Point(-1, -1); // hot sector this support covers (-1 = none)
     bool _supportMoving = false;        // hysteresis: closing in on the anchor
-    bool _supportHasAnchor = false;     // escorting a squad (false = waiting at the Host Station)
+    bool _supportHasAnchor = false;     // supporting an ally (false = waiting at the Host Station)
     vec3d _supportAnchor;               // where the generator should stay
     float _supportHoldRadius = 0.0f;    // half of the smaller power_radius_xyz X/Z axis
+    int32_t _supportThinkTime = 0;      // next zone/ally re-evaluation
     int32_t _supportWanderTime = 0;
     int32_t _energy_visual_state_time = -1;
     uint8_t _energy_visual_state = 0;

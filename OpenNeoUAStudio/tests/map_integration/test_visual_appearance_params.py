@@ -94,6 +94,9 @@ def test_sector_mesh_applies_scale_rotation_tint_and_unit_guns(monkeypatch):
     lib._host_meshes = {}
     lib._gun_meshes = {}
     lib._building_decorations = {}
+    lib._base_emitters = {}
+    lib._family_emitters = {}
+    lib.set_only = False
     lib._vp_names = ["", "BODY.BASE", "GUN.BASE"]
 
     body_face = ViewFace(
@@ -182,7 +185,9 @@ def test_red_spore_in_set3_renders_red_tinted():
         pytest.skip("Set 3 not installed")
     assets = SetAssets(3).load()
     lib = SectorMeshLibrary(assets)
-    mesh = lib.actor_mesh(146)  # Red_Spore
+    # Looked up by name: vehicle IDs are renumbered from time to time.
+    red_spore = next(vid for vid, v in lib.vehicles.items() if v.name.casefold() == "red_spore")
+    mesh = lib.actor_mesh(red_spore)
     assert mesh.faces
     assert any(getattr(f, "tint", None) == (255, 50, 50, 255) for f, _, _ in mesh.faces)
     data = sprite_input(lib, mesh, -45, 35.26, 0.25, target_size=(80, 80))

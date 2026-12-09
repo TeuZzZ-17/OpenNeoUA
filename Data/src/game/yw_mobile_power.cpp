@@ -362,6 +362,14 @@ void NC_STACK_ypaworld::UpdateMobilePowerFX()
     }
 }
 
+// The vehicle body that carries a unit: mounted guns/modules resolve to their carrier.
+static const NC_STACK_ypabact *yw_MobilePowerCarrierBody(const NC_STACK_ypabact *unit)
+{
+    for (int depth = 0; unit && unit->_isUnitGunChild && unit->_parent && unit->_parent != unit && depth < 8; ++depth)
+        unit = unit->_parent;
+    return unit;
+}
+
 void yw_AddMobilePowerInfluenceFromGenerator(NC_STACK_ypaworld *yw,
                                                     NC_STACK_ypabact *target,
                                                     NC_STACK_ypabact *generator,
@@ -370,7 +378,12 @@ void yw_AddMobilePowerInfluenceFromGenerator(NC_STACK_ypaworld *yw,
     if ( !yw || !target || !generator )
         return;
 
-    if ( yw_IsValidMobilePowerGenerator(yw, generator) )
+    // A unit never regenerates from its own generator (nor do the guns mounted on it):
+    // only another unit's mobile power can heal it.
+    const bool ownGenerator = generator->_owner == target->_owner &&
+        yw_MobilePowerCarrierBody(generator) == yw_MobilePowerCarrierBody(target);
+
+    if ( !ownGenerator && yw_IsValidMobilePowerGenerator(yw, generator) )
     {
         const World::TVhclProto &proto = yw->_vhclProtos[generator->GetRuntimeVehicleID()];
 
@@ -392,23 +405,15 @@ void yw_AddMobilePowerInfluenceFromGenerator(NC_STACK_ypaworld *yw,
 
                 if ( generator->_owner == target->_owner )
                 {
-                    influence.AlliedPower += addPower;
-                    if ( influence.AlliedPower > 255 )
-                        influence.AlliedPower = 255;
-
-                    influence.AlliedEnergyPower += addEnergyPower;
-                    if ( influence.AlliedEnergyPower > 255.0 )
-                        influence.AlliedEnergyPower = 255.0;
+                    // Allied generators never stack: the strongest allied one in range applies.
+                    influence.AlliedPower = std::min(255, std::max(influence.AlliedPower, (int32_t)addPower));
+                    influence.AlliedEnergyPower = std::min(255.0f, std::max(influence.AlliedEnergyPower, addEnergyPower));
                 }
                 else
                 {
-                    influence.EnemyPower += addPower;
-                    if ( influence.EnemyPower > 255 )
-                        influence.EnemyPower = 255;
-
-                    influence.EnemyEnergyPower += addEnergyPower;
-                    if ( influence.EnemyEnergyPower > 255.0 )
-                        influence.EnemyEnergyPower = 255.0;
+                    // Enemy drain never stacks either: the strongest enemy generator applies.
+                    influence.EnemyPower = std::min(255, std::max(influence.EnemyPower, (int32_t)addPower));
+                    influence.EnemyEnergyPower = std::min(255.0f, std::max(influence.EnemyEnergyPower, addEnergyPower));
                 }
             }
         }

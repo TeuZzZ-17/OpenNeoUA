@@ -1,6 +1,6 @@
-// External .sector files: sec_type parsing, installation in the active SET, SET fallbacks,
+// External .sector files: sec_type parsing, installation in the active SET, sector 0 when a file fails,
 // reload stability. Run from the game root ("UA Rising"); it writes and removes
-// Data/Models/Sector/_ExtSectorTest using one of our own models.
+// Data/Models/Sectors/_ExtSectorTest using one of our own models.
 #include <bits/stdc++.h>
 #include <windows.h>
 #define protected public
@@ -19,7 +19,7 @@
 
 extern int RegisterNucleusClasses();
 
-static const char *DIR = "Data/Models/Sector/_ExtSectorTest";
+static const char *DIR = "Data/Models/Sectors/_ExtSectorTest";
 
 static bool CopyFile2(const std::string &from, const std::string &to)
 {
@@ -46,7 +46,7 @@ int main(int, char **)
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     // Fixture files first: the virtual file system is scanned at start-up.
     // (Our own Kyt flak model; SET models are referenced by name only).
-    CreateDirectoryA("Data/Models/Sector", nullptr);
+    CreateDirectoryA("Data/Models/Sectors", nullptr);
     CreateDirectoryA(DIR, nullptr);
     const std::string model = "Data/Models/Base/New/Ghorkov/Kyt_Flak/";
     bool fixture = CopyFile2(model + "Kyt_Flak_Normal.BASE", std::string(DIR) + "/Kyt_Flak_Normal.BASE") &&
@@ -101,21 +101,24 @@ int main(int, char **)
     const std::string base = std::string(DIR) + "/";
     ScriptParser::HandlersList parser{new World::Parsers::BuildProtoParser(world.get())};
     check(ScriptParser::ParseStringList({
-        "modify_building 1", "sec_type = " + base + "test.sector|5", "end",
-        "modify_building 2", "sec_type = " + base + "broken.sector|7", "end",
+        "modify_building 1", "sec_type = " + base + "test.sector", "end",
+        "modify_building 2", "sec_type = " + base + "broken.sector", "end",
         "modify_building 3", "sec_type = " + base + "single.sector", "end",
-        "modify_building 4", "sec_type = " + base + "badkey.sector|9", "end",
+        "modify_building 4", "sec_type = " + base + "badkey.sector", "end",
         "modify_building 5", "sec_type = 11", "end",
-        "modify_building 5", "sec_type = Data/not_a_sector.txt", "end"}, parser, 0), "sec_type values parse");
+        "modify_building 5", "sec_type = Data/not_a_sector.txt", "end",
+        "modify_building 6", "sec_type = 6", "end",
+        "modify_building 6", "sec_type = " + base + "test.sector|5", "end"}, parser, 0), "sec_type values parse");
 
     auto &p = world->_buildProtos;
-    check(p[1].sector_file == base + "test.sector" && p[1].sector_fallback == 5 && p[1].SecType == 5, "path|fallback stored");
+    check(p[1].sector_file == base + "test.sector" && p[1].SecType == 0, "path stored");
+    check(p[6].sector_file.empty() && p[6].SecType == 6, "file|number is rejected");
     check(p[5].sector_file.empty() && p[5].SecType == 11, "invalid sec_type keeps the previous number");
 
     // Same SET reload: tables are re-read and external sectors installed.
     check(world->yw_LoadSet(3), "SET reload with external sectors");
     const int slot = p[1].SecType;
-    check(slot != 5 && slot >= 1 && slot <= 247, "test.sector got a free slot");
+    check(slot >= 1 && slot <= 247, "test.sector got a free slot");
     TSectorDesc &desc = world->_secTypeArray[slot];
     check(desc.SectorType == 0 && desc.SurfaceType == 0 && desc.GUIElementID == 3, "3x3 sector fields");
     TSubSectorDesc *core = desc.SubSectors.At(1, 1);
@@ -135,17 +138,17 @@ int main(int, char **)
         check(groundLego.CollisionSkelet && groundLego.CollisionSkelet != world->_legoArray[empty].CollisionSkelet,
               "inherited collision is an own skeleton object");
     }
-    check(p[2].SecType == 7, "missing model falls back to the SET sector");
+    check(p[2].SecType == 0, "missing model gives sector 0");
     if (core && corner)
     {
-        const std::string icon = "Models/Sector/_ExtSectorTest/icon.png";
+        const std::string icon = "Models/Sectors/_ExtSectorTest/icon.png";
         const TLego &coreLego = world->_legoArray[core->HPModels[0]];
         check(coreLego.MapIcon[0] == icon && coreLego.MapIcon[2] == icon, "model map_icon for every lego zoom");
         check(world->_legoArray[corner->HPModels[0]].MapIcon[0].empty(), "SET model keeps its map symbol");
         check(desc.MapIcon[0] == icon && desc.MapIcon[1] == icon && world->_externalSectors.mapIcons,
               "sector map_icon for zoom 0 and 1");
     }
-    check(p[4].SecType == 9, "unknown key falls back to the SET sector");
+    check(p[4].SecType == 0, "unknown key gives sector 0");
     TSectorDesc &single = world->_secTypeArray[p[3].SecType];
     const int city = FindLego(world.get(), "ST_CITY1.base");
     check(p[3].SecType != 0 && single.SectorType == 1 && single.SurfaceType == 2 && city >= 0 &&
@@ -169,7 +172,7 @@ int main(int, char **)
                           "Kyt_Flak_Normal.BASE", "KYTFLKN1.sklt", "icon.png"})
         std::remove((base + f).c_str());
     RemoveDirectoryA(DIR);
-    RemoveDirectoryA("Data/Models/Sector");
+    RemoveDirectoryA("Data/Models/Sectors");
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

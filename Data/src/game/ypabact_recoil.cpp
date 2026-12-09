@@ -458,7 +458,8 @@ void ypabact_UpdateFakePushVel(NC_STACK_ypabact *unit, vec3d *pushVel, update_ms
     if ( !world )
         return;
 
-    if ( ypabact_ShouldFlattenAirKnockback(unit) )
+    bool groundAligned = ypabact_IsBlastPushGroundAlignedUnit(unit);
+    if ( ypabact_ShouldFlattenAirKnockback(unit) || (groundAligned && !recoilMotion) )
         pushVel->y = 0.0f;
 
     float pushSpeed = pushVel->length();
@@ -488,7 +489,6 @@ void ypabact_UpdateFakePushVel(NC_STACK_ypabact *unit, vec3d *pushVel, update_ms
         slices = 1;
 
     vec3d step = totalStep / (float)slices;
-    bool groundAligned = ypabact_IsBlastPushGroundAlignedUnit(unit);
 
     for (int i = 0; i < slices; i++)
     {
@@ -589,7 +589,7 @@ void NC_STACK_ypabact::QueueConfiguredPush(const vec3d &dir, float distance)
 
     vec3d pushDir = dir;
 
-    if ( ypabact_ShouldFlattenAirKnockback(this) )
+    if ( ypabact_ShouldFlattenAirKnockback(this) || ypabact_IsBlastPushGroundAlignedUnit(this) )
     {
         if ( !ypabact_NormalizeXZ(&pushDir) )
             return;

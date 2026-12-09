@@ -245,6 +245,7 @@ set(SOURCES
     game/ypatank.cpp
     game/ypatank_collision.cpp
     game/ypatank_align.cpp
+    game/ypatank_unstuck.cpp
     game/ypaufo.cpp
 )
 

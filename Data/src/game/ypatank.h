@@ -110,6 +110,19 @@ protected:
     float _groundSupportFrontRise = 0.0f;
     float _groundSupportRearRise = 0.0f;
 
+    enum
+    {
+        GROUND_UNSTUCK_NONE = 0,
+        GROUND_UNSTUCK_REVERSE = 1,
+        GROUND_UNSTUCK_TURN = 2,
+        GROUND_UNSTUCK_DRIVE = 3,
+    };
+
+    void ResetGroundUnstuck();
+    bool UpdateGroundUnstuck(int frameTime, bool canTrigger);
+    void StepGroundUnstuck(float dt);
+    float ChooseGroundUnstuckSide() const;
+
     uint8_t _tankFlags;
     int     _tankWaitCount;
     vec3d   _tankCollisionVector;
@@ -119,6 +132,19 @@ protected:
     bool    _tankExpectTgt;
     int32_t _tankCraterStuckTime = 0;
     vec2d   _tankCraterAnchorPos = vec2d(0.0, 0.0);
+
+    int     _groundUnstuckPhase = GROUND_UNSTUCK_NONE;
+    bool    _groundUnstuckTimerOn = false;
+    int32_t _groundUnstuckStuckMs = 0;
+    int32_t _groundUnstuckGraceMs = 0;
+    int32_t _groundUnstuckPhaseMs = 0;
+    int32_t _groundUnstuckPhaseEndMs = 0;
+    int32_t _groundUnstuckEndTime = -10000;
+    int     _groundUnstuckLevel = 0;
+    float   _groundUnstuckSide = 1.0f;
+    vec2d   _groundUnstuckAnchor = vec2d(0.0, 0.0);
+    vec2d   _groundUnstuckPhaseStartPos = vec2d(0.0, 0.0);
+    vec2d   _groundUnstuckEscapeDir = vec2d(0.0, 1.0);
 };
 
 

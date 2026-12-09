@@ -29,6 +29,7 @@ NC_STACK_ypatank::NC_STACK_ypatank()
     _tankExpectTgt = false;
     _tankCraterStuckTime = 0;
     _tankCraterAnchorPos = vec2d(0.0, 0.0);
+    ResetGroundUnstuck();
 }
 
 void NC_STACK_ypatank::setBACT_inputting(bool inpt)
@@ -219,6 +220,14 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
     else
         _tankCraterStuckTime = 0;
 
+    if ( _status != BACT_STATUS_NORMAL ||
+         !(_status_flg & BACT_STFLAG_LAND) ||
+         getBACT_inputting() || getBACT_viewer() ||
+         IsActiveDebuffStunning() || kamikazeRamming )
+    {
+        ResetGroundUnstuck();
+    }
+
     switch ( _status )
     {
     case BACT_STATUS_NORMAL:
@@ -251,11 +260,40 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
         }
 
         if ( v220 == 0.0 )
+        {
+            ResetGroundUnstuck();
             break;
+        }
 
-        if ( _waitCol_time > 0 )
+        const bool activeCombatHold =
+            ((_status_flg & BACT_STFLAG_ATTACK) && _tankExpectTgt) ||
+            (_status_flg & (BACT_STFLAG_FIGHT_P | BACT_STFLAG_FIGHT_S)) ||
+            _secndTtype == BACT_TGT_TYPE_UNIT;
+        const bool nearDestination =
+            !_secndTtype && v220 <= std::max(140.0f, _radius * 3.0f);
+        const float aimAngle = std::fabs(clp_acos(std::max(-1.0f, std::min(1.0f,
+            (_rotation.AxisZ().XZ().length() > 1e-4 && _target_dir.XZ().length() > 1e-4)
+            ? (float)(_target_dir.XZ().dot(_rotation.AxisZ().XZ()) /
+                      (_target_dir.XZ().length() * _rotation.AxisZ().XZ().length()))
+            : 1.0f))));
+        const bool turningInOpen = aimAngle > 0.85f && _tankCollisionFlag == 0;
+        const bool blockedOnObstacle =
+            _tankCollisionFlag != 0 ||
+            _waitCol_time > 0 ||
+            (!turningInOpen && (_status_flg & BACT_STFLAG_MOVE) && std::fabs(_fly_dir_length) < 0.25f);
+        const bool wantsUnstuckProgress =
+            (_primTtype || _secndTtype) &&
+            !activeCombatHold &&
+            !nearDestination &&
+            blockedOnObstacle;
+        if ( UpdateGroundUnstuck(arg->frameTime, wantsUnstuckProgress) )
+        {
+            StepGroundUnstuck(v244);
+        }
+        else if ( _waitCol_time > 0 )
         {
             _waitCol_time -= arg->frameTime;
+            _status_flg &= ~BACT_STFLAG_MOVE;
         }
         else
         {
@@ -626,22 +664,24 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
 
                     bool collHillLeft = axsZ.cross( _tankCollisionVector.XZ() ) > 0.0;
 
-                    if ( (_tankCollisionFlag & COLL_HILL_L) && !collHillLeft )
+                    const bool activeHillAvoid = (_tankCollisionWay > 0.0);
+                    const uint8_t prevHillFlags = _tankCollisionFlag;
+                    _tankCollisionFlag &= ~(COLL_HILL_L | COLL_HILL_R);
+
+                    if ( activeHillAvoid && (prevHillFlags & COLL_HILL_L) && !collHillLeft )
                     {
                         _tankCollisionAngle = C_PI - _tankCollisionAngle;
-                    }
-                    else if ( (_tankCollisionFlag & COLL_HILL_R) && collHillLeft )
-                    {
-                        _tankCollisionAngle = C_PI - _tankCollisionAngle;
-                    }
-                    else if ( collHillLeft )
-                    {
                         _tankCollisionFlag |= COLL_HILL_L;
                     }
-                    else
+                    else if ( activeHillAvoid && (prevHillFlags & COLL_HILL_R) && collHillLeft )
                     {
+                        _tankCollisionAngle = C_PI - _tankCollisionAngle;
                         _tankCollisionFlag |= COLL_HILL_R;
                     }
+                    else if ( collHillLeft )
+                        _tankCollisionFlag |= COLL_HILL_L;
+                    else
+                        _tankCollisionFlag |= COLL_HILL_R;
 
                     _tankCollisionWay = 100.0;
                 }

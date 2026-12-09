@@ -404,7 +404,24 @@ void NC_STACK_ypaworld::PrepareFiller(cellArea *sct, cellArea *sct2, float v9h, 
     int x = _secTypeArray[ sct->type_id ].SurfaceType;
     int y = _secTypeArray[ sct2->type_id ].SurfaceType;
 
-    const bool cached = out->Id1 == x && out->Id2 == y &&
+    // OpenNeoUA custom: an external sector may bring its own transition for this
+    // ground pair (first cell first); otherwise the SET's transition is used.
+    const uint8_t slurp = (uint8_t)((vertical ? 36 : 0) + x * 6 + y);
+    NC_STACK_base *bs = nullptr;
+    for (const cellArea *cell : {sct, sct2})
+    {
+        const auto &own = _secTypeArray[ cell->type_id ].Fillers;
+        const auto it = own.find(slurp);
+        if ( it != own.end() )
+        {
+            bs = it->second;
+            break;
+        }
+    }
+    if ( !bs )
+        bs = vertical ? _fillersVertical(x, y) : _fillersHorizontal(x, y);
+
+    const bool cached = out->Id1 == x && out->Id2 == y && out->Model == bs &&
         out->Heights[0] == sct->height && out->Heights[1] == sct2->height &&
         out->Heights[2] == v8h && out->Heights[3] == v9h;
 
@@ -412,12 +429,6 @@ void NC_STACK_ypaworld::PrepareFiller(cellArea *sct, cellArea *sct2, float v9h, 
     // while this frame's crater rebuild budget is spent.
     if (!force && cached && (!out->craterStale || !TerrainCraterRebuildAllowed()))
         return;
-
-    NC_STACK_base *bs;
-    if (vertical)
-        bs = _fillersVertical(x, y);
-    else
-        bs = _fillersHorizontal(x, y);
 
     UAskeleton::Data *skel = bs->GetSkeleton()->GetSkelet();
 
@@ -446,6 +457,7 @@ void NC_STACK_ypaworld::PrepareFiller(cellArea *sct, cellArea *sct2, float v9h, 
 
     out->Id1 = x;
     out->Id2 = y;
+    out->Model = bs;
     out->Heights[0] = sct->height;
     out->Heights[1] = sct2->height;
     out->Heights[2] = v8h;

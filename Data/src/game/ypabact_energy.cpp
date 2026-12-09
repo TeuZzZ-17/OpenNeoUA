@@ -476,10 +476,18 @@ void NC_STACK_ypabact::ModifyEnergy(bact_arg84 *arg)
             _world->NoteUserDamageHover(arg->unit, this);
         }
 
+        const bool hostileHit = arg->energy < 0 && damageOwner > World::OWNER_0 && damageOwner != _owner &&
+                                _status != BACT_STATUS_DEAD && _energy > 0;
+        if ( hostileHit && _world && _energy_max > 0 )
+            _world->NoteSupportHeat(this, (float)std::min(-arg->energy, _energy) / (float)_energy_max);
+
         _energy += arg->energy;
 
         if ( _energy <= 0 )
         {
+            if ( hostileHit && _world )
+                _world->NoteSupportHeat(this, 3.0f);
+
             // Hostile damage has already refreshed _killer_owner above. Keep
             // that attribution when the final hit is friendly or ownerless.
             if ( _killer_owner == _owner )

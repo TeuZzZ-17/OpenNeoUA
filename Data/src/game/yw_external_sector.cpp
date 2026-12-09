@@ -4,10 +4,14 @@
 // collision, map symbols, explosions). On every SET load it is installed in free LEGO,
 // piece and sector slots of the active SET; SET.BAS and SET.SDF are never changed.
 //
-// Resource rule: every file is searched beside the .sector file first. A missing BASE/3DS
+// Resource rule: every file is searched beside the .sector file first, then in its Original/
+// folder (local copies of set models, never distributed). A missing BASE/3DS
 // falls back to the active SET model with the same name; textures, skeletons and animations
 // of a local BASE fall back to the active SET (Loose, then SET.BAS), so a Set3 map uses the
 // Set3 look.
+//
+// "slurp = index|file.BASE" (repeatable) gives the sector its own terrain transitions:
+// where its cell meets another, that transition replaces the SET's one for the same index.
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -56,6 +60,7 @@ struct SectorDef
     std::vector<std::string> mapIcon; // 1 file, or 2 for map zoom 0|1
     std::vector<SectorModelDef> models;
     std::vector<SectorPieceDef> pieces;
+    std::vector<std::pair<int, std::string>> slurps; // own terrain transitions: slurp index -> .BASE
 };
 
 std::string Lower(std::string text)
@@ -201,6 +206,20 @@ private:
         {
             if ( !ParseInt(p2, 0, 255, &value) ) return ScriptParser::RESULT_BAD_DATA;
             _def.mapSymbol = (int)value;
+            return ScriptParser::RESULT_OK;
+        }
+        if ( !StriCmp(p1, "slurp") )
+        {
+            // Repeatable: slurp = index|file.BASE, index 0-71 as in override.lst.
+            std::vector<std::string> parts = Stok::Split(parser.FullLineValue(), "|");
+            for (std::string &part : parts)
+            {
+                part.erase(0, part.find_first_not_of(" \t"));
+                part.erase(part.find_last_not_of(" \t") + 1);
+            }
+            if ( parts.size() != 2 || !ParseInt(parts[0], 0, 71, &value) || !EndsWith(parts[1], ".BASE") )
+                return ScriptParser::RESULT_BAD_DATA;
+            _def.slurps.emplace_back((int)value, parts[1]);
             return ScriptParser::RESULT_OK;
         }
         return ScriptParser::RESULT_UNKNOWN;
@@ -375,7 +394,7 @@ void NC_STACK_ypaworld::LoadExternalSectors()
         if ( proto.sector_file.empty() )
             continue;
         const int slot = ResolveExternalSector(proto.sector_file);
-        proto.SecType = slot >= 0 ? (uint8_t)slot : proto.sector_fallback;
+        proto.SecType = slot >= 0 ? (uint8_t)slot : 0;
     }
 }
 
@@ -390,7 +409,7 @@ int NC_STACK_ypaworld::ResolveExternalSector(const std::string &path)
 
     auto fail = [&](const std::string &reason) -> int
     {
-        ypa_log_out("WARNING: external sector %s not used: %s; fallback sector used.\n",
+        ypa_log_out("WARNING: external sector %s not used: %s; sector 0 used.\n",
                     path.c_str(), reason.c_str());
         return -1;
     };
@@ -433,6 +452,21 @@ int NC_STACK_ypaworld::ResolveExternalSector(const std::string &path)
 
     // Owned BASE/3DS copies: sector models are static and must not share a
     // vehicle's cached instance.
+    // "Data/..." is used as written; anything else is relative to the .sector folder,
+    // or to its Original/ folder (local copies of set files) when not beside it.
+    auto resolveFile = [&](const std::string &file, std::string *dataPath) -> bool
+    {
+        const bool dataRooted = file.size() > 5 && !StriCmp(file.substr(0, 5), "Data/");
+        if ( !uaNormalizeDataAssetPath(dataRooted ? file : folder + "/" + file, dataPath, false) )
+            return false;
+        std::string originalPath;
+        if ( !dataRooted && !FSMgr::iDir::fileExist(*dataPath) &&
+             uaNormalizeDataAssetPath(folder + "/Original/" + file, &originalPath, false) &&
+             FSMgr::iDir::fileExist(originalPath) )
+            *dataPath = originalPath;
+        return true;
+    };
+
     auto loadFile = [&](const std::string &dataPath) -> NC_STACK_base *
     {
         auto it = _externalSectors.bases.find(dataPath);
@@ -450,7 +484,7 @@ int NC_STACK_ypaworld::ResolveExternalSector(const std::string &path)
         return base;
     };
 
-    // Collision skeletons resolve beside the .sector first, then in the active SET.
+    // Collision skeletons resolve beside the .sector first, then in Original/, then in the active SET.
     auto loadSkeleton = [&](const std::string &name) -> NC_STACK_sklt *
     {
         IFFile::BeginExternalBaseResourceScope(path);
@@ -511,11 +545,8 @@ int NC_STACK_ypaworld::ResolveExternalSector(const std::string &path)
         }
         else if ( EndsWith(model.visual, ".BASE") || EndsWith(model.visual, ".3ds") )
         {
-            // "Data/..." is used as written; anything else is relative to the .sector folder.
             std::string dataPath;
-            const bool dataRooted = model.visual.size() > 5 && !StriCmp(model.visual.substr(0, 5), "Data/");
-            if ( !uaNormalizeDataAssetPath(dataRooted ? model.visual : folder + "/" + model.visual,
-                                           &dataPath, false) )
+            if ( !resolveFile(model.visual, &dataPath) )
             {
                 releaseLegos();
                 return fail("model '" + model.name + "': invalid visual path " + model.visual);
@@ -634,6 +665,22 @@ int NC_STACK_ypaworld::ResolveExternalSector(const std::string &path)
             sector.SubSectors.At(0, 0) = piece;
         else
             sector.SubSectors.At(i % 3, 2 - i / 3) = piece; // same order as SET.SDF
+    }
+    // Own terrain transitions. A missing or unusable one only keeps the SET's transition.
+    for (const auto &slurp : def.slurps)
+    {
+        std::string dataPath;
+        NC_STACK_base *model = resolveFile(slurp.second, &dataPath) && FSMgr::iDir::fileExist(dataPath)
+                               ? loadFile(dataPath) : nullptr;
+        // A transition is stretched over its 10 skeleton points between the two cells.
+        if ( !model || !model->GetSkeleton() || !model->GetSkeleton()->GetSkelet() ||
+             model->GetSkeleton()->GetSkelet()->POO.size() < 10 )
+        {
+            ypa_log_out("WARNING: external sector %s: slurp %d (%s) not usable; SET transition kept.\n",
+                        path.c_str(), slurp.first, slurp.second.c_str());
+            continue;
+        }
+        sector.Fillers[(uint8_t)slurp.first] = model;
     }
     _externalSectors.sectors.push_back(sectorSlot);
 

@@ -52,8 +52,10 @@ void NC_STACK_ypaflyer::UpdateUnstuck(bool blocked)
 
         if ( _unstuckPhase == UNSTUCK_REVERSE )
         {
+            const float turnScale = (_maxrot > 0.05f && _maxrot < 0.5f)
+                ? std::min(2.5f, 0.5f / _maxrot) : 1.0f;
             _unstuckPhase = UNSTUCK_TURN;
-            _unstuckPhaseEnd = _clock + TURN_MS + TURN_MS_PER_LEVEL * (_unstuckLevel - 1);
+            _unstuckPhaseEnd = _clock + (int)((TURN_MS + TURN_MS_PER_LEVEL * (_unstuckLevel - 1)) * turnScale);
             return;
         }
 
@@ -107,8 +109,9 @@ void NC_STACK_ypaflyer::UpdateUnstuck(bool blocked)
     if ( _unstuckHeading.normalise() < 0.001f )
         _unstuckHeading = vec3d::OZ(1.0);
 
+    const int reverseExtraMs = (_maxrot > 0.05f && _maxrot < 0.5f) ? 600 : 0;
     _unstuckPhase = UNSTUCK_REVERSE;
-    _unstuckPhaseEnd = _clock + REVERSE_MS + REVERSE_MS_PER_LEVEL * (_unstuckLevel - 1);
+    _unstuckPhaseEnd = _clock + REVERSE_MS + reverseExtraMs + REVERSE_MS_PER_LEVEL * (_unstuckLevel - 1);
 }
 
 void NC_STACK_ypaflyer::ApplyUnstuckSteering()

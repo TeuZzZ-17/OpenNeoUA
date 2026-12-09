@@ -271,9 +271,10 @@ class _DocumentMixin:
         if self.history.commit(self.doc, changed):
             self._after_history()
 
-    def _toggle_map_issues(self, expanded):
-        self.map_issues_list.setVisible(expanded)
-        self.map_issues_toggle.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
+    def map_show_issues(self):
+        self.map_issues_dialog.show()
+        self.map_issues_dialog.raise_()
+        self.map_issues_dialog.activateWindow()
 
     def _refresh_map_issues(self):
         issues = map_issues(self.doc, self._lib())
@@ -286,9 +287,12 @@ class _DocumentMixin:
             item.setForeground(QColor({'error': '#ff8787', 'warning': '#f0c36b', 'info': '#aab8c8'}[issue.severity]))
             self.map_issues_list.addItem(item)
         errors = sum(issue.severity == 'error' for issue in issues)
-        self.map_issues_toggle.setText(f'Map issues: {len(issues)} ({errors} {"error" if errors == 1 else "errors"})')
-        self.map_issues_toggle.setVisible(bool(issues))
-        self.map_issues_list.setVisible(bool(issues) and self.map_issues_toggle.isChecked())
+        summary = f'{len(issues)} ({errors} {"error" if errors == 1 else "errors"})'
+        self.map_issues_action.setText(f'Map Issues: {summary}' if issues else 'Map Issues')
+        self.map_issues_action.setEnabled(bool(issues))
+        self.map_issues_dialog.setWindowTitle(f'Map Issues: {summary}')
+        if not issues:
+            self.map_issues_dialog.hide()
 
     def _find_map_issue(self, item):
         cell = item.data(Qt.ItemDataRole.UserRole)

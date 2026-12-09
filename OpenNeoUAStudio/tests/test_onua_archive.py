@@ -17,8 +17,7 @@ from studio.exchange.portable import AssetFamilyPackageError, MANIFEST_NAME
 from model_editor.window import ModelEditorWindow
 
 SET1 = Path(__file__).resolve().parents[2] / "Data/Sets/Set1/Objects/SET.BAS"
-MODEL = Path(__file__).resolve().parents[2] / "Data/Models/Base/New"
-             r"\Taerkasten\Taer_Radar\Taer_Radar_Normal\Taer_Radar_Normal.BASE")
+MODEL = Path(__file__).resolve().parents[2] / "Data/Models/Base/New/Taerkasten/Taer_Radar/Taer_Radar_Normal.BASE"
 
 
 @pytest.fixture(scope="module")
@@ -31,7 +30,10 @@ def no_modal_dialogs():
     """A message box would block the test forever: turn it into a failure."""
     def refuse(*args, **kwargs):
         raise AssertionError(f"unexpected dialog: {args[1:3]}")
-    with patch("PySide6.QtWidgets.QMessageBox.critical", refuse),             patch("PySide6.QtWidgets.QMessageBox.warning", refuse),             patch("PySide6.QtWidgets.QMessageBox.question", refuse),             patch("PySide6.QtWidgets.QMessageBox.information", refuse):
+    with patch("PySide6.QtWidgets.QMessageBox.critical", refuse), \
+            patch("PySide6.QtWidgets.QMessageBox.warning", refuse), \
+            patch("PySide6.QtWidgets.QMessageBox.question", refuse), \
+            patch("PySide6.QtWidgets.QMessageBox.information", refuse):
         yield
 
 

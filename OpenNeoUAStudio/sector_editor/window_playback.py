@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtWidgets import QMessageBox
 from studio.rendering.asset_viewport import VIEW_PRESET_ANGLES
 from .playback_scene import sector_transition_steps
 
@@ -178,38 +178,6 @@ class _SectorPlaybackMixin:
         self.statusBar().showMessage(
             f"{count} icon set(s) generated." if count else
             "No own models in this sector: set models keep their vanilla map symbol.", 6000)
-        self._refresh_map_icons()
-
-    def _choose_icons(self, title):
-        files, _ = QFileDialog.getOpenFileNames(self, title, str(self.document.sectors_folder()),
-                                                "Map icons (*.png *.svg)")
-        return files
-
-    def load_cell_icons(self):
-        models = self._selected_cell_models()
-        if not models:
-            self.statusBar().showMessage("Select the cells first.", 5000)
-            return
-        files = self._choose_icons("Load cell icon")
-        if not files:
-            return
-        try:
-            for mid in models:
-                self.document.set_map_icon("model", mid, files)
-        except ValueError as exc:
-            QMessageBox.warning(self, "Cannot load map icon", str(exc))
-        self._refresh_map_icons()
-
-    def load_sector_icon(self):
-        if self.document is None or self.current_sector not in self.document.sdf.sectors:
-            return
-        files = self._choose_icons("Load sector icon")
-        if not files:
-            return
-        try:
-            self.document.set_map_icon("sector", self.current_sector, files)
-        except ValueError as exc:
-            QMessageBox.warning(self, "Cannot load map icon", str(exc))
         self._refresh_map_icons()
 
     def clear_map_icons(self):

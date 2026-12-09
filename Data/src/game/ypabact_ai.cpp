@@ -195,10 +195,10 @@ void NC_STACK_ypabact::AI_layer1(update_msg *arg)
     {
         if ( IsActiveSupportUnit() )
             UpdateSupportAI();
-        else if ( _supportEscortCmdID || _supportHasAnchor )
+        else if ( _supportZone.x >= 0 || _supportHasAnchor )
         {
             // Generator lost: back to a normal unit the Host Station can reassign.
-            _supportEscortCmdID = 0;
+            _supportZone = Common::Point(-1, -1);
             _supportHasAnchor = false;
             _supportMoving = false;
         }

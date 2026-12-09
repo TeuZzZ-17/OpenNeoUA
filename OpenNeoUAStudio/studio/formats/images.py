@@ -832,6 +832,36 @@ def compress_body_byterun1(raw_body: bytes, width: int, height: int,
 # -- VBMP -> standalone ILBM -----------------------------------------------------
 
 
+def encode_ilbm(image: IlbmImage, palette: Palette, name: str = "") -> bytes:
+    """Standalone FORM ILBM bytes (8 planes, uncompressed), verified by the shared parser."""
+
+    bmhd = struct.pack(
+        ">HHhhBBBBHBBHH",
+        image.width, image.height, 0, 0,
+        8,              # nPlanes
+        0,              # masking: none
+        0,              # compression: none
+        0,              # pad1
+        0,              # transparentColor
+        10, 10,         # aspect
+        image.width, image.height,
+    )
+    body = pack_ilbm_body(image.pixels, image.width, image.height, 8)
+    payload = (b"ILBM" + iff_chunk(b"BMHD", bmhd)
+               + iff_chunk(b"CMAP", palette_to_cmap(palette))
+               + iff_chunk(b"BODY", body))
+    out_bytes = iff_chunk(b"FORM", payload)
+
+    verify = parse_ilbm_bytes(out_bytes, name)
+    if (verify.kind != "ILBM"
+            or (verify.width, verify.height) != (image.width, image.height)
+            or verify.pixels != image.pixels):
+        raise TextureConvertError(
+            f"verification failed: {name or 'texture'} does not re-parse to the "
+            "source pixels")
+    return out_bytes
+
+
 def write_image_as_ilbm(image: IlbmImage, out_path: str | Path,
                         palette_override: Palette | None = None,
                         source: str | Path | None = None,
@@ -853,30 +883,7 @@ def write_image_as_ilbm(image: IlbmImage, out_path: str | Path,
         warning = warning or (
             f"no palette source; used {BUILTIN_PALETTE_SOURCE}")
 
-    bmhd = struct.pack(
-        ">HHhhBBBBHBBHH",
-        image.width, image.height, 0, 0,
-        8,              # nPlanes
-        0,              # masking: none
-        0,              # compression: none
-        0,              # pad1
-        0,              # transparentColor
-        10, 10,         # aspect
-        image.width, image.height,
-    )
-    body = pack_ilbm_body(image.pixels, image.width, image.height, 8)
-    payload = (b"ILBM" + iff_chunk(b"BMHD", bmhd)
-               + iff_chunk(b"CMAP", palette_to_cmap(palette))
-               + iff_chunk(b"BODY", body))
-    out_bytes = iff_chunk(b"FORM", payload)
-
-    verify = parse_ilbm_bytes(out_bytes, str(out_path))
-    if (verify.kind != "ILBM"
-            or (verify.width, verify.height) != (image.width, image.height)
-            or verify.pixels != image.pixels):
-        raise TextureConvertError(
-            f"verification failed: {out_path} does not re-parse to the "
-            "source pixels")
+    out_bytes = encode_ilbm(image, palette, str(out_path))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     backup_existing_file(out_path)
     out_path.write_bytes(out_bytes)

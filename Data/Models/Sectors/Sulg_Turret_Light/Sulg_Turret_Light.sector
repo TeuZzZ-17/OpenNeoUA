@@ -6,6 +6,28 @@ begin_sector
     ground = 5
     map_symbol = 23
     map_icon = Map_Icons/sector_0.svg|Map_Icons/sector_1.svg
+    slurp = 5|SG05H.BASE
+    slurp = 11|SG15H.BASE
+    slurp = 17|SG25H.BASE
+    slurp = 23|SG35H.BASE
+    slurp = 29|SG45H.BASE
+    slurp = 30|SG50H.BASE
+    slurp = 31|SG51H.BASE
+    slurp = 32|SG52H.BASE
+    slurp = 33|SG53H.BASE
+    slurp = 34|SG54H.BASE
+    slurp = 35|SG55H.BASE
+    slurp = 41|SG05V.BASE
+    slurp = 47|SG15V.BASE
+    slurp = 53|SG25V.BASE
+    slurp = 59|SG35V.BASE
+    slurp = 65|SG45V.BASE
+    slurp = 66|SG50V.BASE
+    slurp = 67|SG51V.BASE
+    slurp = 68|SG52V.BASE
+    slurp = 69|SG53V.BASE
+    slurp = 70|SG54V.BASE
+    slurp = 71|SG55V.BASE
 end
 
 begin_piece CORE

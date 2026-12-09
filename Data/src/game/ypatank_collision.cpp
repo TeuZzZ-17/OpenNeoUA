@@ -166,7 +166,8 @@ void NC_STACK_ypatank::ApplyImpulse(bact_arg83 *arg)
 
     v27 *= v31 * 10.0 * v30 / v32;
 
-    vec3d v24 = _position + vec3d(v27.x, -v27.y, v27.z);
+    const double verticalDelta = (_status_flg & BACT_STFLAG_LAND) ? 0.0 : -v27.y;
+    vec3d v24 = _position + vec3d(v27.x, verticalDelta, v27.z);
 
     ypaworld_arg136 arg136;
     arg136.stPos = _position;
@@ -216,7 +217,7 @@ void NC_STACK_ypatank::HandleShapeUnitCollision(NC_STACK_ypabact *other, const v
     // its normal wait/pass decision, which a stopped CCD sweep otherwise loses.
     if (!other || getBACT_inputting() || _status != BACT_STATUS_NORMAL ||
         !(_status_flg & BACT_STFLAG_LAND) || !(_status_flg & BACT_STFLAG_MOVE) ||
-        (!_primTtype && !_secndTtype)) return;
+        (!_primTtype && !_secndTtype) || _groundUnstuckPhase != GROUND_UNSTUCK_NONE) return;
     vec2d toward = (-normal).XZ(), forward = _rotation.AxisZ().XZ();
     if (toward.normalise() < 1e-6 || forward.normalise() < 1e-6) return;
     const bool reverse = fabs(_fly_dir_length) >= 0.1 ? _fly_dir_length < 0 : _thraction < 0;
@@ -761,21 +762,21 @@ void NC_STACK_ypatank::BeginWorldCollisionAvoidance(const vec3d &normal)
             wallLeft = true;
     }
 
-    if ( (_tankCollisionFlag & COLL_WALL_L) && !wallLeft )
+    if ( _tankCollisionWay > 0.0 && (_tankCollisionFlag & COLL_WALL_L) && !wallLeft )
     {
         _tankCollisionAngle = C_PI - _tankCollisionAngle;
     }
-    else if ( (_tankCollisionFlag & COLL_WALL_R) && wallLeft )
+    else if ( _tankCollisionWay > 0.0 && (_tankCollisionFlag & COLL_WALL_R) && wallLeft )
     {
         _tankCollisionAngle = C_PI - _tankCollisionAngle;
-    }
-    else if ( wallLeft )
-    {
-        _tankCollisionFlag |= COLL_WALL_L;
     }
     else
     {
-        _tankCollisionFlag |= COLL_WALL_R;
+        _tankCollisionFlag &= ~(COLL_WALL_L | COLL_WALL_R);
+        if ( wallLeft )
+            _tankCollisionFlag |= COLL_WALL_L;
+        else
+            _tankCollisionFlag |= COLL_WALL_R;
     }
 
     _tankCollisionWay = 100.0;
@@ -785,7 +786,8 @@ void NC_STACK_ypatank::HandleShapeWorldCollision(const Collision::Contact &conta
 {
     NC_STACK_ypabact::HandleShapeWorldCollision(contact);
     if (!(_status_flg & BACT_STFLAG_LAND) || getBACT_inputting() ||
-        _status != BACT_STATUS_NORMAL || !_primTtype || _tankCollisionAngle != 0.0)
+        _status != BACT_STATUS_NORMAL || !_primTtype || _tankCollisionAngle != 0.0 ||
+        _groundUnstuckPhase != GROUND_UNSTUCK_NONE)
         return;
     _status_flg &= ~BACT_STFLAG_MOVE;
     BeginWorldCollisionAvoidance(-contact.normal);
@@ -813,4 +815,5 @@ void NC_STACK_ypatank::Renew()
     _tankWaitCount = 0;
     _tankCraterStuckTime = 0;
     _tankCraterAnchorPos = vec2d(0.0, 0.0);
+    ResetGroundUnstuck();
 }

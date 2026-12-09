@@ -1288,6 +1288,10 @@ struct cellArea
     int32_t ParticleFXEmitterId = 0;
     uint8_t view_mask = 0; // Who can view this sector (mask)
     uint8_t UnhideMask = 0; // Who can unhide other fractions (mask)
+    // Support AI: how much each owner's vehicles were hurt or killed here on own land.
+    // Read through NC_STACK_ypaworld::SupportHeatAt, which applies the time decay.
+    float supportHeat[8] = {};
+    int32_t supportHeatTime[8] = {};
 
     enum PTYPE
     {
@@ -1379,6 +1383,7 @@ struct TCellFillerCh : TObjectCache
 {
     int8_t Id1 = -1;
     int8_t Id2 = -1;
+    NC_STACK_base *Model = nullptr; // transition model used: the SET's or an external sector's
     float  Heights[4] = {0.};
     // OpenNeoUA custom: a terrain crater came or went near this seam. The old
     // shape is drawn until the rebuild fits the frame's crater budget.
@@ -2134,6 +2139,9 @@ struct TSectorDesc
     Common::PlaneArray<TSubSectorDesc *, 3, 3> SubSectors = Common::PlaneArray<TSubSectorDesc *, 3, 3>::ArrayInit(0);
     // External .sector only: sector map icon for map zoom 0 and 1 (see TLego::MapIcon).
     std::array<std::string, 2> MapIcon;
+    // External .sector only: own terrain transitions by slurp index (0-71, as in override.lst).
+    // Models are owned by _externalSectors.bases.
+    std::map<uint8_t, NC_STACK_base *> Fillers;
 };
 
 
@@ -2331,7 +2339,8 @@ public:
     std::unique_ptr<Collision::Scene> _collisionScene;
     enum
     {
-        NUM_BUILD_PROTO = 128,
+        NUM_BUILD_PROTO = 256, // vanilla 128 (IDs 0-127); blg_map cells are one byte, so 255 is the top ID
+
         NUM_VHCL_PROTO  = 256,
         NUM_WEAPON_PROTO = 128,
         NUM_ROBO_PROTO = 16,   //reserve
@@ -2604,6 +2613,10 @@ public:
     // normal vehicle again even when its prototype is a support one.
     int TestVehicle(int protoID, int job, NC_STACK_ypabact *target = nullptr, bool supportRoleLost = false);
     bool IsSupportVehicleProto(int protoID);
+    // Support AI hot zones: hostile damage (fraction of max energy) and deaths of a vehicle on
+    // its own land heat that sector for its owner; the heat halves every minute.
+    void NoteSupportHeat(NC_STACK_ypabact *victim, float amount);
+    float SupportHeatAt(const Common::Point &cell, int owner);
 
 
 //protected:
@@ -2897,6 +2910,8 @@ public:
     bool LoadHightMap(const std::string &mapName);
     bool LoadOwnerMap(const std::string &mapName);
     bool LoadTypeMap(const std::string &mapName);
+    // Sector type and start health of one cell; false (and the missing slot) for a broken sector.
+    bool SetCellSectorType(cellArea &cell, uint8_t sectorId, Common::Point *badSlot = nullptr);
 
     void PlayIntroMovie();
 

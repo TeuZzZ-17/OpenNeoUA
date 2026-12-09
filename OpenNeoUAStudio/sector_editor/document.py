@@ -6,7 +6,7 @@ from collections import Counter
 from copy import deepcopy
 from dataclasses import dataclass, replace
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 from typing import Callable, NamedTuple
 import shutil
@@ -19,9 +19,11 @@ from map_editor.core.set_sdf_parser import (
     parse_set_sdf_text, serialize_set_sdf,
 )
 from studio.exchange.portable import commit_verified_files
+from studio.assets.original_copies import is_original_path
 from studio.formats.sector_file import (
     MODEL_ICON_ZOOMS, SECTOR_ICON_ZOOMS, SECTORS_FOLDER, SectorFile, SectorModel, SectorPiece,
-    find_sector_file, format_sector, read_sector, resolve_sector_file, unique_name,
+    find_sector_file, format_sector, parse_slurp_overrides, read_sector, resolve_sector_file, slurp_grounds,
+    unique_name,
 )
 
 SET_FOLDERS = ("HI", "Objects", "Palette", "Remap", "Scripts")
@@ -757,8 +759,8 @@ class SetDocument:
     def _sector_model_source(self, model, files):
         """``(visual, collision)`` for one model row; own files are queued in ``files``.
 
-        Copyright rule: anything that exists in SET.BAS is written as a name only and the
-        engine takes it from the SET of the map. Only our own loose files are copied.
+        Copyright rule: anything that exists in SET.BAS is written as a name; only our own loose
+        files are queued here. Set resources go to Original/ separately (see original_files).
         """
         from studio.assets.family import load_asset_family
         assets = self._load_assets()
@@ -985,7 +987,19 @@ class SetDocument:
                                                  row.destructible == 1))
         result.cells = tuple(pieces[bid] for bid in sector.subsects)
         result.map_icon = self._export_icons(("sector", number), "sector", files)
+        # The set's own transitions of this ground travel with the sector (local copies in Original/).
+        result.slurps = {index: f"{PurePosixPath(name).stem}.BASE"
+                         for index, name in self.slurp_overrides().items()
+                         if ground in slurp_grounds(index) and self._slurp_source(name) is not None}
         return result, files
+
+    def slurp_overrides(self) -> dict[int, str]:
+        """``slurp`` lines of this set's override.lst: {index: file in Objects/}."""
+        return parse_slurp_overrides(decode_sdf(self.override_source or b""))
+
+    def _slurp_source(self, name):
+        objects = bootstrap.find_ci(self.folder, "Objects")
+        return bootstrap.find_ci(objects, name) if objects else None
 
     def _export_icons(self, key, stem, files):
         """Queue the icon files of ``key`` as Map_Icons/<stem>[_<n>].<ext>; returns the map_icon value."""
@@ -997,11 +1011,48 @@ class SetDocument:
             names.append(name)
         return tuple(names)
 
+    def original_files(self, sector, folder):
+        """Local copies of what the sector folder ``folder`` still takes from a set ({path: bytes}).
+
+        They go to ``Original/`` of a sector folder only: set models named in the .sector (BASE,
+        skeletons, animations, textures of every installed set) plus, for our own models, the set
+        skeletons and textures of every installed set, recoloured where only one set has them.
+        """
+        from studio.assets.original_copies import (installed_set_archives, sector_original_files,
+                                                   set_model_copies)
+        assets = self._load_assets()
+        source = assets.archive
+        if source is None:
+            return {}
+        archives = installed_set_archives()
+        archives.setdefault(self.number, source)
+        copies = {}
+        for model in sector.models:
+            visual = model.visual
+            if visual.casefold().endswith(".base") and not (Path(folder) / visual).is_file():
+                found = assets._by_name.get(assets._key(visual))
+                if found is not None:
+                    for name, data in set_model_copies(found.base_object, source, visual, archives).items():
+                        copies.setdefault(name, data)
+        overrides = {PurePosixPath(name).stem.casefold(): name for name in self.slurp_overrides().values()}
+        slurps = {}
+        for file in sector.slurps.values():
+            name = overrides.get(PurePosixPath(file).stem.casefold())
+            source = self._slurp_source(name) if name else None
+            if source is not None:
+                slurps[file] = source
+        for name, data in sector_original_files(folder, archives, prefer_set=self.number,
+                                                extra_bases=slurps).items():
+            copies.setdefault(name, data)
+        return copies
+
     def export_external_sector(self, number, target, *, name=None, generate_icons=False, overwrite=False):
         """Write a sector as an external sector folder, or as a .onua archive of that folder.
 
         ``generate_icons`` first draws the missing map icons of the sector's own models.
         ``overwrite`` replaces the files of an existing, non-empty folder (File > Overwrite Sector).
+        A folder export also copies the SET.BAS resources the sector uses into ``Original/``
+        (ignored by git, never packed): archives carry our own files only.
         """
         from studio.exchange.onua_archive import ONUA_SUFFIX, write_sector_onua
         target = Path(target).resolve()
@@ -1022,6 +1073,11 @@ class SetDocument:
             for file_name, source in files.items():
                 (stage / file_name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, stage / file_name)
+            if not archive:
+                for file_name, data in self.original_files(sector, stage).items():
+                    copy = stage / "Original" / file_name
+                    copy.parent.mkdir(parents=True, exist_ok=True)
+                    copy.write_bytes(data)
             read_sector(stage / f"{name}.sector")
             if archive:
                 write_sector_onua(stage, target)
@@ -1043,6 +1099,13 @@ class SetDocument:
             base = visproto[index]
         elif visual.casefold().endswith((".base", ".3ds")):
             path = resolve_sector_file(folder, visual)
+            stem = Path(visual.replace("\\", "/")).stem.casefold()
+            # A local copy in Original/ is the set model itself when this set has it.
+            inside = path.is_file() and path.resolve().is_relative_to(Path(folder).resolve())
+            local = path.resolve().relative_to(Path(folder).resolve()) if inside else Path()
+            if is_original_path(local) and any(Path(m.base.replace("\\", "/")).stem.casefold() == stem
+                                               for m in self.sdf.models):
+                path = Path()
             if path.is_file():
                 if path.suffix.casefold() == ".3ds":
                     raise ValueError(f"model '{model.name}': 3DS visuals are not editable in the Sector Editor.")
@@ -1078,7 +1141,7 @@ class SetDocument:
     def import_external_sector(self, source, target=None):
         """Open a .sector file, a sector folder or a sector .onua archive into a sector slot.
 
-        An archive is unpacked into Data/Models/Sector/<name> first. Returns the slot used.
+        An archive is unpacked into Data/Models/Sectors/<name> first. Returns the slot used.
         """
         from studio.exchange.onua_archive import ONUA_SUFFIX, import_sector_onua
         source = Path(source)

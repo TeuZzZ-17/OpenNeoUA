@@ -249,7 +249,7 @@ const std::unordered_map<std::string, std::string> &getSharedSectorTexturesIndex
         return it->second;
 
     std::unordered_map<std::string, std::string> files;
-    const std::string dir = "Data/Models/Sector/Set" + std::to_string(setId) + "/Textures";
+    const std::string dir = "Data/Models/Sectors/Set" + std::to_string(setId) + "/Textures";
     FSMgr::DirIter dit = FSMgr::iDir::readDir(dir);
     FSMgr::iNode *node = nullptr;
     while (dit && dit.getNext(&node))
@@ -341,6 +341,17 @@ bool externalBaseResolveLocalResource(const std::string &filename, const std::st
         if (inTexIt != index.byRelPathLower.end())
         {
             *resolved = inTexIt->second;
+            return true;
+        }
+    }
+
+    // Then the local copies of set resources in Original/ (external sectors): exact path, then name.
+    for (const std::string &relKey : {"original/" + lowerAssetPath, "original/" + lowerBase})
+    {
+        const auto originalIt = index.byRelPathLower.find(relKey);
+        if (originalIt != index.byRelPathLower.end())
+        {
+            *resolved = originalIt->second;
             return true;
         }
     }
@@ -1709,6 +1720,18 @@ IFFile::ExternalTexture IFFile::ResolveExternalTexture(const std::string &filena
         }
     }
 
+    // 2b) Local copies of set textures in Original/ (external sectors), same layout.
+    if (setId)
+    {
+        const auto it = index.byRelPathLower.find("original/textures/set" + std::to_string(setId) + "/" + lowerName);
+        if (it != index.byRelPathLower.end())
+        {
+            result.source = ExternalTexture::SET_FOLDER;
+            result.path = it->second;
+            return result;
+        }
+    }
+
     // 3) Any subfolder, even another set's: same-set folder first, then alphabetical.
     const auto subIt = index.byBasenameLower.find(lowerName);
     if (subIt != index.byBasenameLower.end() && !subIt->second.empty())
@@ -1730,7 +1753,7 @@ IFFile::ExternalTexture IFFile::ResolveExternalTexture(const std::string &filena
         return result;
     }
 
-    // 4) Shared textures of external models of the active set (Models/Sector/Set<N>/Textures).
+    // 4) Shared textures of external models of the active set (Models/Sectors/Set<N>/Textures).
     if (setId >= 1 && setId <= 7)
     {
         const auto &sharedIndex = getSharedSectorTexturesIndex(setId);

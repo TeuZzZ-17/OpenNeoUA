@@ -86,7 +86,7 @@ def test_openneoua_cfg_add_and_delete(tmp_path: Path):
         name="Radar_Post",
         model="radar",
         sec_type=12,
-        sector_file="Data/Models/Sector/Custom/Custom.sector",
+        sector_file="Data/Models/Sectors/Custom/Custom.sector",
         enabled_factions=[1, 6],
         energy=40000,
         radar=3,
@@ -97,8 +97,8 @@ def test_openneoua_cfg_add_and_delete(tmp_path: Path):
     save_building(scripts, new_rec, original_id=None)
     reloaded, _ = load_buildings(scripts)
     assert 2 in reloaded
-    assert reloaded[2].sector_file == "Data/Models/Sector/Custom/Custom.sector"
-    assert reloaded[2].sec_type == 12
+    assert reloaded[2].sector_file == "Data/Models/Sectors/Custom/Custom.sector"
+    assert reloaded[2].sec_type == 0  # a .sector file replaces the SET sector number
     assert reloaded[2].radar == 3
     assert reloaded[2].production_cost == 1200
 
@@ -429,6 +429,30 @@ def test_overwrite_building_is_grey_until_the_building_has_changes():
     host.building_editor.name_edit.setText("Power Station III")
     assert host.building_editor.collect_record().name == "Power_Station_III"
     assert action.isEnabled()
+
+
+def test_building_card_shows_the_external_sector_path_under_the_name(tmp_path):
+    from sector_editor.building_dialogs import NewBuildingDialog
+
+    _qt_app()
+    sector = tmp_path / "Models" / "Sectors" / "Nest" / "Nest.sector"
+    sector.parent.mkdir(parents=True)
+    sector.write_text("", encoding="utf-8")
+    dialog = NewBuildingDialog(None, {}, [(0, "EMPTY")], data_dir=tmp_path)
+    dialog.sector_file_edit.setText(str(sector))       # a full path becomes the Data/... form
+    record = dialog.build_record()
+    assert record.sector_file == "Data/Models/Sectors/Nest/Nest.sector" and record.sec_type == 0
+    assert not dialog.sector_combo.isEnabled()
+    # Opened from the Sectors tab the data folder may still be unknown: the Data folder of the path counts.
+    from sector_editor.building_dialogs import sector_file_text
+    elsewhere = tmp_path / "Game" / "Data" / "Models" / "Sectors" / "Nest" / "Nest.sector"
+    assert sector_file_text(str(elsewhere), None) == "Data/Models/Sectors/Nest/Nest.sector"
+    assert sector_file_text(" Data\\Models\\Sectors\\Nest\\Nest.sector ") == "Data/Models/Sectors/Nest/Nest.sector"
+    browser = BuildingBrowserWidget()
+    browser.set_buildings({record.id: record, 2: BuildingRecord(id=2, name="Plain", sec_type=20)})
+    texts = [browser.list_widget.item(i).text() for i in range(browser.list_widget.count())]
+    assert f"{record.id}: {record.display_name}" + "\n" + "Data/Models/Sectors/Nest/Nest.sector" in texts
+    assert "2: Plain" in texts
 
 
 def test_overwrite_building_is_on_for_new_unsaved_buildings():

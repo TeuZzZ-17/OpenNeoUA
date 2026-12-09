@@ -91,7 +91,11 @@ class KeyboardList(PreviewList):
         width = max(60, self.viewport().width() - 2)
         cell = width // self.columns
         self.image_side = max(40, cell - 20)
-        lines = QFontMetrics(self.font()).height() * 3 + 16
+        # Matches TileDelegate.paint: insets, image gap, bold title, two detail rows and
+        # a bottom margin that keeps the last row clear of the rounded selection border.
+        bold = QFont(self.font())
+        bold.setBold(True)
+        lines = QFontMetrics(bold).height() + QFontMetrics(self.font()).height() * 2 + 26
         self.setGridSize(QSize(cell, self.image_side + lines))
 
     def resizeEvent(self, event):

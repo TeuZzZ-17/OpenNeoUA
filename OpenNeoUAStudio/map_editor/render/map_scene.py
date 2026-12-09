@@ -115,17 +115,22 @@ def scene_polygons(lib, doc, terrain, cam, border_walls=True):
 
     types = parse(doc.grids['type'], type_values, -1)
     buildings = parse(doc.grids['blg'], building_values, 0)
-    from .sector_state import sector_type
+    from .sector_state import sector_file, sector_type
+    files = {}      # cells drawing an external .sector of their building
     for row in range(doc.mh):
         for col in range(doc.mw):
             if buildings[row][col]:
                 types[row][col] = sector_type(doc, lib, col, row)
+                if (external := sector_file(doc, lib, col, row)):
+                    files[col, row] = external
     specials = special_cells(doc, lib)
     for (col, row), (_, member) in specials.items():
         types[row][col], buildings[row][col] = member.typ, member.building
+        files.pop((col, row), None)
     structure_types = {extra for _, member in specials.values()
                        if (extra := key_building_sector(member, lib)) is not None}
     meshes = {t: lib.mesh(t) for t in ({t for row in types for t in row} | structure_types)}
+    meshes.update({('file', f): lib.sector_mesh(f, 0) for f in set(files.values())})
     extras = {b: lib.building_mesh(b) for row in buildings for b in row if b}
     bounds = [mesh.bounds for mesh in (*meshes.values(), *extras.values())]
     low_y = float(np.min(-(terrain.cells - DEFAULT_HGT) * HEIGHT_UNIT)) + min(b[1] for b in bounds)
@@ -201,8 +206,7 @@ def scene_polygons(lib, doc, terrain, cam, border_walls=True):
                     order += 1
 
     def surface_type(col, row):
-        desc = lib.assets.sdf.sectors.get(types[row][col])
-        return desc.ground if desc is not None else 0
+        return lib.cell_ground(types[row][col], files.get((col, row), ''))
 
     for row in range(r0, r1):
         for col in range(c0, c1):
@@ -211,9 +215,10 @@ def scene_polygons(lib, doc, terrain, cam, border_walls=True):
             code = actor_code(doc, special[0]) if special else None
             building = buildings[row][col]
             bdef = lib.buildings.get(building) if building else None
-            sector_mesh = (lib.tinted_mesh(meshes[types[row][col]], bdef.tint)
+            cell_mesh = meshes[('file', files[col, row]) if (col, row) in files else types[row][col]]
+            sector_mesh = (lib.tinted_mesh(cell_mesh, bdef.tint)
                            if bdef is not None and bdef.tint != (255, 255, 255, 255)
-                           else meshes[types[row][col]])
+                           else cell_mesh)
             append_mesh(sector_mesh, col, row, special_code=code,
                         ground_only=border and not border_walls)
             structure_typ = key_building_sector(special[1], lib) if special else None
@@ -231,7 +236,8 @@ def scene_polygons(lib, doc, terrain, cam, border_walls=True):
                     continue
                 c, r = (col - 1, row) if vertical else (col, row - 1)
                 filler = lib.filler_mesh(surface_type(c, r), surface_type(col, row),
-                                         vertical, terrain.filler_heights(col, row, vertical))
+                                         vertical, terrain.filler_heights(col, row, vertical),
+                                         (files.get((c, r), ''), files.get((col, row), '')))
                 append_mesh(filler, col, row, filler=True)
     if doc.squads or doc.host_stations:
         from itertools import chain

@@ -36,6 +36,7 @@ class SectorMesh:
     resolved: ResolvedSector | None = None
     missing: list[str] = field(default_factory=list)
     emitter_placements: list[EmitterPlacement] = field(default_factory=list)
+    ground: int | None = None      # external .sector ground; SET sectors use SET.SDF
 
     @cached_property
     def bounds(self):
@@ -68,19 +69,11 @@ class SectorMeshLibrary:
         self._meshes: dict[tuple[int, int], SectorMesh] = {}
         self._filler_templates: dict[tuple, tuple] = {}
         # Terrain overrides use the same positional IDs as the engine's slurp table.
-        self._filler_overrides = {}
+        from studio.formats.sector_file import parse_slurp_overrides
         directory = bootstrap.find_ci(assets.set_dir, 'scripts')
         override = bootstrap.find_ci(directory, 'override.lst') if directory else None
-        if override is not None:
-            for line in override.read_text(encoding='cp1252').splitlines():
-                fields = line.split(';', 1)[0].split()
-                if len(fields) >= 3 and fields[0].casefold() == 'slurp':
-                    try:
-                        index = int(fields[1])
-                    except ValueError:
-                        continue
-                    if 0 <= index < 72:
-                        self._filler_overrides[index] = fields[2]
+        self._filler_overrides = (parse_slurp_overrides(override.read_text(encoding='cp1252'))
+                                  if override is not None else {})
         scripts = (bootstrap.installation().folder('scripts')
                    if bootstrap.installation() else bootstrap.game_data_dir() / 'Scripts')
         self.vehicles = load_vehicle_files(scripts)
@@ -482,6 +475,7 @@ class SectorMeshLibrary:
         except (OSError, SectorFileError):
             mesh.missing.append(sector_file)
             return mesh
+        mesh.ground = sector.ground
         models = external_sector_visuals(self.assets, path, sector)
         mesh.missing.extend(model.visual for model in sector.models
                             if models[model.name.casefold()] is None)
@@ -517,12 +511,24 @@ class SectorMeshLibrary:
         family = load_asset_family(choice.path, [self.assets.set_dir], setbas=self.assets.archive)
         return self._family_faces(family.root_object, family)
 
-    def sector_mesh(self, sector_file, fallback, state=STATE_INTACT):
+    def sector_mesh(self, sector_file, number, state=STATE_INTACT):
+        """External .sector, or SET sector ``number``; a file that cannot load shows sector 0 like the engine."""
         if sector_file:
             mesh = self.external_mesh(sector_file, state)
             if mesh.faces and not mesh.missing:
                 return mesh
-        return self.mesh(fallback, state)
+            return self.mesh(0, state)
+        return self.mesh(number, state)
+
+    def cell_ground(self, number, sector_file="") -> int:
+        """Ground family of the sector drawn on a map cell (slurp transitions)."""
+        if sector_file:
+            mesh = self.sector_mesh(sector_file, number)
+            if mesh.ground is not None:
+                return mesh.ground
+            number = 0
+        desc = self.assets.sdf.sectors.get(number)
+        return desc.ground if desc else 0
 
     def definition_mesh(self, definition) -> SectorMesh:
         """Sector of a building definition: its external .sector, else its SET sector."""
@@ -592,14 +598,46 @@ class SectorMeshLibrary:
             emitters += part.emitter_placements
         return SectorMesh(sector.typ, faces=faces, missing=missing, emitter_placements=emitters)
 
+    def _own_filler(self, sector_files, index):
+        """Own transition ``index`` of the external sectors on both sides (first cell first), as the
+        engine: (skeleton, faces), or None to use the SET's transition."""
+        from studio.formats.sector_file import SectorFileError, read_sector, resolve_data_path, \
+            resolve_sector_file
+        cache = self.__dict__.setdefault('_own_fillers', {})
+        for sector_file in sector_files:
+            if not sector_file:
+                continue
+            key = (sector_file.casefold(), index)
+            if key not in cache:
+                cache[key] = None
+                try:
+                    path = resolve_data_path(bootstrap.game_data_dir(), sector_file)
+                    file = read_sector(path).slurps.get(index)
+                    if file:
+                        from studio.assets.family import load_asset_family
+                        family = load_asset_family(resolve_sector_file(path.parent, file),
+                                                   [self.assets.set_dir], setbas=self.assets.archive)
+                        skeleton = family.root_object.skeleton
+                        faces = self._family_faces(family.root_object, family)
+                        # A transition is stretched over its 10 skeleton points between the two cells.
+                        if faces and skeleton is not None and len(skeleton.points) >= 10:
+                            cache[key] = (skeleton, faces)
+                except (OSError, ValueError, RuntimeError, AttributeError, struct.error, SectorFileError):
+                    pass
+            if cache[key] is not None:
+                return cache[key]
+        return None
+
     def filler_mesh(self, surface1: int, surface2: int, vertical: bool,
-                    heights) -> SectorMesh:
-        """Riusa i 72 slurp del SET.BAS e le assegnazioni POO2 del motore."""
+                    heights, sector_files=("", "")) -> SectorMesh:
+        """Riusa i 72 slurp del SET.BAS e le assegnazioni POO2 del motore; un settore esterno
+        (``sector_files`` delle due celle) può portare i propri."""
+        index = int(vertical) * 36 + surface1 * 6 + surface2
         key = (surface1, surface2, vertical)
-        if key not in self._filler_templates:
+        own = self._own_filler(sector_files, index) if any(sector_files) else None
+        if own is None and key not in self._filler_templates:
             root = self.assets.family.root_object
             fillers = root.kids[2].kids if len(root.kids) > 2 else []
-            index = int(vertical) * 36 + surface1 * 6 + surface2
             if not (0 <= surface1 < 6 and 0 <= surface2 < 6 and index < len(fillers)):
                 raise ValueError(f"Missing terrain transition: {surface1}/{surface2}")
             override = self._filler_overrides.get(index)
@@ -614,7 +652,7 @@ class SectorMeshLibrary:
                 faces = [f for f in self._loader._faces if f.mapped]
                 self._loader._faces = []
             self._filler_templates[key] = (obj.skeleton, faces)
-        skeleton, faces = self._filler_templates[key]
+        skeleton, faces = own or self._filler_templates[key]
         mesh = SectorMesh(-1)
         for face in faces:
             indices = skeleton.polygons[face.poly_id]

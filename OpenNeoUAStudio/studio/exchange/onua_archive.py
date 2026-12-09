@@ -150,7 +150,10 @@ def write_sector_onua(folder, target) -> list[str]:
         read_sector(find_sector_file(folder))
     except (SectorFileError, OSError) as exc:
         raise AssetFamilyPackageError(f"Invalid sector folder: {exc}") from exc
-    names = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
+    # Original/ holds local copies of SET.BAS resources: they never leave the user's installation.
+    from studio.assets.original_copies import is_original_path
+    names = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*")
+                   if p.is_file() and not is_original_path(p.relative_to(folder)))
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=target.parent, suffix=".tmp", delete=False) as handle:
         temporary = Path(handle.name)

@@ -34,6 +34,13 @@ bool BuildProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &
         _isModify = false;
         _bldID = parser.stol(opt, nullptr, 0);
 
+        if ( _bldID < 0 || (size_t)_bldID >= _o._buildProtos.size() )
+        {
+            ypa_log_out("WARNING: new_building ignored invalid prototype ID %d.\n", _bldID);
+            _bld = nullptr;
+            return false;
+        }
+
         _o._buildProtos[_bldID] = TBuildingProto();
         _bld = &_o._buildProtos[_bldID];
         _bld->Index = _bldID;
@@ -188,34 +195,21 @@ int BuildProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1
     }
     else if ( !StriCmp(p1, "sec_type") )
     {
-        // Vanilla: a SET sector number. OpenNeoUA: a Data/....sector file, optionally
-        // followed by a SET sector number used if that file cannot be loaded.
+        // Vanilla: a SET sector number. OpenNeoUA: a Data/....sector file; when the
+        // file cannot be loaded the building gets sector 0.
         std::string file;
-        long fallback = 0;
-        bool valid = true;
-        for (const std::string &token : Stok::Split(p2, "|"))
-        {
-            char *end = nullptr;
-            const long number = std::strtol(token.c_str(), &end, 0);
-            if ( !token.empty() && end && !*end )
-            {
-                valid = valid && number >= 0 && number <= 255;
-                fallback = number;
-            }
-            else if ( file.empty() && token.size() > 7 &&
-                      !StriCmp(token.substr(token.size() - 7), ".sector") &&
-                      uaNormalizeDataAssetPath(token, &file, false) )
-            {
-            }
-            else
-                valid = false;
-        }
+        char *end = nullptr;
+        const long number = std::strtol(p2.c_str(), &end, 0);
+        bool valid = false;
+        if ( !p2.empty() && end && !*end )
+            valid = number >= 0 && number <= 255;
+        else if ( p2.size() > 7 && !StriCmp(p2.substr(p2.size() - 7), ".sector") )
+            valid = uaNormalizeDataAssetPath(p2, &file, false);
 
         if ( valid )
         {
             _bld->sector_file = file;
-            _bld->sector_fallback = (uint8_t)fallback;
-            _bld->SecType = (uint8_t)fallback;
+            _bld->SecType = file.empty() ? (uint8_t)number : 0;
         }
         else
             ypa_log_out("WARNING: invalid sec_type '%s'; previous sector retained.\n", p2.c_str());

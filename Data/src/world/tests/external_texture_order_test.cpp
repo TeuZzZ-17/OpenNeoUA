@@ -1,4 +1,4 @@
-// Texture lookup order of an external BASE: set folder, BASE folder, subfolders (any set),
+// Texture lookup order of an external BASE: set folder, BASE folder, Original/ copies, subfolders (any set),
 // shared set textures, active SET.BAS, Set1 SET.BAS. Same order as OpenNeoUAStudio.
 // Run from Data: python src/world/tests/run_native_probe.py src/world/tests/external_texture_order_test.cpp
 // (cwd is the game root "UA Rising"; part B needs the installed Set1/Set2 SET.BAS).
@@ -58,12 +58,13 @@ static NC_STACK_ilbm *load(const std::string &name)
 
 int main()
 {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);   // keep the results if part B crashes
     // ---- Part A: path order on a throw-away folder ------------------------------------------------
     const std::string fixture = "Data/Build/probes/texture_order_fixture";
     const std::string model = "Data/Models/Model/Model_Normal.BASE";
     const std::string root = fixture + "/Data/Models/Model";
     // The virtual file system scans the folder when the base directory is set: create the files first.
-    touch(fixture + "/Data/Models/Sector/Set3/Textures/POOL.ILBM");
+    touch(fixture + "/Data/Models/Sectors/Set3/Textures/POOL.ILBM");
     touch(root + "/Textures/Set2/SUB.ILBM");
     touch(root + "/Parts/A/SUB2.ILBM");
     touch(root + "/Parts/Set3/SUB2.ILBM");
@@ -75,6 +76,10 @@ int main()
     touch(root + "/Textures/BESIDE.ILBM");
     touch(root + "/Textures/Set3/ALL.ILBM");
     touch(root + "/ALL.ILBM");
+    touch(root + "/Original/Textures/Set3/ORIG.ILBM");
+    touch(root + "/Parts/A/ORIG.ILBM");
+    touch(root + "/Textures/Set3/OWN.ILBM");
+    touch(root + "/Original/Textures/Set3/OWN.ILBM");
     FSMgr::iDir::setBaseDir(fixture);
     Common::Env.SetPrefix("data", "Data");
     Common::Env.SetPrefix("rsrc", "data:set3");
@@ -107,6 +112,12 @@ int main()
           "file beside the BASE comes before Textures/");
 
     check(resolve("ALL.ILBM").source == Src::SET_FOLDER, "Textures/Set<N> of the active set comes first");
+
+    auto orig = resolve("ORIG.ILBM");
+    check(orig.source == Src::SET_FOLDER && orig.path.find("/Original/Textures/Set3/") != std::string::npos,
+          "Original/Textures/Set<N> comes after the model's own folders and before other subfolders");
+    auto ownFirst = resolve("OWN.ILBM");
+    check(ownFirst.path == "Data/Models/Model/Textures/Set3/OWN.ILBM", "our own texture wins over its Original/ copy");
 
     Common::Env.SetPrefix("rsrc", "data:set1");
     check(resolve("ALL.ILBM").source == Src::MODEL_FOLDER, "with Set1 active the Set3 folder is skipped, the BASE folder is used");

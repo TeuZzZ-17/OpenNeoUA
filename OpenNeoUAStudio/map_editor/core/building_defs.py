@@ -78,7 +78,7 @@ class BuildingDef:
     id: int
     name: str = ""
     model: str = ""
-    sec_type: int = 0          # SET sector (the fallback when sector_file is set)
+    sec_type: int = 0          # SET sector; 0 when sector_file is set
     sector_file: str = ""      # OpenNeoUA external .sector (Data/... path)
     power: int = 0
     energy: int = 0
@@ -156,10 +156,10 @@ def _number(raw: str, default: int = 0) -> int:
 
 
 def _sector_fields(raw: str) -> dict:
-    """sec_type = <SET sector> or <Data/....sector>[|<SET sector>]; invalid values keep 0 like the engine."""
+    """sec_type = <SET sector> or <Data/....sector>; invalid values keep 0 like the engine."""
     from studio.formats.sector_file import sector_reference
-    sector_file, fallback = sector_reference(raw)
-    return {"sec_type": fallback, "sector_file": sector_file}
+    sector_file, number = sector_reference(raw)
+    return {"sec_type": number, "sector_file": sector_file}
 
 
 def parse_building_text(text: str, source: str = "", result=None) -> dict[int, BuildingDef]:
@@ -278,7 +278,7 @@ def parse_building_text(text: str, source: str = "", result=None) -> dict[int, B
             for key in ('name', 'model', 'sec_type', 'power', 'energy', 'production_cost', 'building_time', 'type_icon'):
                 if key not in values:
                     setattr(definition, key, getattr(previous, key))
-            if 'sec_type' not in values:    # one key sets both the sector file and its fallback
+            if 'sec_type' not in values:    # one key sets both the sector number and the sector file
                 definition.sector_file = previous.sector_file
             if not guns:
                 definition.guns = previous.guns

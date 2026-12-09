@@ -16,6 +16,7 @@ from PySide6.QtGui import (QAction, QActionGroup, QColor, QIcon, QKeySequence,
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
+    QDialog,
     QDockWidget,
     QFormLayout,
     QHBoxLayout,
@@ -35,6 +36,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QPlainTextEdit,
     QScrollArea,
+    QSizePolicy,
 )
 
 from studio.ui.playback_controls import PlaybackAudioControl
@@ -295,6 +297,10 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
         act(map_menu, "Fill", self.map_fill)
         act(map_menu, "Close Roads (Experimental)", self.map_close_roads)
         act(map_menu, "Level Info", self.map_level_info)
+        map_menu.addSeparator()
+        self.map_issues_action = act(map_menu, "Map Issues", self.map_show_issues)
+        self.map_issues_action.setToolTip('Missing resources and building ownership. Click a row to find its sector.')
+        self.map_issues_action.setEnabled(False)
         tools_menu = edit_menu.addMenu("Tool")
         group = QActionGroup(self)
         self.tool_actions = {}
@@ -381,30 +387,27 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
         self.view.cameraChanged.connect(lambda: self.view_preset.setCurrentIndex(0))
         panel_layout.addWidget(self.view_preset)
         self.hover_height = QLabel('Sector under mouse: —')
-        self.hover_height.setWordWrap(True)
         self.hover_height.setObjectName("mapHoverHeight")
+        # One line whose text never resizes the panel while the mouse moves over the map.
+        self.hover_height.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         sector_status_row = QHBoxLayout()
         sector_status_row.addWidget(self.hover_height, 1)
-        self.map_issues_toggle = QToolButton(text='Map issues', checkable=True)
-        self.map_issues_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.map_issues_toggle.setArrowType(Qt.ArrowType.RightArrow)
-        self.map_issues_toggle.setToolTip('Check missing resources and building ownership. Click a row to find its sector.')
-        sector_status_row.addWidget(self.map_issues_toggle)
         # Audio sits at the right end of the sector read-out row instead of a row of its own.
         self.audio_control = PlaybackAudioControl(panel)
         self.audio_control.setToolTip("Audio: mute and volume of music and sound previews.")
         self.audio_control.audioChanged.connect(self._on_audio_changed)
         sector_status_row.addWidget(self.audio_control)
         panel_layout.addLayout(sector_status_row)
-        self.map_issues_list = QListWidget()
+        # Map > Map Issues: a non-modal window, so a clicked row can be found on the map.
+        self.map_issues_dialog = QDialog(self)
+        self.map_issues_dialog.setWindowTitle('Map Issues')
+        self.map_issues_dialog.resize(560, 320)
+        self.map_issues_list = QListWidget(self.map_issues_dialog)
         from studio.ui.widgets import use_standard_list_style
         use_standard_list_style(self.map_issues_list)
-        self.map_issues_list.setMaximumHeight(140)
         self.map_issues_list.setWordWrap(True)
-        self.map_issues_list.hide()
-        self.map_issues_toggle.toggled.connect(self._toggle_map_issues)
         self.map_issues_list.itemClicked.connect(self._find_map_issue)
-        panel_layout.addWidget(self.map_issues_list)
+        QVBoxLayout(self.map_issues_dialog).addWidget(self.map_issues_list)
         self._on_audio_changed(self.audio_control.effective_gain(), self.audio_control.is_muted())
         panel_layout.addWidget(tabs, 1)
         self.sector_list = self._make_list(True)

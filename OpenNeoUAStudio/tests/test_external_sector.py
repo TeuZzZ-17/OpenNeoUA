@@ -55,11 +55,18 @@ end
 
 
 class FormatTests(unittest.TestCase):
+    def test_original_paths(self):
+        from studio.assets.original_copies import is_original_path
+        self.assertTrue(is_original_path("Original/ST_CITY1.base"))
+        self.assertTrue(is_original_path(r"original\Textures\Set3\CITY1.ILBM"))
+        self.assertFalse(is_original_path("Textures/Set3/Original_Grass.ILBM"))
+        self.assertFalse(is_original_path(""))
+
     def test_sec_type_values(self):
         self.assertEqual(parse_sec_type("50"), ("", 50))
-        self.assertEqual(parse_sec_type("Data/Models/Sector/A/A.sector|50"), ("Data/Models/Sector/A/A.sector", 50))
-        self.assertEqual(parse_sec_type("data/Models/Sector/A/A.sector"), ("Data/Models/Sector/A/A.sector", 0))
-        for bad in ("Models/A.sector", "Data/../A.sector", "Data/A.txt", "300"):
+        self.assertEqual(parse_sec_type("Data/Models/Sectors/A/A.sector"), ("Data/Models/Sectors/A/A.sector", 0))
+        self.assertEqual(parse_sec_type("data/Models/Sectors/A/A.sector"), ("Data/Models/Sectors/A/A.sector", 0))
+        for bad in ("Models/A.sector", "Data/../A.sector", "Data/A.txt", "300", "Data/Models/Sectors/A/A.sector|50"):
             with self.assertRaises(SectorFileError):
                 parse_sec_type(bad)
 
@@ -77,6 +84,20 @@ class FormatTests(unittest.TestCase):
             "    begin_effects\n        explosion = 49|0|0|100\n    end\n",
         )
         self.assertEqual(parse_sector_text(effects_text).model("core").explosions, ((49, 0, 0, 100),))
+
+    def test_own_transitions_round_trip_and_rejections(self):
+        text = SAMPLE.replace("    map_symbol = 3\n",
+                              "    map_symbol = 3\n    slurp = 5|SG05H.BASE\n    slurp = 0x29 | SG05V.BASE\n")
+        sector = parse_sector_text(text)
+        self.assertEqual(sector.slurps, {5: "SG05H.BASE", 41: "SG05V.BASE"})
+        self.assertEqual(parse_sector_text(format_sector(sector)).slurps, sector.slurps)
+        for bad in ("72|SG05H.BASE", "5|SG05H.3ds", "5", "x|SG05H.BASE"):
+            with self.subTest(bad), self.assertRaises(SectorFileError):
+                parse_sector_text(SAMPLE.replace("map_symbol = 3", f"map_symbol = 3\n    slurp = {bad}"))
+        from studio.formats.sector_file import parse_slurp_overrides, slurp_grounds
+        self.assertEqual(parse_slurp_overrides("slurp 5 A.bas ; x\n# slurp 6 B.bas\nslurp 72 C.bas\nlego 1 D.bas"),
+                         {5: "A.bas"})
+        self.assertEqual((slurp_grounds(5), slurp_grounds(66)), ((0, 5), (5, 0)))
 
     def test_engine_rejections(self):
         broken = {
@@ -133,7 +154,7 @@ def test_sector_visual_choices_follow_cell_states_and_exact_paths(tmp_path, monk
     from map_editor import bootstrap
     from studio.assets import catalog
 
-    folder = tmp_path / "Models" / "Sector" / "Post"
+    folder = tmp_path / "Models" / "Sectors" / "Post"
     folder.mkdir(parents=True)
     ground = folder / "ground" / "post.BASE"
     intact = tmp_path / "Models" / "Shared" / "post.BASE"
@@ -159,7 +180,7 @@ def test_sector_visual_choices_follow_cell_states_and_exact_paths(tmp_path, monk
     monkeypatch.setattr(bootstrap, "_installation", None)
     monkeypatch.setattr(catalog, "set_assets", lambda number: assets)
     building = catalog.GameObject("building", 1, tmp_path / "Buildings.cfg",
-                                  {"sec_type": "Data/Models/Sector/Post/post.sector|52"})
+                                  {"sec_type": "Data/Models/Sectors/Post/post.sector"})
 
     choices = {choice.label: choice for choice in catalog.visual_choices(building, 1)}
     assert choices["Sector slot 1 — Intact"].path == ground
@@ -180,7 +201,7 @@ class SectorEditorTests(unittest.TestCase):
         cls.data = cls.root / "Data"
         for part in ("Sets/Set3", "Scripts"):
             shutil.copytree(REAL_DATA / part, cls.data / part)
-        (cls.data / "Models" / "Sector").mkdir(parents=True)
+        (cls.data / "Models" / "Sectors").mkdir(parents=True)
         os.environ["ONUA_DATA"] = os.environ["NME_GAME_DATA"] = str(cls.data)
         from studio_mcp import sets
         sets._prepare()
@@ -199,7 +220,7 @@ class SectorEditorTests(unittest.TestCase):
         return SetDocument.open(self.data / "Sets" / "Set3")
 
     def own_sector(self, name):
-        folder = self.data / "Models" / "Sector" / name
+        folder = self.data / "Models" / "Sectors" / name
         folder.mkdir()
         for file in ("Kyt_Flak_Normal.BASE", "KYTFLKN1.sklt"):
             shutil.copy2(REAL_DATA / OWN_MODEL / file, folder / file)
@@ -208,10 +229,22 @@ class SectorEditorTests(unittest.TestCase):
 
     def test_vanilla_sector_exports_names_only(self):
         doc = self.doc()
-        target = self.data / "Models" / "Sector" / "City5"
+        target = self.data / "Models" / "Sectors" / "City5"
         path = doc.export_external_sector(5, target)
-        self.assertEqual([p.name for p in target.iterdir()], ["City5.sector"])
+        self.assertEqual(sorted(p.name for p in target.iterdir()), ["City5.sector", "Original"])
         sector = read_sector(path)
+        # Set models travel as local copies in Original/: BASE, skeletons and set textures.
+        copies = {p.relative_to(target / "Original").as_posix().casefold()
+                  for p in (target / "Original").rglob("*") if p.is_file()}
+        for model in sector.models:
+            if model.visual.casefold().endswith(".base"):
+                self.assertIn(model.visual.casefold(), copies)
+            self.assertIn(model.collision.replace("\\", "/").casefold(), copies)
+        self.assertTrue(any(name.startswith("textures/set3/") for name in copies))
+        # The archive of the same sector carries our files only.
+        from studio.exchange.onua_archive import write_sector_onua
+        names = write_sector_onua(target, self.root / "City5.onua")
+        self.assertEqual(names, ["City5.sector"])
         original = doc.sdf.sectors[5]
         self.assertEqual(len(sector.cells), len(original.subsects))
         self.assertTrue(all(not m.visual.casefold().endswith(".base") or
@@ -242,7 +275,7 @@ class SectorEditorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             doc.save()
 
-        copy = self.data / "Models" / "Sector" / "Flak_Post_Copy"
+        copy = self.data / "Models" / "Sectors" / "Flak_Post_Copy"
         doc.export_external_sector(slot, copy)
         names = {p.name.casefold() for p in copy.iterdir()}
         self.assertTrue({"flak_post_copy.sector", "kyt_flak_normal.base", "kytflkn1.sklt"} <= names)
@@ -277,7 +310,7 @@ class SectorEditorTests(unittest.TestCase):
         for zoom, size in enumerate((4, 8, 12, 24, 48)):
             image = map_zoom_image(doc, slot, 0, zoom)
             self.assertEqual((image.width(), image.height()), (size, size))
-        target = self.data / "Models" / "Sector" / "Icon_Post_Out"
+        target = self.data / "Models" / "Sectors" / "Icon_Post_Out"
         doc.export_external_sector(slot, target)
         exported = read_sector(target / "Icon_Post_Out.sector")
         self.assertEqual(len(exported.map_icon), 2)
@@ -296,8 +329,8 @@ class SectorEditorTests(unittest.TestCase):
         path = folder / "Icon_File.sector"
         sdf = sets.open_document("set3").sdf.path
         before = sdf.read_bytes()
-        result = sets.run("set3", [{"op": "sector_map_icons", "source": "Data/Models/Sector/Icon_File"}])
-        self.assertEqual(result["results"][0]["sector_file"], "Data/Models/Sector/Icon_File/Icon_File.sector")
+        result = sets.run("set3", [{"op": "sector_map_icons", "source": "Data/Models/Sectors/Icon_File"}])
+        self.assertEqual(result["results"][0]["sector_file"], "Data/Models/Sectors/Icon_File/Icon_File.sector")
         text = path.read_text(encoding="utf-8")
         self.assertEqual([line for line in text.splitlines() if "map_icon" not in line], SAMPLE.splitlines())
         sector = read_sector(path)
@@ -305,7 +338,7 @@ class SectorEditorTests(unittest.TestCase):
         self.assertTrue(all((folder / f).is_file() for f in sector.model("core").map_icon))
         self.assertEqual(sector.model("ground").map_icon, ())      # SET model: vanilla map symbol
         files = sorted(p.name for p in (folder / "Map_Icons").iterdir())
-        sets.run("set3", [{"op": "sector_map_icons", "source": "Data/Models/Sector/Icon_File/Icon_File.sector"}])
+        sets.run("set3", [{"op": "sector_map_icons", "source": "Data/Models/Sectors/Icon_File/Icon_File.sector"}])
         self.assertEqual(path.read_text(encoding="utf-8"), text)
         self.assertEqual(sorted(p.name for p in (folder / "Map_Icons").iterdir()), files)
         self.assertEqual(sdf.read_bytes(), before)
@@ -315,7 +348,7 @@ class SectorEditorTests(unittest.TestCase):
         self.own_sector("Mcp_Post")
         sdf = sets.open_document("set3").sdf.path
         before = sdf.read_bytes()
-        steps = [{"op": "import_external_sector", "source": "Data/Models/Sector/Mcp_Post", "save_as": "s"},
+        steps = [{"op": "import_external_sector", "source": "Data/Models/Sectors/Mcp_Post", "save_as": "s"},
                  {"op": "shift_state", "sector": {"named": "s"}, "cells": [0], "state": 3}]
         with self.assertRaises(core.McpToolError):        # own models still used: nothing is written
             sets.run("set3", steps)
@@ -323,15 +356,37 @@ class SectorEditorTests(unittest.TestCase):
         result = sets.run("set3", steps + [
             {"op": "export_external_sector", "sector": {"named": "s"}, "name": "Mcp_Post_V2", "archive": True},
             {"op": "wipe_sectors", "sectors": [{"named": "s"}]}])
-        self.assertEqual(result["results"][2]["sector_file"], "Data/Models/Sector/Mcp_Post_V2/Mcp_Post_V2.sector")
-        self.assertTrue((self.data / "Models" / "Sector" / "Mcp_Post_V2.onua").is_file())
+        self.assertEqual(result["results"][2]["sector_file"], "Data/Models/Sectors/Mcp_Post_V2/Mcp_Post_V2.sector")
+        self.assertTrue((self.data / "Models" / "Sectors" / "Mcp_Post_V2.onua").is_file())
         self.assertEqual(sdf.read_bytes(), before)
         sets.undo("set3")
         self.assertEqual(sdf.read_bytes(), before)
 
+    def test_export_carries_the_set_transitions_of_its_ground(self):
+        with tempfile.TemporaryDirectory(dir=core.work_dir(), prefix="test_slurp_") as staging:
+            core.export_model(core.resolve_source("set3:S05H"), staging, "TSL05H", "T05H")
+            for file in Path(staging).iterdir():
+                if file.is_file():
+                    shutil.copy2(file, self.data / "Sets" / "Set3" / "OBJECTS" / file.name)
+        override = next((self.data / "Sets" / "Set3").rglob("override.lst"))
+        kept = [line for line in override.read_text(encoding="cp1252").splitlines()
+                if not line.split() or line.split()[0].casefold() != "slurp"]
+        override.write_text("\n".join(kept + ["slurp 5 TSL05H.BASE"]) + "\n", encoding="cp1252")
+        doc = self.doc()
+        number = next(n for n, s in sorted(doc.sdf.sectors.items()) if s.ground == 0 and n)
+        other = next(n for n, s in sorted(doc.sdf.sectors.items()) if s.ground in (1, 2))
+        self.assertEqual(doc.external_sector(other)[0].slurps, {})
+        target = self.data / "Models" / "Sectors" / "Slurp_Check"
+        sector = read_sector(doc.export_external_sector(number, target))
+        self.assertEqual(sector.slurps, {5: "TSL05H.BASE"})
+        copies = {p.relative_to(target / "Original").as_posix().casefold()
+                  for p in (target / "Original").rglob("*") if p.is_file()}
+        self.assertIn("tsl05h.base", copies)
+        self.assertTrue(any(name.startswith("textures/set3/") for name in copies))
+
     def test_texture_sets_detection_and_auto_ground_export(self):
         from sector_editor.document import AUTO, sector_texture_sets
-        folder = self.data / "Models" / "Sector" / "Tex_Set_Check"
+        folder = self.data / "Models" / "Sectors" / "Tex_Set_Check"
         folder.mkdir()
         (folder / "Textures" / "Set3").mkdir(parents=True)
         (folder / "Textures" / "Set3" / "SAMPLE.ILBM").write_bytes(b"FORM")

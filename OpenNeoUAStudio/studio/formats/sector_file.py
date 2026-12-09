@@ -1,7 +1,7 @@
 """OpenNeoUA external sector files (``.sector``): one complete sector in its own folder.
 
-A building points at it with ``sec_type = Data/Models/Sector/<Name>/<Name>.sector`` (optionally
-``|<SET sector>`` as fallback). The engine reader is ``game/yw_external_sector.cpp``; this module
+A building points at it with ``sec_type = Data/Models/Sectors/<Name>/<Name>.sector``; if the file
+cannot be loaded the building gets sector 0. The engine reader is ``game/yw_external_sector.cpp``; this module
 follows the same rules so Studio never writes a file the game would reject.
 
 Layout of a file (ScriptParser syntax, ``;`` starts a comment)::
@@ -11,6 +11,7 @@ Layout of a file (ScriptParser syntax, ``;`` starts a comment)::
         ground = 0                     ; connection family 0-5
         map_symbol = 3                 ; 0-255, default 0
         map_icon = Map_Icons/sector.svg ; optional PNG/SVG map icon, 1 file or zoom 0|1
+        slurp = 5|SG05H.BASE           ; repeatable: own terrain transition, index 0-71 as in override.lst
     end
     begin_piece CORE                   ; fills a cell
         states = ok|hit|heavy|flat     ; intact|damaged|heavy|destroyed, or 1 model for all
@@ -28,8 +29,9 @@ Layout of a file (ScriptParser syntax, ``;`` starts a comment)::
         end
     end
 
-Files are searched beside the ``.sector`` first; a missing BASE/3DS uses the SET model with the same
-name and everything a local BASE needs falls back to the SET of the map being played.
+Files are searched beside the ``.sector`` first, then in its ``Original/`` folder (local copies of
+SET.BAS resources, never distributed); a missing BASE/3DS uses the SET model with the same name and
+everything a local BASE needs falls back to the SET of the map being played.
 """
 
 from __future__ import annotations
@@ -39,11 +41,12 @@ from pathlib import Path, PurePosixPath
 import re
 
 SECTOR_SUFFIX = ".sector"
-SECTORS_FOLDER = ("Models", "Sector")    # inside the game Data folder
+SECTORS_FOLDER = ("Models", "Sectors")    # inside the game Data folder
 STATE_COUNT = 4
 SECTOR_ICON_ZOOMS = 2      # map zoom 0 and 1: one icon per sector
 MODEL_ICON_ZOOMS = 3       # map zoom 2, 3 and 4: one icon per building cell
 ICON_SUFFIXES = (".png", ".svg")
+SLURP_COUNT = 72           # 6x6 ground pairs, horizontal then vertical (as in override.lst)
 
 
 class SectorFileError(ValueError):
@@ -78,6 +81,7 @@ class SectorFile:
     ground: int = 0
     map_symbol: int = 0
     map_icon: tuple[str, ...] = ()      # 1 file, or one per map zoom 0|1
+    slurps: dict[int, str] = field(default_factory=dict)  # own terrain transitions: index -> .BASE
     pieces: list[SectorPiece] = field(default_factory=list)
     models: list[SectorModel] = field(default_factory=list)
     path: Path | None = None
@@ -98,29 +102,24 @@ class SectorFile:
 # ----------------------------------------------------------------------------
 
 def parse_sec_type(raw: str) -> tuple[str, int]:
-    """Return ``(sector_file, fallback)``; ``sector_file`` is ``""`` for a vanilla number.
+    """Return ``(sector_file, number)``: a vanilla SET sector number, or a .sector file with number 0.
 
     Raises SectorFileError for values the engine ignores (it keeps the previous sector).
     """
-    file, fallback = "", 0
     words = str(raw).split()
     # Like the engine: only the first word after "=" counts.
-    for token in (words[0].split("|") if words else []):
-        if not token:
-            continue
-        try:
-            number = int(token, 0)
-        except ValueError:
-            number = None
-        if number is not None:
-            if not 0 <= number <= 255:
-                raise SectorFileError(f"Sector number {number} is outside 0-255.")
-            fallback = number
-        elif not file and token.casefold().endswith(SECTOR_SUFFIX):
-            file = normalize_data_path(token)
-        else:
-            raise SectorFileError(f"Invalid sec_type value: {raw}")
-    return file, fallback
+    token = words[0] if words else ""
+    try:
+        number = int(token, 0)
+    except ValueError:
+        number = None
+    if number is not None:
+        if not 0 <= number <= 255:
+            raise SectorFileError(f"Sector number {number} is outside 0-255.")
+        return "", number
+    if token.casefold().endswith(SECTOR_SUFFIX) and "|" not in token:
+        return normalize_data_path(token), 0
+    raise SectorFileError(f"Invalid sec_type value: {raw}")
 
 
 def sector_reference(raw: str) -> tuple[str, int]:
@@ -152,6 +151,26 @@ def resolve_data_path(data_dir: Path, value: str) -> Path:
 # ----------------------------------------------------------------------------
 # Reading
 # ----------------------------------------------------------------------------
+
+def parse_slurp_overrides(text: str) -> dict[int, str]:
+    """``slurp <index> <file>`` lines of a set's override.lst: {index: file in Objects/}."""
+    found = {}
+    for line in text.splitlines():
+        fields = line.split(";", 1)[0].split("#", 1)[0].split()
+        if len(fields) >= 3 and fields[0].casefold() == "slurp":
+            try:
+                index = int(fields[1])
+            except ValueError:
+                continue
+            if 0 <= index < SLURP_COUNT:
+                found[index] = fields[2]
+    return found
+
+
+def slurp_grounds(index: int) -> tuple[int, int]:
+    """Ground families joined by transition ``index`` (first cell, second cell)."""
+    return divmod(index % 36, 6)
+
 
 def _int(value: str, low: int, high: int, where: str) -> int:
     try:
@@ -233,6 +252,11 @@ def parse_sector_text(text: str, path: Path | None = None) -> SectorFile:
                 sector.map_symbol = _int(value, 0, 255, where)
             elif word == "map_icon":
                 sector.map_icon = _icons(value, SECTOR_ICON_ZOOMS, where)
+            elif word == "slurp":
+                parts = [part.strip() for part in value.split("|")]
+                if len(parts) != 2 or not parts[1].casefold().endswith(".base"):
+                    raise SectorFileError(f"{where}: slurp needs index|file.BASE.")
+                sector.slurps[_int(parts[0], 0, SLURP_COUNT - 1, where)] = parts[1]
             else:
                 raise SectorFileError(f"{where}: unknown keyword {key}.")
         elif scope == "piece":
@@ -331,6 +355,9 @@ def sector_issues(sector: SectorFile) -> list[str]:
         if icons and (len(icons) not in (1, zooms) or
                       any(not f.casefold().endswith(ICON_SUFFIXES) or "|" in f for f in icons)):
             issues.append(f"{owner}: map_icon needs 1 or {zooms} PNG/SVG files.")
+    for index, file in sector.slurps.items():
+        if not 0 <= index < SLURP_COUNT or not file.casefold().endswith(".base") or any(c in file for c in "|;\n"):
+            issues.append(f"slurp {index}: needs index 0-{SLURP_COUNT - 1} and a .BASE file.")
     for item in (*sector.pieces, *sector.models):
         if not re.fullmatch(r"[^\s|;=]+", item.name):
             issues.append(f"'{item.name}' is not a valid name (no spaces, '|', ';' or '=').")
@@ -346,13 +373,14 @@ def format_sector(sector: SectorFile, title: str = "") -> str:
     if issues:
         raise SectorFileError("\n".join(issues))
     lines = [f"; {title}" if title else "; OpenNeoUA external sector",
-             "; Files are searched beside this file first, then in the SET of the map.", "",
+             "; Files are searched beside this file first, then in Original/, then in the SET of the map.", "",
              "begin_sector",
              f"    cells = {'|'.join(sector.cells)}",
              f"    ground = {sector.ground}",
              f"    map_symbol = {sector.map_symbol}"]
     if sector.map_icon:
         lines.append(f"    map_icon = {'|'.join(sector.map_icon)}")
+    lines += [f"    slurp = {index}|{file}" for index, file in sorted(sector.slurps.items())]
     lines.append("end")
     for piece in sector.pieces:
         lines += ["", f"begin_piece {piece.name}", f"    states = {'|'.join(piece.states)}"]
@@ -422,12 +450,15 @@ def with_map_icons(text: str, sector_icon: tuple[str, ...] = (),
 
 
 def resolve_sector_file(folder: Path, value: str) -> Path:
-    """A file named in a .sector: Data/... as written, anything else beside the .sector."""
+    """A file named in a .sector: Data/... as written, anything else beside the .sector, then in
+    its Original/ folder (local copies of set resources)."""
     from map_editor import bootstrap
     if value.replace("\\", "/").casefold().startswith("data/"):
         return resolve_data_path(bootstrap.game_data_dir(), value)
     relative = value.replace("\\", "/")
-    return bootstrap.find_ci(Path(folder), relative) or Path(folder) / relative
+    return (bootstrap.find_ci(Path(folder), relative)
+            or bootstrap.find_ci(Path(folder), f"Original/{relative}")
+            or Path(folder) / relative)
 
 
 def unique_name(text: str, used: set[str]) -> str:

@@ -328,7 +328,7 @@ def _external_texture_files(family: AssetFamily, name: str) -> Iterable[Resolved
     """Loose-file steps of the texture order shared with the engine (IFFile::ResolveExternalTexture).
 
     1 Textures/Set<N>/ of the active set, 2 the BASE folder (then its Textures/),
-    3 any subfolder (same-set folder first, then alphabetical), 4 Models/Sector/Set<N>/Textures.
+    3 any subfolder (same-set folder first, then alphabetical), 4 Models/Sectors/Set<N>/Textures.
     """
 
     logical = normalize_logical_name(name)
@@ -366,7 +366,7 @@ def _external_texture_files(family: AssetFamily, name: str) -> Iterable[Resolved
     data = (next((p for p in Path(family.setbas_path).parents if p.name.casefold() == "data"), None)
             if family.setbas_path is not None else None)
     if data is not None and number and 1 <= number <= 7:
-        shared = find_existing_path(data, "Models", "Sector", f"Set{number}", "Textures", filename)
+        shared = find_existing_path(data, "Models", "Sectors", f"Set{number}", "Textures", filename)
         if shared is not None and shared.is_file():
             yield ResolvedFile(name, path=shared, status="found", source="loose", source_root=shared.parent,
                                resolution_rule="shared external texture for the active set")

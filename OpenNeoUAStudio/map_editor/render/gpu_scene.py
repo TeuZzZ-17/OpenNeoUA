@@ -3,14 +3,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import numpy as np
-from .sector_state import sector_type
+from .sector_state import sector_file, sector_type
 from .squad_scene import squad_members, host_members
 from .special_scene import special_cells, actor_code, key_building_sector
 
 CHUNK_SIZE = 8
 STRIDE = 16
 # Draw order of the instanced template kinds created by WorldScene._cell.
-INSTANCE_RANKS = {'sector': 0, 'key-building-sector': 1, 'building': 2, 'filler': 3}
+INSTANCE_RANKS = {'sector': 0, 'sector-file': 1, 'key-building-sector': 2, 'building': 3,
+                  'building-dec': 4, 'filler': 5}
 
 
 @dataclass
@@ -159,6 +160,7 @@ class WorldScene:
     def _cell(self, doc, terrain, col, row):
         special = self._specials.get((col, row))
         typ = special[1].typ if special else sector_type(doc, self.lib, col, row)
+        external = '' if special else sector_file(doc, self.lib, col, row)
         border = col in (0, doc.mw - 1) or row in (0, doc.mh - 1)
         # Third key item: 0 interior, 1 border with walls, 2 border ground only.
         # Plain 1 equals True, so the existing ('sector', typ, True) key keeps working.
@@ -169,9 +171,12 @@ class WorldScene:
         key = (('sector', typ, 2 if ground_border else int(border))
                if btint == (255, 255, 255, 255)
                else ('sector', typ, 2 if ground_border else int(border), btint))
+        if external:
+            key = ('sector-file', external.casefold(), *key[1:])
         template = self._templates.get(key)
         if template is None:
-            sector_mesh = self.lib.tinted_mesh(self.lib.mesh(typ), btint)
+            sector_mesh = self.lib.tinted_mesh(
+                self.lib.sector_mesh(external, typ) if external else self.lib.mesh(typ), btint)
             template = self._template(key, sector_mesh, ground_only=ground_border)
         x, _, z = terrain.cell_center(col, row)
         cell_ref = (row * doc.mw + col,) * 4
@@ -199,21 +204,23 @@ class WorldScene:
                 if dec_template is None:
                     dec_template = self._template(dec_key, dec_mesh, ground_only=border)
                 parts.append((dec_template, (x, 0, z), cell_ref, False))
-        desc = self.lib.assets.sdf.sectors.get(typ)
-        current_ground = desc.ground if desc else 0
+        current_ground = self.lib.cell_ground(typ, external)
         for vertical in (False, True):
             if (vertical and col == 0) or (not vertical and row == 0):
                 continue
             c, r = (col - 1, row) if vertical else (col, row - 1)
             other_special = self._specials.get((c, r))
-            neighbour = self.lib.assets.sdf.sectors.get(other_special[1].typ if other_special else sector_type(doc, self.lib, c, r))
-            other_ground = neighbour.ground if neighbour else 0
-            key = ('filler', other_ground, current_ground, vertical)
+            other_file = '' if other_special else sector_file(doc, self.lib, c, r)
+            other_ground = (self.lib.cell_ground(other_special[1].typ) if other_special else
+                            self.lib.cell_ground(sector_type(doc, self.lib, c, r), other_file))
+            # An external sector may bring its own transition: its file is part of the key.
+            files = (other_file or '', external or '')
+            key = ('filler', other_ground, current_ground, vertical, files)
             template = self._templates.get(key)
             if template is None:
                 # Encode POO2 height indices once, then deform arrays directly.
                 template = self._template(key, self.lib.filler_mesh(
-                    other_ground, current_ground, vertical, tuple(range(10))), filler=True)
+                    other_ground, current_ground, vertical, tuple(range(10)), files), filler=True)
             def corner(cx, rz):
                 return tuple(min(doc.mh-1, max(0, rr))*doc.mw + min(doc.mw-1, max(0, cc))
                              for rr in (rz-1, rz) for cc in (cx-1, cx))

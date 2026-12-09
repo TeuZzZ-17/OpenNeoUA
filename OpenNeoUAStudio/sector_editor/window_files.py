@@ -115,7 +115,7 @@ class _SectorFilesMixin:
         target, name = origin
         try:
             written = self.document.export_external_sector(
-                number, target, name=name, generate_icons=self._generate_icons_on_export(), overwrite=True)
+                number, target, name=name, generate_icons=True, overwrite=True)
             self._sector_write_snapshots[number] = deepcopy(self.document.sector_snapshot(number))
             self._update_overwrite_sector_action()
             self.statusBar().showMessage(f"Sector {number:03d} overwritten in {written}", 8000)
@@ -168,15 +168,11 @@ class _SectorFilesMixin:
             if chosen == archive_filter and target.suffix.casefold() != ".onua":
                 target = target.with_suffix(".onua")
             written = self.document.export_external_sector(
-                number, target, generate_icons=self._generate_icons_on_export())
+                number, target, generate_icons=True)
             self._remember_sector_origin(number, target)
             self.statusBar().showMessage(f"Exported sector {number:03d} to {written}", 8000)
         except (OSError, ValueError, RuntimeError) as exc:
             QMessageBox.warning(self, "Cannot export sector", str(exc))
-
-    def _generate_icons_on_export(self):
-        box = getattr(self, "auto_icons", None)
-        return box.isChecked() if box is not None else True
 
     def _sector_image(self, number, width):
         self.view.show_sector(self.library, number, state=self.state.currentIndex(), reset=True)

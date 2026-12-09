@@ -162,8 +162,18 @@ def test_key_sector_combines_key_floor_building_structure_and_mounted_gun():
         def mesh(self, typ):
             return S(faces=[(ground, 0, 0)] + ([(wall, 0, 0)] if typ == 78 else []))
 
+        def cell_ground(self, typ, sector_file=""):
+            desc = self.assets.sdf.sectors.get(typ)
+            return desc.ground if desc else 0
+
+        def tinted_mesh(self, mesh, tint):
+            return mesh
+
         def building_mesh(self, bid):
             return S(faces=[(wall, 0, 0)])
+
+        def building_decoration_mesh(self, building):
+            return S(faces=[])
 
         def filler_mesh(self, *args):
             return S(faces=[])

@@ -378,7 +378,10 @@ void NC_STACK_ypamissile::ApplyDirectHitToBact(NC_STACK_ypabact *bct, bool apply
     if ( !bct )
         return;
 
-    bct->_status_flg &= ~BACT_STFLAG_LAND;
+    if ( !bct->IsGroundUnit() &&
+         bct->_bact_type != BACT_TYPES_ROBO &&
+         bct->_bact_type != BACT_TYPES_GUN )
+        bct->_status_flg &= ~BACT_STFLAG_LAND;
     RememberDirectHitUnit(bct);
 
     NC_STACK_ypabact *pushRecipient = ypamissile_ResolveDirectPushRecipient(bct);

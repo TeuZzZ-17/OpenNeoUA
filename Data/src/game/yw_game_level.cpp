@@ -257,36 +257,49 @@ bool NC_STACK_ypaworld::LoadTypeMap(const std::string &mapName)
         {
             cellArea &cell = _cells(x, y);
             const uint8_t sectorId = _lvlTypeMap(cell.CellId);
-            TSectorDesc *sectp = &_secTypeArray[sectorId];
-
-            cell.type_id = sectorId;
-            cell.SectorType = sectp->SectorType;
-            cell.energy_power = 0;
-
-            const int maxBuildingX = sectp->SectorType == 1 ? 1 : 3;
-            const int maxBuildingY = sectp->SectorType == 1 ? 1 : 3;
-            for (int bldY = 0; bldY < maxBuildingY; bldY++)
+            Common::Point slot;
+            if ( !SetCellSectorType(cell, sectorId, &slot) )
             {
-                for (int bldX = 0; bldX < maxBuildingX; bldX++)
-                {
-                    TSubSectorDesc *subSector = sectp->SubSectors.At(bldX, bldY);
-                    if ( !subSector )
-                    {
-                        ypa_log_out(
-                            "LoadTypeMap: invalid SET sector descriptor: map='%s' cell=[%d,%d] sector_id=%u sector_type=%d slot=[%d,%d].\n",
-                            mapName.c_str(), x, y, (unsigned)sectorId,
-                            sectp->SectorType, bldX, bldY);
-                        CrashDiag::Breadcrumb(
-                            "LEVEL_TYPEMAP_INVALID",
-                            "map=%s cell=%d,%d sector_id=%u sector_type=%d slot=%d,%d",
-                            mapName.c_str(), x, y, (unsigned)sectorId,
-                            sectp->SectorType, bldX, bldY);
-                        return false;
-                    }
-
-                    cell.buildings_health.At(bldX, bldY) = subSector->StartHealth;
-                }
+                const int sectorType = _secTypeArray[sectorId].SectorType;
+                ypa_log_out(
+                    "LoadTypeMap: invalid SET sector descriptor: map='%s' cell=[%d,%d] sector_id=%u sector_type=%d slot=[%d,%d].\n",
+                    mapName.c_str(), x, y, (unsigned)sectorId,
+                    sectorType, slot.x, slot.y);
+                CrashDiag::Breadcrumb(
+                    "LEVEL_TYPEMAP_INVALID",
+                    "map=%s cell=%d,%d sector_id=%u sector_type=%d slot=%d,%d",
+                    mapName.c_str(), x, y, (unsigned)sectorId,
+                    sectorType, slot.x, slot.y);
+                return false;
             }
+        }
+    }
+    return true;
+}
+
+bool NC_STACK_ypaworld::SetCellSectorType(cellArea &cell, uint8_t sectorId, Common::Point *badSlot)
+{
+    TSectorDesc *sectp = &_secTypeArray[sectorId];
+
+    cell.type_id = sectorId;
+    cell.SectorType = sectp->SectorType;
+    cell.energy_power = 0;
+
+    const int maxBuildingX = sectp->SectorType == 1 ? 1 : 3;
+    const int maxBuildingY = sectp->SectorType == 1 ? 1 : 3;
+    for (int bldY = 0; bldY < maxBuildingY; bldY++)
+    {
+        for (int bldX = 0; bldX < maxBuildingX; bldX++)
+        {
+            TSubSectorDesc *subSector = sectp->SubSectors.At(bldX, bldY);
+            if ( !subSector )
+            {
+                if ( badSlot )
+                    *badSlot = Common::Point(bldX, bldY);
+                return false;
+            }
+
+            cell.buildings_health.At(bldX, bldY) = subSector->StartHealth;
         }
     }
     return true;
@@ -542,6 +555,16 @@ bool NC_STACK_ypaworld::LoadBlgMap(const std::string &mapName)
                 arg148.CellId = cell.CellId;
 
                 ypaworld_func148(&arg148);
+            }
+            else if ( blg && !cell.IsBorder() && !_buildProtos[blg].sector_file.empty() )
+            {
+                // typ_map cannot name the slot of an external sector (it changes with the set):
+                // a neutral building with a .sector file shows that sector. Vanilla keeps typ_map.
+                const uint8_t sectorId = _buildProtos[blg].SecType;
+                if ( SetCellSectorType(cell, sectorId) )
+                    _lvlTypeMap(cell.CellId) = sectorId;
+                else
+                    SetCellSectorType(cell, _lvlTypeMap(cell.CellId));
             }
         }
     }

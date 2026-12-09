@@ -18,10 +18,13 @@ from map_editor.core.building_defs import GUN_TYPES, WHITE_TINT, gun_subtype, pa
 from map_editor.core.script_catalog import script_texts
 from studio.exchange.portable import find_existing_path
 from studio.formats.script_numbers import parse_bool
+from studio.formats.sector_file import sector_reference
 
 BUILDING_MODELS = ("building", "kraftwerk", "radar", "defcenter")
-# The engine (like vanilla) holds 128 building prototypes: IDs 0-127, and 0 cannot be placed on a map.
-MAX_BUILDING_ID = 127
+# The engine holds 256 building prototypes (IDs 0-255, one blg_map byte); vanilla stops at 127.
+# 0 cannot be placed on a map.
+MAX_BUILDING_ID = 255
+VANILLA_MAX_BUILDING_ID = 127
 
 _BLOCK_HEAD = re.compile(r"^\s*(new_building|modify_building)\s+(\d+)\b", re.I)
 _BLOCK_END = re.compile(r"^\s*end\b", re.I)
@@ -123,23 +126,6 @@ def _float(raw: str, default: float = 0.0) -> float:
         return default
 
 
-def _parse_sec_type(raw: str) -> tuple[int, str]:
-    sec_type = 0
-    sector_file = ""
-    for token in raw.split("|"):
-        token = token.strip()
-        if not token:
-            continue
-        if token.casefold().endswith(".sector"):
-            sector_file = token.replace("\\", "/")
-        else:
-            try:
-                sec_type = max(0, min(255, int(token, 0)))
-            except ValueError:
-                pass
-    return sec_type, sector_file
-
-
 def _parse_tint(raw: str) -> tuple[int, int, int, int]:
     parts = [p.strip() for p in raw.split("|")]
     if len(parts) not in (3, 4):
@@ -170,7 +156,7 @@ def _apply_kv(record: BuildingRecord, key: str, value: str, gun_slot: list[int])
     elif low == "model":
         record.model = value.strip().casefold()
     elif low == "sec_type":
-        record.sec_type, record.sector_file = _parse_sec_type(value)
+        record.sector_file, record.sec_type = sector_reference(value)
     elif low == "enable":
         faction = _int(value, 0)
         if 1 <= faction <= 7 and faction not in record.enabled_factions:
@@ -374,8 +360,7 @@ def format_building_block(record: BuildingRecord) -> str:
     if record.building_description:
         lines.append(f"    building_description = {record.building_description}")
     if record.sector_file:
-        sec_val = f"{record.sector_file}|{record.sec_type}" if record.sec_type else record.sector_file
-        lines.append(f"    sec_type = {sec_val}")
+        lines.append(f"    sec_type = {record.sector_file}")
     else:
         lines.append(f"    sec_type = {record.sec_type}")
     for faction in sorted(set(record.enabled_factions)):

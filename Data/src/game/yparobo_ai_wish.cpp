@@ -228,6 +228,9 @@ void NC_STACK_yparobo::AI_doWish(update_msg *arg)
         break;
     }
 
+    if ( _roboSupportDelay > 0 )
+        _roboSupportDelay = std::max(0, _roboSupportDelay - arg->frameTime);
+
     // Support has the lowest priority: only when no other vehicle wish took the dock.
     if ( !_roboVehicleDuty && !(_roboState & ROBOSTATE_DOCKINUSE) )
         buildSupport(arg);

@@ -1941,8 +1941,8 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
                 const double frameScale = impl->world._frameTime > 0
                     ? std::max(0.25, std::min(double(impl->world._frameTime) / 18.0, 2.0))
                     : 1.0;
-                const double clearanceLimit = GroundDrive(a) && (first.actor || impl->world._frameTime > 0)
-                    ? (1.5 * frameScale) : 10.0;
+                const double clearanceLimit = (impl->world._frameTime > 0 || (GroundDrive(a) && first.actor))
+                    ? ((GroundDrive(a) ? 1.5 : 2.5) * frameScale) : 10.0;
                 const double step = std::min((clearance + tolerance) / projection,
                                              std::max(0.0, clearanceLimit - self.clearanceUsed));
                 if (step > 1e-6)

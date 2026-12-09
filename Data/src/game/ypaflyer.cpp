@@ -372,10 +372,16 @@ void NC_STACK_ypaflyer::AI_layer3(update_msg *arg)
 
         float v89 = arg136.vect.XZ().length();
 
+        // A collision shape wider than the classic radius would touch an obstacle before the
+        // centre probes see it: they look further ahead by the part of the hull sticking out,
+        // so the dodge and the climb start earlier. Units without a shape keep vanilla probes.
+        const float hullReach = HasCollisionShape() ? std::max(0.0f, GetCollisionBroadRadius() - v91) : 0.0f;
+        const float probeLength = 300.0f + hullReach;
+
         if ( v89 <= 0.0 )
-            arg136.vect = _rotation.AxisZ() * 300.0;
+            arg136.vect = _rotation.AxisZ() * probeLength;
         else
-            arg136.vect *= 300.0 / v89;
+            arg136.vect *= probeLength / v89;
 
         ypaworld_arg136 arg136_1;
 
@@ -418,7 +424,7 @@ void NC_STACK_ypaflyer::AI_layer3(update_msg *arg)
 
         if ( arg136.isect )
         {
-            if ( v89 + v91 > arg136.tVal * 300.0 )
+            if ( v89 + v91 > arg136.tVal * probeLength )
             {
                 arg88.pos1 = arg136.skel->polygons[arg136.polyID].Normal();
 
@@ -428,7 +434,7 @@ void NC_STACK_ypaflyer::AI_layer3(update_msg *arg)
 
         if ( arg136_1.isect )
         {
-            if ( v89 + v91 > arg136_1.tVal * 300.0 )
+            if ( v89 + v91 > arg136_1.tVal * probeLength )
             {
                 arg88.pos1 += arg136_1.skel->polygons[arg136_1.polyID].Normal();
 
@@ -438,7 +444,7 @@ void NC_STACK_ypaflyer::AI_layer3(update_msg *arg)
 
         if ( arg136_2.isect )
         {
-            if ( v89 + v91 > arg136_2.tVal * 300.0 )
+            if ( v89 + v91 > arg136_2.tVal * probeLength )
             {
                 arg88.pos1 += arg136_2.skel->polygons[arg136_2.polyID].Normal();
 
@@ -524,6 +530,14 @@ void NC_STACK_ypaflyer::AI_layer3(update_msg *arg)
         if ( arg136_3.vect.z > 200.0 )
             arg136_3.vect.z = 200.0;
 
+        // The terrain probe also looks ahead by the hull, to climb before roofs reach it.
+        const float flyDirXZ = _fly_dir.XZ().length();
+        if ( hullReach > 0.0f && flyDirXZ > 0.0f && _fly_dir_length > 0.0f )
+        {
+            arg136_3.vect.x += _fly_dir.x / flyDirXZ * hullReach;
+            arg136_3.vect.z += _fly_dir.z / flyDirXZ * hullReach;
+        }
+
         arg136_3.flags = 0;
 
         TraceWorldCollision(&arg136_3);
@@ -585,10 +599,14 @@ void NC_STACK_ypaflyer::AI_layer3(update_msg *arg)
 
         bool altitudeLimited = !kamikazeRamming && ApplyAiMaxAltitudeAboveGround();
 
+        const mat3x3 preTurnRot = _rotation;
         ApplyUnstuckSteering();
         ypaflyer_func70__sub0(a2a);
         // Prima del limite di quota AI: il tetto configurato resta valido anche durante lo sblocco.
         ApplyUnstuckThrust();
+        // Sweep yaw against buildings/units before Move() captures _rotation, so a long airship
+        // turning next to a wall cannot penetrate deeply and snap backwards in one frame.
+        ResolveShapeMovement(_position, preTurnRot);
         // Smooth pursuit lift is valid only on a clear route. Terrain clearance
         // and an active dodge retain the native controller's lift and direction.
         if ( kamikazeRamming && !arg136_3.isect &&

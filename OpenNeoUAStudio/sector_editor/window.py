@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QAbstractItemView,
     QGridLayout,
+    QGroupBox,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -691,26 +692,18 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
 
         icons = QWidget()
         layout = QVBoxLayout(icons)
+        icon_box = QGroupBox("Map icons")
+        box_layout = QVBoxLayout(icon_box)
         self.map_icon_preview = MapIconPreview()
-        layout.addWidget(self.map_icon_preview)
+        box_layout.addWidget(self.map_icon_preview)
         row = QHBoxLayout()
         generate = button("Generate icons", self.generate_map_icons, row)
         generate.setToolTip("Draw the map icons of this sector's own models (every zoom and damage state) "
                             "and of the sector. Set models keep their vanilla symbol.")
-        load = button("Load cell icon", self.load_cell_icons, row)
-        load.setToolTip("PNG or SVG for the models of the selected cells in this damage state: "
-                        "1 file for every zoom, or 3 files for zoom 3, 4 and 5")
-        layout.addLayout(row)
-        row = QHBoxLayout()
-        load = button("Load sector icon", self.load_sector_icon, row)
-        load.setToolTip("PNG or SVG of the whole sector: 1 file for both, or 2 files for zoom 1 and 2")
         clear = button("Clear icons", self.clear_map_icons, row)
         clear.setToolTip("Remove the icons of the selected cells' models and of the sector")
-        layout.addLayout(row)
-        self.auto_icons = QCheckBox("Generate missing icons on export")
-        self.auto_icons.setChecked(True)
-        self.auto_icons.setToolTip("File > Export Sector draws the icons that this sector's own models still lack")
-        layout.addWidget(self.auto_icons)
+        box_layout.addLayout(row)
+        layout.addWidget(icon_box)
         layout.addStretch()
         self.icons_page = scroll_page(icons)
         self.tabs.addTab(self.icons_page, "Map icons")

@@ -223,60 +223,65 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
     float v76 = 153600.0;
     NC_STACK_ypabact *selectedCommander = nullptr;
 
-    for (NC_STACK_ypabact* &node : _kidList)
+    // Support wishes (job 7) already verified supports < squads; always produce a new
+    // support unit instead of reusing or recalling an existing idle support.
+    if ( arg->job != 7 )
     {
-        //Unused flag
-        if ( node->_status == BACT_STATUS_IDLE && /*!( node->status_flg & BACT_STFLAG_AKKU ) &&*/ !( node->_status_flg & BACT_STFLAG_UNUSE ) && !( node->_status_flg & BACT_STFLAG_ESCAPE ) &&  node->_bact_type != BACT_TYPES_GUN )
+        for (NC_STACK_ypabact* &node : _kidList)
         {
-            v2++;
-
-            int v8 = _world->TestVehicle(node->_vehicleID, arg->job, arg->tgt_bact,
-                                         node->GetLiveSupportGenerator() == nullptr);
-
-            Common::Point tmp = _cellId.AbsDistance( node->_cellId );
-            if ( tmp.x < 2 && tmp.y < 2 )
-                v77 = 1;
-
-            if ( v8 > -1 && v8 >= v82 )
+            //Unused flag
+            if ( node->_status == BACT_STATUS_IDLE && /*!( node->status_flg & BACT_STFLAG_AKKU ) &&*/ !( node->_status_flg & BACT_STFLAG_UNUSE ) && !( node->_status_flg & BACT_STFLAG_ESCAPE ) &&  node->_bact_type != BACT_TYPES_GUN )
             {
+                v2++;
 
-                bact_arg81 arg81;
-                arg81.enrg_type = 1;
-                arg81.enrg_sum = 0;
-                node->GetSummary(&arg81);
+                int v8 = _world->TestVehicle(node->_vehicleID, arg->job, arg->tgt_bact,
+                                             node->GetLiveSupportGenerator() == nullptr);
 
-                int v11 = abs(arg81.enrg_sum - arg->energ);
-                int v15 = 0;
+                Common::Point tmp = _cellId.AbsDistance( node->_cellId );
+                if ( tmp.x < 2 && tmp.y < 2 )
+                    v77 = 1;
 
-                int v16;
-
-                if ( v11 )
-                    v16 = arg->energ / v11;
-                else
-                    v16 = 6;
-
-                float v78 = (node->_position.XZ() - arg->tgt_pos.XZ()).length();
-
-                if ( v16 <= 5 )
+                if ( v8 > -1 && v8 >= v82 )
                 {
-                    if ( v11 < v75 )
+
+                    bact_arg81 arg81;
+                    arg81.enrg_type = 1;
+                    arg81.enrg_sum = 0;
+                    node->GetSummary(&arg81);
+
+                    int v11 = abs(arg81.enrg_sum - arg->energ);
+                    int v15 = 0;
+
+                    int v16;
+
+                    if ( v11 )
+                        v16 = arg->energ / v11;
+                    else
+                        v16 = 6;
+
+                    float v78 = (node->_position.XZ() - arg->tgt_pos.XZ()).length();
+
+                    if ( v16 <= 5 )
+                    {
+                        if ( v11 < v75 )
+                        {
+                            v15 = 1;
+                        }
+                    }
+                    else if ( v78 < v76 )
                     {
                         v15 = 1;
                     }
-                }
-                else if ( v78 < v76 )
-                {
-                    v15 = 1;
-                }
 
-                if ( v8 > v82 || (v8 == v82 && v15) )
-                {
-                    v75 = v11;
-                    v76 = v78;
-                    selectedCommander = node;
-                    v82 = v8;
-                }
+                    if ( v8 > v82 || (v8 == v82 && v15) )
+                    {
+                        v75 = v11;
+                        v76 = v78;
+                        selectedCommander = node;
+                        v82 = v8;
+                    }
 
+                }
             }
         }
     }
@@ -872,10 +877,9 @@ void NC_STACK_yparobo::buildRobo()
 // defence effort (robo_ep_defense): 0 = this Host Station never builds supports.
 void NC_STACK_yparobo::buildSupport(update_msg *arg)
 {
-    _roboSupportDelay -= arg->frameTime;
+    (void)arg;
     if ( _roboSupportDelay > 0 || !_roboEpDefense )
         return;
-    _roboSupportDelay = _roboTimeScale * (100 - _roboEpDefense) / 100;
 
     int squads = 0;
     int supports = 0;
@@ -885,7 +889,9 @@ void NC_STACK_yparobo::buildSupport(update_msg *arg)
              (unit->_status_flg & BACT_STFLAG_DEATH1) ||
              unit->_bact_type == BACT_TYPES_GUN || unit->_bact_type == BACT_TYPES_MISSLE )
             continue;
-        if ( unit->IsActiveSupportUnit() )
+        if ( unit->IsActiveSupportUnit() ||
+             (unit->_status == BACT_STATUS_CREATE &&
+              _world->IsSupportVehicleProto(unit->GetRuntimeVehicleID())) )
             ++supports;
         else if ( unit->_pSector && unit->_pSector->owner == _owner )
             ++squads;
@@ -906,7 +912,10 @@ void NC_STACK_yparobo::buildSupport(update_msg *arg)
     loct.distance = 0;
     loct.tgt_bact = nullptr;
     loct.command_id = 0;
-    AllocForce(&loct);
+    if ( AllocForce(&loct) )
+        _roboSupportDelay = (_roboTimeScale / 6) * (100 - _roboEpDefense) / 100;
+    else
+        _roboSupportDelay = 3000;
 }
 
 void NC_STACK_yparobo::buildReconnoitre()

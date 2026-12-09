@@ -3411,6 +3411,7 @@ int main(int argc,char **argv) {
         }
         spawn._collisionScene.reset();
     }
+    std::remove("fixture.collision"); std::remove("bad.collision");
     {
         TestWorld legacy; legacy._mapSize=Common::Point(8,8); legacy._cells.Resize(legacy._mapSize);
         const vec3d origin(1200,0,-1200);

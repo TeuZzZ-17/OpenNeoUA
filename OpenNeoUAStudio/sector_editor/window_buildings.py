@@ -576,6 +576,7 @@ class _SectorBuildingsMixin:
             default_sector=sec_num,
             default_source=self._building_default_source,
             library=getattr(self, "library", None),
+            data_dir=getattr(self.building_editor, "_game_data_dir", None),
         )
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return

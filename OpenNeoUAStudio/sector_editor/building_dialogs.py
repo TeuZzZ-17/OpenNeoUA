@@ -12,13 +12,14 @@ from PySide6.QtGui import (
     QColor, QFont, QIcon, QImage, QPainter, QPixmap,
 )
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QApplication, QPushButton, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from entity_designer.script_model import GUN_FREE_SIDE_THRESHOLD, read_script_file
 from entity_designer.script_target_dialog import ScriptTargetDialog
+from map_editor import bootstrap
 from map_editor.render.sector_sprite import rasterize_sprite, sprite_input
 from studio.exchange.portable import find_existing_path
 from studio.rendering.turret_mounts import (  # noqa: F401  (re-exported for the Buildings tab)
@@ -110,6 +111,7 @@ class NewBuildingDialog(QDialog):
         default_sector: int = 0,
         default_source: str = "",
         library=None,
+        data_dir: Path | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("New Building")
@@ -118,6 +120,12 @@ class NewBuildingDialog(QDialog):
         self._default_source = default_source
         self._library = library
         self._sectors = list(sectors)
+        if data_dir is None:
+            try:
+                data_dir = bootstrap.game_data_dir()   # opened before the Buildings catalog loaded
+            except (OSError, RuntimeError):
+                data_dir = None
+        self._data_dir = Path(data_dir) if data_dir is not None else None
         self._name_touched = False
 
         layout = QVBoxLayout(self)
@@ -128,7 +136,7 @@ class NewBuildingDialog(QDialog):
         id_row = QHBoxLayout()
         self.id_spin = QSpinBox()
         self.id_spin.setRange(1, MAX_BUILDING_ID)
-        self.id_spin.setToolTip(f"new_building ID, 1-{MAX_BUILDING_ID} (engine and vanilla limit).")
+        self.id_spin.setToolTip(f"new_building ID, 1-{MAX_BUILDING_ID}; vanilla stops at 127.")
         self.id_spin.setValue(suggested or MAX_BUILDING_ID)
         self.use_free_btn = QPushButton()
         self.use_free_btn.setToolTip("Apply the suggested free building slot ID")
@@ -159,18 +167,30 @@ class NewBuildingDialog(QDialog):
             self.sector_combo.setCurrentIndex(idx)
         form.addRow("SET Sector", self.sector_combo)
 
+        ext_row = QHBoxLayout()
+        self.sector_file_edit = QLineEdit()
+        self.sector_file_edit.setPlaceholderText("Data/Models/Sectors/.../*.sector")
+        self.sector_file_edit.setToolTip("Optional external sector; it replaces the SET sector (sector 0 if it cannot load).")
+        ext_row.addWidget(self.sector_file_edit, 1)
+        self.browse_sector_btn = QPushButton("Browse")
+        self.browse_sector_btn.setToolTip("Choose an external .sector file")
+        self.browse_sector_btn.clicked.connect(self._browse_sector_file)
+        ext_row.addWidget(self.browse_sector_btn)
+        form.addRow("External", ext_row)
+
         src_label = QLabel(default_source or "(Default Buildings script)")
         form.addRow("Script File", src_label)
         layout.addLayout(form)
 
         self._ratio = max(1.0, self.devicePixelRatioF())
-        self._sector_thumbs: dict[int, QImage | None] = {}
+        self._sector_thumbs: dict[tuple[str, int], QImage | None] = {}
         self.sector_preview = QLabel()
         self.sector_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.sector_preview.setFixedSize(self.SECTOR_PREVIEW, self.SECTOR_PREVIEW)
         self.sector_preview.setVisible(library is not None)
         layout.addWidget(self.sector_preview, 0, Qt.AlignmentFlag.AlignHCenter)
         self.sector_combo.currentIndexChanged.connect(self._update_sector_preview)
+        self.sector_file_edit.textChanged.connect(self._on_sector_file_changed)
         self._update_sector_preview()
 
         buttons = QDialogButtonBox(
@@ -187,21 +207,36 @@ class NewBuildingDialog(QDialog):
             self.id_spin.lineEdit().textChanged.connect(self._on_id_text_changed)
         self._validate_id()
 
+    def _sector_file(self) -> str:
+        return sector_file_text(self.sector_file_edit.text(), self._data_dir)
+
+    def _on_sector_file_changed(self, _text: str) -> None:
+        # sec_type is either a SET sector or an external file, never both.
+        self.sector_combo.setEnabled(not self._sector_file())
+        self._update_sector_preview()
+
+    def _browse_sector_file(self) -> None:
+        start = str(self._data_dir / "Models" / "Sectors") if self._data_dir else ""
+        chosen, _ = QFileDialog.getOpenFileName(self, "Choose external .sector file", start, "Sector files (*.sector)")
+        if chosen:
+            self.sector_file_edit.setText(sector_file_reference(chosen, self._data_dir))
+
     def _update_sector_preview(self, *_args) -> None:
         if self._library is None:
             return
         sec = self.sector_combo.currentData()
-        if sec is None:
+        external = self._sector_file()
+        if sec is None and not external:
             self.sector_preview.setPixmap(QPixmap())
             return
-        sec = int(sec)
-        if sec not in self._sector_thumbs:
-            self._sector_thumbs[sec] = render_sector_thumbnail(
-                self._library, sec, round(self.SECTOR_PREVIEW * self._ratio))
-        image = self._sector_thumbs[sec]
+        key = (external, 0 if external or sec is None else int(sec))
+        if key not in self._sector_thumbs:
+            self._sector_thumbs[key] = render_sector_thumbnail(
+                self._library, key[1], round(self.SECTOR_PREVIEW * self._ratio), external)
+        image = self._sector_thumbs[key]
         if image is None:
             self.sector_preview.setPixmap(QPixmap())
-            self.sector_preview.setText(f"No preview for sector {sec}")
+            self.sector_preview.setText(f"No preview for {Path(external).name if external else f'sector {key[1]}'}")
             return
         pixmap = QPixmap.fromImage(image)
         pixmap.setDevicePixelRatio(self._ratio)
@@ -274,13 +309,15 @@ class NewBuildingDialog(QDialog):
     def build_record(self) -> BuildingRecord:
         bid = self.id_spin.value()
         sec = self.sector_combo.currentData()
+        external = self._sector_file()
         raw_name = self.name_edit.text().strip().replace(" ", "_") or f"New_Building_{bid}"
         return BuildingRecord(
             id=bid,
             source=self._default_source,
             name=raw_name,
             model=self.model_combo.currentText() or "building",
-            sec_type=int(sec) if sec is not None else 0,
+            sec_type=0 if external or sec is None else int(sec),
+            sector_file=external,
             energy=50000,
         )
 
@@ -404,12 +441,42 @@ class OverwriteBuildingDialog(ScriptTargetDialog):
 # Add Flak browser with 3D thumbnails, sorting and subtype icons
 # ---------------------------------------------------------------------------
 
-def render_sector_thumbnail(library, sector: int, pixels: int = 128) -> QImage | None:
-    """Isometric software render of SET sector ``sector`` fitted to ``pixels`` x ``pixels``."""
+def sector_file_reference(path: str | Path, data_dir: Path | None = None) -> str:
+    """``sec_type`` text for a chosen .sector file: the ``Data/...`` form the engine reads.
+
+    Relative to the game data folder (the installed one when ``data_dir`` is not known yet),
+    else from the last ``Data`` folder of the path; only a path with neither stays as it is.
+    """
+    path = Path(path)
+    if data_dir is None:
+        try:
+            data_dir = bootstrap.game_data_dir()
+        except (OSError, RuntimeError):
+            data_dir = None
+    if data_dir is not None:
+        try:
+            return "Data/" + path.resolve().relative_to(Path(data_dir).resolve()).as_posix()
+        except (OSError, ValueError):
+            pass
+    parts = path.parts
+    data = [i for i, part in enumerate(parts) if part.casefold() == "data"]
+    if data and data[-1] + 1 < len(parts):
+        return "/".join(("Data", *parts[data[-1] + 1:]))
+    return path.as_posix()
+
+
+def sector_file_text(text: str, data_dir: Path | None = None) -> str:
+    """The External field as saved: ``Data/...`` stays, a full path becomes ``Data/...``."""
+    text = text.strip().replace("\\", "/")
+    return sector_file_reference(text, data_dir) if text and Path(text).is_absolute() else text
+
+
+def render_sector_thumbnail(library, sector: int, pixels: int = 128, sector_file: str = "") -> QImage | None:
+    """Isometric software render of SET sector ``sector`` (or external ``sector_file``) fitted to ``pixels``."""
     if library is None:
         return None
     try:
-        return _render_mesh_thumbnail(library, library.sector_mesh("", int(sector)), pixels)
+        return _render_mesh_thumbnail(library, library.sector_mesh(sector_file, int(sector)), pixels)
     except (OSError, ValueError, RuntimeError, IndexError, KeyError):
         return None
 

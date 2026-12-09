@@ -51,11 +51,14 @@ from .building_dialogs import (
     normalize_gun_subtype,
     render_type_icon_pixmap,
     scan_game_sounds,
+    sector_file_reference,
+    sector_file_text,
     sector_label,
 )
 from .building_store import (
     BUILDING_MODELS,
     MAX_BUILDING_ID,
+    VANILLA_MAX_BUILDING_ID,
     BuildingGun,
     BuildingRecord,
     VehicleInfo,
@@ -264,10 +267,12 @@ class BuildingBrowserWidget(QWidget):
                 if cls_filter != "All classes" and rec.model.casefold() != cls_filter:
                     continue
                 if query:
-                    hay = f"{bid} {rec.display_name} {rec.model} {rec.source}".casefold()
+                    hay = f"{bid} {rec.display_name} {rec.model} {rec.source} {rec.sector_file}".casefold()
                     if query not in hay:
                         continue
                 label = f"{bid}: {rec.display_name}"
+                if rec.sector_file:
+                    label += "\n" + rec.sector_file   # an external sector shows its path under the name
                 item = QListWidgetItem(label)
                 item.setData(Qt.ItemDataRole.UserRole, bid)
                 item.setToolTip(
@@ -479,8 +484,9 @@ class BuildingEditorWidget(QWidget):
 
         ext_row = QHBoxLayout()
         self.sector_file_edit = QLineEdit()
-        self.sector_file_edit.setPlaceholderText("Data/Models/Sector/.../*.sector")
-        self.sector_file_edit.setToolTip("Optional external sector; it replaces the SET sector when it loads.")
+        self.sector_file_edit.setPlaceholderText("Data/Models/Sectors/.../*.sector")
+        self.sector_file_edit.setToolTip("Optional external sector; it replaces the SET sector (sector 0 if it cannot load).")
+        self.sector_file_edit.textChanged.connect(self._on_sector_file_changed)
         self.sector_file_edit.textChanged.connect(self._emit_changed)
         ext_row.addWidget(self.sector_file_edit, 1)
         self.browse_sector_btn = QPushButton("Browse")
@@ -502,8 +508,14 @@ class BuildingEditorWidget(QWidget):
         self.use_free_btn.setToolTip("Apply the suggested free building slot ID")
         self.use_free_btn.clicked.connect(self._apply_suggested_id)
         self.use_free_btn.hide()
-        id_row.addWidget(self.id_spin, 1)
+        # Narrow box (up to 4 digits): the rest of the row shows the script file the slots come from.
+        self.id_spin.setFixedWidth(self.id_spin.fontMetrics().horizontalAdvance("0000") + 48)
+        self.id_source_label = QLabel()
+        self.id_source_label.setWordWrap(True)
+        self.id_source_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        id_row.addWidget(self.id_spin)
         id_row.addWidget(self.use_free_btn)
+        id_row.addWidget(self.id_source_label, 1)
         id_form.addRow("Building ID", id_row)
 
         self.id_status_label = QLabel()
@@ -851,8 +863,9 @@ class BuildingEditorWidget(QWidget):
             ((*self.flak_dir,), "sbact_dir: direction the turret faces at rest.", vanilla),
             ((self.sec_type_combo,), "sec_type: the SET sector of the building. Click to open the 3D sector preview.", vanilla),
             ((self.sector_file_edit, self.browse_sector_btn),
-             "External .sector, saved as sec_type = file|SET sector. Vanilla cannot read it: the SET sector stays as fallback.", new),
-            ((self.id_spin,), f"new_building ID, 0-{MAX_BUILDING_ID} like vanilla; 0 cannot be placed on a map.", vanilla),
+             "External .sector, saved as sec_type = file; it replaces the SET sector. Vanilla cannot read it.", new),
+            ((self.id_spin,), f"new_building ID, 0-{MAX_BUILDING_ID}; 0 cannot be placed on a map.",
+             f"{extended}: vanilla stops at {VANILLA_MAX_BUILDING_ID}."),
             ((self.name_edit,), "name: underscores show as spaces.", vanilla),
             ((self.model_combo,), "model: building, kraftwerk (power station), radar or defcenter.", vanilla),
             ((self.type_icon_edit, self.type_icon_browse_btn),
@@ -913,10 +926,22 @@ class BuildingEditorWidget(QWidget):
 
     def set_used_records(self, records: dict[int, BuildingRecord]) -> None:
         self._used_records = dict(records)
+        self._refresh_id_source()
         self._validate_id()
 
     def set_scripts_dir(self, path: Path | None) -> None:
         self._scripts_dir = Path(path) if path is not None else None
+        self._refresh_id_source()
+
+    def _refresh_id_source(self) -> None:
+        """Show, from Data, the script file(s) the used building slots are read from."""
+        sources = sorted({rec.source.replace("\\", "/") for rec in self._used_records.values() if rec.source},
+                         key=str.casefold)
+        scripts_dir = self._scripts_dir
+        base = Path(scripts_dir.parent.name, scripts_dir.name) if scripts_dir else Path("Data", "Scripts")
+        self.id_source_label.setText("\n".join((base / Path(src)).as_posix() for src in sources))
+        self.id_source_label.setToolTip(
+            "\n".join(str(scripts_dir / Path(src)) for src in sources) if scripts_dir else "")
 
     def sync_audio_control(self, gain: float, muted: bool) -> None:
         self._sound_previewer.sync_audio_control(gain, muted)
@@ -1039,8 +1064,8 @@ class BuildingEditorWidget(QWidget):
         rec.name = self._record.name if text == self._record.display_name else text.replace(" ", "_")
         rec.model = self.model_combo.currentText().strip() or "building"
         sec_data = self.sec_type_combo.currentData()
-        rec.sec_type = int(sec_data) if sec_data is not None else 0
-        rec.sector_file = self.sector_file_edit.text().strip().replace("\\", "/")
+        rec.sector_file = sector_file_text(self.sector_file_edit.text(), self._game_data_dir)
+        rec.sec_type = 0 if rec.sector_file or sec_data is None else int(sec_data)
         rec.type_icon = self.type_icon_edit.text().strip()
         rec.production_cost = self.prod_cost_spin.value()
         bt = self.build_time_spin.value()
@@ -1463,18 +1488,11 @@ class BuildingEditorWidget(QWidget):
             self.set_sec_type(dlg.chosen_sector())
 
     def _browse_sector_file(self) -> None:
-        start = str(self._game_data_dir / "Models" / "Sector") if self._game_data_dir else ""
+        start = str(self._game_data_dir / "Models" / "Sectors") if self._game_data_dir else ""
         chosen, _ = QFileDialog.getOpenFileName(self, "Choose external .sector file", start, "Sector files (*.sector)")
         if not chosen:
             return
-        path = Path(chosen)
-        rel_text = path.as_posix()
-        if self._game_data_dir is not None:
-            try:
-                rel = path.relative_to(self._game_data_dir)
-                rel_text = "Data/" + rel.as_posix()
-            except ValueError:
-                pass
+        rel_text = sector_file_reference(chosen, self._game_data_dir)
         if self._sector_library is not None and self._record is not None:
             cur = self.sec_type_combo.currentData()
             sec_num = int(cur) if cur is not None else 0
@@ -1498,6 +1516,10 @@ class BuildingEditorWidget(QWidget):
             if dlg.exec() != QDialog.DialogCode.Accepted:
                 return
         self.sector_file_edit.setText(rel_text)
+
+    def _on_sector_file_changed(self, text: str) -> None:
+        # sec_type is either a SET sector or an external file, never both.
+        self.sec_type_combo.setEnabled(not text.strip())
 
     def _on_type_icon_text_changed(self, _text: str) -> None:
         self._refresh_type_icon_preview()
@@ -1570,7 +1592,9 @@ class BuildingEditorWidget(QWidget):
                 "QSpinBox { border: 1.5px solid #5ec473; background-color: rgba(94, 196, 115, 0.16); color: #b8f2c2; }"
             )
             self.id_status_label.setStyleSheet("color: #7cd68b; font-weight: bold;")
-            self.id_status_label.setText(f"Slot {bid} is available.")
+            self.id_status_label.setText(
+                f"Slot {bid} is available." if bid <= VANILLA_MAX_BUILDING_ID else
+                f"Slot {bid} is available (OpenNeoUA only: vanilla stops at {VANILLA_MAX_BUILDING_ID}).")
             self.id_status_label.show()
             self.use_free_btn.hide()
 
