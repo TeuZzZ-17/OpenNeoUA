@@ -984,7 +984,7 @@ Cluster Weapons split into child Weapons after a timer or on impact. Child count
 - 🔵🟢 `sec_type = 20` — Building sector: a map-set sector number 0-255 (vanilla) or a `Data/....sector` file (`sec_type = Data/Models/Sectors/Sulg_Power/Sulg_Power.sector`), never both. A file that cannot be loaded gives sector 0. See [External sector files (.sector)](#external-sector-files-sector). Invalid = previous sector kept.
 - 🔵🟢 `type_icon = P` — Icon glyph key of the Building, mapped through TYPE_NS.FON into the H_FINDER graphic. Same syntax as the Vehicle `type_icon`.
 - 🟢 `production_cost = 1400` — Displayed Genesis price for this building. Overrides the vanilla Energy-derived price without changing hit points. 0 or absent = vanilla behavior (Energy / 100).
-- 🟢 `upgrade_cost = 400` — Plasma cost of Workshop upgrade level 1 for this building; level n costs n times this value. 0 = free. Absent, negative or invalid = 25 x the base Score squared.
+- 🟢 `upgrade_cost = 400` — Plasma cost of Workshop upgrade level 1 for this building; level n costs n times this value. 0 = free. Absent, negative or invalid = 25 x the base Score squared. A building upgrades Production Cost and Max Placements; its guns are upgraded as vehicles, with their own cost.
 - 🟢 `max_placements = 2` — How many times the player can place this building in one mission; destroyed buildings still count and the count is kept in mission saves. With Plasma enabled, the Workshop adds 1 per level (up to 5). Absent, 0 or invalid = no limit. Player only, not in network games.
 - 🟢 `building_time = 4.4` — Construction time in seconds (0-100) for the building to emerge from the terrain and become operational. Same rules as for Vehicles; buildings have no Genesis pitch.
 - 🟢 `snd_genesis_sample = sounds/lowapp.wav` — Construction sound of this building, emitted at its position and looped from placement until completion. Overrides the Host Station `snd_build` only when a `snd_genesis_*` key is authored; 0 disables it; without Genesis keys the legacy sound is kept. Independent of `game.building_visual_genesis`.
@@ -1488,7 +1488,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 
 ### Plasma
 
-- 🟢 `game.plasma_currency_enable = yes` — Enables the global Plasma reserve in single-player. Absent or no = disabled and vanilla behavior.
+- 🟢 `game.plasma_currency_enable = yes` — Enables the global Plasma reserve in single-player and the Workshop: Owned and Upgrade tabs, purchase of rare units and Host Stations, and Plasma upgrades (+5% per level) of the player's units, Host Stations, guns and buildings, applied when they are created. Always off in network games. Absent or no = disabled and vanilla behavior.
 - 🟢 `game.plasma_currency_gain = 0.1%` — Plasma added to the global reserve when collected. With %, grants a fraction of the collected Plasma; without %, adds a fixed amount.
 - 🟢 `game.ai_plasma_recovery = no` — Allows friendly AI units in single-player to recover energy by collecting death plasma, independent of `game.plasma_currency_enable`. Absent or no = vanilla behavior (only the player-controlled unit heals from plasma).
 - 🟢 `game.plasma_death_duration_mult = 10` — Multiplies how long Plasma dropped by dead units remains in single-player. 1.0/absent/0/negative/invalid = vanilla duration. Netgame always uses vanilla behavior.
