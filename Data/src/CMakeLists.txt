@@ -156,6 +156,7 @@ set(SOURCES
     game/yw_database.cpp
     game/model_preview.cpp
     game/database_session.cpp
+    game/workshop_rules.cpp
     world/database_catalog.cpp
     game/yw_options.cpp
     game/yw_input_config.cpp
