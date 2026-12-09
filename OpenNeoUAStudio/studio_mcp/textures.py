@@ -108,7 +108,7 @@ def ilbm_bytes(pixels: bytes, width: int, height: int, palette, name: str = "tex
                       pixels=pixels)
     with tempfile.TemporaryDirectory(prefix="onua-texture-") as folder:
         stage = Path(folder) / "texture.ilbm"
-        write_image_as_ilbm(image, stage, palette_override=list(palette))
+        write_image_as_ilbm(image, stage, palette_override=list(palette), embed_palette=False)
         data = stage.read_bytes()
     parse_ilbm_bytes(data, name)
     return data

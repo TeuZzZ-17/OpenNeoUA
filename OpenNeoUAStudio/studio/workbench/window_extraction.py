@@ -745,7 +745,9 @@ class _ExtractionMixin(_SnapshotMixin, _DependenciesMixin):
                 if out.resolve() == template.resolve():
                     raise TextureConvertError(
                         "output must not overwrite the template ILBM")
-                result = convert_png_to_ilbm(png, template, out)
+                result = convert_png_to_ilbm(
+                    png, template, out,
+                    palette=getattr(getattr(self, "_family", None), "external_palette", None))
             except (TextureConvertError, OSError) as exc:
                 failed += 1
                 self._log(f"png-to-ilbm FAILED: {png}: {exc}")

@@ -89,7 +89,7 @@ def import_textures(set_folder, archive, files):
             else:
                 original = decode_texture(archive, resource)
                 image = _indexed_image(source, original.width, original.height, palette)
-                write_image_as_ilbm(image, target, source=source)
+                write_image_as_ilbm(image, target, palette_override=palette, source=source, embed_palette=False)
             written.append(target)
         except (OSError, ValueError, TextureConvertError) as exc:
             skipped.append(f"{source.name}: {exc}")

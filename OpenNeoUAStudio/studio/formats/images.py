@@ -646,6 +646,138 @@ def palette_to_cmap(palette: Palette) -> bytes:
     return bytes(cmap)
 
 
+# -- Palette policy ------------------------------------------------------------------
+#
+# Vanilla textures carry no palette: they are drawn with the palette of the set that is
+# loaded.  Textures made for OpenNeoUA follow the same rule, so they never embed a copy of
+# the game palette: they are written as indices of the target set palette, and the engine
+# reads the colours from the set it runs in.  Two things can break that:
+#   * an imported picture or ILBM that was made for another palette: it is remapped here;
+#   * a set whose palette differs from the one the indices were made for: the audit below
+#     lists the indices whose colour changes.
+
+ALPHA_FLOOR = 8   # the engine makes colours whose brightest channel is <= 8 fully transparent
+
+
+def _brightest(colour) -> int:
+    return max(colour[0], colour[1], colour[2])
+
+
+def _is_see_through(colour) -> bool:
+    """Colours the engine draws as holes: the (255, 255, 0) key and the near-black ones."""
+    return tuple(colour[:3]) == (255, 255, 0) or _brightest(colour) <= ALPHA_FLOOR
+
+
+def remap_indices_to_palette(pixels: bytes, source: Palette, target: Palette,
+                             *, keep_index0: bool = True) -> tuple[bytes, int]:
+    """Re-express ``pixels`` (indices of ``source``) as indices of ``target``.
+
+    Equal colours keep their index.  Every other used index gets the closest target colour
+    (hue, saturation and brightness) with the same see-through class, so a transparent
+    background never becomes an opaque colour and the other way round.  Returns the new
+    pixels and the worst colour error (0-441) of the remapped indices."""
+
+    import colorsys
+
+    table = bytearray(range(256))
+    worst = 0.0
+    candidates = [j for j in range(min(len(target), 256)) if not (keep_index0 and j == 0)]
+    used = sorted(set(pixels))
+    occupied = {i for i in used if i < len(source) and i < len(target)
+                and all(abs(source[i][k] - target[i][k]) <= 3 for k in range(3))
+                and _is_see_through(source[i]) == _is_see_through(target[i])}
+    # brightest first, so the lighter shades get the first pick and the relief keeps its order
+    for index in sorted(used, key=lambda i: -_brightest(source[i]) if i < len(source) else 0):
+        if index >= len(source):
+            continue
+        colour = source[index]
+        if index < len(target) and all(abs(colour[k] - target[index][k]) <= 3 for k in range(3)) \
+                and _is_see_through(colour) == _is_see_through(target[index]):
+            continue
+        if index == 0 and keep_index0:
+            continue
+        hue, sat, val = colorsys.rgb_to_hsv(*(c / 255 for c in colour))
+        best, best_cost = index, None
+        pool = [j for j in candidates if _is_see_through(colour) == _is_see_through(target[j])]
+        if sat > 0.4 and val > 0.2:
+            # A saturated colour stays in the hue family of the palette's most saturated match
+            # (a green never turns into a brown or a grey), keeping the lighter and darker
+            # shades of that family so the texture keeps its relief.
+            def hsv_of(j):
+                return colorsys.rgb_to_hsv(*(c / 255 for c in target[j]))
+
+            vivid = [j for j in pool if hsv_of(j)[1] >= 0.7 * sat and hsv_of(j)[2] > 0.2]
+            lead = []
+            if vivid:
+                nearest = min(vivid, key=lambda j: sum((colour[k] - target[j][k]) ** 2 for k in range(3)))
+                lead = [hsv_of(nearest)[0]]
+            family = [j for j in pool
+                      if hsv_of(j)[1] >= 0.3 and hsv_of(j)[2] > 0.2
+                      and any(min(abs(hsv_of(j)[0] - h), 1 - abs(hsv_of(j)[0] - h)) < 0.06 for h in lead)]
+            pool = family or pool
+        pool = [j for j in pool if j not in occupied] or pool   # two shades stay two shades
+        for j in pool:
+            other = target[j]
+            cost = sum((colour[k] - other[k]) ** 2 for k in range(3))
+            cost += 2 * (_brightest(colour) - _brightest(other)) ** 2
+            if sat > 0.4 and val > 0.2:
+                o_hue, o_sat, _o_val = colorsys.rgb_to_hsv(*(c / 255 for c in other))
+                dh = min(abs(o_hue - hue), 1 - abs(o_hue - hue))
+                cost += (dh * 2 * 255 * 1.5) ** 2 + (max(0.0, sat - o_sat) * 128) ** 2
+            if best_cost is None or cost < best_cost:
+                best, best_cost = j, cost
+        table[index] = best
+        occupied.add(best)
+        worst = max(worst, sum((colour[k] - target[best][k]) ** 2 for k in range(3)) ** 0.5)
+    return bytes(pixels).translate(bytes(table)), int(round(worst))
+
+
+def palette_stability_report(pixels: bytes, palettes: dict[str, Palette]) -> list[str]:
+    """Indices a texture uses whose colour (or see-through class) is not the same in every
+    given palette.  An empty list means the texture looks the same in all of them."""
+
+    if len(palettes) < 2:
+        return []
+    names = list(palettes)
+    base_name = names[0]
+    base = palettes[base_name]
+    notes = []
+    for other_name in names[1:]:
+        other = palettes[other_name]
+        bad = [i for i in sorted(set(pixels))
+               if i < len(base) and i < len(other)
+               and (any(abs(base[i][k] - other[i][k]) > 3 for k in range(3))
+                    or _is_see_through(base[i]) != _is_see_through(other[i]))]
+        if bad:
+            see = [i for i in bad if _is_see_through(base[i]) != _is_see_through(other[i])]
+            notes.append(
+                f"{other_name} differs from {base_name} at {len(bad)} used indices "
+                f"({', '.join(map(str, bad[:8]))}{'...' if len(bad) > 8 else ''})"
+                + (f"; {len(see)} change between opaque and transparent" if see else ""))
+    return notes
+
+
+def set_palettes_under(root: str | Path) -> dict[str, Palette]:
+    """Every set palette below ``root`` (``<set>/Palette/STANDARD.PAL``, any case), by set name.
+    New sets are found without any list to maintain."""
+
+    palettes: dict[str, Palette] = {}
+    root = Path(root)
+    if not root.is_dir():
+        return palettes
+    for folder in sorted(root.iterdir(), key=lambda item: item.name.casefold()):
+        if not folder.is_dir():
+            continue
+        for child in folder.iterdir():
+            if child.is_dir() and child.name.casefold() == "palette":
+                for pal in child.iterdir():
+                    if pal.is_file() and pal.name.casefold() == "standard.pal":
+                        palette = parse_pal_file(pal)
+                        if palette:
+                            palettes[folder.name] = palette
+    return palettes
+
+
 def resolve_palette(pal_path: str | Path | None = None,
                     palette_ilbm_path: str | Path | None = None
                     ) -> tuple[Palette, str] | tuple[None, str]:
@@ -832,8 +964,12 @@ def compress_body_byterun1(raw_body: bytes, width: int, height: int,
 # -- VBMP -> standalone ILBM -----------------------------------------------------
 
 
-def encode_ilbm(image: IlbmImage, palette: Palette, name: str = "") -> bytes:
-    """Standalone FORM ILBM bytes (8 planes, uncompressed), verified by the shared parser."""
+def encode_ilbm(image: IlbmImage, palette: Palette, name: str = "",
+                embed_palette: bool = True) -> bytes:
+    """Standalone FORM ILBM bytes (8 planes, uncompressed), verified by the shared parser.
+
+    ``embed_palette=False`` writes the indices only, like a vanilla texture: the colours then
+    come from the set palette the engine has loaded."""
 
     bmhd = struct.pack(
         ">HHhhBBBBHBBHH",
@@ -848,7 +984,7 @@ def encode_ilbm(image: IlbmImage, palette: Palette, name: str = "") -> bytes:
     )
     body = pack_ilbm_body(image.pixels, image.width, image.height, 8)
     payload = (b"ILBM" + iff_chunk(b"BMHD", bmhd)
-               + iff_chunk(b"CMAP", palette_to_cmap(palette))
+               + (iff_chunk(b"CMAP", palette_to_cmap(palette)) if embed_palette else b"")
                + iff_chunk(b"BODY", body))
     out_bytes = iff_chunk(b"FORM", payload)
 
@@ -865,12 +1001,17 @@ def encode_ilbm(image: IlbmImage, palette: Palette, name: str = "") -> bytes:
 def write_image_as_ilbm(image: IlbmImage, out_path: str | Path,
                         palette_override: Palette | None = None,
                         source: str | Path | None = None,
-                        warning: str = "") -> ConvertResult:
+                        warning: str = "",
+                        embed_palette: bool = True) -> ConvertResult:
     """Write a decoded VBMP/ILBM image as a standalone FORM ILBM.
 
-    This is the in-memory path used by the SET.BAS browser.  It avoids the
-    pointless detour of first dumping an embedded ``FORM VBMP`` to disk only
-    to read it again.  The output is always verified by the shared parser.
+    ``embed_palette=True`` (default) keeps the colours inside the file: right for copies of
+    original textures and for pictures that have their own colours.  ``embed_palette=False``
+    is for textures made for the game: the file holds indices of the set palette
+    ``palette_override`` only, like a vanilla texture.  If the image was made for another
+    palette it is remapped first (transparency preserved); without a set palette to target,
+    the colours stay in the file, so a texture can never lose them.
+    The output is always verified by the shared parser.
     """
 
     out_path = Path(out_path)
@@ -882,8 +1023,26 @@ def write_image_as_ilbm(image: IlbmImage, out_path: str | Path,
         palette = cmap_to_palette(BUILTIN_FALLBACK_CMAP)
         warning = warning or (
             f"no palette source; used {BUILTIN_PALETTE_SOURCE}")
+        embed_palette = True    # indices of a generated palette mean nothing to a set palette
 
-    out_bytes = encode_ilbm(image, palette, str(out_path))
+    if not embed_palette:
+        if palette_override is None:
+            embed_palette = True
+            warning = (warning + "; " if warning else "") + \
+                "no set palette to target: the texture keeps its own colours"
+        elif image.palette is not None and any(
+                i < len(image.palette) and i < len(palette_override)
+                and (any(abs(image.palette[i][k] - palette_override[i][k]) > 3 for k in range(3))
+                     or _is_see_through(image.palette[i]) != _is_see_through(palette_override[i]))
+                for i in set(image.pixels)):
+            pixels, worst = remap_indices_to_palette(image.pixels, image.palette, palette_override)
+            image = IlbmImage(
+                source_name=image.source_name, kind=image.kind, width=image.width,
+                height=image.height, palette=palette_override, pixels=pixels)
+            warning = (warning + "; " if warning else "") + \
+                f"remapped to the set palette (worst colour error {worst}/441)"
+
+    out_bytes = encode_ilbm(image, palette, str(out_path), embed_palette=embed_palette)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     backup_existing_file(out_path)
     out_path.write_bytes(out_bytes)
@@ -1008,7 +1167,8 @@ def convert_png_to_new_ilbm(png_path: str | Path,
 
 
 def convert_png_to_ilbm(png_path: str | Path, template_path: str | Path,
-                        out_path: str | Path) -> ConvertResult:
+                        out_path: str | Path,
+                        palette: Palette | None = None) -> ConvertResult:
     """Rebuild an ILBM from an edited PNG, using a template ILBM.
 
     The template provides BMHD, CMAP and every non-BODY chunk verbatim;
@@ -1022,9 +1182,12 @@ def convert_png_to_ilbm(png_path: str | Path, template_path: str | Path,
     _require_separate_output(out_path, png_path, template_path)
 
     template = parse_ilbm_file(template_path)
-    if template.palette is None:
+    # A template without CMAP is a vanilla-style texture: its colours are the set palette.
+    template_colours = template.palette or palette
+    if template_colours is None:
         raise TextureConvertError(
-            f"template {template_path.name} has no CMAP palette")
+            f"template {template_path.name} has no CMAP palette; pass the set palette "
+            "(Palette/STANDARD.PAL)")
     tree = read_iff_file(template_path)
     root = tree.roots[0] if tree.roots else None
     if root is None or root.tag != "FORM" or root.form_type != "ILBM":
@@ -1045,7 +1208,7 @@ def convert_png_to_ilbm(png_path: str | Path, template_path: str | Path,
             f"mode {template.compression}; expected 0 or ByteRun1 (1)")
     required_colors = 1 << template.n_planes
     required_cmap = required_colors * 3
-    if cmap is None or cmap.size < required_cmap:
+    if template.palette is not None and (cmap is None or cmap.size < required_cmap):
         raise TextureConvertError(
             f"template {template_path.name} CMAP is too small for "
             f"{template.n_planes} planes")
@@ -1060,7 +1223,7 @@ def convert_png_to_ilbm(png_path: str | Path, template_path: str | Path,
             f"template {template.width}x{template.height}")
 
     indices, palette_warning = _qimage_to_indices(
-        qimage, template.palette[:required_colors])
+        qimage, template_colours[:required_colors])
     raw_body = pack_ilbm_body(indices, template.width, template.height,
                               template.n_planes)
     new_body = (compress_body_byterun1(raw_body, template.width,
