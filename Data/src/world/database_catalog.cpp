@@ -157,10 +157,21 @@ void DescribeBuilding(Card &card, const TBuildingProto &b, const std::vector<TVh
 {
     card.valid = true; card.name = b.Name; card.description = b.description; card.className = DisplayClass(b.script_class);
     card.icon = b.TypeIcon; card.productionCost = b.production_cost_defined ? b.production_cost : -1;
-    if(b.shield>=0&&b.shield<=100)AddRating(card,Metric::Defense,b.shield,(int)std::floor(b.shield/10.0+0.499999));
+    // Defense is shown for every building: the highest shield between the building and its mounted guns (flat line when none).
+    {
+        double shield=(b.shield>=0&&b.shield<=100)?b.shield:0.0;
+        for(const TBuildingProto::TGun &gun:b.Guns)
+        {
+            if(!gun.VhclID)break;
+            if(!Valid(gun.VhclID,vehicles.size()))continue;
+            const TVhclProto &gv=vehicles[static_cast<size_t>(gun.VhclID)];
+            if(gv.shield_defined&&gv.shield>=0&&gv.shield<=100)shield=std::max(shield,(double)gv.shield);
+        }
+        AddRating(card,Metric::Defense,shield,(int)std::floor(shield/10.0+0.499999));
+    }
     if (b.energy_defined && b.Energy >= 0) AddRating(card, Metric::Health, b.Energy, -2);
-    // Power stations: the generated power is a bar of its own (0..255 on ten blocks), not a text line.
-    if(b.Power>0)AddRating(card,Metric::PowerProduction,b.Power,std::max(1,(int)std::floor(b.Power/25.5+0.499999)));
+    // The generated power is a bar of its own (0..255 on ten blocks), shown for every building: no power = flat line.
+    AddRating(card,Metric::PowerProduction,std::max(0.0,(double)b.Power),b.Power>0?std::max(1,(int)std::floor(b.Power/25.5+0.499999)):0);
     for (const TBuildingProto::TGun &gun : b.Guns) {
         if (!gun.VhclID) break;
         ++card.guns;
@@ -985,7 +996,7 @@ Card Catalog::Describe(const NC_STACK_ypaworld &world, int category, int id, con
     {
         const std::vector<Metric> order=category==Vehicle?
             std::vector<Metric>{Metric::Attack,Metric::AttackSpeed,Metric::Speed,Metric::Defense,Metric::Health,Metric::Radar}:
-            std::vector<Metric>{Metric::Attack,Metric::AttackSpeed,Metric::Health,Metric::PowerProduction,Metric::Radar};
+            std::vector<Metric>{Metric::Attack,Metric::AttackSpeed,Metric::Defense,Metric::Health,Metric::PowerProduction,Metric::Radar};
         std::vector<Rating> sorted;
         for(Metric kind:order)for(const auto &rating:card.ratings)if(rating.kind==kind){sorted.push_back(rating);break;}
         card.ratings=sorted;

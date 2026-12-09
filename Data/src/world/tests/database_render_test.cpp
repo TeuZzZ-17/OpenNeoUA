@@ -166,13 +166,9 @@ int main(int argc,char **argv)
         check(ordered&&!unit.ratings.empty()&&unit.ratings.back().kind==M::Radar,"unit bars: Combat Power, Combat Speed, Speed, Defense, Energy, Radar");
         const auto building=user.db_session->catalog.Describe(*user.db_session->definitions,2,user.db_session->catalog.Entries(2)[0]);
         std::vector<M> kinds;for(const auto &r:building.ratings)kinds.push_back(r.kind);
-        // Power Production sits under Energy, only for buildings that generate power.
-        const int firstId=user.db_session->catalog.Entries(2)[0];
-        const bool powered=user.db_session->definitions->GetBuildProtos()[firstId].Power>0;
-        std::vector<M> expected{M::Attack,M::AttackSpeed,M::Health};
-        if(powered)expected.push_back(M::PowerProduction);
-        expected.push_back(M::Radar);
-        check(kinds==expected,"building bars: Combat Power, Combat Speed, Energy, [Power Production], Radar");
+        // Defense sits above Energy like vehicles; Power Production under it. Both are shown for every building.
+        const std::vector<M> expected{M::Attack,M::AttackSpeed,M::Defense,M::Health,M::PowerProduction,M::Radar};
+        check(kinds==expected,"building bars: Combat Power, Combat Speed, Defense, Energy, Power Production, Radar");
         for(int id:user.db_session->catalog.Entries(2))
         {
             const int power=user.db_session->definitions->GetBuildProtos()[id].Power;
@@ -186,8 +182,8 @@ int main(int argc,char **argv)
             if(user.db_session->definitions->GetBuildProtos()[id].Power<=0)
             {
                 const auto none=user.db_session->catalog.Describe(*user.db_session->definitions,2,id);
-                bool has=false;for(const auto &r:none.ratings)has=has||r.kind==M::PowerProduction;
-                check(!has,"a building without power shows no Power Production bar");
+                const World::Database::Rating *flat=nullptr;for(const auto &r:none.ratings)if(r.kind==M::PowerProduction)flat=&r;
+                check(flat&&flat->value==0.0&&flat->blocks==0,"a building without power shows an empty Power Production line");
                 break;
             }
     }

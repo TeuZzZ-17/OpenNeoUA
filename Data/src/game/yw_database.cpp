@@ -135,6 +135,39 @@ std::string workshopLabel(const NC_STACK_ypaworld &source,const WorkshopRow &r)
     if(r.purchasable)label+=" (Buy)";
     return label;
 }
+// Pulsing glow over a button bar already drawn: trimmed to the bar's real right edge, light rim around it.
+// strong = the brighter Equip variant; otherwise the softer one (Purchase, selected list row).
+void glowBar(SDL_Surface *s,int px,int py,int maxW,int ph,bool strong,int pulse)
+{
+    int barR=std::min(px+maxW-1,s->w-1);
+    const int sampleY=std::max(0,std::min(s->h-1,py+ph/2));
+    while(barR>px)
+    {
+        Uint8 r,g,b,a;
+        if(SDL_ReadSurfacePixel(s,barR,sampleY,&r,&g,&b,&a)&&(r+g+b)>40)break;
+        --barR;
+    }
+    const int pw=std::max(1,barR-px+1);
+    const int x1=std::min(px+pw,s->w),y1=std::min(py+ph,s->h);
+    for(int pyi=std::max(0,py);pyi<y1;++pyi)for(int pxi=std::max(0,px);pxi<x1;++pxi)
+    {
+        Uint8 r,g,b,a;
+        if(!SDL_ReadSurfacePixel(s,pxi,pyi,&r,&g,&b,&a))continue;
+        const int lum=(r+g+b)/3,textT=std::max(0,std::min(256,(lum-130)*256/45));
+        const int addR=strong?(20+pulse*50/255):(10+pulse*25/255);
+        const int addG=strong?(60+pulse*80/255):(45+pulse*55/255);
+        const int addB=strong?(80+pulse*85/255):(60+pulse*65/255);
+        const Uint8 nr=(Uint8)std::min(255,r+(addR*(256-textT)+60*textT)/256);
+        const Uint8 ng=(Uint8)std::min(255,g+(addG*(256-textT)+40*textT)/256);
+        const Uint8 nb=(Uint8)std::min(255,b+(addB*(256-textT)+30*textT)/256);
+        SDL_WriteSurfacePixel(s,pxi,pyi,nr,ng,nb,a);
+    }
+    const Uint32 glowRim=SDL_MapSurfaceRGB(s,120+pulse*110/255,225+pulse*30/255,255);
+    fill(s,px,py,pw,1,glowRim);
+    fill(s,px,py+ph-1,pw,1,glowRim);
+    fill(s,px,py,1,ph,glowRim);
+    fill(s,px+pw-1,py,1,ph,glowRim);
+}
 // Turns the grey-teal bar already drawn in the rectangle deep blue; the light text on it stays light.
 void tintBlue(SDL_Surface *s,int x,int y,int w,int h)
 {
@@ -180,15 +213,22 @@ int blocks(SDL_Surface *s,int x,int y,int width,int line,int count,int total=10,
     }
     return barEnd;
 }
-// Workshop stat line columns: label, blocks, value, + button, next level cost.
-struct StatColumns { int label, labelW, bar, barW, value, valueW, plus, plusW, cost, costW; };
-StatColumns statColumns(const DatabaseLayout &l)
+// Workshop stat line columns: label, value, blocks, + button, next level cost (all packed to the left).
+struct StatColumns { int label, labelW, value, valueW, bar, barW, plus, plusW, cost, costW; };
+StatColumns statColumns(DatabaseSession &session,const DatabaseLayout &l)
 {
     const int gap=4;StatColumns c;
-    c.label=l.right+4;c.labelW=l.width*28/100;c.valueW=l.width*12/100;c.costW=l.width*16/100;
+    // Label and value columns are as wide as their widest possible text, so nothing floats in empty space.
+    int labelText=0;
+    for(const char *name:{"Deployable Units","Power Production","Combat Speed","Max Placements","Upgrades Left"})
+        labelText=std::max(labelText,smallWidth(session,name));
+    c.label=l.right+4;c.labelW=labelText+2*gap;c.valueW=smallWidth(session,"10/10")+gap;c.costW=l.width*16/100;
     c.plusW=std::max(l.line+4,l.width*6/100);
-    c.bar=c.label+c.labelW;c.barW=std::max(10,l.width-8-c.labelW-c.valueW-c.plusW-c.costW-3*gap);
-    c.value=c.bar+c.barW+gap;c.plus=c.value+c.valueW+gap;c.cost=c.plus+c.plusW+gap;
+    // The bar column is only as wide as the ten blocks really are, so + and costs follow right after them.
+    const int natural=10*(l.line/2+std::max(2,l.line/7));
+    c.value=c.label+c.labelW;c.bar=c.value+c.valueW+gap;
+    c.barW=std::max(10,std::min(natural,l.width-8-c.labelW-c.valueW-c.plusW-c.costW-4*gap));
+    c.plus=c.bar+c.barW+2*gap;c.cost=c.plus+c.plusW+gap;
     return c;
 }
 // Workshop lines of the selected element: the card's bars and Score with the
@@ -244,9 +284,11 @@ void workshopStats(DatabaseSession &s,const NC_STACK_ypaworld &w,int mode,int ca
             WorkshopStatRow r;
             r.stat=Stat::Count;r.label=metricLabel(rating.kind);
             r.base=std::max(0,rating.blocks);r.total=10;
-            r.value=fmt::sprintf("%.0f",rating.value);
+            r.value=rating.value>0.0?fmt::sprintf("%.0f",rating.value):"";
             r.nullBar=rating.value<=0.0&&rating.blocks<=0;
-            s.statRows.insert(s.statRows.begin()+std::min<size_t>(3,s.statRows.size()),r);
+            size_t at=0;
+            for(size_t i=0;i<s.statRows.size();++i)if(s.statRows[i].stat==Stat::Energy)at=i+1;
+            s.statRows.insert(s.statRows.begin()+at,r);
             break;
         }
     }
@@ -444,8 +486,11 @@ void UserData::PopulateDatabasePage()
     NC_STACK_button::button_arg76 pagePos;pagePos.butID=UIWidgets::DB_LABEL_PAGE;pagePos.xpos=-1;
     pagePos.ypos=workshop?2*l.line:l.line;pagePos.width=-1;database_button->setXYWidth(&pagePos);
     db_session->LoadDetailFont(std::max(8,l.detailLine-3));
-    database_button->SetText(UIWidgets::DB_LABEL_PAGE,fmt::sprintf("%s  %d/%d  (%d)",
-        workshop?"Workshop":(db_tab==0?"Units":"Buildings"),db_page+1,pages,total));
+    // "Workshop  Page 1/10  (190 Entries)"; the word "Page" is dropped when the line would not fit the list width.
+    const std::string title=workshop?"Workshop":(db_tab==0?"Units":"Buildings");
+    std::string pageLine=fmt::sprintf("%s  Page %d/%d  (%d Entries)",title,db_page+1,pages,total);
+    if(smallWidth(*db_session,pageLine)>l.listWidth-8)pageLine=fmt::sprintf("%s  %d/%d  (%d Entries)",title,db_page+1,pages,total);
+    database_button->SetText(UIWidgets::DB_LABEL_PAGE,pageLine);
     auto name=[&](int category,int id){return category==0?source.GetVhclProtos()[id].name:source.GetBuildProtos()[id].Name;};
     for(int row=0;row<DatabaseLayout::MaxRows;++row)
     {
@@ -493,7 +538,7 @@ void UserData::PopulateDatabasePage()
     // Same element after an upgrade: only the card is refreshed, the model keeps turning.
     else if(id>=0&&workshop)describe();
     workshopStats(*db_session,*p_YW,db_mode,category,id,!purchasable);
-    const auto columns=statColumns(l);
+    const auto columns=statColumns(*db_session,l);
     const auto &stats=db_session->statRows;
     for(int i=0;i<DatabaseLayout::StatRows;++i)
     {
@@ -715,34 +760,24 @@ void UserData::RenderDatabaseEntryMedia()
     int textTop=l.textTop;
     if(workshop)
     {
-        // One line per stat: label, blocks (gained ones glow), value, + button, next level cost.
-        const auto c=statColumns(l);
+        // One line per stat: label, value, blocks (gained ones glow), + button, next level cost.
+        const auto c=statColumns(*db_session,l);
         const int t=(int)(GlobalTime%1200),pulse=(t<600?t:1200-t)*255/600;
         const int size=l.detailLine-2;
-        int deployCenterX=-1;
         for(size_t i=0;i<db_session->statRows.size();++i)
         {
             const auto &row=db_session->statRows[i];
             const int top=l.statsTop+(int)i*l.line,mid=top+(l.line-l.detailLine)/2;
             smallCaption(*db_session,row.label,c.label,mid,c.labelW-4,true);
-            const int barEnd=blocks(surface,c.bar,top+l.line/4,c.barW,l.line,row.base,row.total,row.glow,pulse,row.blue,row.nullBar);
-            if(row.stat==Workshop::Stat::Deploy||row.stat==Workshop::Stat::Placements)
-            {
-                // The limit sits right after the blocks, in parentheses, and grows to the right.
-                const std::string txt="("+row.value+")";
-                const int x=barEnd+6;
-                if(row.stat==Workshop::Stat::Deploy)deployCenterX=x+smallWidth(*db_session,txt)/2;
-                smallCaption(*db_session,txt,x,mid,std::max(10,c.plus-x-4),true);
-            }
-            else if(row.blue)
-            {
-                // Upgrades Left sits in parentheses, centered under the Deployable Units value.
-                const std::string txt="("+row.value+")";
-                const int w=smallWidth(*db_session,txt);
-                const int x=deployCenterX>=0?std::max(barEnd+2,deployCenterX-w/2):(barEnd+6);
-                smallCaption(*db_session,txt,x,mid,std::max(10,c.plus-x-4),true);
-            }
-            else smallCaption(*db_session,row.value,c.value,mid,c.valueW,true);
+            // Just before the blocks: the limit or count for Deployable Units, Max Placements and Upgrades Left,
+            // otherwise the lit blocks out of the total (gained ones included), e.g. 6/10.
+            const bool counted=row.stat==Workshop::Stat::Deploy||row.stat==Workshop::Stat::Placements||row.blue;
+            // A stat drawn as a flat line (value 0, no blocks) reads 0/0.
+            const bool flat=row.nullBar&&!row.blue&&row.base<=0&&row.glow<=0;
+            smallCaption(*db_session,counted?row.value:flat?std::string("0/0"):
+                         std::to_string(std::min(row.total,row.base+row.glow))+"/"+std::to_string(row.total),
+                         c.value,mid,c.valueW,true);
+            blocks(surface,c.bar,top+l.line/4,c.barW,l.line,row.base,row.total,row.glow,pulse,row.blue,row.nullBar);
             if(row.upgradable)
             {
                 // The + widget sits under the opaque panel: draw its face here (greyed + when locked, brief flash on upgrade).
@@ -829,6 +864,7 @@ void UserData::RenderDatabaseEntryMedia()
     auto *listFont=GFX::Engine.GetTileset(18);
     const int barHeight=listFont?listFont->h:l.line-2;
     const Uint32 trunkColor=SDL_MapSurfaceRGB(surface,118,193,198);
+    const int glowT=(int)(GlobalTime%1200),glowPulse=(glowT<600?glowT:1200-glowT)*255/600;
     if(workshop)
     {
         // List decoration: blue group titles, and an arrow from each Host Station to every gun mounted on it.
@@ -883,37 +919,7 @@ void UserData::RenderDatabaseEntryMedia()
             const bool isEquip=pb.caption=="Equip";
             if(active&&(isEquip||pb.caption.find("Purchase ")==0))
             {
-                const int px=pb.xpos,py=pb.ypos,ph=barHeight;
-                // Trim to the actual drawn button bar width so the glow matches the list rows without any right overhang.
-                int barR=std::min(px+pb.width-1,surface->w-1);
-                const int sampleY=std::max(0,std::min(surface->h-1,py+ph/2));
-                while(barR>px)
-                {
-                    Uint8 r,g,b,a;
-                    if(SDL_ReadSurfacePixel(surface,barR,sampleY,&r,&g,&b,&a)&&(r+g+b)>40)break;
-                    --barR;
-                }
-                const int pw=std::max(1,barR-px+1);
-                const int t=(int)(GlobalTime%1200),pulse=(t<600?t:1200-t)*255/600;
-                const int x1=std::min(px+pw,surface->w),y1=std::min(py+ph,surface->h);
-                for(int pyi=std::max(0,py);pyi<y1;++pyi)for(int pxi=std::max(0,px);pxi<x1;++pxi)
-                {
-                    Uint8 r,g,b,a;
-                    if(!SDL_ReadSurfacePixel(surface,pxi,pyi,&r,&g,&b,&a))continue;
-                    const int lum=(r+g+b)/3,textT=std::max(0,std::min(256,(lum-130)*256/45));
-                    const int addR=isEquip?(20+pulse*50/255):(10+pulse*25/255);
-                    const int addG=isEquip?(60+pulse*80/255):(45+pulse*55/255);
-                    const int addB=isEquip?(80+pulse*85/255):(60+pulse*65/255);
-                    const Uint8 nr=(Uint8)std::min(255,r+(addR*(256-textT)+60*textT)/256);
-                    const Uint8 ng=(Uint8)std::min(255,g+(addG*(256-textT)+40*textT)/256);
-                    const Uint8 nb=(Uint8)std::min(255,b+(addB*(256-textT)+30*textT)/256);
-                    SDL_WriteSurfacePixel(surface,pxi,pyi,nr,ng,nb,a);
-                }
-                const Uint32 glowRim=SDL_MapSurfaceRGB(surface,120+pulse*110/255,225+pulse*30/255,255);
-                fill(surface,px,py,pw,1,glowRim);
-                fill(surface,px,py+ph-1,pw,1,glowRim);
-                fill(surface,px,py,1,ph,glowRim);
-                fill(surface,px+pw-1,py,1,ph,glowRim);
+                glowBar(surface,pb.xpos,pb.ypos,pb.width,barHeight,isEquip,glowPulse);
             }
         }
         const int equipped=p_YW->GetWorkshopHost();
@@ -926,18 +932,22 @@ void UserData::RenderDatabaseEntryMedia()
         if(!actionShown)
         {
             // Just the equipped name, preceded by its unit icon: no label, still centered on this line.
+            // The icon comes from the database's TYPE_NS sheet, the same one used by the preview icon.
             const uint32_t icon=equipped>=0&&equipped<(int)vehicles.size()?vehicles[equipped].type_icon:0;
-            TileMap *icons=icon?GFX::Engine.GetTileset(28):nullptr;
-            const Common::PointRect *iconGlyph=icons?&icons->Glyph(icon):nullptr;
-            if(iconGlyph&&(iconGlyph->w<=0||iconGlyph->h<=0))iconGlyph=nullptr;
-            const int gap=iconGlyph?4:0,iconW=iconGlyph?iconGlyph->w:0;
+            TileMap *icons=db_session->icons&&db_session->icons->img&&icon?db_session->icons.get():nullptr;
+            Common::PointRect glyph;
+            if(icons)glyph=icons->Glyph(icon);
+            if(glyph.w<=0||glyph.h<=0)icons=nullptr;
+            const int iconH=icons?std::max(1,std::min(l.line-2,24)):0;
+            const int iconW=icons?std::max(1,iconH*glyph.w/glyph.h):0;
+            const int gap=icons?4:0;
             const int textW=smallWidth(*db_session,active);
             const int left=std::max(8,(l.listWidth-iconW-gap-textW)/2);
-            if(iconGlyph)
+            if(icons)
             {
-                SDL_Rect src{iconGlyph->x,iconGlyph->y,iconGlyph->w,iconGlyph->h};
-                SDL_Rect dst{left,3*l.line+(l.line-iconGlyph->h)/2,iconGlyph->w,iconGlyph->h};
-                SDL_BlitSurface(icons->Page(icon),&src,surface,&dst);
+                SDL_Rect src{glyph.x,glyph.y,glyph.w,glyph.h};
+                SDL_Rect dst{left,3*l.line+(l.line-iconH)/2,iconW,iconH};
+                SDL_BlitSurfaceScaled(icons->Page(icon),&src,surface,&dst,SDL_SCALEMODE_NEAREST);
             }
             smallCaption(*db_session,active,left+iconW+gap,3*l.line+(l.line-l.detailLine)/2,
                          std::max(10,l.listWidth-left-iconW-gap-8),true);
@@ -952,6 +962,8 @@ void UserData::RenderDatabaseEntryMedia()
     // Selected list item marker: classic "<" text character on the right side of the row (Database & Workshop).
     if(db_entry_id>=0&&db_selected>=0&&db_selected<l.rows)
     {
+        // The selected row glows, so it is clear which entry is open.
+        glowBar(surface,0,l.listTop+db_selected*l.line,l.listWidth,barHeight,false,glowPulse);
         CmdStream out;
         FontUA::select_tileset(&out,18);
         FontUA::set_center_xpos(&out,l.listWidth-22-(p_YW->_screenSize.x/2));
