@@ -602,9 +602,9 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         World::TWeapProto &netWproto = yw->GetWeaponsProtos().at(nwMsg->type);
         if ( netWproto.IsArcGrenade() )
             weapo->SetupArcGrenadeVelocity(nwMsg->dir, netWproto.grenade_arc_gravity);
-        bool homingBomb = netWproto.IsHomingBomb();
+        bool guidedBomb = netWproto.IsGuidedBomb();
 
-        if ( wpnType == NC_STACK_ypamissile::MISL_TARGETED || homingBomb )
+        if ( wpnType == NC_STACK_ypamissile::MISL_TARGETED || guidedBomb )
         {
             setTarget_msg stargt;
             stargt.tgt_pos = nwMsg->targetPos;

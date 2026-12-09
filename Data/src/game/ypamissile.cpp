@@ -1,6 +1,6 @@
 // NC_STACK_ypamissile core: construction, parameters, movement and the property getters/setters. Feature files: ypamissile_blast.cpp (blast, push, armor penetration, direct hits),
 // ypamissile_chain.cpp (chain and cluster projectiles), ypamissile_flight.cpp (arc grenade, artillery shell,
-// homing bomb), ypamissile_tracer.cpp (weapon tracer visuals), ypamissile_orbiter.cpp (guardian orbiters).
+// guided bomb), ypamissile_tracer.cpp (weapon tracer visuals), ypamissile_orbiter.cpp (guardian orbiters).
 // Shared helpers: ypamissile_internal.h.
 // Split from this file:
 //   ypamissile_collision.cpp - Missile deflection and collision tests against units and weapons

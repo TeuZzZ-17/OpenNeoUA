@@ -29,6 +29,26 @@ def test_weapon_briefing_is_disabled_and_recovers_for_vehicles(window):
     assert window.properties_tabs.isTabEnabled(window.briefing_tab_index)
 
 
+def test_kamikaze_preview_shows_pal_shake_and_blast_area(window, tmp_path):
+    from entity_designer import destruction_fx as fx
+    weapon = ("new_weapon 17\n    model = kamikaze\n    vp_normal = 22\n"
+              "    energy = 90000\n    Blast_radius = 375\n    Blast_energy = 90000\n"
+              "    pal_hit_slot = 1\n    pal_hit_time = 700\n    pal_hit_mag0 = 3.36\n    pal_hit_mag1 = 2\n"
+              "    shk_hit_slot = 1\n    shk_hit_time = 700\n    shk_hit_mag0 = 1.5\n    shk_hit_mag1 = 0.5\n"
+              "end\n")
+    source = tmp_path / "Weapons.cfg"
+    source.write_text(weapon, encoding="utf-8")
+    reference = script_model_references(weapon)[0]
+    window._active_script_path = source
+    window._load_fx_context(weapon, reference.block, reference, objects=[])
+    simulation = window.fx_panel.simulation
+    hit = [event for event in simulation.sound_events if event.event == "hit"]
+    assert hit and hit[0].spec.palette is not None and hit[0].spec.shake is not None
+    areas = [sample for sample in simulation.damage_at(0.0)
+             if sample.mark.kind == fx.DAMAGE_AREA]
+    assert len(areas) == 1 and areas[0].mark.radius == 375
+
+
 def test_kamikaze_preview_uses_carrier_visuals_and_sources(window, tmp_path):
     from entity_designer import destruction_fx as fx
     from studio.assets.catalog import GameObject

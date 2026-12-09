@@ -136,7 +136,7 @@ bool NC_STACK_ypabact::UsesDownwardAlternativeView()
         return false;
 
     const World::TWeapProto *wproto = _world->FindWeaponProto(GetCurrentWeaponId());
-    return wproto && wproto->IsBombLike();
+    return wproto && wproto->IsDownwardOnly();
 }
 
 vec3d NC_STACK_ypabact::GetAlternativeViewAimDirection() const

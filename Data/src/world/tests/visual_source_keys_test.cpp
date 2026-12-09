@@ -50,7 +50,7 @@ int main() {
     Check(!fields.count(5), "field without count is ignored");
 
     WorldProbe w;
-    const char *box = "ai_fire_trigger_box_forward_xyz = 80|80|1000";
+    const char *box = "ai_fire_trigger_cone_forward_xyz = 4.6|4.6|1000";
     Check(ParseWeapons(w, {
         "new_weapon 1", "model = laser", "tracer_3ds = Data/Models/3ds/Tracer.3ds", "tracer_size_xyz = 1|1|80", box, "end"
     }), "tracer weapon parsed");

@@ -37,6 +37,7 @@ class FireAreaEditingMixin:
         # computed from it, so rounding never accumulates.
         self._fire_area_drag_start = None
         self._fire_area_weapon_family: str | None = None
+        self._fire_area_both_ways = False
         self._fire_area_framed_definition = None
         # Vehicles that fire the loaded weapon and the one shown (None = only the
         # weapon at its muzzle).
@@ -108,6 +109,7 @@ class FireAreaEditingMixin:
             return fx.top_level_value(text, block.start_line, block.end_line, key) or ""
 
         self._fire_area_weapon_family = fa.usable_family(value("model"))
+        self._fire_area_both_ways = value("model").strip().casefold() == "vertical_bomb"
         self._fire_area_handle = ""
         self._fire_area_drafts = {}
         self._fire_area_loaded = self.project.fire_area
@@ -226,10 +228,12 @@ class FireAreaEditingMixin:
         family = self._fire_area_weapon_family
         if family == "both":
             return "Laser requires one volume. The preview converges the vehicle muzzle beams on one aim point; num_targets controls target distribution in game."
-        if family == "below":
-            return "This weapon is dropped: the engine accepts only the Below volumes."
+        if family == "vertical":
+            if self._fire_area_both_ways:
+                return "This weapon is guided up or down: the engine accepts only the Vertical cone, used for both halves."
+            return "This weapon is dropped: the engine accepts only the Vertical cone, used for its lower half."
         if family == "forward":
-            return "This weapon is fired ahead: the engine accepts only the Forward volumes."
+            return "This weapon is fired ahead: the engine accepts only the Forward cone."
         return ("The AI opens fire when a target is inside the volume. Drag the "
                 "squares in the 3D view to resize it.")
 
@@ -247,8 +251,8 @@ class FireAreaEditingMixin:
         _errors, warnings = fire_area_problems(area)
         family = self._fire_area_weapon_family
         if family == "both" and area.active_shape() is None:
-            warnings.append("Laser requires exactly one valid fire box or cone; the engine rejects this weapon at startup.")
-        if shape is not None and family in ("below", "forward") and fa.is_below(shape) != (family == "below"):
+            warnings.append("Laser requires exactly one valid fire cone; the engine rejects this weapon at startup.")
+        if shape is not None and family in ("vertical", "forward") and fa.is_vertical(shape) != (family == "vertical"):
             warnings.append(
                 f"{fa.SHAPE_LABELS[shape]} is not used by this weapon class: "
                 "the engine ignores it.")
@@ -271,7 +275,7 @@ class FireAreaEditingMixin:
             self._fire_area_handle, origin=self._fire_area_muzzle(),
             x_span=self._fire_area_x_span(),
             focus=[self._fire_area_unit_position(), *( [shot[1]] if shot else [])],
-            tilt=self._fire_area_tilt_applies())
+            tilt=self._fire_area_tilt_applies(), both_ways=self._fire_area_both_ways)
         # The weapon flies the shot only while this tab is open.
         self.fx_panel.set_shot(shot, shots[1:])
         if active:

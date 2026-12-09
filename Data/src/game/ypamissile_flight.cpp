@@ -1,4 +1,4 @@
-// Special flight models: arc grenades, artillery shells and homing bombs.
+// Special flight models: arc grenades, artillery shells and guided bombs.
 #include <inttypes.h>
 #include <stdio.h>
 #include <stddef.h>
@@ -116,15 +116,15 @@ void NC_STACK_ypamissile::UpdateArcGrenadeBallistic(float dtime)
     CorrectPositionInLevelBox(nullptr);
 }
 
-bool ypamissile_IsHomingBombProto(const World::TWeapProto &wproto)
+bool ypamissile_IsGuidedBombProto(const World::TWeapProto &wproto)
 {
-    return wproto.IsHomingBomb();
+    return wproto.IsGuidedBomb();
 }
 
-bool ypamissile_IsHomingBomb(NC_STACK_ypamissile *missile)
+bool ypamissile_IsGuidedBomb(NC_STACK_ypamissile *missile)
 {
     const World::TWeapProto *proto = missile ? missile->GetWeaponProto() : nullptr;
-    return proto && ypamissile_IsHomingBombProto(*proto);
+    return proto && ypamissile_IsGuidedBombProto(*proto);
 }
 
 bool ypamissile_HasLiveGuidanceTarget(NC_STACK_ypamissile *missile)
@@ -143,9 +143,9 @@ bool ypamissile_HasLiveGuidanceTarget(NC_STACK_ypamissile *missile)
            !(target->_status_flg & (BACT_STFLAG_DEATH1 | BACT_STFLAG_DEATH2 | BACT_STFLAG_NORENDER));
 }
 
-bool ypamissile_HasHomingBombTarget(NC_STACK_ypamissile *missile)
+bool ypamissile_HasGuidedBombTarget(NC_STACK_ypamissile *missile)
 {
-    return ypamissile_IsHomingBomb(missile) && ypamissile_HasLiveGuidanceTarget(missile);
+    return ypamissile_IsGuidedBomb(missile) && ypamissile_HasLiveGuidanceTarget(missile);
 }
 
 // homing_force: extra turn toward a live target, on top of the normal guidance.

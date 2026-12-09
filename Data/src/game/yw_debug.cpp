@@ -1149,25 +1149,16 @@ void NC_STACK_ypaworld::debug_draw_coll_spheres()
                         GFX::GFXEngine::DrawLine(scr, clipped, 255, 150, 30);
                 };
 
-                if ( !box.IsCone() )
+                // The cone is swept over the same fire_x interval as the
+                // runtime test, including racks and mirrored salvo origins.
+                // A vertical_bomb cone is drawn twice: down (+1) and up (-1).
+                for (int side = 0; side < (box.bothWays ? 2 : 1); ++side)
                 {
-                    vec3d corners[8];
-                    for (int i = 0; i < 8; ++i)
-                        corners[i] = box.top + box.right*((i&1) ? box.maxX : box.minX) +
-                                     box.up*((i&2) ? box.halfY : -box.halfY) +
-                                     box.forward*((i&4) ? box.depth : box.deadZone);
-                    for (int i = 0; i < 8; ++i)
-                        for (int bit = 1; bit <= 4; bit *= 2)
-                            if ( !(i&bit) ) line(corners[i], corners[i|bit]);
-                }
-                else
-                {
-                    // The cone is swept over the same fire_x interval as the
-                    // runtime test, including racks and mirrored salvo origins.
+                    const float dir = side ? -1.0f : 1.0f;
                     const auto rim = [&](double angle, float depth) {
                         const double c = cos(angle), sn = sin(angle);
                         const float x = (c < 0.0 ? box.minX : box.maxX) + (float)(c*box.coneX*depth);
-                        return box.top + box.right*x + box.up*(float)(sn*box.coneY*depth) + box.forward*depth;
+                        return box.top + box.right*x + box.up*(float)(sn*box.coneY*depth) + box.forward*(depth*dir);
                     };
                     for (int i = 0; i < 32; ++i)
                     {
@@ -1179,8 +1170,8 @@ void NC_STACK_ypaworld::debug_draw_coll_spheres()
                         if ( i%8 == 0 )
                             line(rim(angle, box.deadZone), rim(angle, box.depth));
                     }
-                    line(box.top + box.right*box.minX + box.forward*box.deadZone,
-                         box.top + box.right*box.maxX + box.forward*box.deadZone);
+                    line(box.top + box.right*box.minX + box.forward*(box.deadZone*dir),
+                         box.top + box.right*box.maxX + box.forward*(box.deadZone*dir));
                 }
 
                 // Lime = cluster_ai_group_radius, the smart cluster group ring (horizontal section

@@ -236,7 +236,9 @@ double ClassMultiplier(const TWeapProto &w,VehicleCombatClass c)
 double HitChance(const TWeapProto &w,bool air)
 {
     if(w.IsKamikaze())return air?0.5:0.9;
-    if(w.IsBombLike()||w.IsArtilleryShell())return air?0.0:(w.IsHomingBomb()?0.9:0.7);
+    // A vertical_bomb also climbs to air units above it, so it is not a falling payload.
+    if(w.IsVerticalBomb())return 0.9;
+    if(w.IsBombLike()||w.IsArtilleryShell())return air?0.0:(w.IsGuidedBomb()?0.9:0.7);
     const bool guided=(w._weaponFlags&TWeapProto::WEAPON_FLAG_TARGETED)!=0;
     double hit=guided?1.0:(w._weaponFlags&TWeapProto::WEAPON_FLAG_GRENADE)?(air?0.3:0.8):(air?0.6:0.85);
     // A wobbling unguided round wanders off its aim.

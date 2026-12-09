@@ -381,11 +381,11 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
         (_oflags & BACT_OFLAG_USERINPT) &&
         !(arg->tgType == BACT_TGT_TYPE_UNIT && arg->target.pbact);
 
-    bool homingBomb = ypabact_IsHomingBombWeapon(wproto);
+    bool guidedBomb = ypabact_IsGuidedBombWeapon(wproto);
     bool missileTargeting = ypabact_UsesMissileTargeting(wproto);
     int maxTargets = ypabact_GetMultiTargetLimit(this, wproto, v13);
     bool missileMultiTarget = maxTargets > 1 && missileTargeting;
-    bool bombMultiTarget = maxTargets > 1 && homingBomb;
+    bool bombMultiTarget = maxTargets > 1 && guidedBomb;
     std::vector<NC_STACK_ypabact *> weaponTargets;
 
     if ( !(arg->flags & BACT_ARG79_FLAG_NO_AUTO_TARGETS) )
@@ -393,9 +393,9 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
         if ( missileMultiTarget )
             weaponTargets = ypabact_CollectMissileMultiTargets(this, arg, wproto, maxTargets);
         else if ( bombMultiTarget )
-            weaponTargets = ypabact_CollectHomingBombTargets(this, arg, wproto, maxTargets);
-        else if ( homingBomb )
-            weaponTargets = ypabact_CollectHomingBombTargets(this, arg, wproto, 1);
+            weaponTargets = ypabact_CollectGuidedBombTargets(this, arg, wproto, maxTargets);
+        else if ( guidedBomb )
+            weaponTargets = ypabact_CollectGuidedBombTargets(this, arg, wproto, 1);
     }
 
     // Multi-lock HUD and manual target cycling use the shared missile targeting
@@ -427,7 +427,7 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
         if ( suicideControlledAtFire && i == 0 )
             missileArg.flags |= 1; // kill_after_shot always owns a Weapon Cam sequence.
 
-        bool distributeTargets = missileMultiTarget || bombMultiTarget || homingBomb;
+        bool distributeTargets = missileMultiTarget || bombMultiTarget || guidedBomb;
         NC_STACK_ypabact *multiTarget = distributeTargets ? ypabact_GetDistributedMissileTarget(weaponTargets, i) : nullptr;
 
         if ( v13 == 1 )
@@ -711,7 +711,7 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
             wobj->SetHomingForce(0.0f); // no lock at fire time: vanilla steering only
 
         int v42 = wobj->GetMissileType();
-        if ( v42 == NC_STACK_ypamissile::MISL_TARGETED || homingBomb )
+        if ( v42 == NC_STACK_ypamissile::MISL_TARGETED || guidedBomb )
         {
             setTarget_msg arg67;
 

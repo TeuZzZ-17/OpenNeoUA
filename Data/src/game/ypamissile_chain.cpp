@@ -474,7 +474,7 @@ bool NC_STACK_ypamissile::SpawnChainProjectile(const vec3d &originPos, float ori
     child->_mislChainSpawned = false;
     child->_mislChainAllowFriendly = _mislChainAllowFriendly;
 
-    if ( child->GetMissileType() == MISL_TARGETED || wproto.IsHomingBomb() )
+    if ( child->GetMissileType() == MISL_TARGETED || wproto.IsGuidedBomb() )
     {
         setTarget_msg arg67;
         arg67.tgt.pbact = nextTarget;

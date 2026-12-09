@@ -302,6 +302,10 @@ class PreviewSimulation:
             self._build_event("death", 0.0, self.origin)
             self._build_event("impact_world", 0.0, self.origin)
             self._build_event("megadeth", 0.0, self.origin)
+            # The payload dies at the carrier: its "hit" sound (with the pal_hit_* and
+            # shk_hit_* flash and shake) and its blast area play like any weapon hit.
+            self._add_sound(self.unit.sounds, "hit", 0.0, label="weapon")
+            self._add_area_damage(self.unit, self.origin, 0.0)
         elif trigger in (WEAPON_HIT_UNIT, WEAPON_HIT_GROUND, WEAPON_HIT_GROUND_NO_CLUSTER) \
                 and context == CONTEXT_WEAPON:
             self._build_weapon_sequence(trigger != WEAPON_HIT_UNIT)

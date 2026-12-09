@@ -117,7 +117,7 @@ int main() {
                             "new_vehicle 2", "model = plane", "num_targets = -1", "end"}), "vehicle target capacity parsed");
     Check(w._vhclProtos[1].num_targets == 3 && w._vhclProtos[2].num_targets == 0, "target capacity default and invalid value");
     Check(ParseWeapons(w, {"new_weapon 1", "model = laser", "energy = 100", "laser_chain_energy_mult = 1.25",
-                          "ai_fire_trigger_box_forward_xyz = 400|400|1200", "end"}), "laser fixture parsed");
+                          "ai_fire_trigger_cone_forward_xyz = 90|90|1200", "end"}), "laser fixture parsed");
     auto &proto = w._weaponProtos[1];
     Check(Near(proto.laser_chain_energy_mult, 1.25f), "chain multiplier accepts amplification");
     Check(Near(ypabact_LaserNominalTickEnergy(proto, 0, 1.25f*1.25f), 156.25f), "chain amplification compounds");
@@ -165,7 +165,7 @@ int main() {
     shooter.RequestLaserFire(1, &shot, 1);
     Check(shooter._laser_requests.size() == 2, "secondary slot uses its own num_weapons count");
     shooter.StopLaser();
-    proto.ai_fire_trigger_box_forward = vec3d(); proto.ai_fire_trigger_box_below = vec3d(400,1200,400);
+    proto.ai_fire_trigger_cone_forward = vec3d(); proto.ai_fire_trigger_cone_vertical = vec3d(90,90,1200);
     shot.tgType = BACT_TGT_TYPE_DRCT; shot.direction = vec3d(0,0,1);
     shooter.RequestLaserFire(1, &shot);
     Check(Near(shooter._laser_requests[0].dir, vec3d(0,1,0)), "below volume selects world-down free fire");

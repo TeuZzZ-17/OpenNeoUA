@@ -595,12 +595,15 @@ class _ViewportOverlaysMixin:
 
     def set_fire_area(self, area: fa.FireArea, shape: str | None,
                       handle: str = "", *, origin=(0.0, 0.0, 0.0),
-                      x_span=(0.0, 0.0), focus=(), tilt=True) -> None:
+                      x_span=(0.0, 0.0), focus=(), tilt=True,
+                      both_ways=False) -> None:
         """Volume to draw; ``origin`` is the muzzle, ``x_span`` the muzzle range
         sideways, ``focus`` extra points (unit, target) kept in frame and ``tilt``
-        whether the firing unit uses the max tilt (flying units only)."""
+        whether the firing unit uses the max tilt (flying units only). ``both_ways``
+        also draws the vertical cone upward (vertical_bomb)."""
 
         self._fire_area_tilt = bool(tilt)
+        self._fire_area_both_ways = bool(both_ways)
         self._fire_area = area
         self._fire_area_shape = shape
         self._fire_area_handle = handle
@@ -634,12 +637,15 @@ class _ViewportOverlaysMixin:
         area, origin = self._fire_area, self._fire_area_origin()
         lines = []
         for shape in area.authored_shapes():
-            lines += fa.volume_segments(
+            segments = fa.volume_segments(
                 shape, area.size(shape), area.dead_zone, origin, self._fire_area_x_span)
+            lines += segments
+            if self._fire_area_both_ways and fa.is_vertical(shape):
+                lines += fa.mirrored(segments, origin)
         return lines
 
     def _fire_area_tilt_shown(self, shape: str) -> bool:
-        return (self._fire_area_tilt and not fa.is_below(shape)
+        return (self._fire_area_tilt and not fa.is_vertical(shape)
                 and self._fire_area.max_inclination > 0.0)
 
     def _fire_area_tilt_faces(self) -> list[list[fa.Vec3]]:

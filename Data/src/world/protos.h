@@ -1379,7 +1379,7 @@ struct TWeapProto
         WEAPON_FLAG_TARGETED = 4,
         WEAPON_FLAG_OBSAVOID = 8,
         WEAPON_FLAG_GRENADE = 16,
-        WEAPON_FLAG_HOMING_BOMB = 32,
+        WEAPON_FLAG_VERTICAL_BOMB = 32, // OpenNeoUA custom: bomb fired up or down (model = vertical_bomb)
         WEAPON_FLAG_ARTILLERY_SHELL = 64, // OpenNeoUA custom: radar-guided ballistic barrage
         WEAPON_FLAG_LASER = 128, // OpenNeoUA custom: continuous targeted beam weapon
         WEAPON_FLAG_KAMIKAZE = 512, // OpenNeoUA custom: carrier-mounted detonation payload
@@ -1392,7 +1392,7 @@ struct TWeapProto
         WEAPON_FLAGS_OBSAVOID = WEAPON_FLAG_PROJECTILE | WEAPON_FLAG_DIRECT | WEAPON_FLAG_OBSAVOID,
         WEAPON_FLAGS_GRENADE = WEAPON_FLAG_PROJECTILE | WEAPON_FLAG_GRENADE,
         WEAPON_FLAGS_ARC_GRENADE = WEAPON_FLAG_PROJECTILE | WEAPON_FLAG_GRENADE | WEAPON_FLAG_ARC_GRENADE,
-        WEAPON_FLAGS_HOMING_BOMB = WEAPON_FLAG_PROJECTILE | WEAPON_FLAG_HOMING_BOMB,
+        WEAPON_FLAGS_VERTICAL_BOMB = WEAPON_FLAG_PROJECTILE | WEAPON_FLAG_VERTICAL_BOMB,
         WEAPON_FLAGS_ARTILLERY_SHELL = WEAPON_FLAG_PROJECTILE | WEAPON_FLAG_ARTILLERY_SHELL,
         // Laser keeps PROJECTILE|DIRECT|TARGETED so the AI/aim/lock logic treats it
         // like a normal targeted weapon, but the LASER bit reroutes firing to the
@@ -1413,9 +1413,23 @@ struct TWeapProto
         return (_weaponFlags & WEAPON_FLAG_ARC_GRENADE) != 0;
     }
 
-    bool IsHomingBomb() const
+    // OpenNeoUA custom: true only for weapons declared as "model = vertical_bomb".
+    bool IsVerticalBomb() const
     {
-        return _weaponFlags == WEAPON_FLAGS_HOMING_BOMB;
+        return _weaponFlags == WEAPON_FLAGS_VERTICAL_BOMB;
+    }
+
+    // Both bomb models (bomb/special and vertical_bomb).
+    bool IsBombClass() const
+    {
+        return _weaponFlags == WEAPON_FLAGS_BOMB || IsVerticalBomb();
+    }
+
+    // A bomb that picks and steers toward a target: a vertical_bomb always, a plain
+    // bomb only when it authors homing_time or homing_force (vanilla bombs stay unguided).
+    bool IsGuidedBomb() const
+    {
+        return IsVerticalBomb() || (IsBombClass() && (homing_time > 0 || homing_force > 0.0f));
     }
 
     // OpenNeoUA custom: true only for weapons declared as "model = artillery_shell".
@@ -1436,7 +1450,7 @@ struct TWeapProto
         if ( !IsLaser() )
             return false;
         const AIFireTriggerShape shape = GetAIFireTriggerShape();
-        return shape == AI_TRIGGER_BOX_BELOW || shape == AI_TRIGGER_CONE_BELOW;
+        return shape == AI_TRIGGER_CONE_VERTICAL;
     }
 
     // OpenNeoUA custom: true only for carrier payloads declared as
@@ -1468,9 +1482,17 @@ struct TWeapProto
                !IsLaser() && !IsKamikaze();
     }
 
+    // Shared bomb behavior: ground-plane spread, vertical fire volume, bomb fire control.
     bool IsBombLike() const
     {
-        return _weaponFlags == WEAPON_FLAGS_BOMB || IsHomingBomb() || IsDownwardLaser();
+        return IsBombClass() || IsDownwardLaser();
+    }
+
+    // Bomb-like weapons that can only drop: they send an AI aircraft above its target
+    // and switch the player to the downward view. A vertical_bomb also fires upward.
+    bool IsDownwardOnly() const
+    {
+        return _weaponFlags == WEAPON_FLAGS_BOMB || IsDownwardLaser();
     }
 
     int GetFireControlFlags() const
@@ -1608,8 +1630,8 @@ struct TWeapProto
     std::string ramp_up_overheat_icon;
     int salve_shots = 0;
     int salve_delay = 0;
-    int homing_time = 0; // ms of guidance for missile/homing_bomb; 0 keeps existing behavior
-    // OpenNeoUA custom: extra turn speed (rad/s) toward a live target for missile/homing_bomb,
+    int homing_time = 0; // ms of guidance for missile/bomb/vertical_bomb; 0 keeps existing behavior
+    // OpenNeoUA custom: extra turn speed (rad/s) toward a live target for missile/bomb/vertical_bomb,
     // active while guidance lasts. 0 = vanilla.
     float homing_force = 0.0f;
     // OpenNeoUA custom: shared continuous beam parameters for model = laser.
@@ -1626,48 +1648,43 @@ struct TWeapProto
     float laser_chain_energy_mult = 1.0;       // cumulative damage multiplier per chain jump
     float laser_fade_in = 0.0f;             // world units faded in from the muzzle; 0 disables
     float laser_fade_out = 0.0f;            // world units faded out toward contact; 0 disables
-    // Optional AI acquisition volumes. Forward dimensions use muzzle-local axes;
-    // cones store two full angles in degrees followed by axial depth.
-    vec3d ai_fire_trigger_box_below; // X width, Y downward depth, Z horizontal length
-    vec3d ai_fire_trigger_box_forward;
+    // Optional AI acquisition cones: two full angles in degrees followed by axial depth.
+    // The forward cone uses muzzle-local axes.
     vec3d ai_fire_trigger_cone_forward;
-    vec3d ai_fire_trigger_cone_below;
+    // Vertical cone: lateral angle, fore-aft angle, vertical depth. Downward for bomb and
+    // downward laser, up and down for vertical_bomb.
+    vec3d ai_fire_trigger_cone_vertical;
     float ai_fire_trigger_forward_max_inclination = 0.0f;
     float ai_fire_trigger_dead_zone = 0.0f;
     // Percent chance (0..100) that an AI unit carrying this Weapon, picking a target on its own,
     // prefers the enemy fewest allies with the same Weapon already aim at. 0 = vanilla (disabled).
     float ai_spread_target_chance = 0.0f;
-    enum AIFireTriggerShape { AI_TRIGGER_NONE, AI_TRIGGER_BOX_BELOW, AI_TRIGGER_BOX_FORWARD,
-                              AI_TRIGGER_CONE_FORWARD, AI_TRIGGER_CONE_BELOW };
+    enum AIFireTriggerShape { AI_TRIGGER_NONE, AI_TRIGGER_CONE_FORWARD, AI_TRIGGER_CONE_VERTICAL };
     AIFireTriggerShape GetAIFireTriggerShape() const
     {
-        const bool below = ai_fire_trigger_box_below.x > 0.0f;
-        const bool forward = ai_fire_trigger_box_forward.x > 0.0f;
         const bool cone = ai_fire_trigger_cone_forward.x > 0.0f;
-        const bool coneBelow = ai_fire_trigger_cone_below.x > 0.0f;
+        const bool coneVertical = ai_fire_trigger_cone_vertical.x > 0.0f;
         // Ambiguous definitions keep the existing fire control. Do not silently
         // select one of two differently authored volumes.
-        if ( (int)below + (int)forward + (int)cone + (int)coneBelow != 1 )
+        if ( (int)cone + (int)coneVertical != 1 )
             return AI_TRIGGER_NONE;
         if ( IsLaser() )
-            return below ? AI_TRIGGER_BOX_BELOW : coneBelow ? AI_TRIGGER_CONE_BELOW :
-                   forward ? AI_TRIGGER_BOX_FORWARD : cone ? AI_TRIGGER_CONE_FORWARD : AI_TRIGGER_NONE;
-        if ( _weaponFlags == WEAPON_FLAGS_BOMB || IsHomingBomb() )
-            return below ? AI_TRIGGER_BOX_BELOW : coneBelow ? AI_TRIGGER_CONE_BELOW : AI_TRIGGER_NONE;
+            return coneVertical ? AI_TRIGGER_CONE_VERTICAL : AI_TRIGGER_CONE_FORWARD;
+        if ( IsBombClass() )
+            return coneVertical ? AI_TRIGGER_CONE_VERTICAL : AI_TRIGGER_NONE;
         if ( !(_weaponFlags & WEAPON_FLAG_PROJECTILE) || IsKamikaze() || IsArtilleryShell() )
             return AI_TRIGGER_NONE;
-        return forward ? AI_TRIGGER_BOX_FORWARD : cone ? AI_TRIGGER_CONE_FORWARD : AI_TRIGGER_NONE;
+        return cone ? AI_TRIGGER_CONE_FORWARD : AI_TRIGGER_NONE;
     }
     bool HasAIFireTriggerArea() const
     {
         return GetAIFireTriggerShape() != AI_TRIGGER_NONE;
     }
-    // Maximum tilt in degrees of the active forward volume; 0 for below volumes or when not set.
+    // Maximum tilt in degrees of the active forward volume; 0 for the vertical cone or when not set.
     float GetAIFireTriggerMaxInclination() const
     {
         const AIFireTriggerShape shape = GetAIFireTriggerShape();
-        return shape == AI_TRIGGER_BOX_FORWARD || shape == AI_TRIGGER_CONE_FORWARD
-            ? ai_fire_trigger_forward_max_inclination : 0.0f;
+        return shape == AI_TRIGGER_CONE_FORWARD ? ai_fire_trigger_forward_max_inclination : 0.0f;
     }
     float energy_heli = 0.0;
     float energy_tank = 0.0;

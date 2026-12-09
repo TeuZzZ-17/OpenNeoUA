@@ -82,7 +82,7 @@ class FireAreaPanel(QGroupBox):
             self.shape_combo.addItem(fa.SHAPE_LABELS[shape], shape)
         self.shape_combo.setToolTip(
             "A weapon uses exactly one volume. Choosing another one keeps only "
-            "that volume in the script. Bombs use the Below volumes, other "
+            "that volume in the script. Bombs use the Vertical cone, other "
             "projectile weapons the Forward ones.")
         self.shape_combo.currentIndexChanged.connect(
             lambda _index: self.shapeChosen.emit(self.shape_combo.currentData()))
@@ -132,7 +132,7 @@ class FireAreaPanel(QGroupBox):
             "ai_fire_trigger_forward_max_inclination: furthest a forward volume "
             "tilts down toward a ground target, in degrees (the translucent volume "
             "in the 3D view). 0 = no tilt. Used by flying units only: ground units, "
-            "guns and Below volumes ignore it.")
+            "guns and the Vertical cone ignore it.")
         self.inclination_spin.valueChanged.connect(
             lambda value: self.valueEdited.emit("max_inclination", value))
         self.inclination_spin.editingFinished.connect(
@@ -165,8 +165,8 @@ class FireAreaPanel(QGroupBox):
         self.aim_combo.setToolTip(
             "Preview only, never written to the script: where a forward weapon "
             "flies when you press play. Low follows the tilted (translucent) volume "
-            "down to the ground, High follows the untilted volume. Below "
-            "weapons always fall straight down.")
+            "down to the ground, High follows the untilted volume. Vertical "
+            "weapons always go straight down (or up).")
         self.aim_combo.currentIndexChanged.connect(
             lambda _index: self.aimChosen.emit(self.aim_combo.currentData()))
         grid.addWidget(self.aim_combo, 8, 1, 1, 2)
@@ -312,7 +312,7 @@ class FireAreaPanel(QGroupBox):
                 continue
             name, index = fields[row]
             label.setText(name)
-            is_angle = fa.is_cone(shape) and index < 2
+            is_angle = index < 2
             spin.setSuffix("°" if is_angle else "")
             spin.setMaximum(fa.CONE_ANGLE_LIMIT - 0.1 if is_angle else 1_000_000.0)
             spin.setValue(size[index])
@@ -327,7 +327,7 @@ class FireAreaPanel(QGroupBox):
         self.dead_zone_slider.setMaximum(max(5000, math.ceil(self.dead_zone_spin.value())))
         self.dead_zone_slider.setValue(round(self.dead_zone_spin.value()))
         self.inclination_spin.setValue(area.max_inclination)
-        tilt_enabled = shape is not None and not fa.is_below(shape) and tilt_available
+        tilt_enabled = shape is not None and not fa.is_vertical(shape) and tilt_available
         self.inclination_spin.setEnabled(tilt_enabled)
         self.inclination_slider.setProperty("factor", 10)
         self.inclination_slider.setRange(0, int((fa.MAX_INCLINATION_LIMIT - 0.1) * 10))
@@ -335,7 +335,7 @@ class FireAreaPanel(QGroupBox):
         self.inclination_slider.setEnabled(tilt_enabled)
         self.height_slider.setValue(round(height))
         self.height_value.setValue(self.height_slider.value())
-        self.aim_combo.setEnabled(shape is not None and not fa.is_below(shape))
+        self.aim_combo.setEnabled(shape is not None and not fa.is_vertical(shape))
         self.aim_combo.setCurrentIndex(max(0, self.aim_combo.findData(aim)))
         self.frame_button.setEnabled(shape is not None)
         self.frame_unit_button.setEnabled(shape is not None)

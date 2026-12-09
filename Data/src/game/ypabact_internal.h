@@ -325,7 +325,7 @@ int ypabact_SelectAIPrimaryWeaponSlotWithLaserHold(NC_STACK_ypabact *bact, NC_ST
 bool ypabact_HasActiveAILaserSectorFocus(const NC_STACK_ypabact *bact);
 bool ypabact_IsAILaserHoldingUnit(const NC_STACK_ypabact *bact, const NC_STACK_ypabact *target);
 int ypabact_GetCurrentPrimaryWeaponSourceSlot(NC_STACK_ypabact *bact);
-bool ypabact_IsHomingBombWeapon(const World::TWeapProto &wproto);
+bool ypabact_IsGuidedBombWeapon(const World::TWeapProto &wproto);
 bool ypabact_UsesMissileTargeting(const World::TWeapProto &wproto);
 bool ypabact_IsCompatibleMultiTargetWeapon(const World::TWeapProto &wproto);
 int ypabact_GetMultiTargetLimit(const NC_STACK_ypabact *launcher, const World::TWeapProto &wproto, int weaponCount);
@@ -334,9 +334,9 @@ bool ypabact_IsValidMissileMultiTarget(NC_STACK_ypabact *launcher, NC_STACK_ypab
 bool ypabact_GetMissileMultiTargetScore(NC_STACK_ypabact *launcher, NC_STACK_ypabact *target, const vec3d &aimDir, float weaponRadius, float *outScore);
 void ypabact_AddMissileMultiTargetCandidate(std::vector<TMissileMultiTargetCandidate> &targets, NC_STACK_ypabact *target, float score);
 void ypabact_CollectMissileMultiTargetsFromCell(std::vector<TMissileMultiTargetCandidate> &candidates, NC_STACK_ypabact *launcher, cellArea *cell, const vec3d &aimDir, float weaponRadius);
-void ypabact_CollectHomingBombTargetsFromCell(std::vector<TMissileMultiTargetCandidate> &candidates, NC_STACK_ypabact *launcher, cellArea *cell, const vec3d &referencePos, float weaponRadius);
+void ypabact_CollectGuidedBombTargetsFromCell(std::vector<TMissileMultiTargetCandidate> &candidates, NC_STACK_ypabact *launcher, cellArea *cell, const vec3d &referencePos, float weaponRadius);
 std::vector<NC_STACK_ypabact *> ypabact_CollectMissileMultiTargets(NC_STACK_ypabact *launcher, const bact_arg79 *arg, const World::TWeapProto &wproto, int maxTargets, bool useTargetAimDir = false);
-std::vector<NC_STACK_ypabact *> ypabact_CollectHomingBombTargets(NC_STACK_ypabact *launcher, const bact_arg79 *arg, const World::TWeapProto &wproto, int maxTargets);
+std::vector<NC_STACK_ypabact *> ypabact_CollectGuidedBombTargets(NC_STACK_ypabact *launcher, const bact_arg79 *arg, const World::TWeapProto &wproto, int maxTargets);
 NC_STACK_ypabact *ypabact_GetDistributedMissileTarget(const std::vector<NC_STACK_ypabact *> &targets, int shotIndex);
 void ypabact_StoreHUDMissileMultiLockTargets(NC_STACK_ypabact *launcher, const std::vector<NC_STACK_ypabact *> &missileTargets);
 void ypabact_UpdateHUDWeaponMultiLockTargets(NC_STACK_ypabact *launcher, const bact_arg79 *arg, const World::TWeapProto &wproto, int weaponCount);

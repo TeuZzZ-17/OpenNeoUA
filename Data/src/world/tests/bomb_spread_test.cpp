@@ -1,4 +1,4 @@
-// Bomb spread: production LaunchMissile() must give bombs and homing bombs a
+// Bomb spread: production LaunchMissile() must give bombs and vertical bombs a
 // ground-plane push from the X (left/right) and Z (forward/back) values of
 // weapon_spread_xyz, ignore its Y value for them, and leave absent/zero spread
 // and every other weapon class unchanged.
@@ -66,9 +66,9 @@ vec3d Velocity(NC_STACK_ypamissile *m) { return m->_fly_dir * m->_fly_dir_length
 int main() {
     WorldProbe w;
     Check(Parse(w, {"new_weapon 1", "model = bomb", "start_speed = 0", "end",
-                    "new_weapon 2", "model = homing_bomb", "start_speed = 0", "end",
+                    "new_weapon 2", "model = vertical_bomb", "start_speed = 0", "end",
                     "new_weapon 3", "model = rocket", "start_speed = 100", "end"}),
-          "bomb, homing bomb and rocket parse");
+          "bomb, vertical bomb and rocket parse");
     Nucleus::ClassList.push_back(Nucleus::MakeClassDescr<NC_STACK_ypamissile>());
 
     // Vehicle parameter: absent/invalid Z in weapon_spread_xyz means 0, valid values are kept.

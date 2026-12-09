@@ -97,7 +97,7 @@ bool HasBombLikePrimaryWeapon(NC_STACK_ypabact *bact)
     const int count = ypabact_GetPrimaryWeaponSlots(bact, slots);
     const auto &protos = bact->getBACT_pWorld()->GetWeaponsProtos();
     for (int i = 0; i < count; ++i)
-        if ( slots[i] >= 0 && (size_t)slots[i] < protos.size() && protos.at(slots[i]).IsBombLike() )
+        if ( slots[i] >= 0 && (size_t)slots[i] < protos.size() && protos.at(slots[i]).IsDownwardOnly() )
             return true;
     return false;
 }
@@ -114,7 +114,7 @@ void ypabact_ReloadAiAirConfig()
 }
 
 // Point that a bomber-class aircraft should fly above, or false when the feature does not apply.
-// Only AI aircraft with a bomb, homing bomb or vertical laser qualify, and only against other
+// Only AI aircraft with a downward-only bomb or vertical laser qualify, and only against other
 // aircraft or buildings: a ground unit target never changes the altitude. For a sector the point
 // is the roof of the building (the terrain when nothing stands there), so the extra altitude
 // is measured above the roof. The roof ray runs only when the caller asks for the point.

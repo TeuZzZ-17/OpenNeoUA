@@ -385,9 +385,9 @@ int ypabact_GetCurrentPrimaryWeaponSourceSlot(NC_STACK_ypabact *bact)
     return sourceSlots[index];
 }
 
-bool ypabact_IsHomingBombWeapon(const World::TWeapProto &wproto)
+bool ypabact_IsGuidedBombWeapon(const World::TWeapProto &wproto)
 {
-    return wproto.IsHomingBomb();
+    return wproto.IsGuidedBomb();
 }
 
 bool ypabact_UsesMissileTargeting(const World::TWeapProto &wproto)
@@ -398,7 +398,7 @@ bool ypabact_UsesMissileTargeting(const World::TWeapProto &wproto)
 bool ypabact_IsCompatibleMultiTargetWeapon(const World::TWeapProto &wproto)
 {
     return wproto.IsLaser() || ypabact_UsesMissileTargeting(wproto) ||
-           ypabact_IsHomingBombWeapon(wproto);
+           ypabact_IsGuidedBombWeapon(wproto);
 }
 
 int ypabact_GetMultiTargetLimit(const NC_STACK_ypabact *launcher, const World::TWeapProto &wproto, int weaponCount)
@@ -527,7 +527,7 @@ void ypabact_CollectMissileMultiTargetsFromCell(std::vector<TMissileMultiTargetC
     }
 }
 
-void ypabact_CollectHomingBombTargetsFromCell(std::vector<TMissileMultiTargetCandidate> &candidates, NC_STACK_ypabact *launcher, cellArea *cell, const vec3d &referencePos, float weaponRadius)
+void ypabact_CollectGuidedBombTargetsFromCell(std::vector<TMissileMultiTargetCandidate> &candidates, NC_STACK_ypabact *launcher, cellArea *cell, const vec3d &referencePos, float weaponRadius)
 {
     if ( !cell )
         return;
@@ -611,7 +611,7 @@ std::vector<NC_STACK_ypabact *> ypabact_CollectMissileMultiTargets(NC_STACK_ypab
     return targets;
 }
 
-std::vector<NC_STACK_ypabact *> ypabact_CollectHomingBombTargets(NC_STACK_ypabact *launcher, const bact_arg79 *arg, const World::TWeapProto &wproto, int maxTargets)
+std::vector<NC_STACK_ypabact *> ypabact_CollectGuidedBombTargets(NC_STACK_ypabact *launcher, const bact_arg79 *arg, const World::TWeapProto &wproto, int maxTargets)
 {
     std::vector<TMissileMultiTargetCandidate> candidates;
     std::vector<NC_STACK_ypabact *> targets;
@@ -636,7 +636,7 @@ std::vector<NC_STACK_ypabact *> ypabact_CollectHomingBombTargets(NC_STACK_ypabac
             if ( !launcher->getBACT_pWorld()->IsGamePlaySector(cellId) )
                 continue;
 
-            ypabact_CollectHomingBombTargetsFromCell(candidates, launcher, &launcher->getBACT_pWorld()->SectorAt(cellId), referencePos, wproto.radius);
+            ypabact_CollectGuidedBombTargetsFromCell(candidates, launcher, &launcher->getBACT_pWorld()->SectorAt(cellId), referencePos, wproto.radius);
         }
     }
 

@@ -111,7 +111,8 @@ public:
     virtual void SetLifeTime(int);
     virtual void SetDelay(int);
     virtual void SetDriveTime(int);
-    void SetHomingBombDriveLimit(bool enabled) { _mislHomingBombDriveLimit = enabled; }
+    void SetGuidedBombDriveLimit(bool enabled) { _mislGuidedBombDriveLimit = enabled; }
+    void SetVerticalBomb(bool enabled) { _mislVerticalBomb = enabled; }
     void SetHomingTime(int time);
     void SetHomingForce(float turnRate);
     virtual void SetIgnoreBuilds(int);
@@ -285,7 +286,8 @@ protected:
     vec3d _boomerangFireLocal;
     std::vector<int32_t> _boomerangReturnHitGids;
     int _mislDriveTime  = 0;
-    bool _mislHomingBombDriveLimit = false;
+    bool _mislGuidedBombDriveLimit = false;
+    bool _mislVerticalBomb = false; // vertical_bomb: normal gravity, so it can climb to targets above
     vec3d _mislHomingExitDirection{};
     int _mislHomingTimeRemaining = -1; // -1: disabled; 0: guidance has expired
     float _mislHomingForce = 0.0f;     // extra turn speed (rad/s) toward the target; 0 = vanilla

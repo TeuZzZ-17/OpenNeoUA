@@ -19,7 +19,7 @@ WEAPON_SCRIPT = (
     "new_weapon 7\n"
     "    name = Bomb\n"
     "    model = bomb\n"
-    "    ai_fire_trigger_cone_below_xyz = 30|20|1200\n"
+    "    ai_fire_trigger_cone_vertical_xyz = 30|20|1200\n"
     "    ai_fire_trigger_dead_zone = 150\n"
     "    begin_fx\n"
     "        offset_xyz = 9|8|7\n"
@@ -34,15 +34,15 @@ def _read(text):
 
 def test_import_reads_values_like_the_engine():
     area = _read(WEAPON_SCRIPT)
-    assert area.cone_below == (30.0, 20.0, 1200.0)
+    assert area.cone_vertical == (30.0, 20.0, 1200.0)
     assert area.dead_zone == 150.0
-    assert area.active_shape() == fa.CONE_BELOW
+    assert area.active_shape() == fa.CONE_VERTICAL
 
 
 def test_invalid_and_zero_values_stay_absent():
     for raw in ("0", "1|2", "a|b|c", "-1|2|3", "0|2|3", "nan|1|1"):
-        text = f"new_weapon 1\nai_fire_trigger_box_forward_xyz = {raw}\nend\n"
-        assert _read(text).box_forward is None
+        text = f"new_weapon 1\nai_fire_trigger_cone_forward_xyz = {raw}\nend\n"
+        assert _read(text).cone_forward is None
     # A cone needs angles below 180.
     text = "new_weapon 1\nai_fire_trigger_cone_forward_xyz = 180|20|100\nend\n"
     assert _read(text).cone_forward is None
@@ -51,8 +51,8 @@ def test_invalid_and_zero_values_stay_absent():
 
 
 def test_several_volumes_have_no_active_shape():
-    text = ("new_weapon 1\nai_fire_trigger_box_below_xyz = 1|2|3\n"
-            "ai_fire_trigger_box_forward_xyz = 1|2|3\nend\n")
+    text = ("new_weapon 1\nai_fire_trigger_cone_vertical_xyz = 10|20|3\n"
+            "ai_fire_trigger_cone_forward_xyz = 1|2|3\nend\n")
     area = _read(text)
     assert area.active_shape() is None and len(area.authored_shapes()) == 2
     project = CollisionProject(name="W", source_model="m", target_category=WEAPON,
@@ -62,12 +62,12 @@ def test_several_volumes_have_no_active_shape():
 
 
 def test_with_only_keeps_one_volume_and_uses_the_guide_default():
-    area = fa.FireArea(box_below=(1, 2, 3), dead_zone=5.0)
-    forward = area.with_only(fa.BOX_FORWARD)
-    assert forward.authored_shapes() == (fa.BOX_FORWARD,)
-    assert forward.box_forward == fa.DEFAULT_SIZES[fa.BOX_FORWARD]
+    area = fa.FireArea(cone_vertical=(10, 20, 3), dead_zone=5.0)
+    forward = area.with_only(fa.CONE_FORWARD)
+    assert forward.authored_shapes() == (fa.CONE_FORWARD,)
+    assert forward.cone_forward == fa.DEFAULT_SIZES[fa.CONE_FORWARD]
     assert forward.dead_zone == 5.0
-    assert area.with_only(fa.BOX_BELOW).box_below == (1.0, 2.0, 3.0)
+    assert area.with_only(fa.CONE_VERTICAL).cone_vertical == (10.0, 20.0, 3.0)
 
 
 def test_dead_zone_is_always_whole_rounded_half_up():
@@ -81,13 +81,13 @@ def test_dead_zone_is_always_whole_rounded_half_up():
 def test_writers_replace_only_the_fire_area_and_keep_nested_blocks():
     project = CollisionProject(
         name="Bomb", source_model="m", target_category=WEAPON,
-        fire_area=fa.FireArea(box_below=(200, 1200, 400), dead_zone=100,
+        fire_area=fa.FireArea(cone_vertical=(40, 20, 1200), dead_zone=100,
                               max_inclination=0))
     for canonical in (False, True):
         text, _, _ = plan_script_update(
             WEAPON_SCRIPT, "new_weapon", 7, project, replace_all_managed=canonical)
-        assert "ai_fire_trigger_box_below_xyz = 200|1200|400" in text
-        assert "ai_fire_trigger_cone_below_xyz" not in text
+        assert "ai_fire_trigger_cone_vertical_xyz = 40|20|1200" in text
+        assert "ai_fire_trigger_cone_forward_xyz" not in text
         assert text.count("ai_fire_trigger_dead_zone = 100") == 1
         assert "offset_xyz = 9|8|7" in text
         assert _read(text) == project.fire_area
@@ -102,30 +102,26 @@ def test_editable_overwrite_round_trip_and_vehicle_rejection():
     text, groups = apply_editable_overwrite_preview(WEAPON_SCRIPT, patch, "new_weapon", 7)
     assert groups == {"fire_area"}
     assert _read(text).cone_forward == (40.0, 20.0, 900.0)
-    assert _read(text).cone_below is None
+    assert _read(text).cone_vertical is None
     # A vehicle has no Fire Area tab.
     vehicle = CollisionProject(name="V", source_model="m", target_category=VEHICLE)
     assert build_editable_overwrite_preview("new_vehicle", 1, vehicle, {"fire_area"}) == ""
 
 
 def test_snapshot_restore_keeps_the_area():
-    project = CollisionProject(target_category=WEAPON, fire_area=fa.FireArea(box_below=(1, 2, 3)))
+    project = CollisionProject(target_category=WEAPON, fire_area=fa.FireArea(cone_vertical=(1, 2, 3)))
     state = project.snapshot()
     project.fire_area = fa.FireArea()
     project.restore(state)
-    assert project.fire_area.box_below == (1.0, 2.0, 3.0)
+    assert project.fire_area.cone_vertical == (1.0, 2.0, 3.0)
 
 
-def test_box_has_twelve_edges_and_the_engine_corners():
-    segments = fa.volume_segments(fa.BOX_FORWARD, (100, 80, 1200), 150)
-    assert len(segments) == 12
-    points = {point for segment in segments for point in segment}
-    assert (-50.0, -40.0, 150.0) in points and (50.0, 40.0, 1200.0) in points
-
-
-def test_below_box_goes_down_and_is_long_along_z():
-    points = {p for s in fa.volume_segments(fa.BOX_BELOW, (200, 1200, 400), 0) for p in s}
-    assert (-100.0, 0.0, -200.0) in points and (100.0, 1200.0, 200.0) in points
+def test_vertical_cone_goes_down_and_vertical_bomb_mirrors_it_up():
+    segments = fa.volume_segments(fa.CONE_VERTICAL, (90, 90, 1000), 0, (0.0, -300.0, 0.0))
+    assert max(p[1] for s in segments for p in s) == 700.0
+    both = fa.mirrored(segments, (0.0, -300.0, 0.0))
+    assert min(p[1] for s in both for p in s) == -1300.0
+    assert len(both) == len(segments)
 
 
 def test_cone_rims_and_longitudinal_lines():
@@ -139,18 +135,14 @@ def test_cone_rims_and_longitudinal_lines():
 
 
 def test_tilt_turns_a_forward_volume_toward_the_ground():
-    flat = fa.volume_faces(fa.BOX_FORWARD, (10, 10, 100), 0)
-    tilted = fa.volume_faces(fa.BOX_FORWARD, (10, 10, 100), 0, tilt_deg=30)
+    flat = fa.volume_faces(fa.CONE_FORWARD, (10, 10, 100), 0)
+    tilted = fa.volume_faces(fa.CONE_FORWARD, (10, 10, 100), 0, tilt_deg=30)
     assert max(p[1] for f in flat for p in f) < max(p[1] for f in tilted for p in f)
 
 
 def test_handles_drag_values():
-    size, near = fa.dragged(fa.BOX_FORWARD, (100, 80, 1200), 0.0, "width", 10.0)
-    assert size == (120.0, 80.0, 1200.0)
-    size, near = fa.dragged(fa.BOX_BELOW, (200, 1200, 400), 0.0, "height", 25.0)
-    assert size == (200.0, 1200.0, 450.0)
-    size, near = fa.dragged(fa.BOX_BELOW, (200, 1200, 400), 0.0, "depth", -200.0)
-    assert size == (200.0, 1000.0, 400.0)
+    size, near = fa.dragged(fa.CONE_VERTICAL, (30, 20, 1200), 0.0, "depth", -200.0)
+    assert size == (30.0, 20.0, 1000.0)
     size, near = fa.dragged(fa.CONE_FORWARD, (30, 20, 1000), 0.0, "dead_zone", 5000.0)
     assert near == 999.0
     size, _ = fa.dragged(fa.CONE_FORWARD, (30, 20, 1000), 0.0, "angle_x", 0.0)
@@ -163,9 +155,7 @@ def test_handles_drag_values():
 def test_opposite_fire_area_handles_resize_outwards():
     for shape, size, first, second in (
         (fa.CONE_FORWARD, (30, 20, 1000), "angle_x", "angle_y"),
-        (fa.CONE_BELOW, (30, 20, 1000), "angle_x", "angle_y"),
-        (fa.BOX_FORWARD, (100, 80, 1000), "width", "height"),
-        (fa.BOX_BELOW, (100, 1000, 80), "width", "height"),
+        (fa.CONE_VERTICAL, (30, 20, 1000), "angle_x", "angle_y"),
     ):
         handles = {h.key: h for h in fa.volume_handles(shape, size, 0, x_span=(-30, 50))}
         for key in (first, second):
@@ -203,7 +193,7 @@ def _close(app, window):
 def test_tab_is_only_for_weapons_and_drag_nudge_undo_work():
     from entity_designer.script_model import _SCRIPT_TAB_FIRE_AREA
 
-    app, window, _pytest = _weapon_window(fa.FireArea(box_forward=(100, 80, 1200)))
+    app, window, _pytest = _weapon_window(fa.FireArea(cone_forward=(30, 20, 1200)))
     try:
         tabs = window.properties_tabs
         assert tabs.isTabEnabled(window.fire_area_tab_index)
@@ -219,10 +209,10 @@ def test_tab_is_only_for_weapons_and_drag_nudge_undo_work():
         window._fire_area_drag_started("depth")
         window._fire_area_dragged("depth", 100.0)
         window._fire_area_dragged("depth", 250.0)
-        assert window.project.fire_area.box_forward == (100.0, 80.0, 1450.0)
+        assert window.project.fire_area.cone_forward == (30.0, 20.0, 1450.0)
         assert _SCRIPT_TAB_FIRE_AREA in window._changed_script_tabs()
         window.undo()
-        assert window.project.fire_area.box_forward == (100.0, 80.0, 1200.0)
+        assert window.project.fire_area.cone_forward == (30.0, 20.0, 1200.0)
         assert window._changed_script_tabs() == set()
 
         # Dragging can produce fractions even where the UI uses whole units.
@@ -237,19 +227,19 @@ def test_tab_is_only_for_weapons_and_drag_nudge_undo_work():
         window.undo()
 
         # Gizmo nudge moves the selected grip along its own axis.
-        window._fire_area_handle_picked("width")
+        window._fire_area_handle_picked("angle_x")
         window._fire_area_nudge((1, 0, 0), 10.0)
-        assert window.project.fire_area.box_forward == (120.0, 80.0, 1200.0)
-        window._fire_area_nudge((0, 0, 1), 10.0)  # not the width axis: nothing
-        assert window.project.fire_area.box_forward == (120.0, 80.0, 1200.0)
+        assert window.project.fire_area.cone_forward == (31.0, 20.0, 1200.0)
+        window._fire_area_nudge((0, 0, 1), 10.0)  # not the angle axis: nothing
+        assert window.project.fire_area.cone_forward == (31.0, 20.0, 1200.0)
 
         # Choosing another volume keeps only that one.
-        window._fire_area_shape_chosen(fa.CONE_FORWARD)
-        assert window.project.fire_area.authored_shapes() == (fa.CONE_FORWARD,)
+        window._fire_area_shape_chosen(fa.CONE_VERTICAL)
+        assert window.project.fire_area.authored_shapes() == (fa.CONE_VERTICAL,)
         window._fire_area_value_edited("dead_zone", 200.0)
         assert window.project.fire_area.dead_zone == 200.0
         window._fire_area_value_edited("size0", 44.0)
-        assert window.project.fire_area.cone_forward[0] == 44.0
+        assert window.project.fire_area.cone_vertical[0] == 44.0
 
         # Reset Current Tab brings back the loaded state.
         assert window._current_tab_has_changes()
@@ -325,35 +315,28 @@ def test_fire_area_sliders_and_double_click_deselect():
 # -- firing unit, shot and fire_x range ----------------------------------------------
 
 
-def test_x_span_widens_box_and_cone():
+def test_x_span_widens_the_cone():
     span = fa.x_span_of(-30.0)
     assert span == (-30.0, 30.0)
-    points = {p for s in fa.volume_segments(fa.BOX_FORWARD, (100, 80, 1200), 0, x_span=span)
-              for p in s}
-    assert (-80.0, -40.0, 0.0) in points and (80.0, 40.0, 1200.0) in points
     cone = fa.volume_segments(fa.CONE_FORWARD, (90, 90, 1000), 0, x_span=span)
     # The lengthwise lines plus the line over the muzzle range at the near end.
     assert len(cone) == 32 + 4 + 1
-    assert fa.volume_handles(fa.BOX_FORWARD, (100, 80, 1200), 0, x_span=span)[0].point[0] == 80.0
+    assert math.isclose(fa.volume_handles(fa.CONE_FORWARD, (90, 90, 1000), 0, x_span=span)[0].point[0], 1030.0)
 
 
-def test_volume_faces_close_box_and_cone_on_the_same_points_as_the_lines():
-    box = fa.volume_faces(fa.BOX_FORWARD, (100, 80, 1200), 150)
-    assert len(box) == 6 and all(len(face) == 4 for face in box)
-    lines = {p for s in fa.volume_segments(fa.BOX_FORWARD, (100, 80, 1200), 150) for p in s}
-    assert {p for face in box for p in face} == lines
+def test_volume_faces_close_the_cone():
     cone = fa.volume_faces(fa.CONE_FORWARD, (90, 90, 1000), 200, tilt_deg=25.0)
     # One side face per segment, the far cap and the near cap (dead zone > 0).
     assert len(cone) == 32 + 2
     assert len(fa.volume_faces(fa.CONE_FORWARD, (90, 90, 1000), 0)) == 32 + 1
-    assert fa.volume_faces(fa.BOX_FORWARD, (0, 80, 1200), 0) == []
+    assert fa.volume_faces(fa.CONE_FORWARD, (0, 80, 1200), 0) == []
 
 
 def test_max_tilt_is_only_for_flying_units():
     from entity_designer.fire_area_units import FiringUnit
 
     app, window, _pytest = _weapon_window(
-        fa.FireArea(box_forward=(100, 80, 1000), max_inclination=25.0))
+        fa.FireArea(cone_forward=(100, 80, 1000), max_inclination=25.0))
     try:
         window.properties_tabs.setCurrentIndex(window.fire_area_tab_index)
         panel, viewport = window.fire_area_panel, window.viewport
@@ -372,21 +355,21 @@ def test_max_tilt_is_only_for_flying_units():
         assert panel.inclination_spin.isEnabled() and viewport._fire_area_tilt_faces()
         # The tilt is only the translucent fill: the outline is the untilted volume alone.
         assert len(viewport._fire_area_lines()) == len(
-            fa.volume_segments(fa.BOX_FORWARD, (100, 80, 1000), 0.0, viewport._fire_area_origin(),
+            fa.volume_segments(fa.CONE_FORWARD, (100, 80, 1000), 0.0, viewport._fire_area_origin(),
                                viewport._fire_area_x_span))
     finally:
         _close(app, window)
 
 
 def test_shot_path_drops_bombs_and_fires_ahead_within_the_tilt_limit():
-    launch, target = fa.shot_path(fa.CONE_BELOW, (15, 15, 1800), (0, -500, 10))
+    launch, target = fa.shot_path(fa.CONE_VERTICAL, (15, 15, 1800), (0, -500, 10))
     assert launch == (0.0, -500.0, 10.0) and target == (0.0, 0.0, 10.0)
-    launch, target = fa.shot_path(fa.BOX_FORWARD, (100, 80, 1000), (0, -80, 0))
+    launch, target = fa.shot_path(fa.CONE_FORWARD, (100, 80, 1000), (0, -80, 0))
     assert target == (0.0, 0.0, 1000.0)
     # From 500 up with a 25 degree limit the ground is reached no closer than 500 / tan(25).
-    _launch, target = fa.shot_path(fa.BOX_FORWARD, (100, 80, 2000), (0, -500, 0), 0.0, 25.0)
+    _launch, target = fa.shot_path(fa.CONE_FORWARD, (100, 80, 2000), (0, -500, 0), 0.0, 25.0)
     assert target[2] == 2000.0
-    _launch, target = fa.shot_path(fa.BOX_FORWARD, (100, 80, 300), (0, -500, 0), 0.0, 25.0)
+    _launch, target = fa.shot_path(fa.CONE_FORWARD, (100, 80, 300), (0, -500, 0), 0.0, 25.0)
     assert math.isclose(target[2], 500.0 / math.tan(math.radians(25.0)))
 
 
@@ -424,7 +407,7 @@ def test_firing_unit_preview_prefers_external_models_and_keeps_vp_fallback():
         "3ds_normal": "Data/Models/AirCube.3DS",
     }
     unit = unit_from_values(149, values, 41)
-    app, window, _pytest = _weapon_window(fa.FireArea(box_forward=(80, 80, 950)))
+    app, window, _pytest = _weapon_window(fa.FireArea(cone_forward=(80, 80, 950)))
     try:
         window._fire_area_units = [unit]
         window._fire_area_unit_id = 149
@@ -470,7 +453,7 @@ def test_simulation_fires_the_weapon_from_the_muzzle():
 def test_the_shot_only_runs_while_the_tab_is_open():
     from entity_designer.fire_area_units import FiringUnit
 
-    app, window, _pytest = _weapon_window(fa.FireArea(box_forward=(100, 80, 1200)))
+    app, window, _pytest = _weapon_window(fa.FireArea(cone_forward=(100, 80, 1200)))
     try:
         window._fire_area_units = [FiringUnit(
             5, "Plane", 30, (0.0, -5.0, 18.0), "plane", 10.0, (1, 1, 1), (0, 0, 0))]
@@ -511,7 +494,7 @@ def test_the_shot_only_runs_while_the_tab_is_open():
 def test_ground_units_stand_on_the_floor_and_flyers_keep_the_default_height():
     from entity_designer.fire_area_units import FiringUnit
 
-    app, window, _pytest = _weapon_window(fa.FireArea(box_forward=(100, 80, 1200)))
+    app, window, _pytest = _weapon_window(fa.FireArea(cone_forward=(100, 80, 1200)))
     try:
         tank = FiringUnit(5, "Tank", 30, (0.0, -5.0, 18.0), "tank", 10.0, (1, 1, 1), (0, 0, 0))
         plane = FiringUnit(6, "Plane", 31, (0.0, -5.0, 18.0), "plane", 10.0, (1, 1, 1), (0, 0, 0))
@@ -543,7 +526,7 @@ def test_edits_keep_the_camera_and_a_new_definition_focuses_the_volume():
             lambda: window._fire_area_value_edited("size0", 44.0),
             lambda: window._fire_area_value_edited("dead_zone", 200.0),
             lambda: window._fire_area_value_edited("height", 300.0),
-            lambda: window._fire_area_shape_chosen(fa.BOX_FORWARD),
+            lambda: window._fire_area_shape_chosen(fa.CONE_FORWARD),
             lambda: window._fire_area_unit_chosen(None),
             lambda: (window._fire_area_drag_started("depth"),
                      window._fire_area_dragged("depth", 50.0)),
@@ -562,38 +545,34 @@ def test_edits_keep_the_camera_and_a_new_definition_focuses_the_volume():
 
 
 def test_each_volume_keeps_its_edit_and_reset_goes_back_to_the_script():
-    app, window, _pytest = _weapon_window(fa.FireArea(cone_below=(30, 20, 1200)))
+    app, window, _pytest = _weapon_window(fa.FireArea(cone_vertical=(30, 20, 1200)))
     try:
         window._fire_area_loaded = window.project.fire_area
         window.properties_tabs.setCurrentIndex(window.fire_area_tab_index)
         window._fire_area_value_edited("size0", 0.1)
         window._fire_area_value_edited("size1", 0.1)
-        assert window.project.fire_area.cone_below == (0.1, 0.1, 1200.0)
-        window._fire_area_shape_chosen(fa.BOX_FORWARD)
-        assert window.project.fire_area.authored_shapes() == (fa.BOX_FORWARD,)
+        assert window.project.fire_area.cone_vertical == (0.1, 0.1, 1200.0)
+        window._fire_area_shape_chosen(fa.CONE_FORWARD)
+        assert window.project.fire_area.authored_shapes() == (fa.CONE_FORWARD,)
         window._fire_area_value_edited("size2", 777.0)
-        window._fire_area_shape_chosen(fa.CONE_BELOW)
-        assert window.project.fire_area.cone_below == (0.1, 0.1, 1200.0)
-        window._fire_area_shape_chosen(fa.BOX_FORWARD)
-        assert window.project.fire_area.box_forward[2] == 777.0
-        # A volume never edited here comes from the script, else the guide default.
-        window._fire_area_shape_chosen(fa.CONE_BELOW)
-        window._fire_area_shape_chosen(fa.BOX_BELOW)
-        assert window.project.fire_area.box_below == fa.DEFAULT_SIZES[fa.BOX_BELOW]
+        window._fire_area_shape_chosen(fa.CONE_VERTICAL)
+        assert window.project.fire_area.cone_vertical == (0.1, 0.1, 1200.0)
+        window._fire_area_shape_chosen(fa.CONE_FORWARD)
+        assert window.project.fire_area.cone_forward[2] == 777.0
         # Reset: the shown volume and the remembered ones return to the script sizes.
-        window._fire_area_shape_chosen(fa.CONE_BELOW)
+        window._fire_area_shape_chosen(fa.CONE_VERTICAL)
         window._fire_area_reset_all()
-        assert window.project.fire_area.cone_below == (30.0, 20.0, 1200.0)
-        window._fire_area_shape_chosen(fa.BOX_FORWARD)
-        assert window.project.fire_area.box_forward == fa.DEFAULT_SIZES[fa.BOX_FORWARD]
+        assert window.project.fire_area.cone_vertical == (30.0, 20.0, 1200.0)
+        window._fire_area_shape_chosen(fa.CONE_FORWARD)
+        assert window.project.fire_area.cone_forward == fa.DEFAULT_SIZES[fa.CONE_FORWARD]
         window.undo()
-        assert window.project.fire_area.cone_below is not None
+        assert window.project.fire_area.cone_vertical is not None
     finally:
         _close(app, window)
 
 
 def test_the_unit_animation_follows_play_and_pause_of_the_shot():
-    app, window, _pytest = _weapon_window(fa.FireArea(box_forward=(100, 80, 1200)))
+    app, window, _pytest = _weapon_window(fa.FireArea(cone_forward=(100, 80, 1200)))
     try:
         window.properties_tabs.setCurrentIndex(window.fire_area_tab_index)
         assert not window.play_button.isChecked()
@@ -657,7 +636,7 @@ def test_a_volley_flies_every_projectile_of_the_salvo():
 
 def test_forward_shot_can_go_to_the_low_or_the_high_zone():
     app, window, _pytest = _weapon_window(
-        fa.FireArea(box_forward=(100, 80, 1000), max_inclination=25.0))
+        fa.FireArea(cone_forward=(100, 80, 1000), max_inclination=25.0))
     try:
         window.properties_tabs.setCurrentIndex(window.fire_area_tab_index)
         launch, low = window._fire_area_shots()[0]
@@ -667,8 +646,8 @@ def test_forward_shot_can_go_to_the_low_or_the_high_zone():
         launch, high = window._fire_area_shots()[0]
         assert high == (launch[0], launch[1], launch[2] + 1000.0)
         assert window.fx_panel.shot == (launch, high)
-        # Below volumes always fall straight down: the choice is disabled.
-        window._fire_area_shape_chosen(fa.CONE_BELOW)
+        # Vertical volumes always go straight down: the choice is disabled.
+        window._fire_area_shape_chosen(fa.CONE_VERTICAL)
         assert not window.fire_area_panel.aim_combo.isEnabled()
         assert window._fire_area_shots()[0][1][1] == 0.0
     finally:
@@ -686,12 +665,12 @@ def test_reset_brings_back_every_value_of_the_tab():
         window._fire_area_value_edited("max_inclination", 42.3)
         window._fire_area_value_edited("height", 1260.0)
         window._fire_area_aim_chosen(fa.AIM_HIGH)
-        window._fire_area_shape_chosen(fa.BOX_FORWARD)
+        window._fire_area_shape_chosen(fa.CONE_FORWARD)
         window._fire_area_reset_all()
         assert window.project.fire_area == area
         assert window._fire_area_aim == fa.AIM_LOW and window._fire_area_height == 1000.0
         window.undo()
-        assert window.project.fire_area.box_forward is not None
+        assert window.project.fire_area.cone_forward is not None
         # A script without a volume: back to no volume at all, like when it was opened.
         window._fire_area_loaded = fa.FireArea()
         window._fire_area_reset_all()
@@ -705,7 +684,7 @@ def test_middle_click_keeps_the_camera_and_double_click_switches_focus():
     from PySide6.QtCore import QPointF, Qt, QEvent
     from PySide6.QtGui import QMouseEvent
 
-    app, window, _pytest = _weapon_window(fa.FireArea(cone_below=(15, 15, 1800)))
+    app, window, _pytest = _weapon_window(fa.FireArea(cone_vertical=(15, 15, 1800)))
     try:
         window.properties_tabs.setCurrentIndex(window.fire_area_tab_index)
         viewport = window.viewport
@@ -730,7 +709,7 @@ def test_middle_click_keeps_the_camera_and_double_click_switches_focus():
 
 
 def test_edit_step_does_not_touch_the_3d_grips():
-    app, window, _pytest = _weapon_window(fa.FireArea(box_forward=(100, 80, 1200)))
+    app, window, _pytest = _weapon_window(fa.FireArea(cone_forward=(100, 80, 1200)))
     try:
         window.properties_tabs.setCurrentIndex(window.fire_area_tab_index)
         panel = window.fire_area_panel
@@ -739,7 +718,7 @@ def test_edit_step_does_not_touch_the_3d_grips():
         window._fire_area_drag_started("depth")
         window._fire_area_dragged("depth", 7.0)
         # Dragging a grip in the 3D view keeps its own precision.
-        assert window.project.fire_area.box_forward == (100.0, 80.0, 1207.0)
+        assert window.project.fire_area.cone_forward == (100.0, 80.0, 1207.0)
     finally:
         _close(app, window)
 
@@ -772,7 +751,7 @@ def test_labels_of_close_grips_do_not_overlap():
 
 def test_a_file_reload_never_starts_the_animation():
     from PySide6.QtCore import QSignalBlocker
-    app, window, _pytest = _weapon_window(fa.FireArea(box_forward=(100, 80, 1200)))
+    app, window, _pytest = _weapon_window(fa.FireArea(cone_forward=(100, 80, 1200)))
     try:
         window.properties_tabs.setCurrentIndex(window.fire_area_tab_index)
         with QSignalBlocker(window.play_button):
@@ -795,7 +774,7 @@ def test_script_reload_outside_fx_merges_unedited_fire_area_values(tmp_path):
     from entity_designer.script_model import VehicleModelReference
 
     original = ("new_weapon 7\n    vp_normal = 20\n"
-                "    ai_fire_trigger_box_forward_xyz = 100|80|1200\n"
+                "    ai_fire_trigger_cone_forward_xyz = 100|80|1200\n"
                 "    ai_fire_trigger_dead_zone = 100\nend\n")
     path = tmp_path / "Weapons.cfg"
     path.write_text(original, encoding="utf-8")
@@ -814,11 +793,11 @@ def test_script_reload_outside_fx_merges_unedited_fire_area_values(tmp_path):
         path.write_text(original.replace("100|80|1200", "110|90|1400")
                         .replace("dead_zone = 100", "dead_zone = 200"), encoding="utf-8")
         QTest.qWait(1200)
-        assert window.project.fire_area.box_forward == (110, 90, 1400)
+        assert window.project.fire_area.cone_forward == (110, 90, 1400)
         assert window.project.fire_area.dead_zone == 150
         window._fire_area_reset_all()
         assert window.project.fire_area.dead_zone == 200
-        assert window.project.fire_area.box_forward == (110, 90, 1400)
+        assert window.project.fire_area.cone_forward == (110, 90, 1400)
     finally:
         _close(app, window)
 
@@ -828,7 +807,7 @@ def test_external_fire_area_update_keeps_unsaved_effect_code(tmp_path):
     from entity_designer.script_model import VehicleModelReference
 
     original = ("new_weapon 7\n    vp_normal = 20\n"
-                "    ai_fire_trigger_box_forward_xyz = 100|80|1200\n"
+                "    ai_fire_trigger_cone_forward_xyz = 100|80|1200\n"
                 "begin_fx\n    trigger = detonate\n    mode = visual\n"
                 "    vp_model = 5\n    duration = 400\nend\nend\n")
     path = tmp_path / "Weapons.cfg"
@@ -849,7 +828,7 @@ def test_external_fire_area_update_keeps_unsaved_effect_code(tmp_path):
         assert window.fx_panel.has_unsaved_text
         path.write_text(original.replace("100|80|1200", "110|90|1400"), encoding="utf-8")
         QTest.qWait(1200)
-        assert window.project.fire_area.box_forward == (110, 90, 1400)
+        assert window.project.fire_area.cone_forward == (110, 90, 1400)
         assert drawer.code.toPlainText() == draft
         assert window.fx_panel.has_unsaved_text
     finally:
@@ -869,7 +848,7 @@ def test_vehicle_target_capacity_and_all_weapon_slots_are_read():
 
 def test_laser_preview_converges_distinct_muzzles_on_one_aim_point():
     from entity_designer.fire_area_units import FiringUnit
-    app, window, _pytest = _weapon_window(fa.FireArea(box_forward=(100, 80, 1200)))
+    app, window, _pytest = _weapon_window(fa.FireArea(cone_forward=(100, 80, 1200)))
     try:
         window._fire_area_weapon_family = "both"
         window._fire_area_units = [FiringUnit(

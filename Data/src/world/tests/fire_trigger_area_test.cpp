@@ -143,85 +143,84 @@ struct GunProbe : NC_STACK_ypagun {
     }
 };
 
-void TestBelowCompatibility(WorldProbe &w, const World::TWeapProto *wp) {
-    for (const char *invalid : {"200|0|400", "200|-1|400", "200|nan|400", "200|inf|400",
-                                "200|1200", "200|1200|400|1", "200|1200|0"}) {
+void TestVerticalCompatibility(WorldProbe &w, const World::TWeapProto *wp) {
+    for (const char *invalid : {"30|0|1200", "30|-1|1200", "30|nan|1200", "30|inf|1200",
+                                "30|90", "30|90|1200|1", "30|90|0", "180|90|1200"}) {
         Check(ParseWeapons(w, {"new_weapon 50", "model = bomb",
-                               std::string("ai_fire_trigger_box_below_xyz = ") + invalid, "end"}) &&
+                               std::string("ai_fire_trigger_cone_vertical_xyz = ") + invalid, "end"}) &&
               w._weaponProtos[50].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE,
-              "invalid or incomplete below-box depth/length preserves legacy behavior");
+              "invalid or incomplete vertical cone preserves legacy behavior");
     }
-    Check(ParseWeapons(w, {"modify_weapon 50", "ai_fire_trigger_box_below_xyz = 200|1200|400", "end",
-                           "modify_weapon 50", "ai_fire_trigger_box_below_xyz = 0", "end"}) &&
-          !w._weaponProtos[50].HasAIFireTriggerArea(), "single zero disables a previously valid finite below box");
+    Check(ParseWeapons(w, {"modify_weapon 50", "ai_fire_trigger_cone_vertical_xyz = 30|90|1200", "end",
+                           "modify_weapon 50", "ai_fire_trigger_cone_vertical_xyz = 0", "end"}) &&
+          !w._weaponProtos[50].HasAIFireTriggerArea(), "single zero disables a previously valid vertical cone");
     const vec3d P(2400, -300, -2400);
     Unit shooter; shooter.Bind(w, 1, 1, P);
     shooter._fire_pos = vec3d(10, 5, 20);
 
     TFireTriggerArea box;
     Check(!shooter.GetAIFireTriggerArea(wp[7], &box), "absent volume keeps legacy test");
-    Check(shooter.GetAIFireTriggerArea(wp[1], &box), "below box built for bomb");
+    Check(shooter.GetAIFireTriggerArea(wp[1], &box), "vertical cone built for bomb");
     const vec3d top = P + vec3d(0, 5, 20);
-    Check(Near(box.top, top), "below box top is the fire point");
-    Check(Near(box.minX, -110) && Near(box.maxX, 110) && Near(box.halfY, 200) && Near(box.depth, 1200), "below box extents and fire_x span");
+    Check(Near(box.top, top), "vertical cone top is the fire point");
+    Check(Near(box.minX, -10) && Near(box.maxX, 10) && Near(box.depth, 1200), "vertical cone depth and fire_x span");
+    Check(!box.bothWays, "a plain bomb only fires downward");
     Check(ypabact_FireTriggerAreaContains(box, top + vec3d(0, 500, 0), 0), "point below the fire point is inside");
     Check(!ypabact_FireTriggerAreaContains(box, top + vec3d(0, -1, 0), 0), "point above the fire point is outside");
-    Check(ypabact_FireTriggerAreaContains(box, top + vec3d(105, 300, 190), 0), "point near below-box corner is inside");
-    Check(!ypabact_FireTriggerAreaContains(box, top + vec3d(0, 300, 201), 0), "point past below-box depth is outside");
-    Check(!ypabact_FireTriggerAreaContains(box, top + vec3d(150, 300, 0), 35), "sphere short of below-box side is outside");
-    Check(ypabact_FireTriggerAreaContains(box, top + vec3d(150, 300, 0), 45), "sphere touching below-box side is inside");
+    Check(ypabact_FireTriggerAreaContains(box, top + vec3d(60, 300, 100), 0), "point inside the cross section is inside");
+    Check(!ypabact_FireTriggerAreaContains(box, top + vec3d(100, 300, 0), 0), "point past the lateral cone wall is outside");
+    Check(!ypabact_FireTriggerAreaContains(box, top + vec3d(150, 300, 0), 55) &&
+          ypabact_FireTriggerAreaContains(box, top + vec3d(150, 300, 0), 60),
+          "sphere contact at the cone wall");
     Check(ypabact_FireTriggerAreaContains(box, top + vec3d(0, 1200, 0), 0) &&
           !ypabact_FireTriggerAreaContains(box, top + vec3d(0, 1200.1, 0), 0),
-          "below box has an inclusive finite vertical cap");
+          "vertical cone has an inclusive finite vertical cap");
     Check(ypabact_FireTriggerAreaContains(box, top + vec3d(0, 1210, 0), 10) &&
           !ypabact_FireTriggerAreaContains(box, top + vec3d(0, 1210.1, 0), 10),
-          "below box tests sphere contact at its depth cap");
-    Check(ypabact_FireTriggerAreaContains(box, top + vec3d(116, 1206, 205), 10) &&
-          !ypabact_FireTriggerAreaContains(box, top + vec3d(116, 1206, 206), 10),
-          "below box uses sphere distance at its three-dimensional corner");
+          "vertical cone tests sphere contact at its depth cap");
 
     Unit enemy; enemy.Bind(w, 2, 2, top + vec3d(0, 1211, 0)); enemy._radius = 10;
     bact_arg101 miss{}; miss.unkn = 1; miss.pos = top + vec3d(1000, 500, 0);
     size_t fire = 1;
     Check(shooter.CheckAIFireTriggerArea(wp[1], &miss, &fire) && fire == 0,
-          "fallback does not acquire an enemy beyond the below box depth");
+          "fallback does not acquire an enemy beyond the vertical cone depth");
     enemy._position.y -= 1;
     Check(shooter.CheckAIFireTriggerArea(wp[1], &miss, &fire) && fire == 1 &&
-          miss.fire_trigger_area_target == &enemy, "fallback acquires enemy sphere touching the below cap");
+          miss.fire_trigger_area_target == &enemy, "fallback acquires enemy sphere touching the cap");
     const std::vector<NC_STACK_ypabact *> excluded;
     enemy._position = top + vec3d(0, 1200, 0);
     Check(ypabact_IsDownwardLaserMultiCandidate(&shooter, &enemy, false, top, 2000, box, excluded),
-          "vertical laser secondary selection shares finite below-box geometry");
+          "vertical laser secondary selection shares the finite cone geometry");
     enemy._position.y += 11;
     Check(!ypabact_IsDownwardLaserMultiCandidate(&shooter, &enemy, false, top, 2000, box, excluded),
-          "vertical laser cannot select secondary targets beyond below-box cap");
-    enemy._position = top + vec3d(100, 100, 0);
-    Check(!ypabact_IsDownwardLaserMultiCandidate(&shooter, &enemy, false, top, 120, box, excluded),
-          "finite below-box secondary selection respects actual beam reach as well as volume depth");
+          "vertical laser cannot select secondary targets beyond the cone cap");
+    enemy._position = top + vec3d(0, 100, 0);
+    Check(!ypabact_IsDownwardLaserMultiCandidate(&shooter, &enemy, false, top, 80, box, excluded),
+          "secondary selection respects actual beam reach as well as volume depth");
 
     shooter._rotation = mat3x3::RotateY(C_PI_2);
-    Check(shooter.GetAIFireTriggerArea(wp[1], &box), "below box built after yaw");
+    Check(shooter.GetAIFireTriggerArea(wp[1], &box), "vertical cone built after yaw");
     vec3d nose = shooter._rotation.AxisZ().X0Z(); nose.normalise();
     vec3d side = shooter._rotation.AxisX().X0Z(); side.normalise();
-    Check(Near(box.up, nose) && Near(box.forward, vec3d(0, 1, 0)) && Near(box.right, side), "below box follows heading");
-    Check(ypabact_FireTriggerAreaContains(box, box.top + nose * 180 + vec3d(0, 300, 0), 0), "below box contains point along nose");
-    Check(!ypabact_FireTriggerAreaContains(box, box.top + side * 180 + vec3d(0, 300, 0), 0), "below box excludes point along side");
+    Check(Near(box.up, nose) && Near(box.forward, vec3d(0, 1, 0)) && Near(box.right, side), "vertical cone follows heading");
+    Check(ypabact_FireTriggerAreaContains(box, box.top + nose * 180 + vec3d(0, 300, 0), 0), "vertical cone contains point along nose");
+    Check(!ypabact_FireTriggerAreaContains(box, box.top + side * 180 + vec3d(0, 300, 0), 0), "vertical cone excludes point along side");
 
     shooter._rotation = mat3x3::RotateX(0.5);
-    Check(shooter.GetAIFireTriggerArea(wp[1], &box), "below box built while pitched");
-    Check(Near(box.up.y, 0) && Near(box.right.y, 0), "below box remains vertical under pitch");
-    Check(Near(box.top, P + shooter._rotation.Transpose().Transform(vec3d(0, 5, 20))), "below box top follows pitched fire point");
+    Check(shooter.GetAIFireTriggerArea(wp[1], &box), "vertical cone built while pitched");
+    Check(Near(box.up.y, 0) && Near(box.right.y, 0), "vertical cone remains vertical under pitch");
+    Check(Near(box.top, P + shooter._rotation.Transpose().Transform(vec3d(0, 5, 20))), "vertical cone top follows pitched fire point");
 }
 
 void TestTankElevation() {
     WorldProbe w;
-    Check(ParseWeapons(w, {"new_weapon 10", "model = rocket", "ai_fire_trigger_box_forward_xyz = 60|40|900", "end",
+    Check(ParseWeapons(w, {"new_weapon 10", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 3.8|2.5|900", "end",
                            "new_weapon 11", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 20|10|900", "end",
                            "new_weapon 12", "model = rocket", "end",
-                           "new_weapon 13", "model = laser", "life_time = 6000", "ai_fire_trigger_box_forward_xyz = 60|40|900", "end",
-                           "new_weapon 14", "model = rocket", "ai_fire_trigger_box_forward_xyz = 1000|1000|900", "end",
+                           "new_weapon 13", "model = laser", "life_time = 6000", "ai_fire_trigger_cone_forward_xyz = 3.8|2.5|900", "end",
+                           "new_weapon 14", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 58.1|58.1|900", "end",
                            "new_weapon 15", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 170|170|900", "end",
-                           "new_weapon 16", "model = missile", "ai_fire_trigger_box_forward_xyz = 1000|1000|900", "end"}),
+                           "new_weapon 16", "model = missile", "ai_fire_trigger_cone_forward_xyz = 58.1|58.1|900", "end"}),
           "tank elevation weapon fixtures parsed");
     TankProbe tank; tank.Bind(w);
     Unit enemy; enemy.Bind(w, 2, 500, tank._position + vec3d(0, -300, 500));
@@ -321,7 +320,7 @@ void TestTankElevation() {
           std::rand() == expectedRandom, "direct launch cannot bypass elevation or consume cadence, energy or random values");
     auto targets = ypabact_CollectMissileMultiTargets(&tank, &shot, w._weaponProtos[16], 4);
     Check(targets.empty(), "missile multi-target cannot select a vertically unreachable primary target");
-    World::TWeapProto legacyMissile = w._weaponProtos[16]; legacyMissile.ai_fire_trigger_box_forward = vec3d();
+    World::TWeapProto legacyMissile = w._weaponProtos[16]; legacyMissile.ai_fire_trigger_cone_forward = vec3d();
     targets = ypabact_CollectMissileMultiTargets(&tank, &shot, legacyMissile, 4);
     Check(!targets.empty() && targets[0] == &enemy, "missile multi-target without a volume retains its legacy elevation rules");
     const std::vector<NC_STACK_ypabact *> excluded;
@@ -376,7 +375,7 @@ void TestTankElevation() {
     fire.pos = tank._position + vec3d(0, -100, 500);
     const size_t vanillaMgun = tank.CheckFireAI(&fire);
     Check(vanillaMgun == 1, "MGUN-only tank still accepts its normal vanilla forward target");
-    w._weaponProtos[10].ai_fire_trigger_box_forward = vec3d();
+    w._weaponProtos[10].ai_fire_trigger_cone_forward = vec3d();
     Check(tank.CheckFireAI(&fire) == vanillaMgun && tank.HasMinigun(),
           "MGUN-only fallback is identical with or without configured primary volumes");
 
@@ -402,33 +401,33 @@ void TestTankElevation() {
 
 void TestDownwardCone(WorldProbe &w) {
     Check(ParseWeapons(w, {
-        "new_weapon 22", "ai_fire_trigger_cone_below_xyz = 90|60|500", "model = bomb", "end",
-        "new_weapon 23", "model = homing_bomb", "ai_fire_trigger_cone_below_xyz = 90|60|500", "end",
+        "new_weapon 22", "ai_fire_trigger_cone_vertical_xyz = 90|60|500", "model = bomb", "end",
+        "new_weapon 23", "model = vertical_bomb", "ai_fire_trigger_cone_vertical_xyz = 90|60|500", "end",
         "new_weapon 24", "model = laser", "life_time = 2000",
-        "ai_fire_trigger_cone_below_xyz = 90|60|500", "end",
-        "new_weapon 25", "model = rocket", "ai_fire_trigger_cone_below_xyz = 90|60|500", "end",
-        "new_weapon 26", "model = laser", "ai_fire_trigger_cone_below_xyz = 90|60|500", "end",
-        "new_weapon 27", "model = bomb", "ai_fire_trigger_box_below_xyz = 200|1200|200",
-        "ai_fire_trigger_cone_below_xyz = 90|60|500", "end",
-        "new_weapon 28", "model = bomb", "ai_fire_trigger_cone_below_xyz = 180|60|500", "end",
-        "new_weapon 29", "model = bomb", "ai_fire_trigger_cone_below_xyz = 90|nan|500", "end",
-        "new_weapon 30", "model = bomb", "ai_fire_trigger_cone_below_xyz = 0", "end"
+        "ai_fire_trigger_cone_vertical_xyz = 90|60|500", "end",
+        "new_weapon 25", "model = rocket", "ai_fire_trigger_cone_vertical_xyz = 90|60|500", "end",
+        "new_weapon 26", "model = laser", "ai_fire_trigger_cone_vertical_xyz = 90|60|500", "end",
+        "new_weapon 27", "model = bomb", "ai_fire_trigger_cone_forward_xyz = 53.1|53.1|200",
+        "ai_fire_trigger_cone_vertical_xyz = 90|60|500", "end",
+        "new_weapon 28", "model = bomb", "ai_fire_trigger_cone_vertical_xyz = 180|60|500", "end",
+        "new_weapon 29", "model = bomb", "ai_fire_trigger_cone_vertical_xyz = 90|nan|500", "end",
+        "new_weapon 30", "model = bomb", "ai_fire_trigger_cone_vertical_xyz = 0", "end"
     }), "downward-cone parser fixtures loaded");
     for (int weapon : {22, 23, 24, 26})
-        Check(w._weaponProtos[weapon].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_CONE_BELOW,
-              "bomb, homing bomb and vertical laser accept the downward cone");
+        Check(w._weaponProtos[weapon].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_CONE_VERTICAL,
+              "bomb, vertical bomb and vertical laser accept the vertical cone");
     for (int weapon : {25, 27, 28, 29, 30})
         Check(!w._weaponProtos[weapon].HasAIFireTriggerArea(),
               "unsupported, conflicting, invalid or disabled downward cone retains legacy control");
-    Check(ParseWeapons(w, {"modify_weapon 27", "ai_fire_trigger_box_below_xyz = 0", "end"}) &&
-          w._weaponProtos[27].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_CONE_BELOW,
-          "clearing a box allows switching to the downward cone");
+    Check(ParseWeapons(w, {"modify_weapon 27", "ai_fire_trigger_cone_forward_xyz = 0", "end"}) &&
+          w._weaponProtos[27].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_CONE_VERTICAL,
+          "clearing the other volume allows switching to the vertical cone");
 
     Unit shooter; shooter.Bind(w, 1, 410, vec3d(2400, -500, -2400));
     shooter._fire_pos = vec3d(0, 5, 20);
     TFireTriggerArea area;
     const auto &weapon = w._weaponProtos[22];
-    Check(shooter.GetAIFireTriggerArea(weapon, &area) && area.IsCone() && area.IsBelow(),
+    Check(shooter.GetAIFireTriggerArea(weapon, &area) && area.IsVertical(),
           "downward cone reuses the shared finite-cone representation");
     Check(Near(area.forward, vec3d(0, 1, 0)) && Near(area.depth, 500),
           "downward cone depth follows world-down rather than the nose");
@@ -481,31 +480,71 @@ void TestDownwardCone(WorldProbe &w) {
           "vertical laser releases when its target exits the downward cone");
 }
 
+// model = vertical_bomb: the vertical cone reaches up and down; a plain bomb only drops.
+// Bombs with homing keys are guided like the vertical bomb; vanilla bombs are not.
+void TestVerticalBomb() {
+    WorldProbe w;
+    Check(ParseWeapons(w, {
+        "new_weapon 230", "model = vertical_bomb", "ai_fire_trigger_cone_vertical_xyz = 60|60|1000", "end",
+        "new_weapon 231", "model = bomb", "ai_fire_trigger_cone_vertical_xyz = 60|60|1000", "end",
+        "new_weapon 232", "model = bomb", "homing_force = 0.5", "end",
+        "new_weapon 233", "model = bomb", "homing_time = 3000", "end",
+        "new_weapon 234", "model = bomb", "force = 32000", "end",
+        "new_weapon 235", "model = missile", "homing_force = 0.5", "end"}),
+        "vertical bomb fixtures parsed");
+    const auto &wp = w._weaponProtos;
+    Check(wp[230].IsVerticalBomb() && wp[230].IsBombClass() && wp[230].IsBombLike(), "vertical_bomb is a bomb-class weapon");
+    Check(!wp[230].IsDownwardOnly() && wp[231].IsDownwardOnly(), "only a plain bomb is downward-only");
+    Check(wp[230].IsGuidedBomb(), "a vertical_bomb is always guided");
+    Check(!wp[231].IsGuidedBomb() && !wp[234].IsGuidedBomb(), "a vanilla bomb stays unguided, even with force");
+    Check(wp[232].IsGuidedBomb() && wp[233].IsGuidedBomb(), "a bomb with homing_force or homing_time is guided");
+    Check(!wp[235].IsBombClass() && !wp[235].IsGuidedBomb(), "a missile is not a bomb");
+
+    Unit shooter; shooter.Bind(w, 1, 1, vec3d(2400, -300, -2400));
+    shooter._fire_pos = vec3d(0, 5, 20);
+    TFireTriggerArea both, down;
+    Check(shooter.GetAIFireTriggerArea(wp[230], &both) && both.bothWays && both.IsVertical(), "vertical bomb cone reaches both ways");
+    Check(shooter.GetAIFireTriggerArea(wp[231], &down) && !down.bothWays, "plain bomb cone is downward only");
+    const vec3d top = both.top;
+    Check(ypabact_FireTriggerAreaContains(both, top + vec3d(0, 500, 0), 0), "vertical bomb: target below is inside");
+    Check(ypabact_FireTriggerAreaContains(both, top + vec3d(0, -500, 0), 0), "vertical bomb: target above is inside");
+    Check(!ypabact_FireTriggerAreaContains(down, top + vec3d(0, -500, 0), 0), "plain bomb: target above stays outside");
+    Check(ypabact_FireTriggerAreaContains(both, top + vec3d(0, -1000, 0), 0) &&
+          !ypabact_FireTriggerAreaContains(both, top + vec3d(0, -1000.1, 0), 0), "upward reach ends at the same finite depth");
+    Check(ypabact_FireTriggerAreaContains(both, top + vec3d(100, -500, 0), 0) &&
+          !ypabact_FireTriggerAreaContains(both, top + vec3d(400, -500, 0), 0), "the upward half keeps the cone cross section");
+
+    Unit above; above.Bind(w, 2, 2, top + vec3d(0, -400, 0));
+    bact_arg101 query{}; query.unkn = 1; query.pos = top + vec3d(2000, 0, 0);
+    size_t fire = 0;
+    Check(shooter.CheckAIFireTriggerArea(wp[230], &query, &fire) && fire == 1 && query.fire_trigger_area_target == &above,
+          "vertical bomb acquires an enemy above the muzzle");
+    fire = 1;
+    Check(shooter.CheckAIFireTriggerArea(wp[231], &query, &fire) && fire == 0, "plain bomb ignores an enemy above the muzzle");
+}
+
 void TestFrontVolumes(WorldProbe &w, const World::TWeapProto *wp) {
     Unit shooter; shooter.Bind(w, 1, 30, vec3d(2400, 0, -2400));
     TFireTriggerArea box;
-    Check(shooter.GetAIFireTriggerArea(wp[10], &box), "forward box built from parsed shape");
+    Check(shooter.GetAIFireTriggerArea(wp[10], &box), "forward cone built from parsed shape");
     const vec3d top = box.top;
-    Check(box.shape == World::TWeapProto::AI_TRIGGER_BOX_FORWARD &&
-          Near(box.minX, -100) && Near(box.maxX, 100) && Near(box.halfY, 50) && Near(box.depth, 500),
-          "forward box dimensions use full width and height");
-    Check(ypabact_FireTriggerAreaContains(box, top + box.forward * 250, 0), "forward box contains axial centre");
-    Check(ypabact_FireTriggerAreaContains(box, top + box.right * 100, 0), "forward box includes side boundary");
-    Check(!ypabact_FireTriggerAreaContains(box, top + box.right * 100.1f, 0), "forward box excludes point past side");
-    Check(ypabact_FireTriggerAreaContains(box, top + box.up * 50, 0) &&
-          ypabact_FireTriggerAreaContains(box, top - box.up * 50, 0), "forward box includes both height boundaries");
-    Check(ypabact_FireTriggerAreaContains(box, top + box.right * 110 + box.forward * 200, 10), "sphere touching forward box side is inside");
-    Check(!ypabact_FireTriggerAreaContains(box, top + box.right * 110.1f + box.forward * 200, 10), "sphere beyond forward box side is outside");
-    Check(ypabact_FireTriggerAreaContains(box, top + box.forward * 510, 10), "sphere touching forward box cap is inside");
-    Check(!ypabact_FireTriggerAreaContains(box, top + box.forward * 510.1f, 10), "sphere beyond forward box cap is outside");
+    Check(box.shape == World::TWeapProto::AI_TRIGGER_CONE_FORWARD &&
+          Near(box.minX, 0) && Near(box.maxX, 0) && Near(box.depth, 500),
+          "forward cone keeps the axial depth and a single muzzle point");
+    const float wide = (float)box.coneX * 250.0f;
+    Check(ypabact_FireTriggerAreaContains(box, top + box.forward * 250, 0), "forward cone contains axial centre");
+    Check(ypabact_FireTriggerAreaContains(box, top + box.forward * 250 + box.right * (wide * 0.99f), 0), "forward cone includes its side slope");
+    Check(!ypabact_FireTriggerAreaContains(box, top + box.forward * 250 + box.right * (wide * 1.01f), 0), "forward cone excludes point past side");
+    Check(ypabact_FireTriggerAreaContains(box, top + box.forward * 510, 10), "sphere touching forward cone cap is inside");
+    Check(!ypabact_FireTriggerAreaContains(box, top + box.forward * 510.1f, 10), "sphere beyond forward cone cap is outside");
     Check(!ypabact_FireTriggerAreaContains(box, top - box.forward * 0.01f, 10), "front-volume centre behind muzzle remains outside");
 
     shooter._rotation = mat3x3::RotateY(0.7f) * mat3x3::RotateX(0.4f) * mat3x3::RotateZ(0.3f);
-    Check(shooter.GetAIFireTriggerArea(wp[10], &box), "forward box built with yaw, pitch and roll");
+    Check(shooter.GetAIFireTriggerArea(wp[10], &box), "forward cone built with yaw, pitch and roll");
     Check(Near(box.right, shooter._rotation.AxisX()) && Near(box.up, shooter._rotation.AxisY()) &&
-          Near(box.forward, shooter._rotation.AxisZ()), "forward box axes preserve full unit rotation");
-    Check(ypabact_FireTriggerAreaContains(box, box.top + box.forward * 250 + box.up * 20, 0), "rotated forward box contains along its local axes");
-    Check(!ypabact_FireTriggerAreaContains(box, box.top + box.forward * 250 + box.right * 101, 0), "rotated forward box rejects local side overflow");
+          Near(box.forward, shooter._rotation.AxisZ()), "forward cone axes preserve full unit rotation");
+    Check(ypabact_FireTriggerAreaContains(box, box.top + box.forward * 250 + box.up * 20, 0), "rotated forward cone contains along its local axes");
+    Check(!ypabact_FireTriggerAreaContains(box, box.top + box.forward * 250 + box.right * (wide * 1.01f), 0), "rotated forward cone rejects local side overflow");
 
     shooter._rotation = mat3x3::Ident();
     Check(shooter.GetAIFireTriggerArea(wp[11], &box), "elliptic cone built from parsed shape");
@@ -558,8 +597,8 @@ void TestFrontVolumes(WorldProbe &w, const World::TWeapProto *wp) {
     const CountRange counts[] = {{1, 1}, {2, 2}, {4, 4}, {4, 6}};
     struct ShapeCase { const World::TWeapProto *proto; float halfWidth; };
     const ShapeCase shapes[] = {
-        {&wp[1], 100.0f},
-        {&wp[10], 100.0f},
+        {&wp[1], 0.0f},
+        {&wp[10], 0.0f},
         {&wp[11], 0.0f},
         {&wp[22], 0.0f},
     };
@@ -615,7 +654,7 @@ void TestFrontVolumes(WorldProbe &w, const World::TWeapProto *wp) {
 void TestArcFallback() {
     WorldProbe w;
     Check(ParseWeapons(w, {"new_weapon 1", "model = arc_grenade", "start_speed = 10",
-                           "ai_fire_trigger_box_forward_xyz = 200|200|600", "end"}), "arc fallback weapon parsed");
+                           "ai_fire_trigger_cone_forward_xyz = 18.9|18.9|600", "end"}), "arc fallback weapon parsed");
     Unit shooter; shooter.Bind(w, 1, 1, vec3d(2400, 0, -2400));
     const World::TWeapProto &wp = w._weaponProtos[1];
     TFireTriggerArea box;
@@ -641,7 +680,7 @@ void TestArcFallback() {
 
     WorldProbe edgeWorld;
     Check(ParseWeapons(edgeWorld, {"new_weapon 2", "model = arc_grenade", "start_speed = 10",
-                                  "ai_fire_trigger_box_forward_xyz = 2000|200|600", "end"}),
+                                  "ai_fire_trigger_cone_forward_xyz = 118.1|18.9|600", "end"}),
           "wide arc-grenade volume parsed for muzzle-origin check");
     Unit edgeShooter; edgeShooter.Bind(edgeWorld, 1, 10, vec3d(2400, 0, -2400));
     const World::TWeapProto &wideProto = edgeWorld._weaponProtos[2];
@@ -661,10 +700,10 @@ void TestArcFallback() {
 
 void TestTurretSlotsAndCadence() {
     WorldProbe w;
-    Check(ParseWeapons(w, {"new_weapon 10", "ai_fire_trigger_box_forward_xyz = 200|200|500", "model = rocket", "end",
-                           "new_weapon 11", "model = rocket", "ai_fire_trigger_box_forward_xyz = 200|200|500", "end",
-                           "new_weapon 12", "model = rocket", "ai_fire_trigger_box_forward_xyz = 200|200|500", "end",
-                           "new_weapon 13", "model = rocket", "ai_fire_trigger_box_forward_xyz = 200|200|500", "end"}),
+    Check(ParseWeapons(w, {"new_weapon 10", "ai_fire_trigger_cone_forward_xyz = 22.6|22.6|500", "model = rocket", "end",
+                           "new_weapon 11", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 22.6|22.6|500", "end",
+                           "new_weapon 12", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 22.6|22.6|500", "end",
+                           "new_weapon 13", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 22.6|22.6|500", "end"}),
           "turret weapons parsed");
     Check(ParseVehicles(w, {"new_vehicle 20", "model = tank", "weapon = 10", "weapon_2 = 11",
                             "weapon_3 = 12", "weapon_4 = 13", "weapon_ai_switch_mode = sequence",
@@ -961,18 +1000,18 @@ void TestVanillaSectorMinigun() {
 void TestMinimumDepth() {
     WorldProbe w;
     Check(ParseWeapons(w, {
-        "new_weapon 80", "model = rocket", "ai_fire_trigger_box_forward_xyz = 80|80|1000", "ai_fire_trigger_dead_zone = 150", "end",
+        "new_weapon 80", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000", "ai_fire_trigger_dead_zone = 150", "end",
         "new_weapon 81", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 40|40|1000", "ai_fire_trigger_dead_zone = 150", "end",
-        "new_weapon 82", "model = bomb", "ai_fire_trigger_box_below_xyz = 80|1000|400", "ai_fire_trigger_dead_zone = 150", "end",
-        "new_weapon 83", "model = bomb", "ai_fire_trigger_cone_below_xyz = 40|40|1000", "ai_fire_trigger_dead_zone = 150", "end",
-        "new_weapon 84", "model = rocket", "ai_fire_trigger_box_forward_xyz = 80|80|1000", "ai_fire_trigger_dead_zone = -1", "end",
-        "new_weapon 85", "model = rocket", "ai_fire_trigger_box_forward_xyz = 80|80|1000", "ai_fire_trigger_dead_zone = 1200", "end"}),
+        "new_weapon 82", "model = vertical_bomb", "ai_fire_trigger_cone_vertical_xyz = 40|40|1000", "ai_fire_trigger_dead_zone = 150", "end",
+        "new_weapon 83", "model = bomb", "ai_fire_trigger_cone_vertical_xyz = 40|40|1000", "ai_fire_trigger_dead_zone = 150", "end",
+        "new_weapon 84", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000", "ai_fire_trigger_dead_zone = -1", "end",
+        "new_weapon 85", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000", "ai_fire_trigger_dead_zone = 1200", "end"}),
         "minimum depth fixtures parse");
     Unit shooter; shooter.Bind(w, 1, 1, vec3d(2400, -300, -2400));
     for (int id : {80, 81, 82, 83}) {
         TFireTriggerArea area;
         Check(shooter.GetAIFireTriggerArea(w._weaponProtos[id], &area) && Near(area.deadZone, 150),
-              "minimum depth applies to all four shapes");
+              "minimum depth applies to every shape and class");
         Check(!ypabact_FireTriggerAreaContains(area, area.top + area.forward * 100, 0),
               "point inside the near dead zone cannot trigger fire");
         Check(ypabact_FireTriggerAreaContains(area, area.top + area.forward * 150, 0),
@@ -991,22 +1030,22 @@ void TestMinimumDepth() {
 void TestMaxInclinationParse() {
     WorldProbe w;
     Check(ParseWeapons(w, {
-        "new_weapon 90", "model = rocket", "ai_fire_trigger_box_forward_xyz = 80|80|1000",
+        "new_weapon 90", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000",
         "ai_fire_trigger_forward_max_inclination = 25", "end",
         "new_weapon 91", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 20|20|1000",
         "ai_fire_trigger_forward_max_inclination = 12.5", "end",
         "new_weapon 92", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 20|20|1000",
         "ai_fire_trigger_forward_max_inclination = 25", "end",
-        "new_weapon 93", "model = rocket", "ai_fire_trigger_box_forward_xyz = 80|80|1000", "end",
-        "new_weapon 94", "model = rocket", "ai_fire_trigger_box_forward_xyz = 80|80|1000",
+        "new_weapon 93", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000", "end",
+        "new_weapon 94", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000",
         "ai_fire_trigger_forward_max_inclination = 0", "end",
-        "new_weapon 95", "model = rocket", "ai_fire_trigger_box_forward_xyz = 80|80|1000",
+        "new_weapon 95", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000",
         "ai_fire_trigger_forward_max_inclination = 90", "end",
-        "new_weapon 96", "model = rocket", "ai_fire_trigger_box_forward_xyz = 80|80|1000",
+        "new_weapon 96", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000",
         "ai_fire_trigger_forward_max_inclination = -5", "end",
-        "new_weapon 97", "model = rocket", "ai_fire_trigger_box_forward_xyz = 80|80|1000",
+        "new_weapon 97", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000",
         "ai_fire_trigger_forward_max_inclination = steep", "end",
-        "new_weapon 98", "model = bomb", "ai_fire_trigger_cone_below_xyz = 30|30|1500",
+        "new_weapon 98", "model = bomb", "ai_fire_trigger_cone_vertical_xyz = 30|30|1500",
         "ai_fire_trigger_forward_max_inclination = 25", "end"}),
         "max inclination fixtures parse");
     const auto &wp = w._weaponProtos;
@@ -1017,13 +1056,13 @@ void TestMaxInclinationParse() {
     for (int id : {94, 95, 96, 97})
         Check(Near(wp[id].GetAIFireTriggerMaxInclination(), 0.0f), "zero, 90 or more, negative or malformed value leaves the tilt off");
     Check(wp[95].HasAIFireTriggerArea(), "an invalid max inclination keeps the volume itself");
-    Check(Near(wp[98].GetAIFireTriggerMaxInclination(), 0.0f), "below volumes never use a max inclination");
+    Check(Near(wp[98].GetAIFireTriggerMaxInclination(), 0.0f), "vertical volumes never use a max inclination");
 }
 
 // Without a max_inclination on the weapon, aircraft volumes stay on the hull axes for every target.
 void TestAirTiltAbsent() {
     WorldProbe world;
-    Check(ParseWeapons(world, {"new_weapon 71", "model = rocket", "ai_fire_trigger_box_forward_xyz = 80|80|1000", "end",
+    Check(ParseWeapons(world, {"new_weapon 71", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000", "end",
                                "new_weapon 72", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 20|20|1000", "end"}),
           "absent-tilt fixtures parse");
     Unit aircraft;
@@ -1050,7 +1089,7 @@ void TestAirTiltAbsent() {
 // Aircraft never tilt the volume upward, even toward a ground target above them.
 void TestAirTiltNeverUp() {
     WorldProbe world;
-    Check(ParseWeapons(world, {"new_weapon 71", "model = rocket", "ai_fire_trigger_box_forward_xyz = 80|80|1000",
+    Check(ParseWeapons(world, {"new_weapon 71", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000",
                                "ai_fire_trigger_forward_max_inclination = 25", "end"}),
           "never-up fixture parses");
     Unit aircraft;
@@ -1069,8 +1108,8 @@ void TestAirTiltNeverUp() {
 // The weapon max inclination does not apply to ground units: they follow only their native scope limits.
 void TestTankTiltCap() {
     WorldProbe w;
-    Check(ParseWeapons(w, {"new_weapon 10", "model = rocket", "ai_fire_trigger_box_forward_xyz = 60|40|900", "end",
-                           "new_weapon 11", "model = rocket", "ai_fire_trigger_box_forward_xyz = 60|40|900",
+    Check(ParseWeapons(w, {"new_weapon 10", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 3.8|2.5|900", "end",
+                           "new_weapon 11", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 3.8|2.5|900",
                            "ai_fire_trigger_forward_max_inclination = 10", "end"}),
           "tank tilt-cap fixture parses");
     TankProbe tank; tank.Bind(w);
@@ -1089,15 +1128,15 @@ void TestAirSectorElevation() {
     const char *ConeTilt = "ai_fire_trigger_forward_max_inclination = 25";
     Check(ParseWeapons(world, {
         "new_weapon 70", "model = rocket", "end",
-        "new_weapon 71", "model = rocket", "ai_fire_trigger_box_forward_xyz = 80|80|1000", BoxTilt, "end",
+        "new_weapon 71", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000", BoxTilt, "end",
         "new_weapon 72", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 20|20|1000", ConeTilt, "end",
-        "new_weapon 73", "model = missile", "ai_fire_trigger_box_forward_xyz = 80|80|1000", BoxTilt, "end",
+        "new_weapon 73", "model = missile", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000", BoxTilt, "end",
         "new_weapon 74", "model = missile", "ai_fire_trigger_cone_forward_xyz = 20|20|1000", ConeTilt, "end",
-        "new_weapon 75", "model = rocket", "ai_fire_trigger_box_forward_xyz = 80|80|3000", BoxTilt, "end",
-        "new_weapon 76", "model = laser", "life_time = 5000", "ai_fire_trigger_box_forward_xyz = 80|80|1000", BoxTilt, "end",
+        "new_weapon 75", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 3|3|3000", BoxTilt, "end",
+        "new_weapon 76", "model = laser", "life_time = 5000", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000", BoxTilt, "end",
         "new_weapon 77", "model = arc_grenade", "start_speed = 100", "grenade_arc_gravity = 35",
-        "ai_fire_trigger_box_forward_xyz = 80|80|1000", BoxTilt, "end",
-        "new_weapon 78", "model = rocket", "ai_fire_trigger_box_forward_xyz = 0", "end",
+        "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000", BoxTilt, "end",
+        "new_weapon 78", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 0", "end",
         "new_weapon 79", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 20|bad|1000", "end"
     }), "air-sector elevation fixtures parse");
     Unit aircraft;
@@ -1271,14 +1310,14 @@ void TestAirSectorElevation() {
 void TestVolumeDistanceAndMovement() {
     WorldProbe world;
     Check(ParseWeapons(world, {
-        "new_weapon 40", "model = rocket", "ai_fire_trigger_box_forward_xyz = 100|100|5000", "end",
+        "new_weapon 40", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 1.1|1.1|5000", "end",
         "new_weapon 41", "model = missile", "ai_fire_trigger_cone_forward_xyz = 30|20|5000", "end",
-        "new_weapon 42", "model = laser", "life_time = 100", "ai_fire_trigger_box_forward_xyz = 100|100|5000", "end",
+        "new_weapon 42", "model = laser", "life_time = 100", "ai_fire_trigger_cone_forward_xyz = 1.1|1.1|5000", "end",
         "new_weapon 43", "model = rocket", "end",
-        "new_weapon 44", "model = rocket", "ai_fire_trigger_box_forward_xyz = 0", "end",
-        "new_weapon 45", "model = rocket", "ai_fire_trigger_box_forward_xyz = 100|100|bad", "end",
-        "new_weapon 46", "model = rocket", "ai_fire_trigger_box_forward_xyz = 100|100|5000",
-        "ai_fire_trigger_cone_forward_xyz = 30|20|5000", "end"}), "distance/movement fixtures parsed");
+        "new_weapon 44", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 0", "end",
+        "new_weapon 45", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 100|100|bad", "end",
+        "new_weapon 46", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 1.1|1.1|5000",
+        "ai_fire_trigger_cone_vertical_xyz = 30|20|5000", "end"}), "distance/movement fixtures parsed");
     FightProbe shooter; shooter.Bind(world, 1, 400, vec3d(2400, 0, -7200));
     Unit enemy; enemy.Bind(world, 2, 401, shooter._position + vec3d(0, 0, 4000));
     for (int weapon : {40, 41}) {
@@ -1371,16 +1410,16 @@ void TestRealLaunchGateParity() {
     WorldProbe world;
     Check(ParseWeapons(world, {
         "new_weapon 30", "model = rocket", "start_speed = 100",
-        "ai_fire_trigger_box_forward_xyz = 240|240|600", "shot_time = 100",
+        "ai_fire_trigger_cone_forward_xyz = 22.6|22.6|600", "shot_time = 100",
         "shot_time_user = 200", "salve_shots = 2", "salve_delay = 300", "end",
         "new_weapon 31", "model = rocket", "start_speed = 100",
         "ai_fire_trigger_cone_forward_xyz = 80|40|600", "end",
         "new_weapon 32", "model = missile", "start_speed = 100",
         "ai_fire_trigger_cone_forward_xyz = 80|40|600", "end",
-        "new_weapon 33", "model = homing_bomb",
-        "ai_fire_trigger_box_below_xyz = 400|1200|400", "end",
-        "new_weapon 34", "model = homing_bomb",
-        "ai_fire_trigger_cone_below_xyz = 80|60|600", "end"}),
+        "new_weapon 33", "model = bomb", "homing_force = 1",
+        "ai_fire_trigger_cone_vertical_xyz = 90|90|1200", "end",
+        "new_weapon 34", "model = vertical_bomb",
+        "ai_fire_trigger_cone_vertical_xyz = 80|60|600", "end"}),
         "real-launch fixture weapons parsed");
     Nucleus::ClassList.push_back(Nucleus::MakeClassDescr<NC_STACK_ypamissile>());
 
@@ -1435,7 +1474,7 @@ void TestRealLaunchGateParity() {
                      std::find(targetGids.begin(), targetGids.end(), projectile.targetGid) == targetGids.end() )
                     targetGids.push_back(projectile.targetGid);
             }
-            Check(targetGids.size() >= 2, "real missile or homing-bomb salvo distributes to multiple live targets");
+            Check(targetGids.size() >= 2, "real missile or guided-bomb salvo distributes to multiple live targets");
         }
         if ( scenario.weapon == 31 && scenario.countMin == 4 && scenario.arcX > 0.0f && scenario.arcY > 0.0f ) {
             bool hasHorizontalArc = false;
@@ -1468,7 +1507,7 @@ void TestSmartClusterPriority() {
     Check(ParseWeapons(w, {
         "new_weapon 60", "model = rocket", "energy = 100", "energy_flyer = 1", "end",
         "new_weapon 61", "model = rocket", "energy = 10", "energy_flyer = 1",
-        "cluster_count = 2", "cluster_weapon_id = 60", "ai_fire_trigger_box_forward_xyz = 400|400|1200", "end",
+        "cluster_count = 2", "cluster_weapon_id = 60", "ai_fire_trigger_cone_forward_xyz = 18.9|18.9|1200", "end",
         "new_weapon 62", "model = rocket", "energy = 10", "energy_flyer = 1",
         "cluster_count = 2", "cluster_weapon_id = 60", "end"}), "smart cluster fixtures parsed");
 
@@ -1544,19 +1583,19 @@ void TestImplicitFeatureGroups() {
     WorldProbe w;
     Check(!ParseWeapons(w, {"new_weapon 207", "model = laser", "end"}),
           "laser without a fire volume is a script error");
-    Check(!ParseWeapons(w, {"new_weapon 207", "model = laser", "ai_fire_trigger_box_forward_xyz = 0", "end"}),
+    Check(!ParseWeapons(w, {"new_weapon 207", "model = laser", "ai_fire_trigger_cone_forward_xyz = 0", "end"}),
           "disabled laser volume is a script error");
-    Check(!ParseWeapons(w, {"new_weapon 207", "model = laser", "ai_fire_trigger_box_forward_xyz = 80|80|500",
-                           "ai_fire_trigger_cone_below_xyz = 30|30|500", "end"}),
+    Check(!ParseWeapons(w, {"new_weapon 207", "model = laser", "ai_fire_trigger_cone_forward_xyz = 9.1|9.1|500",
+                           "ai_fire_trigger_cone_vertical_xyz = 30|30|500", "end"}),
           "conflicting laser volumes are a script error");
 
     Check(ParseWeapons(w, {
         "new_weapon 200", "model = missile", "cluster_count = 2", "cluster_weapon_id = 1", "end",
         "new_weapon 201", "model = missile", "chain_max_jumps = 2", "chain_radius = 300", "end",
-        "new_weapon 202", "model = laser", "laser_chain_max_jumps = 2", "laser_chain_radius = 300", "ai_fire_trigger_box_forward_xyz = 80|80|1000", "end",
+        "new_weapon 202", "model = laser", "laser_chain_max_jumps = 2", "laser_chain_radius = 300", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000", "end",
         "new_weapon 203", "model = missile", "tracer_3ds = Data/Models/3ds/Tracer.3ds", "tracer_size_xyz = 1|1|80", "end",
-        "new_weapon 204", "model = laser", "laser_fade_inout = 100|200", "ai_fire_trigger_box_forward_xyz = 80|80|1000", "end",
-        "new_weapon 205", "model = laser", "ai_fire_trigger_box_forward_xyz = 80|80|1000", "end",
+        "new_weapon 204", "model = laser", "laser_fade_inout = 100|200", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000", "end",
+        "new_weapon 205", "model = laser", "ai_fire_trigger_cone_forward_xyz = 9.2|9.2|1000", "end",
         "new_weapon 206", "model = missile", "cluster_count = 2", "end"
     }), "implicit weapon fixtures parsed");
     Check(w._weaponProtos[200].cluster.enable, "cluster child definitions activate cluster");
@@ -1619,9 +1658,9 @@ struct BoomerangMissileProbe : NC_STACK_ypamissile {
         _position += vec3d(0, 0, 100);
         _old_pos = _position;
     }
-    void PrepareHomingBomb(int driveTime, bool limited) {
+    void PrepareGuidedBomb(int driveTime, bool limited) {
         _mislType = MISL_BOMB; _mislLifeTime = 8000; _mislDriveTime = driveTime;
-        _mislHomingBombDriveLimit = limited; _mislHomingTimeRemaining = -1;
+        _mislGuidedBombDriveLimit = limited; _mislHomingTimeRemaining = -1;
         _force = 2500; _mass = 250; _airconst = 2;
         _primTtype = BACT_TGT_TYPE_CELL; _target_vec = vec3d(0, 0, 1000);
         _target_dir = vec3d(0, 0, 1);
@@ -1711,31 +1750,31 @@ void TestExpiredHomingFalls() {
     Check(missile._fly_dir.y > 0, "missile with expired homing continues falling under gravity");
 }
 
-void TestHomingBombDriveLimit() {
+void TestGuidedBombDriveLimit() {
     BoomerangWorld world;
-    Check(ParseWeapons(world, {"new_weapon 208", "model = homing_bomb", "drive_time = 1000", "end",
-                              "new_weapon 209", "model = homing_bomb", "end",
-                              "new_weapon 210", "model = homing_bomb", "drive_time = 0", "end",
-                              "new_weapon 211", "model = homing_bomb", "drive_time = invalid", "end"}),
-          "homing bomb drive fixture parsed");
+    Check(ParseWeapons(world, {"new_weapon 208", "model = vertical_bomb", "drive_time = 1000", "end",
+                              "new_weapon 209", "model = vertical_bomb", "end",
+                              "new_weapon 210", "model = vertical_bomb", "drive_time = 0", "end",
+                              "new_weapon 211", "model = vertical_bomb", "drive_time = invalid", "end"}),
+          "guided bomb drive fixture parsed");
     Unit emitter;
     emitter.Bind(world, 1, 971, vec3d(2400, -500, -2400));
     BoomerangMissileProbe powered, expired, legacy, zero, invalid;
-    powered.Bind(world, emitter, 208); powered.PrepareHomingBomb(1000, world._weaponProtos[208].drive_time_explicit);
-    expired.Bind(world, emitter, 208); expired.PrepareHomingBomb(-1, world._weaponProtos[208].drive_time_explicit);
-    legacy.Bind(world, emitter, 209); legacy.PrepareHomingBomb(-1, world._weaponProtos[209].drive_time_explicit);
-    zero.Bind(world, emitter, 210); zero.PrepareHomingBomb(-1, world._weaponProtos[210].drive_time_explicit);
-    invalid.Bind(world, emitter, 211); invalid.PrepareHomingBomb(-1, world._weaponProtos[211].drive_time_explicit);
+    powered.Bind(world, emitter, 208); powered.PrepareGuidedBomb(1000, world._weaponProtos[208].drive_time_explicit);
+    expired.Bind(world, emitter, 208); expired.PrepareGuidedBomb(-1, world._weaponProtos[208].drive_time_explicit);
+    legacy.Bind(world, emitter, 209); legacy.PrepareGuidedBomb(-1, world._weaponProtos[209].drive_time_explicit);
+    zero.Bind(world, emitter, 210); zero.PrepareGuidedBomb(-1, world._weaponProtos[210].drive_time_explicit);
+    invalid.Bind(world, emitter, 211); invalid.PrepareGuidedBomb(-1, world._weaponProtos[211].drive_time_explicit);
     update_msg frame{}; frame.frameTime = 16;
     powered.AI_layer3(&frame); expired.AI_layer3(&frame); legacy.AI_layer3(&frame); zero.AI_layer3(&frame); invalid.AI_layer3(&frame);
     Check(powered._fly_dir_length > expired._fly_dir_length,
-          "homing bomb stops thrust after explicit drive time");
+          "guided bomb stops thrust after explicit drive time");
     Check(Near(powered._fly_dir_length, legacy._fly_dir_length),
-          "homing bomb without explicit drive time retains thrust");
+          "guided bomb without explicit drive time retains thrust");
     Check(Near(powered._fly_dir_length, zero._fly_dir_length),
-          "zero drive time keeps legacy homing bomb thrust");
+          "zero drive time keeps legacy guided bomb thrust");
     Check(Near(powered._fly_dir_length, invalid._fly_dir_length),
-          "invalid drive time keeps legacy homing bomb thrust");
+          "invalid drive time keeps legacy guided bomb thrust");
 }
 
 void TestSpawnerCountdown()
@@ -1962,42 +2001,42 @@ int main() {
     TestMortarCountdown();
     TestSpawnStateSound();
     WorldProbe w;
-    Check(ParseWeapons(w, {"new_weapon 1", "model = bomb", "ai_fire_trigger_box_below_xyz = 200|1200|400", "end",
-                           "new_weapon 2", "model = homing_bomb", "ai_fire_trigger_box_below_xyz = 100|1200|50", "end",
-                           "new_weapon 3", "model = rocket", "ai_fire_trigger_box_below_xyz = 200|1200|400", "end",
-                           "new_weapon 4", "model = bomb", "ai_fire_trigger_box_below_xyz = 200", "end",
-                           "new_weapon 5", "model = bomb", "ai_fire_trigger_box_below_xyz = -1|1200|100", "end",
-                           "new_weapon 6", "model = bomb", "ai_fire_trigger_box_below_xyz = nan|1200|100", "end",
+    Check(ParseWeapons(w, {"new_weapon 1", "model = bomb", "ai_fire_trigger_cone_vertical_xyz = 30|90|1200", "end",
+                           "new_weapon 2", "model = vertical_bomb", "ai_fire_trigger_cone_vertical_xyz = 100|120|50", "end",
+                           "new_weapon 3", "model = rocket", "ai_fire_trigger_cone_vertical_xyz = 30|90|1200", "end",
+                           "new_weapon 4", "model = bomb", "ai_fire_trigger_cone_vertical_xyz = 30", "end",
+                           "new_weapon 5", "model = bomb", "ai_fire_trigger_cone_vertical_xyz = -1|90|100", "end",
+                           "new_weapon 6", "model = bomb", "ai_fire_trigger_cone_vertical_xyz = nan|90|100", "end",
                            "new_weapon 7", "model = bomb", "end",
-                           "new_weapon 8", "model = laser", "ai_fire_trigger_box_below_xyz = 300|1200|300", "end",
-                           "new_weapon 9", "model = laser", "ai_fire_trigger_box_below_xyz = 300|1200|300", "end",
-                           "new_weapon 10", "ai_fire_trigger_box_forward_xyz = 200|100|500", "model = rocket", "end",
+                           "new_weapon 8", "model = laser", "ai_fire_trigger_cone_vertical_xyz = 30|30|1200", "end",
+                           "new_weapon 9", "model = laser", "ai_fire_trigger_cone_vertical_xyz = 30|30|1200", "end",
+                           "new_weapon 10", "ai_fire_trigger_cone_forward_xyz = 22.6|11.4|500", "model = rocket", "end",
                            "new_weapon 11", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 90|30|500", "end",
-                           "new_weapon 12", "model = bomb", "ai_fire_trigger_box_forward_xyz = 200|100|500", "end",
+                           "new_weapon 12", "model = bomb", "ai_fire_trigger_cone_forward_xyz = 22.6|11.4|500", "end",
                            "new_weapon 13", "model = artillery_shell", "ai_fire_trigger_cone_forward_xyz = 90|30|500", "end",
-                           "new_weapon 14", "model = kamikaze", "ai_fire_trigger_box_forward_xyz = 200|100|500", "end",
-                           "new_weapon 15", "model = rocket", "ai_fire_trigger_box_forward_xyz = 200|100|500", "ai_fire_trigger_cone_forward_xyz = 90|30|500", "end",
-                           "new_weapon 16", "model = rocket", "ai_fire_trigger_box_forward_xyz = 200|100|500junk", "end",
+                           "new_weapon 14", "model = kamikaze", "ai_fire_trigger_cone_forward_xyz = 22.6|11.4|500", "end",
+                           "new_weapon 15", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 22.6|11.4|500", "ai_fire_trigger_cone_vertical_xyz = 90|30|500", "end",
+                           "new_weapon 16", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 22.6|11.4|500junk", "end",
                            "new_weapon 17", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 180|30|500", "end",
-                           "new_weapon 18", "model = rocket", "ai_fire_trigger_box_forward_xyz = 0", "end",
-                           "new_weapon 19", "model = bomb", "ai_fire_trigger_box_below_xyz = 200|1200|400tail", "end",
-                           "new_weapon 20", "model = laser", "life_time = 2000", "ai_fire_trigger_box_forward_xyz = 100|100|500", "end",
-                           "new_weapon 21", "model = arc_grenade", "start_speed = 10", "ai_fire_trigger_box_forward_xyz = 200|200|600", "end"}),
+                           "new_weapon 18", "model = rocket", "ai_fire_trigger_cone_forward_xyz = 0", "end",
+                           "new_weapon 19", "model = bomb", "ai_fire_trigger_cone_vertical_xyz = 30|90|1200tail", "end",
+                           "new_weapon 20", "model = laser", "life_time = 2000", "ai_fire_trigger_cone_forward_xyz = 40|40|500", "end",
+                           "new_weapon 21", "model = arc_grenade", "start_speed = 10", "ai_fire_trigger_cone_forward_xyz = 18.9|18.9|600", "end"}),
           "weapon parser fixtures loaded");
     const auto &wp = w._weaponProtos;
-    Check(wp[1].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_BOX_BELOW && wp[1].ai_fire_trigger_box_below.x == 200.0f &&
-          wp[1].ai_fire_trigger_box_below.z == 400.0f, "bomb below shape parsed");
-    Check(wp[2].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_BOX_BELOW, "homing bomb keeps below shape");
-    Check(wp[3].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE, "rocket rejects below shape");
-    Check(wp[4].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE && wp[4].ai_fire_trigger_box_below.x == 0,
-          "malformed below tuple disables shape");
-    Check(wp[5].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE && wp[5].ai_fire_trigger_box_below.x == 0,
-          "negative below dimension disables shape");
-    Check(wp[6].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE, "non-finite below dimension disables shape");
+    Check(wp[1].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_CONE_VERTICAL && wp[1].ai_fire_trigger_cone_vertical.x == 30.0f &&
+          wp[1].ai_fire_trigger_cone_vertical.z == 1200.0f, "bomb vertical cone parsed");
+    Check(wp[2].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_CONE_VERTICAL, "vertical bomb accepts the vertical cone");
+    Check(wp[3].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE, "rocket rejects the vertical cone");
+    Check(wp[4].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE && wp[4].ai_fire_trigger_cone_vertical.x == 0,
+          "malformed vertical tuple disables shape");
+    Check(wp[5].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE && wp[5].ai_fire_trigger_cone_vertical.x == 0,
+          "negative vertical dimension disables shape");
+    Check(wp[6].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE, "non-finite vertical dimension disables shape");
     Check(wp[7].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE, "absent shape keeps legacy fire control");
-    Check(wp[8].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_BOX_BELOW, "vertical laser accepts below shape");
-    Check(wp[9].IsDownwardLaser(), "laser below shape selects downward fire");
-    Check(wp[10].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_BOX_FORWARD, "forward shape before model is accepted at block end");
+    Check(wp[8].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_CONE_VERTICAL, "vertical laser accepts the vertical cone");
+    Check(wp[9].IsDownwardLaser(), "laser vertical cone selects downward fire");
+    Check(wp[10].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_CONE_FORWARD, "forward shape before model is accepted at block end");
     Check(wp[11].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_CONE_FORWARD, "cone shape after model is accepted");
     Check(wp[12].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE, "bomb rejects forward shape");
     Check(wp[13].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE, "artillery shell rejects front shape");
@@ -2006,18 +2045,19 @@ int main() {
     Check(wp[16].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE, "forward tuple with trailing text is invalid");
     Check(wp[17].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE, "cone angle at 180 degrees is invalid");
     Check(wp[18].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE, "single zero disables forward shape");
-    Check(wp[19].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE && wp[19].ai_fire_trigger_box_below.x == 0,
-          "below tuple with trailing text is invalid");
-    Check(wp[20].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_BOX_FORWARD, "normal laser accepts forward hold shape");
+    Check(wp[19].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_NONE && wp[19].ai_fire_trigger_cone_vertical.x == 0,
+          "vertical tuple with trailing text is invalid");
+    Check(wp[20].GetAIFireTriggerShape() == World::TWeapProto::AI_TRIGGER_CONE_FORWARD, "normal laser accepts forward hold shape");
 
-    TestBelowCompatibility(w, wp.data());
+    TestVerticalCompatibility(w, wp.data());
     TestTankElevation();
     TestDownwardCone(w);
+    TestVerticalBomb();
     TestImplicitFeatureGroups();
     TestSmartClusterPriority();
     TestBoomerangLifetimeReturn();
     TestExpiredHomingFalls();
-    TestHomingBombDriveLimit();
+    TestGuidedBombDriveLimit();
     TestFrontVolumes(w, wp.data());
     TestArcFallback();
     TestTurretSlotsAndCadence();

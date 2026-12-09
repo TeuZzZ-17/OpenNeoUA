@@ -151,7 +151,7 @@ void NC_STACK_ypamissile::AI_layer3(update_msg *arg)
                     // Homing bomb: force pushes toward the target like a missile, and
                     // homing_force adds the extra steering. A missile whose engine has
                     // burned out is also a MISL_BOMB and keeps homing_force until it explodes.
-                    if ( _force > 0.0 && (!_mislHomingBombDriveLimit || _mislDriveTime >= 0) && ypamissile_HasHomingBombTarget(this) )
+                    if ( _force > 0.0 && (!_mislGuidedBombDriveLimit || _mislDriveTime >= 0) && ypamissile_HasGuidedBombTarget(this) )
                     {
                         arg74.flag = 0;
                         ApplyHomingForce(v38);
@@ -401,7 +401,9 @@ void NC_STACK_ypamissile::Move(move_msg *arg)
     {
         float v8;
 
-        if ( _status != BACT_STATUS_DEAD && _mislType != MISL_BOMB )
+        // A vertical_bomb thrusts toward targets above and below it: bomb gravity (4x) would
+        // pull it down faster than any realistic thrust can lift it.
+        if ( _status != BACT_STATUS_DEAD && (_mislType != MISL_BOMB || _mislVerticalBomb) )
             v8 = _mass * 9.80665;
         else
             v8 = _mass * 39.2266;
@@ -463,7 +465,8 @@ void NC_STACK_ypamissile::Renew()
     _mislFlags  = 0;
     _mislDelayTime = 0;
     _mislHomingTimeRemaining = -1;
-    _mislHomingBombDriveLimit = false;
+    _mislGuidedBombDriveLimit = false;
+    _mislVerticalBomb = false;
     _mislHomingForce = 0.0f;
     _mislBlastFalloff = 0;
     _mislBlastPush = 0.0f;

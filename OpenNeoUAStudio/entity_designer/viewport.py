@@ -156,6 +156,7 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
         self._fire_area_muzzle = (0.0, 0.0, 0.0)
         self._fire_area_x_span = (0.0, 0.0)
         self._fire_area_tilt = True
+        self._fire_area_both_ways = False
         self._fire_area_focus: list[tuple[float, float, float]] = []
         # (key, press position, screen pixels per world unit) while dragging a grip.
         self._fire_area_drag: tuple[str, QPointF, QPointF] | None = None

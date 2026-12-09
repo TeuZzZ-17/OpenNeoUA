@@ -264,10 +264,8 @@ bool WeaponProtoParser::IsScope(ScriptParser::Parser &parser, const std::string 
         _wpn->laser_chain_energy_mult = 1.0;
         _wpn->laser_fade_in = 0.0f;
         _wpn->laser_fade_out = 0.0f;
-        _wpn->ai_fire_trigger_box_below = vec3d();
-        _wpn->ai_fire_trigger_box_forward = vec3d();
         _wpn->ai_fire_trigger_cone_forward = vec3d();
-        _wpn->ai_fire_trigger_cone_below = vec3d();
+        _wpn->ai_fire_trigger_cone_vertical = vec3d();
         _wpn->ai_fire_trigger_forward_max_inclination = 0.0f;
         _wpn->ai_fire_trigger_dead_zone = 0.0f;
         _wpn->ai_spread_target_chance = 0.0f;
@@ -364,12 +362,11 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     {
         if ( _wpn->IsLaser() && ! _wpn->HasAIFireTriggerArea() )
         {
-            ypa_log_out("ERROR: weapon %d model = laser requires exactly one valid AI fire box or cone.\n", _wpnID);
+            ypa_log_out("ERROR: weapon %d model = laser requires exactly one valid AI fire cone.\n", _wpnID);
             return ScriptParser::RESULT_BAD_DATA;
         }
         if ( !_wpn->HasAIFireTriggerArea() &&
-             (_wpn->ai_fire_trigger_box_below.x > 0.0f || _wpn->ai_fire_trigger_box_forward.x > 0.0 ||
-              _wpn->ai_fire_trigger_cone_forward.x > 0.0 || _wpn->ai_fire_trigger_cone_below.x > 0.0) )
+             (_wpn->ai_fire_trigger_cone_forward.x > 0.0 || _wpn->ai_fire_trigger_cone_vertical.x > 0.0) )
             ypa_log_out("WARNING: weapon %d AI fire volume ignored: select one volume compatible with its weapon model. Existing fire control retained.\n", _wpnID);
         const bool vertical = _wpn->artillery_shell_mode == TWeapProto::ARTILLERY_SHELL_MODE_VERTICAL_BARRAGE;
         const float height = vertical ? _pendingArtilleryVerticalHeight : _pendingArtilleryArcHeight;
@@ -419,8 +416,8 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
             _wpn->_weaponFlags = TWeapProto::WEAPON_FLAGS_ROCKET;
         else if ( !StriCmp(p2, "missile") )
             _wpn->_weaponFlags = TWeapProto::WEAPON_FLAGS_MISSILE;
-        else if ( !StriCmp(p2, "homing_bomb") )
-            _wpn->_weaponFlags = TWeapProto::WEAPON_FLAGS_HOMING_BOMB;
+        else if ( !StriCmp(p2, "vertical_bomb") )
+            _wpn->_weaponFlags = TWeapProto::WEAPON_FLAGS_VERTICAL_BOMB;
         else if ( !StriCmp(p2, "artillery_shell") )
             _wpn->_weaponFlags = TWeapProto::WEAPON_FLAGS_ARTILLERY_SHELL;
         else if ( !StriCmp(p2, "laser") )
@@ -1091,17 +1088,11 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
         float mult = parser.stof(p2, 0);
         _wpn->laser_chain_energy_mult = std::isfinite(mult) && mult > 0.0f ? mult : 1.0f;
     }
-    else if ( !StriCmp(p1, "ai_fire_trigger_box_below_xyz") ||
-              !StriCmp(p1, "ai_fire_trigger_box_forward_xyz") ||
-              !StriCmp(p1, "ai_fire_trigger_cone_forward_xyz") ||
-              !StriCmp(p1, "ai_fire_trigger_cone_below_xyz") )
+    else if ( !StriCmp(p1, "ai_fire_trigger_cone_forward_xyz") ||
+              !StriCmp(p1, "ai_fire_trigger_cone_vertical_xyz") )
     {
-        const bool below = !StriCmp(p1, "ai_fire_trigger_box_below_xyz");
-        const bool coneBelow = !StriCmp(p1, "ai_fire_trigger_cone_below_xyz");
-        const bool cone = coneBelow || !StriCmp(p1, "ai_fire_trigger_cone_forward_xyz");
-        vec3d &size = below ? _wpn->ai_fire_trigger_box_below :
-                      coneBelow ? _wpn->ai_fire_trigger_cone_below :
-                      cone ? _wpn->ai_fire_trigger_cone_forward : _wpn->ai_fire_trigger_box_forward;
+        const bool coneVertical = !StriCmp(p1, "ai_fire_trigger_cone_vertical_xyz");
+        vec3d &size = coneVertical ? _wpn->ai_fire_trigger_cone_vertical : _wpn->ai_fire_trigger_cone_forward;
         size = vec3d();
         if ( p2 == "0" )
             return ScriptParser::RESULT_OK;
@@ -1120,7 +1111,7 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
             }
             catch (const std::exception &) { valid = false; }
         }
-        if ( cone && (values[0] >= 180.0f || values[1] >= 180.0f) )
+        if ( values[0] >= 180.0f || values[1] >= 180.0f )
             valid = false;
         if ( valid )
             size = vec3d(values[0], values[1], values[2]);

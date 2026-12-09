@@ -80,7 +80,7 @@ double ConeDistanceSquared(double x, double y, double z, const TFireTriggerArea 
 bool CanAcquire(NC_STACK_ypabact *shooter, const World::TWeapProto &wproto,
                 const TFireTriggerArea &box, const vec3d &pos, float radius)
 {
-    if ( !shooter->IsAIWeaponElevationAllowed(pos - shooter->_position, &wproto, !box.IsBelow()) )
+    if ( !shooter->IsAIWeaponElevationAllowed(pos - shooter->_position, &wproto, !box.IsVertical()) )
         return false;
     // The configured volume controls acquisition distance. Physical weapon
     // limits remain authoritative; movement thresholds do not shorten it.
@@ -152,10 +152,12 @@ bool NC_STACK_ypabact::GetAIFireTriggerArea(const World::TWeapProto &wproto, TFi
     out->top = GetBodyPosition() +
                _rotation.Transpose().Transform(vec3d(0.0, _fire_pos.y, _fire_pos.z));
     ypabact_GetFireXSpan(this, &out->minX, &out->maxX);
-    if ( out->IsBelow() )
+    if ( out->IsVertical() )
     {
-        // Downward payloads keep their volumes vertical. Only the heading turns
+        // Vertical payloads keep their volume vertical. Only the heading turns
         // their horizontal section; pitch and roll move the muzzle origin.
+        // The cone points down; a vertical_bomb mirrors it upward (bothWays).
+        out->bothWays = wproto.IsVerticalBomb();
         out->right = _rotation.AxisX().X0Z();
         if ( out->right.normalise() < 0.001f )
             return false;
@@ -215,29 +217,10 @@ bool NC_STACK_ypabact::GetAIFireTriggerArea(const World::TWeapProto &wproto, TFi
         }
     }
 
-    if ( out->shape == World::TWeapProto::AI_TRIGGER_BOX_BELOW )
-    {
-        const vec3d &size = wproto.ai_fire_trigger_box_below;
-        out->minX -= size.x * 0.5f;
-        out->maxX += size.x * 0.5f;
-        out->halfY = size.z * 0.5f;
-        out->depth = size.y;
-    }
-    else if ( out->shape == World::TWeapProto::AI_TRIGGER_BOX_FORWARD )
-    {
-        const vec3d &size = wproto.ai_fire_trigger_box_forward;
-        out->minX -= size.x * 0.5f;
-        out->maxX += size.x * 0.5f;
-        out->halfY = size.y * 0.5f;
-        out->depth = size.z;
-    }
-    else
-    {
-        const vec3d &size = out->IsBelow() ? wproto.ai_fire_trigger_cone_below : wproto.ai_fire_trigger_cone_forward;
-        out->coneX = tan((double)size.x * C_PI / 360.0);
-        out->coneY = tan((double)size.y * C_PI / 360.0);
-        out->depth = size.z;
-    }
+    const vec3d &size = out->IsVertical() ? wproto.ai_fire_trigger_cone_vertical : wproto.ai_fire_trigger_cone_forward;
+    out->coneX = tan((double)size.x * C_PI / 360.0);
+    out->coneY = tan((double)size.y * C_PI / 360.0);
+    out->depth = size.z;
     if ( wproto.ai_fire_trigger_dead_zone < out->depth )
         out->deadZone = wproto.ai_fire_trigger_dead_zone;
     return true;
@@ -267,35 +250,27 @@ bool ypabact_FireTriggerAreaContains(const TFireTriggerArea &box, const vec3d &p
 {
     const vec3d d = pos - box.top;
     const double r = std::max(radius, 0.0f);
-    const double z = d.dot(box.forward);
+    // A vertical_bomb cone mirrors upward: the distance along the axis is absolute.
+    const double zAxis = d.dot(box.forward);
+    const double z = box.bothWays ? fabs(zAxis) : zAxis;
     // The centre must be on the firing side of the muzzle.
     if ( z < 0.0 || z + r < box.deadZone || z > box.depth + r )
         return false;
     const double x = d.dot(box.right);
     const double y = d.dot(box.up);
     const double dx = x - std::max((double)box.minX, std::min(x, (double)box.maxX));
-    if ( box.IsCone() )
-    {
-        if ( fabs(dx) > box.coneX*box.depth + r || fabs(y) > box.coneY*box.depth + r )
-            return false;
-        return ConeDistanceSquared(dx, y, z, box) <= r*r + 1e-6;
-    }
-    const double dy = std::max(fabs(y) - box.halfY, 0.0);
-    const double dz = std::max(std::max(z - box.depth, (double)box.deadZone - z), 0.0);
-    return dx*dx + dy*dy + dz*dz <= r*r + 1e-6;
+    if ( fabs(dx) > box.coneX*box.depth + r || fabs(y) > box.coneY*box.depth + r )
+        return false;
+    return ConeDistanceSquared(dx, y, z, box) <= r*r + 1e-6;
 }
 
 // A conservative horizontal search radius covering every part of the volume.
 float ypabact_FireTriggerAreaSearchRadius(const TFireTriggerArea &box)
 {
-    if ( !box.IsBelow() )
-    {
-        const double x = std::max(fabs(box.minX), fabs(box.maxX)) + box.coneX*box.depth;
-        const double y = box.halfY + box.coneY*box.depth;
-        return (float)std::min(sqrt(x*x + y*y + (double)box.depth*box.depth), (double)std::numeric_limits<float>::max());
-    }
     const double x = std::max(fabs(box.minX), fabs(box.maxX)) + box.coneX*box.depth;
-    const double y = box.halfY + box.coneY*box.depth;
+    const double y = box.coneY*box.depth;
+    if ( !box.IsVertical() )
+        return (float)std::min(sqrt(x*x + y*y + (double)box.depth*box.depth), (double)std::numeric_limits<float>::max());
     return (float)std::min(std::hypot(x, y), (double)std::numeric_limits<float>::max());
 }
 

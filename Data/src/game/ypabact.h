@@ -480,29 +480,25 @@ struct bact_arg101
     NC_STACK_ypabact *fire_trigger_area_target = nullptr;
 };
 
-// Shared world-space acquisition volume. Below stays vertical; forward shapes
+// Shared world-space acquisition volume. The vertical cone stays vertical; forward shapes
 // follow the muzzle axes. The local X interval covers all authored fire_x slots.
 struct TFireTriggerArea
 {
-    World::TWeapProto::AIFireTriggerShape shape = World::TWeapProto::AI_TRIGGER_BOX_BELOW;
+    World::TWeapProto::AIFireTriggerShape shape = World::TWeapProto::AI_TRIGGER_CONE_VERTICAL;
     vec3d top;          // fire point on the unit centre line (local X = 0)
     vec3d right;
-    vec3d up;          // second cross-section axis; horizontal heading for below
-    vec3d forward;     // finite depth axis; world-down for below
+    vec3d up;          // second cross-section axis; horizontal heading for the vertical cone
+    vec3d forward;     // finite depth axis; world-down for the vertical cone
     float minX = 0.0f;  // extents along right: projectile X span plus half width
     float maxX = 0.0f;
-    float halfY = 0.0f;
     float depth = 0.0f;
     float deadZone = 0.0f;
     double coneX = 0.0; // tangents of the half angles
     double coneY = 0.0;
-    bool IsCone() const
+    bool bothWays = false; // vertical cone also reaches upward (vertical_bomb)
+    bool IsVertical() const
     {
-        return shape == World::TWeapProto::AI_TRIGGER_CONE_FORWARD || shape == World::TWeapProto::AI_TRIGGER_CONE_BELOW;
-    }
-    bool IsBelow() const
-    {
-        return shape == World::TWeapProto::AI_TRIGGER_BOX_BELOW || shape == World::TWeapProto::AI_TRIGGER_CONE_BELOW;
+        return shape == World::TWeapProto::AI_TRIGGER_CONE_VERTICAL;
     }
 };
 
