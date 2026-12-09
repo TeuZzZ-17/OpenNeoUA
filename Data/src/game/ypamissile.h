@@ -231,6 +231,8 @@ protected:
     bool TryClusterSplit(bool impactOrDetonation = false);
     bool CanChainToTarget(NC_STACK_ypabact *target, NC_STACK_ypabact *currentHit) const;
     NC_STACK_ypabact *FindNextChainTarget(NC_STACK_ypabact *currentHit) const;
+    bool IsValidProjectileTarget(NC_STACK_ypabact *target, bool allowFriendly) const;
+    std::vector<NC_STACK_ypabact *> CollectTargetsInRadius(const vec3d &center, float radius, NC_STACK_ypabact *exclude, bool allowFriendly) const;
     bool SpawnChainProjectile(const vec3d &originPos, float originRadius, NC_STACK_ypabact *nextTarget, int childEnergy);
     void TrySpawnChainProjectile(NC_STACK_ypabact *currentHit, int appliedDamage);
     void UpdatePendingChainJump(update_msg *arg);
@@ -316,6 +318,9 @@ protected:
     float _mislDirectPush        = 0.0f; // configured continuous intensity 0..10
     int _mislArmorPenetrationRemaining = 0;
     int _mislClusterAge          = 0;
+    // Surface normal (pointing away from the ground) of the last terrain impact; clusters burst clear of it.
+    bool _mislGroundNormalValid  = false;
+    vec3d _mislGroundNormal      = vec3d(0.0, 0.0, 0.0);
     // One authoritative lifetime flag for the complete Weapon sound package.
     // Factory sets it before BACT_STATUS_NORMAL can start SND_NORMAL.
     bool _weaponSoundEventsEnabled = true;

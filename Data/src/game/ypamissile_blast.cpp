@@ -246,6 +246,7 @@ void NC_STACK_ypamissile::ResetRuntimeBlastState()
     _mislArmorPenetratedGids.clear();
     _mislDirectPushRecipientGids.clear();
     _mislClusterAge = 0;
+    _mislGroundNormalValid = false;
     _weaponSoundEventsEnabled = true;
     _collisionOldRotationValid = false;
     _mislClusterGeneration = 0;
@@ -576,7 +577,7 @@ const char *NC_STACK_ypamissile::GetBlastEnergySkipReason(NC_STACK_ypabact *bct,
     // The bomb start-height rule belongs to the legacy physical bomb path.
     // Artillery has a dedicated ballistic/vertical trajectory and must evaluate
     // unit blast around its actual timed impact point instead.
-    if ( !_isArtilleryShellProjectile && _mislType == MISL_BOMB &&
+    if ( !_isArtilleryShellProjectile && _mislType == MISL_BOMB && !_mislVerticalBomb &&
          bct->_position.y < _mislStartHeight )
         return "bomb_below_start_height";
 

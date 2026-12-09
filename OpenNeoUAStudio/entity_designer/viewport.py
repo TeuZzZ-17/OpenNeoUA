@@ -983,6 +983,7 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
                     self._draw_axes(painter, target, camera)
                 self._draw_fx_layer(painter, target, camera,
                                     tint[3] / 255.0, tint[:3])
+                self._paint_static_tracer(painter)
             else:
                 super()._paint_viewport(painter)
             painter.restore()

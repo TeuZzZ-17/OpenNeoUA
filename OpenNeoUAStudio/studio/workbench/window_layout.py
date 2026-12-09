@@ -228,6 +228,12 @@ class _LayoutMixin:
         self.clone_fx_action = QAction("Clone ANM", self)
         self.clone_fx_action.triggered.connect(self._copy_geometry)
         edit_menu.addAction(self.clone_fx_action)
+        self.mirror_fx_action = QAction("Mirror ANM", self)
+        self.mirror_fx_action.setEnabled(False)
+        self.mirror_fx_action.setStatusTip(
+            "Make the selected ANM show from both sides: add the opposite face with the same texture.")
+        self.mirror_fx_action.triggered.connect(self._mirror_fx_elements)
+        edit_menu.addAction(self.mirror_fx_action)
         self.rename_fx_action = QAction("Rename ANM", self)
         self.rename_fx_action.triggered.connect(self._rename_selected_fx)
         edit_menu.addAction(self.rename_fx_action)
@@ -766,6 +772,12 @@ class _LayoutMixin:
         self.clone_fx_button = QPushButton("Clone ANM")
         self.clone_fx_button.setEnabled(False)
         self.clone_fx_button.clicked.connect(self.clone_fx_action.trigger)
+        self.mirror_fx_button = QPushButton("Mirror ANM")
+        self.mirror_fx_button.setEnabled(False)
+        self.mirror_fx_button.setToolTip(
+            "Make the selected ANM visible from both sides: adds the opposite face with the "
+            "same texture. The operation can be undone.")
+        self.mirror_fx_button.clicked.connect(self.mirror_fx_action.trigger)
         self.delete_fx_button = QPushButton("Delete ANM")
         self.delete_fx_button.setEnabled(False)
         self.delete_fx_button.setToolTip(
@@ -782,6 +794,7 @@ class _LayoutMixin:
         fx_layout.addWidget(_ResponsiveButtonGrid([
             self.add_fx_button,
             self.clone_fx_button,
+            self.mirror_fx_button,
             self.delete_fx_button,
             self.load_texture_button,
         ]))

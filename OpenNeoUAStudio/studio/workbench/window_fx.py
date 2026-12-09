@@ -457,6 +457,7 @@ class _FxElementsMixin(_EmittersMixin):
             "Add ANM", self._add_fx_element)
         add_action.setEnabled(self._can_add_fx_element())
         menu.addAction(self.clone_fx_action)
+        menu.addAction(self.mirror_fx_action)
         menu.addAction(self.rename_fx_action)
         delete_action = menu.addAction(
             "Delete Selected ANM Element",

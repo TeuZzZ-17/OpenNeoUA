@@ -667,15 +667,23 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
         int weaponId = parser.stol(p2, nullptr, 0);
         _wpn->cluster.weapon_id = weaponId > 0 ? weaponId : 0;
     }
-    else if ( !StriCmp(p1, "cluster_trigger_time") )
+    else if ( !StriCmp(p1, "cluster_trigger_type") )
     {
-        int triggerTime = 0;
-        int triggerTimeMax = 0;
-        _wpn->cluster.trigger_time =
-            ParseScriptIntRange(p2, triggerTime, triggerTimeMax) &&
-            triggerTime == triggerTimeMax && triggerTime > 0
-                ? triggerTime
-                : 0;
+        // "detonate" = split on any detonation (0). "time_<ms>" = split mid-air after that many
+        // milliseconds. Anything else is reported and counts as "detonate".
+        _wpn->cluster.trigger_time = 0;
+        if ( StriCmp(p2, "detonate") != 0 )
+        {
+            int triggerTime = 0;
+            if ( p2.size() > 5 && !StriCmp(p2.substr(0, 5), "time_") &&
+                 p2.find_first_not_of("0123456789", 5) == std::string::npos &&
+                 p2.size() - 5 <= 9 )
+                triggerTime = (int)std::stol(p2.substr(5));
+            if ( triggerTime > 0 )
+                _wpn->cluster.trigger_time = triggerTime;
+            else
+                ypa_log_out("WARNING: invalid cluster_trigger_type %s; the cluster splits on detonation.\n", p2.c_str());
+        }
     }
     else if ( !StriCmp(p1, "cluster_horizontal_angle") )
     {
@@ -714,6 +722,11 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     {
         // Capped to keep the neighbour search within a few sectors.
         _wpn->cluster.ai_group_radius = std::min(ParseNonNegativeIniFloatOrZero(p2), 5000.0f);
+    }
+    else if ( !StriCmp(p1, "cluster_target_radius") )
+    {
+        // Same cap as cluster_ai_group_radius; absent, zero or invalid = off.
+        _wpn->cluster.target_radius = std::min(ParseNonNegativeIniFloatOrZero(p2), 5000.0f);
     }
     else if ( !StriCmp(p1, "cluster_vp") )
     {

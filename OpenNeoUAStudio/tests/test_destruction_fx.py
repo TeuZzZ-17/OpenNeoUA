@@ -938,7 +938,7 @@ CLUSTER_PARENT = (
     "new_weapon 28\n"
     "    vp_normal = 113\n    vp_dead = 22\n    start_speed = 100\n"
     "    cluster_count = 2~5\n    cluster_weapon_id = 29\n"
-    "    cluster_trigger_time = 600\n    cluster_spread_xy = 10|10\n"
+    "    cluster_trigger_type = time_600\n    cluster_spread_xy = 10|10\n"
     "    cluster_vp = 112\n    cluster_generations = 1\n"
     "    snd_cluster_sample = sounds/Smex02.wav\n    snd_cluster_pitch = 0\n"
     "    snd_cluster_volume = 120\n"
@@ -974,9 +974,9 @@ def test_cluster_keys_are_read_like_the_engine():
     assert fx.parse_cluster({"cluster_count": "0",
                              "cluster_weapon_id": "3"}) is None
     assert fx.parse_cluster({"cluster_count": "2"}) is None
-    # A trigger range is not a time: the split then happens on impact.
+    # A range is not a time: the split then happens on impact; detonate is the same.
     ranged = fx.parse_cluster({"cluster_count": "3",
-                               "cluster_weapon_id": "3", "cluster_trigger_time": "100~200"})
+                               "cluster_weapon_id": "3", "cluster_trigger_type": "time_100~200"})
     assert ranged.trigger_time == 0
     assert fx.parse_cluster({"cluster_count": "99",
                              "cluster_weapon_id": "3"}).count == (64, 64)
@@ -1028,7 +1028,7 @@ def test_cluster_generations_limit_how_often_children_split_again():
     # The children are the same weapon and split 150 ms after they are born.
     self_splitting = CLUSTER_PARENT.replace(
         "cluster_weapon_id = 29", "cluster_weapon_id = 28").replace(
-        "cluster_trigger_time = 600", "cluster_trigger_time = 150")
+        "cluster_trigger_type = time_600", "cluster_trigger_type = time_150")
     weapons = _cluster_weapons(self_splitting)
     # generations = 1: the children of the parent do not split again.
     simulation = _cluster_simulation(weapons, parent=28)

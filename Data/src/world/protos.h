@@ -812,6 +812,9 @@ struct TWeaponClusterConfig
     // AI Smart only: a lone enemy in the fire volume still counts as a group when
     // another enemy stands within this radius of it. 0 = only enemies inside the volume count.
     float ai_group_radius = 0.0f;
+    // Targeted-missile children each engage their own enemy found within this radius of the
+    // split point. 0 = off: children inherit the parent's target as before.
+    float target_radius = 0.0f;
     int16_t weapon_id = 0;
     int trigger_time = 0;
     bool horizontal_angle_set = false;

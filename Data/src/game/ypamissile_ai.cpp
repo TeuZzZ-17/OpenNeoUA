@@ -155,10 +155,6 @@ void NC_STACK_ypamissile::AI_layer3(update_msg *arg)
                     {
                         arg74.flag = 0;
                         ApplyHomingForce(v38);
-                        // Terminal guidance: inside the last ~0.4 s of flight the heading turns
-                        // fast onto the target, so the thrust cannot make the bomb circle it.
-                        if ( _mislHomingForce > 0.0f && v40 < _fly_dir_length * 6.0f * 0.4f )
-                            SteerFlightDirectionToTarget(v38, 10.0f);
                         arg74.vec = CalcForceVector();
                     }
                     else
@@ -274,6 +270,18 @@ void NC_STACK_ypamissile::AI_layer3(update_msg *arg)
                 {
                     StartChainFXByTrigger(World::TChainFXConfig::TRIGGER_IMPACT_WORLD, &arg136);
                     MakeImpactCrater(arg136);
+                }
+
+                // Remember the surface normal, facing away from the incoming shot, for a cluster burst.
+                {
+                    vec3d away = impactNormal;
+                    if ( away.normalise() > 0.001f )
+                    {
+                        if ( away.dot(_fly_dir) > 0.0f )
+                            away = away * -1.0f;
+                        _mislGroundNormal = away;
+                        _mislGroundNormalValid = true;
+                    }
                 }
 
                 AlignMissileByNormal( impactNormal );
@@ -763,7 +771,7 @@ void NC_STACK_ypamissile::Impact()
     ApplyBlastToBuildings();
     ApplyBlastToSectors();
 
-    // A missing, zero or invalid cluster_trigger_time uses the existing
+    // A missing or invalid cluster_trigger_type, or detonate, uses the existing
     // impact/detonation path. Positive times are handled only by AI_layer3.
     TryClusterSplit(true);
 

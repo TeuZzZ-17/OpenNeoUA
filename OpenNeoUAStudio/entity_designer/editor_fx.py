@@ -242,6 +242,14 @@ class _FxPreviewMixin:
             resolve_wireframe_path(
                 value, self._active_script_path, self._active_base_path))
 
+    def _show_static_tracer(self, top_values) -> None:
+        """Still tracer behind the model in every tab except the animated effects scene."""
+
+        from entity_designer.tracer_overlay import static_tracer
+        self.viewport.set_static_tracer(
+            static_tracer(top_values, self._active_script_path, self._active_base_path)
+            if top_values.get("tracer_3ds") else None)
+
     def _load_fx_context(self, text: str, block: ScriptBlock,
                          reference: VehicleModelReference, *,
                          keep_view: bool = False, objects=None) -> None:
@@ -254,6 +262,7 @@ class _FxPreviewMixin:
             (self._active_script_path, self._active_base_path))
         self._fire_point_mirrored = mirrored_single_fire_point(top_values)
         self._prepare_collision_tracer(top_values)
+        self._show_static_tracer(top_values)
         self._fx_catalog = self._build_fx_catalog(text, objects)
         self._sync_wireframe_current(text, block)
         # A new definition (or the same one after a save) may change its Genesis.

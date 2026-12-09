@@ -12,6 +12,7 @@ from studio.rendering.particles import (
     _emit_particles,
     _rotate_vector,
 )
+from entity_designer import tracer_noise
 from entity_designer.destruction_fx import (
     CONTEXT_VEHICLE,
     CONTEXT_WEAPON,
@@ -655,18 +656,38 @@ class PreviewSimulation:
             head_factor = 1.0 - done / visible
             tail_factor = 1.0 - (done + take) / visible
             done += take
-            pieces = (max(1, min(8, math.ceil(12.0 * (head_factor - tail_factor))))
-                      if tapered else 1)
-            basis = _tracer_rotation(direction)
+            u0, u1 = max(0.0, min(tail_factor, head_factor)), min(1.0, max(tail_factor, head_factor))
+            span = max(0.0001, u1 - u0)
+            wanted = 1
+            if tapered:
+                wanted = max(wanted, math.ceil(12.0 * span))
+            if spec.noise_rate > 0:
+                wanted = max(wanted, math.ceil(24.0 * span))
+            pieces = max(1, min(wanted, 8))
+            vector = tuple(e - s0 for s0, e in zip(start, end))
+
+            def part_point(local, factor):
+                base = tuple(s0 + v * local for s0, v in zip(start, vector))
+                shift = tracer_noise.noise_offset(vector, base, spec.noise_rate, factor)
+                return tuple(b + n for b, n in zip(base, shift))
+
             for index in range(pieces):
                 low, high = index / pieces, (index + 1) / pieces
-                factor = tail_factor + (head_factor - tail_factor) * (low + high) * 0.5
+                part_low = u0 + (u1 - u0) * low
+                part_high = u0 + (u1 - u0) * high
+                piece_start = part_point(low, part_low)
+                piece_end = part_point(high, part_high)
+                length = math.dist(piece_start, piece_end)
+                if length <= 0.01:
+                    continue
+                factor = (part_low + part_high) * 0.5
                 size_x = (tail_x + (head_x - tail_x) * factor) * pulse
                 size_y = (tail_y + (head_y - tail_y) * factor) * pulse
                 if size_x <= 0.01 and size_y <= 0.01:
                     continue
-                center = tuple(a + (b - a) * (low + high) * 0.5
-                               for a, b in zip(start, end))
+                piece_dir = tuple((e - s0) / length for s0, e in zip(piece_start, piece_end))
+                basis = _tracer_rotation(piece_dir)
+                center = tuple((a + b) * 0.5 for a, b in zip(piece_start, piece_end))
                 tint = tuple(round(a + (b - a) * factor)
                              for a, b in zip(tint_tail, tint_head))
                 for additive, alpha in ((False, 1.0), (True, glow)):
@@ -674,7 +695,7 @@ class PreviewSimulation:
                         continue
                     items.append(PreviewItem(
                         -3, "tracer", 0, center, basis,
-                        (size_x, size_y, take / pieces), alpha, tint, label,
+                        (size_x, size_y, length), alpha, tint, label,
                         (spec.mesh,), additive))
         return items
 

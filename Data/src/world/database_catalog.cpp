@@ -335,8 +335,10 @@ bool MakeAttack(const std::vector<TWeapProto> &weapons,int wid,double count,Atta
         out.payload=&weapons[w.cluster.weapon_id];out.volleys*=(lo+hi)*0.5;
     }
     out.reach=ReachBonus(w);
-    out.hitGround=std::min(HitChance(w,false),HitChance(*out.payload,false));
-    out.hitAir=std::min(HitChance(w,true),HitChance(*out.payload,true));
+    // Guided children with cluster_target_radius each hunt their own enemy: the carrier's aim no longer limits them.
+    const bool seekers=out.payload!=&w&&w.cluster.target_radius>0&&(out.payload->_weaponFlags&TWeapProto::WEAPON_FLAG_TARGETED)!=0;
+    out.hitGround=seekers?HitChance(*out.payload,false):std::min(HitChance(w,false),HitChance(*out.payload,false));
+    out.hitAir=seekers?HitChance(*out.payload,true):std::min(HitChance(w,true),HitChance(*out.payload,true));
     out.deflectable=!w.IsLaser();
     return true;
 }

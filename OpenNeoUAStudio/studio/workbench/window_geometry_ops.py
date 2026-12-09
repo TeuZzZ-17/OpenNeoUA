@@ -8,6 +8,8 @@ from PySide6.QtWidgets import QMessageBox
 from studio.assets.mapping import MappingIndex, transfer_material_resources
 from studio.ui.widgets import LiveRotateDialog, LiveScaleDialog
 from studio.rendering.geometry import (
+    append_fx_bilateral_twins,
+    fx_has_bilateral_twin,
     append_fx_element_clipboard,
     append_geometry_clipboard,
     apply_delete_geometry,
@@ -290,6 +292,149 @@ class _GeometryOpsMixin:
                 "Paste Geometry failed and "
                 f"{'was rolled back' if rolled_back else 'rollback failed'}: "
                 f"{exc}.", 9000)
+
+    def _mirror_fx_targets(self) -> list:
+        """Selected ANM elements that show on one side only."""
+
+        fam_obj = self._workbench_obj
+        return [element for element in self._active_fx_elements()
+                if element.shared_state == "exclusive" and len(element.poly_ids) == 1
+                and not (fam_obj is not None and fx_has_bilateral_twin(fam_obj, element))]
+
+    def _mirror_fx_reason(self) -> str:
+        if not self._editing_allowed():
+            return "enable Edit Mode on one model"
+        if self.viewport.paste_preview_active:
+            return "finish or cancel the active placement preview first"
+        session, owner, fam_obj = self._geometry_context()
+        if session is None or owner is None:
+            return "enable Edit Mode on one model"
+        if fam_obj is None or fam_obj is not self._workbench_obj:
+            return "the active owner is not the editable model"
+        if not self._active_fx_elements():
+            return "select an ANM first"
+        if not self._mirror_fx_targets():
+            return "the selected ANM already shows on both sides"
+        model = fam_obj.skeleton
+        if model is None or model.poo2_payload_offset is None \
+                or model.pol2_payload_offset is None:
+            return "decoded data has no structural POO2/POL2 writer"
+        writer_reason = self._geometry_writer_reason(owner, fam_obj)
+        if writer_reason:
+            return writer_reason
+        mapping = MappingIndex(fam_obj)
+        if mapping.invalid:
+            return "the model contains invalid ATTS polygon references"
+        if mapping.duplicates:
+            return "the model contains duplicate polygon mappings"
+        return ""
+
+    def _mirror_fx_elements(self) -> None:
+        """Mirror ANM: add the opposite-winding face so the ANM shows from both sides."""
+
+        reason = self._mirror_fx_reason()
+        if reason:
+            self._notify(f"Mirror ANM refused: {reason}.", 9000)
+            return
+        owner = self.viewport.edit_owner
+        fam_obj = self._owner_to_obj.get(owner)
+        elements = self._mirror_fx_targets()
+        before = self._capture_topology_state(owner)
+        if before is None:
+            return
+        had_topology_original = owner in self._topology_original
+        had_geom_original = owner in self._geom_original
+        previous_geom_original = copy.deepcopy(self._geom_original.get(owner))
+        had_dirty = owner in self._geom_dirty
+        previous_dirty = self._geom_dirty.get(owner)
+        previous_undo = list(self._edit_undo_stack)
+        previous_redo = list(self._edit_redo_stack)
+        previous_selected_owner = self._selected_owner
+        previous_selected_polys = set(self._selected_polys)
+        previous_selected_poly = self._selected_poly
+        try:
+            self._topology_original.setdefault(owner, copy.deepcopy(before))
+            self._remember_geometry_original(owner)
+            resources_before = self._capture_family_resource_state(self._family)
+            result = append_fx_bilateral_twins(fam_obj, elements)
+            self._refresh_object_material_faces(fam_obj)
+            self._selected_owner = owner
+            self._selected_polys = set(result.polygon_indices) | {
+                poly_id for element in elements for poly_id in element.poly_ids}
+            self._selected_poly = min(self._selected_polys)
+            self.viewport.refresh_family_materials()
+            self._rebuild_workbench(self._family, owner)
+            self._refresh_fx_elements()
+            self.viewport.set_selected_owner(owner)
+            self.viewport.set_selected_polygon(self._selected_poly)
+            self.viewport.set_highlight_polys(self._selected_polys)
+            vertices = tuple(sorted({
+                index for element in elements for index in element.vertex_indices
+            } | set(result.point_indices)))
+            self.viewport.enter_edit_mode_with_vertices(
+                owner, vertices, pick_polygons=True)
+            session = self.viewport.edit_session
+            if session is not None:
+                session._undo.clear()
+                session._redo.clear()
+            self._on_geometry_edited(owner)
+            after = self._capture_topology_state(owner)
+            if after is None:
+                raise GeometryClipboardError(
+                    "the mirrored topology could not be verified")
+            self._record_edit_command({
+                "kind": "topology",
+                "owner": owner,
+                "before": before,
+                "after": after,
+                "resource_before": resources_before,
+                "resource_after": self._capture_family_resource_state(self._family),
+                "label": "Mirror ANM",
+            })
+            self._fill_polygon_inspector(self._selected_poly)
+            self._sync_editor_context()
+            self._notify(
+                f"Mirrored {len(elements)} ANM element(s): they now show from both sides."
+                + (" Embedded source: use Export Asset Family to export the edited model."
+                   if self._is_embedded_geometry_source(fam_obj) else ""),
+                10000)
+        except Exception as exc:
+            try:
+                rolled_back = self._restore_topology_state(owner, before)
+            except Exception as rollback_exc:
+                rolled_back = (
+                    self._topology_content(self._capture_topology_state(owner))
+                    == self._topology_content(before))
+                self._log(f"Mirror ANM rollback UI refresh failed: {rollback_exc}")
+            if not had_topology_original:
+                self._topology_original.pop(owner, None)
+            if had_geom_original:
+                self._geom_original[owner] = previous_geom_original
+            else:
+                self._geom_original.pop(owner, None)
+            if had_dirty:
+                self._geom_dirty[owner] = previous_dirty
+            else:
+                self._geom_dirty.pop(owner, None)
+            self._edit_undo_stack[:] = previous_undo
+            self._edit_redo_stack[:] = previous_redo
+            self._selected_owner = previous_selected_owner
+            self._selected_polys = previous_selected_polys
+            self._selected_poly = previous_selected_poly
+            try:
+                self._refresh_object_material_faces(fam_obj)
+                self.viewport.refresh_family_materials()
+                self._rebuild_workbench(self._family, owner)
+                self._refresh_fx_elements()
+                self.viewport.set_selected_owner(previous_selected_owner)
+                self.viewport.set_selected_polygon(previous_selected_poly)
+                self.viewport.set_highlight_polys(previous_selected_polys)
+                self._sync_editor_context()
+            except Exception as refresh_exc:
+                self._log(f"Mirror ANM rollback UI refresh failed: {refresh_exc}")
+            self._notify(
+                "Mirror ANM failed and "
+                f"{'was rolled back' if rolled_back else 'rollback failed'}: {exc}.", 9000)
 
     def _delete_geometry_plan(self):
         reason = self._delete_geometry_reason()

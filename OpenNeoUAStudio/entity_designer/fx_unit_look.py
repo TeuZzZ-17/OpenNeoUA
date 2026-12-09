@@ -128,6 +128,7 @@ class TracerSpec:
     glow_rate: float = 0.0
     pulse_rate: float = 0.0
     pulse_speed: float = 0.0
+    noise_rate: float = 0.0
 
 
 def parse_tracer(values: dict[str, str], prefix: str = "tracer_") -> TracerSpec | None:
@@ -179,7 +180,8 @@ def parse_tracer(values: dict[str, str], prefix: str = "tracer_") -> TracerSpec 
         tail_size=non_negative("tail_size", 100.0, None),
         glow_rate=non_negative("glow_rate", 10.0, 0.0),
         pulse_rate=non_negative("pulse_rate", 10.0, 0.0),
-        pulse_speed=non_negative("pulse_speed", 10.0, 0.0))
+        pulse_speed=non_negative("pulse_speed", 10.0, 0.0),
+        noise_rate=non_negative("noise_rate", 10.0, 0.0))
 
 
 @dataclass(frozen=True)
@@ -595,11 +597,13 @@ def parse_cluster(values: dict[str, str]) -> ClusterSpec | None:
     weapon_id = script_int(values.get("cluster_weapon_id"))
     if count is None or min(count) < 1 or weapon_id <= 0:
         return None
-    trigger = parse_int_range(values.get("cluster_trigger_time", ""))
+    trigger_text = str(values.get("cluster_trigger_type", "")).strip().casefold()
+    trigger_ms = (int(trigger_text[5:]) if trigger_text.startswith("time_")
+                  and trigger_text[5:].isdigit() else 0)
     return ClusterSpec(
         weapon_id=weapon_id,
         count=tuple(min(CLUSTER_MAX_COUNT, value) for value in count),
-        trigger_time=trigger[0] if trigger and trigger[0] == trigger[1] > 0 else 0,
+        trigger_time=trigger_ms,
         generations=_non_negative_int(values.get("cluster_generations")),
         horizontal=parse_float_range(values.get("cluster_horizontal_angle", "")),
         vertical=parse_float_range(values.get("cluster_vertical_angle", "")),

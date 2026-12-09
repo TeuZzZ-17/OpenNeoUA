@@ -512,6 +512,45 @@ inline bool IsWeaponClusterTriggerDue(int triggerTime,
     return !impactOrDetonation && elapsedTime >= triggerTime;
 }
 
+// Chooses the candidate a cluster child engages. Candidates arrive nearest first. The
+// least-engaged candidates are preferred so children spread over different enemies; among
+// them the one best aligned with the child's launch direction wins (fewer U-turns), then
+// the lowest index. Records the pick in load. Returns -1 when there are no candidates.
+inline int PickClusterChildTarget(const vec3d &origin,
+                                  const vec3d &childDir,
+                                  const std::vector<vec3d> &candidatePos,
+                                  std::vector<int> &load)
+{
+    if ( candidatePos.empty() )
+        return -1;
+
+    load.resize(candidatePos.size(), 0);
+
+    vec3d dir = childDir;
+    if ( dir.normalise() <= 0.001f )
+        dir = vec3d::OZ(1.0f);
+
+    int best = -1;
+    float bestAlign = -2.0f;
+    for ( size_t i = 0; i < candidatePos.size(); i++ )
+    {
+        if ( best >= 0 && load[i] > load[best] )
+            continue;
+
+        vec3d toTarget = candidatePos[i] - origin;
+        float align = toTarget.normalise() > 0.001f ? toTarget.dot(dir) : 1.0f;
+
+        if ( best < 0 || load[i] < load[best] || align > bestAlign )
+        {
+            best = (int)i;
+            bestAlign = align;
+        }
+    }
+
+    load[best]++;
+    return best;
+}
+
 // Shared optional effect envelope. Fade-in and fade-out are part of the total
 // duration. If their sum exceeds the total, both are reduced proportionally so
 // their authored ratio remains deterministic. Invalid/negative fade values are

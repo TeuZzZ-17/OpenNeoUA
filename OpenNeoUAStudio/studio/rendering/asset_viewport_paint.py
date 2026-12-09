@@ -107,6 +107,45 @@ class _PaintingMixin:
                            clean=(self._snapshot_active
                                   and not self._snapshot_show_guides),
                            camera=self._camera_state())
+        self._paint_static_tracer(painter)
+
+    def set_static_tracer(self, preview) -> None:
+        """Show a weapon's tracer (an object with ``layers(time_ms)`` and ``animated``) behind the model.
+
+        None clears it. It animates with the Play clock; the game draws the tracer only in
+        flight, so this is the preview for every view that is not the animated effects scene.
+        """
+
+        self._static_tracer = preview
+        if self._play_requested and getattr(preview, "animated", False):
+            self.play_animation(True)
+        self.update()
+        self.animationFrameChanged.emit(self.current_frame_text())
+
+    def _paint_static_tracer(self, painter: QPainter) -> None:
+        preview = getattr(self, "_static_tracer", None)
+        if preview is None or self._snapshot_active:
+            return
+        target = QRectF(self.rect())
+        camera = self._camera_state()
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(Qt.PenStyle.NoPen)
+        for triangles, rgb, alpha, additive in preview.layers(self._anim_clock_ms):
+            drawn = []
+            for triangle in triangles:
+                points = [self._camera_vertex(vertex, camera) for vertex in triangle]
+                if all(4.0 - point[2] > 0.2 for point in points):
+                    drawn.append((sum(point[2] for point in points) / 3.0, points))
+            painter.setCompositionMode(
+                QPainter.CompositionMode.CompositionMode_Plus if additive
+                else QPainter.CompositionMode.CompositionMode_SourceOver)
+            painter.setOpacity(max(0.0, min(1.0, alpha)))
+            painter.setBrush(QColor(*rgb))
+            for _depth, points in sorted(drawn, key=lambda entry: entry[0]):
+                painter.drawPolygon(QPolygonF(
+                    [self._project(point, target, camera) for point in points]))
+        painter.restore()
 
     @property
     def renderer_name(self):

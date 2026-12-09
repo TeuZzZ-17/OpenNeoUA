@@ -2041,6 +2041,171 @@ def append_fx_element_clipboard(
     )
 
 
+def fx_mirrored_corners(polygon, points):
+    """Corners of one ANM face reflected across its vertical plane, and the best shared-vertex order.
+
+    UA +Y is down, so seen from behind the horizontal in-plane axis flips; a face with no
+    horizontal axis (flat on the ground) flips along its first edge.  Returns ``(targets, order,
+    error, size)``: where each picture corner must sit for the back to read like the front, the
+    reversed cyclic order of the face's own vertices closest to that, how far that order is off,
+    and the face size.
+    """
+
+    count = len(polygon)
+    pts = [points[i] for i in polygon]
+    center = [sum(pt[a] for pt in pts) / count for a in range(3)]
+    edge = [pts[1][a] - pts[0][a] for a in range(3)]
+    side = [pts[2][a] - pts[1][a] for a in range(3)]
+    normal = [edge[1] * side[2] - edge[2] * side[1], edge[2] * side[0] - edge[0] * side[2],
+              edge[0] * side[1] - edge[1] * side[0]]
+    # horizontal in-plane axis = up (0, 1, 0) x normal
+    horiz = [normal[2], 0.0, -normal[0]]
+    length = math.sqrt(sum(v * v for v in horiz))
+    if length < 1e-6 * max(1.0, math.sqrt(sum(v * v for v in normal))):
+        horiz, length = edge, math.sqrt(sum(v * v for v in edge))
+    if length <= 1e-9:
+        raise GeometryClipboardError("the ANM face has no clean outline")
+    horiz = [v / length for v in horiz]
+    targets = []
+    for pt in pts:
+        d = sum((pt[a] - center[a]) * horiz[a] for a in range(3))
+        targets.append(tuple(pt[a] - 2.0 * d * horiz[a] for a in range(3)))
+    reverse = [[polygon[(c - k) % count] for k in range(count)] for c in range(count)]
+
+    def worst(order):
+        return max(math.dist(points[index], targets[k]) for k, index in enumerate(order))
+
+    order = min(reverse, key=worst)
+    size = max(math.dist(pts[i], pts[j]) for i in range(count) for j in range(i))
+    return targets, order, worst(order), size
+
+
+def fx_bilateral_twin_polygon(polygon, points=None) -> list[int]:
+    """Shared-vertex order of the opposite-winding twin (see ``fx_mirrored_corners``)."""
+
+    if points is None:
+        return [polygon[(1 - k) % len(polygon)] for k in range(len(polygon))]
+    return fx_mirrored_corners(polygon, points)[1]
+
+
+def fx_has_bilateral_twin(fam_obj: FamilyObject, element) -> bool:
+    """Whether another face already sits on this ANM face's mirrored corners."""
+
+    model = fam_obj.skeleton
+    if model is None or len(element.poly_ids) != 1:
+        return False
+    poly_id = element.poly_ids[0]
+    if not 0 <= poly_id < len(model.polygons):
+        return False
+    polygon = model.polygons[poly_id]
+    if len(polygon) < 3 or len(set(polygon)) != len(polygon):
+        return False
+    try:
+        targets, _order, _error, size = fx_mirrored_corners(polygon, model.points)
+    except GeometryClipboardError:
+        return False
+    tolerance = max(0.5, 0.01 * size)
+    for other_id, other in enumerate(model.polygons):
+        if other_id == poly_id or len(other) != len(targets):
+            continue
+        if all(any(math.dist(model.points[index], target) <= tolerance
+                   for index in other) for target in targets):
+            return True
+    return False
+
+
+def append_fx_bilateral_twins(
+        fam_obj: FamilyObject, elements,
+        ) -> TopologyAppendResult:
+    """Make single-face ANM elements visible from both sides.
+
+    Each element gets an opposite-winding twin face on the same vertices, with the same material
+    block, ATTS values and UV list (the layout the game's two-sided ANM elements use).
+    """
+
+    model = fam_obj.skeleton
+    blocks = fam_obj.base_object.ades
+    if model is None:
+        raise GeometryClipboardError("the ANM owner is not editable")
+    new_polygons = [list(polygon) for polygon in model.polygons]
+    first_new_point = len(model.points)
+    new_points = list(model.points)
+    block_values = {
+        index: (list(block.atts), [list(group) for group in block.olpl])
+        for index, block in enumerate(blocks)
+    }
+    new_area_blocks: list[AmeshBlock] = []
+    polygon_indices: list[int] = []
+    for element in elements:
+        if element.owner_path != fam_obj.owner_path:
+            raise GeometryClipboardError("the selected ANM owner is not editable")
+        if element.shared_state != "exclusive" or len(element.poly_ids) != 1:
+            raise GeometryClipboardError(
+                f"{element.fx_name} already shows on both sides or is shared")
+        if fx_has_bilateral_twin(fam_obj, element):
+            raise GeometryClipboardError(
+                f"{element.fx_name} already has its mirrored face")
+        block_index = element.block_indices[0]
+        atts_index = element.atts_indices[0]
+        poly_id = element.poly_ids[0]
+        if not (0 <= block_index < len(blocks))                 or not (0 <= poly_id < len(model.polygons)):
+            raise GeometryClipboardError("the ANM material block is invalid")
+        block = blocks[block_index]
+        polygon = model.polygons[poly_id]
+        if len(polygon) < 3 or len(set(polygon)) != len(polygon):
+            raise GeometryClipboardError("the ANM face has no clean outline")
+        if len(new_polygons) + 1 > 0x8000:
+            raise GeometryClipboardError("the model would exceed the signed ATTS polyID limit")
+        block_class = (block.class_id or "").lower()
+        if block_class not in ("amesh.class", "area.class")                 or not (0 <= atts_index < len(block.atts)):
+            raise GeometryClipboardError("the ANM material block is invalid")
+        source = block.atts[atts_index]
+        new_id = len(new_polygons)
+        targets, shared_order, error, size = fx_mirrored_corners(polygon, model.points)
+        if error <= max(0.5, 0.01 * size):
+            twin = list(shared_order)  # the face is its own mirror image: share its vertices
+        else:
+            # A skewed face does not mirror onto its own corners: the twin gets mirrored corners.
+            if len(new_points) + len(targets) > 0x10000:
+                raise GeometryClipboardError("the model would exceed the uint16 POO2 index limit")
+            twin = list(range(len(new_points), len(new_points) + len(targets)))
+            new_points.extend(targets)
+        new_polygons.append(twin)
+        entry = AttsEntry(new_id, source.color_val, source.shade_val,
+                          source.tracy_val, source.pad)
+        olpl_group = (list(block.olpl[atts_index])
+                      if atts_index < len(block.olpl) else None)
+        if block_class == "area.class":
+            twin = copy.deepcopy(block)
+            twin.ade_poly_id = new_id
+            twin.atts = [entry]
+            twin.olpl = [olpl_group] if olpl_group is not None else []
+            new_area_blocks.append(twin)
+        else:
+            atts, olpl = block_values[block_index]
+            if olpl_group is None:
+                if olpl:
+                    raise GeometryClipboardError(
+                        "the ANM material block has ambiguous ATTS/OLPL counts")
+            elif len(atts) != len(olpl):
+                raise GeometryClipboardError(
+                    "the ANM material block has ambiguous ATTS/OLPL counts")
+            atts.append(entry)
+            if olpl_group is not None:
+                olpl.append(olpl_group)
+        polygon_indices.append(new_id)
+
+    model.points[:] = new_points
+    model.polygons[:] = new_polygons
+    model.parsed_polygon_count = len(new_polygons)
+    for index, block in enumerate(blocks):
+        atts, olpl = block_values[index]
+        block.atts[:] = atts
+        block.olpl[:] = olpl
+    blocks.extend(new_area_blocks)
+    return TopologyAppendResult(point_indices=tuple(range(first_new_point, len(new_points))), polygon_indices=tuple(polygon_indices))
+
+
 @dataclass(frozen=True)
 class _FxSource:
     fx_name: str

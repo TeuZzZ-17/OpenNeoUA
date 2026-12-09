@@ -361,7 +361,7 @@ def test_delete_cluster_crater_of_self_spawning_weapon(app, tmp_path, monkeypatc
 
     script = ("new_weapon 6\n    vp_normal = 20\n    crater_radius = 30\n"
               "    crater_depth = 10\n    cluster_count = 2\n"
-              "    cluster_weapon_id = 6\n    cluster_trigger_time = 100\nend\n")
+              "    cluster_weapon_id = 6\n    cluster_trigger_type = time_100\nend\n")
     panel, path = _panel(app, tmp_path, script)
     weapon = fx.weapon_def_from_text(6, script)
     panel.set_context(fx.CONTEXT_WEAPON, weapon.document, unit=weapon.unit, weapons={6: weapon})

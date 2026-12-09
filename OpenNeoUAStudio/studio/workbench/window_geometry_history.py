@@ -72,6 +72,7 @@ class _GeometryHistoryMixin:
         active_fx = self._active_fx_selection()
         if active_fx is not None:
             menu.addAction(self.clone_fx_action)
+            menu.addAction(self.mirror_fx_action)
         elif active_emitter is None:
             menu.addAction(self.copy_geometry_action)
             if not isinstance(self._geometry_clipboard, FxElementClipboard):
@@ -389,6 +390,11 @@ class _GeometryHistoryMixin:
             can_clone = editing and can_copy and bool(self._active_fx_elements())
             self.clone_fx_action.setEnabled(can_clone)
             self.clone_fx_button.setEnabled(can_clone)
+            can_mirror = (editing and not paste_preview
+                          and bool(self._active_fx_elements())
+                          and not self._mirror_fx_reason())
+            self.mirror_fx_action.setEnabled(can_mirror)
+            self.mirror_fx_button.setEnabled(can_mirror)
             can_rename = editing and self._selected_fx_element() is not None and not paste_preview
             self.rename_fx_action.setEnabled(can_rename)
         if hasattr(self, "delete_fx_button"):

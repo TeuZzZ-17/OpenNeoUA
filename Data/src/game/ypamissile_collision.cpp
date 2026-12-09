@@ -396,6 +396,10 @@ bool NC_STACK_ypamissile::TubeCollisionTest(bool applyDirectDamage, NC_STACK_ypa
         if ( bct == this || bct == _mislEmitter || bct->_status == BACT_STATUS_DEAD )
             continue;
 
+        // Units already struck by an ancestor (chain or cluster parent) are never hit again.
+        if ( !_mislChainHitGids.empty() && IsChainHit(bct) )
+            continue;
+
         // Shots of a mounted Unit Gun never touch its carrier or sibling guns.
         if ( _mislEmitter->IsMountedFamilyWith(bct) )
             continue;
@@ -459,7 +463,7 @@ bool NC_STACK_ypamissile::TubeCollisionTest(bool applyDirectDamage, NC_STACK_ypa
         // Artillery uses its own parametric trajectory and impact point; the
         // legacy bomb start-height gate is unrelated to that trajectory and
         // would incorrectly make valid artillery unit hits disappear.
-        if ( !_isArtilleryShellProjectile && _mislType == MISL_BOMB &&
+        if ( !_isArtilleryShellProjectile && _mislType == MISL_BOMB && !_mislVerticalBomb &&
              bct->_position.y < _mislStartHeight )
             continue;
 

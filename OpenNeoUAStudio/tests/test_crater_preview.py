@@ -160,7 +160,7 @@ def test_unit_look_reads_the_crater_of_weapons_and_vehicles():
 
 def _cluster_weapons():
     parent = fx.weapon_def_from_text(42, "new_weapon 42\nmodel = bomb\nvp_normal = 1\n"
-        "cluster_weapon_id = 43\ncluster_count = 3\ncluster_trigger_time = 100\n"
+        "cluster_weapon_id = 43\ncluster_count = 3\ncluster_trigger_type = time_100\n"
         "cluster_spread_xy = 20|20\nend\n")
     child = fx.weapon_def_from_text(43, "new_weapon 43\nmodel = bomb\nvp_normal = 2\n"
         "crater_radius = 20~30\ncrater_depth = 10~15\ncrater_rim = 5~10\nend\n")

@@ -79,6 +79,32 @@ bool NC_STACK_ypamissile::TryClusterSplit(bool impactOrDetonation)
         childTargetPos = _primTpos;
     }
 
+    // cluster_target_radius: each targeted-missile child engages its own enemy near the split point.
+    std::vector<NC_STACK_ypabact *> clusterTargets;
+    std::vector<vec3d> clusterTargetPos;
+    std::vector<int> clusterTargetLoad;
+    if ( cluster.target_radius > 0.0f )
+    {
+        clusterTargets = CollectTargetsInRadius(_position, cluster.target_radius, nullptr, false);
+
+        // A direct hit bursts inside the struck unit: its children go for the others, not
+        // straight back into it (they would be consumed at once, with no visible split).
+        if ( impactOrDetonation && !_mislDirectHitUnits.empty() )
+        {
+            clusterTargets.erase(
+                std::remove_if(clusterTargets.begin(), clusterTargets.end(),
+                               [this](NC_STACK_ypabact *candidate)
+                               {
+                                   return std::find(_mislDirectHitUnits.begin(), _mislDirectHitUnits.end(),
+                                                    candidate) != _mislDirectHitUnits.end();
+                               }),
+                clusterTargets.end());
+        }
+
+        for ( NC_STACK_ypabact *candidate : clusterTargets )
+            clusterTargetPos.push_back(candidate->_position);
+    }
+
     int countMin = 1;
     int countMax = 1;
     cluster.GetCountRange(countMin, countMax);
@@ -100,6 +126,9 @@ bool NC_STACK_ypamissile::TryClusterSplit(bool impactOrDetonation)
         ypaworld_arg146 arg147;
         arg147.vehicle_id = cluster.weapon_id;
         arg147.pos = _position;
+        // Burst on the ground: start the children a little above the surface so they do not hit it at once.
+        if ( impactOrDetonation && _mislGroundNormalValid )
+            arg147.pos = _position + _mislGroundNormal * 25.0f;
 
         NC_STACK_ypamissile *child = _world->ypaworld_func147(&arg147);
 
@@ -124,6 +153,19 @@ bool NC_STACK_ypamissile::TryClusterSplit(bool impactOrDetonation)
                 childDir = baseDir;
         }
 
+        // Burst on the ground: children never head into the surface, they leave it at 15 degrees at least.
+        if ( impactOrDetonation && _mislGroundNormalValid )
+        {
+            const float minLift = 0.26f;
+            const float lift = childDir.dot(_mislGroundNormal);
+            if ( lift < minLift )
+            {
+                childDir = childDir + _mislGroundNormal * (minLift - lift);
+                if ( childDir.normalise() <= 0.001f )
+                    childDir = _mislGroundNormal;
+            }
+        }
+
         // Cluster spread remains an independent deviation applied after the
         // new yaw/pitch base direction, so both controls compose.
         childDir = World::ApplyDirectionalSpread(_rotation, childDir,
@@ -137,6 +179,11 @@ bool NC_STACK_ypamissile::TryClusterSplit(bool impactOrDetonation)
                                                _owner, childDir);
         child->_debugPlayerProjectile=_debugPlayerProjectile;
         child->SetClusterSpawnedChild(cluster.generations <= 0);
+        // The main projectile's target and the units it struck are off limits to its children.
+        child->_mislChainHitGids = _mislChainHitGids;
+        if ( impactOrDetonation )
+            for ( NC_STACK_ypabact *hit : _mislDirectHitUnits )
+                child->RememberChainHit(hit);
         child->_mislClusterGeneration = childClusterGeneration;
         if ( childProto.IsArcGrenade() )
         {
@@ -222,19 +269,35 @@ bool NC_STACK_ypamissile::TryClusterSplit(bool impactOrDetonation)
             clusterSoundPlayed = true;
         }
 
+        uint8_t thisTargetType = childTargetType;
+        BactTarget thisTarget = childTarget;
+        vec3d thisTargetPos = childTargetPos;
+
+        if ( child->GetMissileType() == MISL_TARGETED && !clusterTargets.empty() )
+        {
+            int pick = World::PickClusterChildTarget(_position, childDir, clusterTargetPos, clusterTargetLoad);
+            if ( pick >= 0 )
+            {
+                thisTargetType = BACT_TGT_TYPE_UNIT;
+                thisTarget = {};
+                thisTarget.pbact = clusterTargets[pick];
+                thisTargetPos = clusterTargets[pick]->_position;
+            }
+        }
+
         if ( child->GetMissileType() == MISL_TARGETED &&
-             childTargetType != BACT_TGT_TYPE_DRCT )
+             thisTargetType != BACT_TGT_TYPE_DRCT )
         {
             setTarget_msg arg67;
-            arg67.tgt = childTarget;
-            arg67.tgt_type = childTargetType;
+            arg67.tgt = thisTarget;
+            arg67.tgt_type = thisTargetType;
             arg67.priority = 0;
-            arg67.tgt_pos = childTargetPos;
+            arg67.tgt_pos = thisTargetPos;
 
             child->SetTarget(&arg67);
 
-            if ( childTargetType == BACT_TGT_TYPE_CELL )
-                child->_primTpos.y = childTargetPos.y;
+            if ( thisTargetType == BACT_TGT_TYPE_CELL )
+                child->_primTpos.y = thisTargetPos.y;
         }
         else
         {
@@ -242,7 +305,7 @@ bool NC_STACK_ypamissile::TryClusterSplit(bool impactOrDetonation)
             child->_target_dir = child->_fly_dir;
         }
 
-        if ( childTargetType != BACT_TGT_TYPE_UNIT )
+        if ( thisTargetType != BACT_TGT_TYPE_UNIT )
         {
             int life_time_nt = childProto.RollLifeTimeNt();
 
@@ -295,7 +358,16 @@ void NC_STACK_ypamissile::RememberChainHit(NC_STACK_ypabact *target)
 
 bool NC_STACK_ypamissile::CanChainToTarget(NC_STACK_ypabact *target, NC_STACK_ypabact *currentHit) const
 {
-    if ( !target || target == this || target == _mislEmitter || target == currentHit )
+    if ( target == currentHit )
+        return false;
+
+    return IsValidProjectileTarget(target, _mislChainAllowFriendly) && !IsChainHit(target);
+}
+
+// Checks shared by chain jumps and cluster children: a live, real, enemy (unless allowFriendly) unit.
+bool NC_STACK_ypamissile::IsValidProjectileTarget(NC_STACK_ypabact *target, bool allowFriendly) const
+{
+    if ( !target || target == this || target == _mislEmitter )
         return false;
 
     if ( _mislEmitter && _mislEmitter->IsMountedFamilyWith(target) )
@@ -308,7 +380,7 @@ bool NC_STACK_ypamissile::CanChainToTarget(NC_STACK_ypabact *target, NC_STACK_yp
          target->_owner == World::OWNER_0 || target->_owner == World::OWNER_7 )
         return false;
 
-    if ( !_mislChainAllowFriendly && target->_owner == _owner )
+    if ( !allowFriendly && target->_owner == _owner )
         return false;
 
     if ( target->_isDummy )
@@ -346,7 +418,61 @@ bool NC_STACK_ypamissile::CanChainToTarget(NC_STACK_ypabact *target, NC_STACK_yp
             return false;
     }
 
-    return !IsChainHit(target);
+    return true;
+}
+
+// Valid targets within radius of center, nearest first (equal distance: lowest gid first).
+std::vector<NC_STACK_ypabact *> NC_STACK_ypamissile::CollectTargetsInRadius(const vec3d &center, float radius,
+                                                                           NC_STACK_ypabact *exclude,
+                                                                           bool allowFriendly) const
+{
+    std::vector<NC_STACK_ypabact *> result;
+    if ( !_world || !(radius > 0.0f) )
+        return result;
+
+    Common::Point centerCell = World::PositionToSectorID(center);
+    int cellRadius = (int)ceil(radius / World::CVSectorLength) + 1;
+    float radiusSq = radius * radius;
+    std::vector<std::pair<float, NC_STACK_ypabact *>> found;
+
+    for ( int dy = -cellRadius; dy <= cellRadius; dy++ )
+    {
+        for ( int dx = -cellRadius; dx <= cellRadius; dx++ )
+        {
+            Common::Point cellId = centerCell + Common::Point(dx, dy);
+
+            if ( !_world->IsSector(cellId) )
+                continue;
+
+            cellArea &cell = _world->SectorAt(cellId);
+
+            for ( NC_STACK_ypabact *candidate : cell.unitsList )
+            {
+                if ( candidate == exclude || !IsValidProjectileTarget(candidate, allowFriendly) || IsChainHit(candidate) )
+                    continue;
+
+                vec3d delta = candidate->_position - center;
+                float distSq = delta.dot(delta);
+
+                if ( distSq <= radiusSq )
+                    found.emplace_back(distSq, candidate);
+            }
+        }
+    }
+
+    std::stable_sort(found.begin(), found.end(),
+                     [](const std::pair<float, NC_STACK_ypabact *> &a, const std::pair<float, NC_STACK_ypabact *> &b)
+                     {
+                         if ( a.first != b.first )
+                             return a.first < b.first;
+                         return a.second->_gid < b.second->_gid;
+                     });
+
+    result.reserve(found.size());
+    for ( const auto &entry : found )
+        result.push_back(entry.second);
+
+    return result;
 }
 
 NC_STACK_ypabact *NC_STACK_ypamissile::FindNextChainTarget(NC_STACK_ypabact *currentHit) const
@@ -362,41 +488,9 @@ NC_STACK_ypabact *NC_STACK_ypamissile::FindNextChainTarget(NC_STACK_ypabact *cur
     if ( wproto.chain.radius <= 0.0 )
         return nullptr;
 
-    Common::Point centerCell = World::PositionToSectorID(currentHit->_position);
-    int cellRadius = (int)ceil(wproto.chain.radius / World::CVSectorLength) + 1;
-    float radiusSq = wproto.chain.radius * wproto.chain.radius;
-    float bestScore = radiusSq + 1.0f;
-    NC_STACK_ypabact *bestTarget = nullptr;
-
-    for ( int dy = -cellRadius; dy <= cellRadius; dy++ )
-    {
-        for ( int dx = -cellRadius; dx <= cellRadius; dx++ )
-        {
-            Common::Point cellId = centerCell + Common::Point(dx, dy);
-
-            if ( !_world->IsSector(cellId) )
-                continue;
-
-            cellArea &cell = _world->SectorAt(cellId);
-
-            for ( NC_STACK_ypabact *candidate : cell.unitsList )
-            {
-                if ( !CanChainToTarget(candidate, currentHit) )
-                    continue;
-
-                vec3d delta = candidate->_position - currentHit->_position;
-                float distSq = delta.dot(delta);
-
-                if ( distSq > radiusSq || distSq >= bestScore )
-                    continue;
-
-                bestScore = distSq;
-                bestTarget = candidate;
-            }
-        }
-    }
-
-    return bestTarget;
+    std::vector<NC_STACK_ypabact *> targets = CollectTargetsInRadius(currentHit->_position, wproto.chain.radius,
+                                                                      currentHit, _mislChainAllowFriendly);
+    return targets.empty() ? nullptr : targets.front();
 }
 
 bool NC_STACK_ypamissile::SpawnChainProjectile(const vec3d &originPos, float originRadius, NC_STACK_ypabact *nextTarget, int childEnergy)

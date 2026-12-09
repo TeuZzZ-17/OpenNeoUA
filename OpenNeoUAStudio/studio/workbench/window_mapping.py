@@ -33,6 +33,7 @@ from studio.ui.widgets import (
     draw_uv_polygon as _draw_uv_polygon,
 )
 from studio.ui.uv_editor import UVLoop
+from studio.rendering.asset_viewport_common import _image_from_effect_png
 from studio.rendering.geometry import (
     FxElement,
 )
@@ -864,6 +865,25 @@ class _PolygonMappingMixin:
         self.model_texture_label.setText(
             "Current Texture: " + ", ".join(dict.fromkeys(texture_names)))
 
+    def _texture_drawn_additive(self, family, tex_name: str, bitmap: str) -> bool:
+        """Whether a material of the open models draws this texture additively (flat tracy).
+
+        The 3D view takes the OpenNeoUA effect PNG only for those materials and the original
+        ILBM for the others, so the preview follows the same rule.
+        """
+
+        wanted = {str(tex_name).casefold(), str(bitmap).casefold()}
+        for name, anm in family.animations.items():
+            if any(str(b).casefold() in wanted for b in anm.bitmap_names):
+                wanted.add(str(name).casefold())
+        for fam_obj in self._owner_to_obj.values():
+            for block in getattr(getattr(fam_obj, "base_object", None), "ades", ()):
+                for item in (block, *getattr(block, "particle_stages", ())):
+                    texture = getattr(item, "texture", None)
+                    if texture is not None and getattr(item, "tracy_mode", "") == "flat"                             and str(texture.name).casefold() in wanted:
+                        return True
+        return False
+
     def _texture_qimage(self, tex_name: str) -> QImage | None:
         family = self._family
         if family is None:
@@ -875,9 +895,25 @@ class _PolygonMappingMixin:
         if img is None:
             anm = family.animations.get(tex_name)
             if anm and anm.bitmap_names:
-                img = family.textures.get(anm.bitmap_names[0])
+                loaded = anm.bitmap_names[0]
+                img = family.textures.get(loaded)
         if img is None or not img.has_body:
             return None
+        # The effect atlases (FX1-3) are drawn in the game from the OpenNeoUA HI/ALPHA PNGs, the
+        # way the 3D view shows them; the original ILBM colours would not match what is seen.
+        override = (family.effect_override_paths.get(str(loaded).lower())
+                    if loaded is not None and self._texture_drawn_additive(
+                        family, tex_name, loaded) else None)
+        if override is not None:
+            override_key = (id(family), "effect", str(override))
+            cached = self._texture_qimage_cache.get(override_key)
+            if cached is None:
+                decoded = _image_from_effect_png(override)
+                if decoded is not None:
+                    cached = decoded
+                    self._texture_qimage_cache[override_key] = cached
+            if cached is not None:
+                return QImage(cached)
         external_palette = (
             family.external_palette if not img.palette else None)
         cache_key = (

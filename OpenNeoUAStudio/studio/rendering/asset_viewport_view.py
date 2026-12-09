@@ -380,7 +380,8 @@ class _ViewControlsMixin:
     @property
     def has_animation(self) -> bool:
         return bool(self._particle_emitters) or any(
-            m.anim_frames for m in self._materials)
+            m.anim_frames for m in self._materials) or bool(
+            getattr(getattr(self, "_static_tracer", None), "animated", False))
 
     @property
     def animation_duration_ms(self) -> float:

@@ -143,6 +143,7 @@ class ModelEditorWindow(EntityListMixin, SetBasMixin, AssemblyWindow):
 
     def _set_family(self, family) -> None:
         super()._set_family(family)
+        self.viewport.set_static_tracer(None)
         if hasattr(self, "wireframe_panel"):
             self._sync_model_wireframe()
 
@@ -150,7 +151,23 @@ class ModelEditorWindow(EntityListMixin, SetBasMixin, AssemblyWindow):
         opened = super()._open_entity_state(*args)
         if opened and hasattr(self, "wireframe_panel"):
             self._sync_model_wireframe()
+        self._sync_entity_tracer(opened)
         return opened
+
+    def _sync_entity_tracer(self, opened=True) -> None:
+        """Show the loaded weapon's tracer trail at rest behind its model."""
+
+        from entity_designer.tracer_overlay import static_tracer
+        entity = getattr(self, "_current_entity", None)
+        choice = (self.entity_state.currentData()
+                  if hasattr(self, "entity_state") else None)
+        shown = None
+        if (opened and entity is not None and choice is not None
+                and entity.values.get("tracer_3ds") and self._entity_model_is_loaded(choice)):
+            shown = static_tracer(
+                entity.values, entity.source,
+                self._family.base_path if self._family is not None else None)
+        self.viewport.set_static_tracer(shown)
 
     def wireframe_export_name(self) -> str:
         """Name the exported wireframe after the model it was drawn from (its VP name)."""
