@@ -232,6 +232,7 @@ bool NC_STACK_ypaworld::LoadProtosScript(const std::string &filename)
         new World::Parsers::DebuffProfileParser(&_debuffProfiles),
         new World::Parsers::DecalProfileParser(&_decalProfiles),
         new World::Parsers::SuperItemProfileParser(&_superItemDefs),
+        new World::Parsers::SpecialAbilityProfileParser(&_specialAbilityDefs),
         new World::Parsers::AtmosphericFXProfileParser(&_fieldProfiles),
         new World::Parsers::VhclProtoParser(this),
         new World::Parsers::WeaponProtoParser(this),
@@ -419,6 +420,7 @@ bool NC_STACK_ypaworld::ProtosInit()
     _debuffProfiles.clear();
     _decalProfiles.clear();
     _superItemDefs.clear();
+    _specialAbilityDefs.clear();
     _fieldProfiles.clear();
     _bruchProtos.clear();
     _vhclProtos.resize(NUM_VHCL_PROTO);

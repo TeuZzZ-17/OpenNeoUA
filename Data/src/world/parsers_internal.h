@@ -15,6 +15,9 @@ namespace Parsers
 int ParsePositiveIntOrZero(const std::string &value);
 float ParseBuildingTime(const std::string &value);
 void ParseSoundPitchRange(const std::string &value, TVhclSound &sound);
+// snd_<event>_*, pal_<event>_* and shk_<event>_* keys of one event. False = not one of them.
+bool ParseSoundEventParam(ScriptParser::Parser &parser, const std::string &eventName,
+                          const std::string &p1, const std::string &p2, TVhclSound &sound);
 float ParseNonNegativeIniFloatOrZero(const std::string &value);
 bool ParseAbsoluteOrPercent(const std::string &value,
                             TAbsoluteOrPercent &out,
@@ -122,6 +125,7 @@ int ParseBruchEffectBlock(ScriptParser::Parser &parser, TVhclProto *profile);
 int ParseVehicleChainFXBlock(ScriptParser::Parser &parser, TVhclProto *vhcl);
 int ParseWeaponChainFXBlock(ScriptParser::Parser &parser, TWeapProto *wpn);
 int ParseSuperItemChainFXBlock(ScriptParser::Parser &parser, TSuperItemProfile *profile);
+int ParseSpecialAbilityChainFXBlock(ScriptParser::Parser &parser, TSpecialAbilityProfile *profile);
 bool IsMimicVehicleShellParam(const std::string &p1);
 float ParseFiniteCollisionFloat(ScriptParser::Parser &parser,
                                 const std::string &value);

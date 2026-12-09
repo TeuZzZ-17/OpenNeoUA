@@ -1,0 +1,83 @@
+// Special Abilities: Host Station powers defined in Scripts/SpecialAbilities.cfg.
+// Data only. The runtime lives in game/yw_special_ability.cpp and the HUD in
+// game/yw_ui_special_ability.cpp; with game.special_abilities = no none of it runs.
+#ifndef WORLD_SPECIAL_ABILITY_H_INCLUDED
+#define WORLD_SPECIAL_ABILITY_H_INCLUDED
+
+#include "protos.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace World
+{
+
+struct TSpecialAbilityProfile
+{
+    int32_t id = -1;            // new_ability <id>, 1..255
+    std::string name;           // display name; underscores are shown as spaces
+    std::string icon;           // SVG/PNG under Graphics/Abilities, tinted with the owner colour
+    std::string marker;         // SVG under Graphics/Map/Markers for the area preview
+    uint32_t enable_mask = 0;   // owners enabled by the level (begin_enable <owner> / ability = <id>)
+
+    int energy_cost = 0;        // Host Station energy, in the units shown by the Genesis list
+    int cooldown = 0;           // ms before the same Host Station can cast it again
+    int countdown = 0;          // ms between cast and effect (announced to every side)
+    int duration = 0;           // ms the effect stays open
+    float radius = 0.0f;        // area of influence, world units
+
+    bool ai_cast = false;       // AI Host Stations may cast it
+
+    // Units released while open, same keys as a spawner vehicle. Every wave
+    // (spawn_interval) releases spawn_count units picked at random from
+    // spawn_vehicle; spawn_total caps the whole effect.
+    std::vector<int16_t> spawn_vehicles;
+    int spawn_wave_min = 0;
+    int spawn_wave_max = 0;
+    int spawn_total = 0;
+    int spawn_interval = 0;     // ms between waves, also the pulse trigger rate
+    int spawn_max_active = 0;   // live units of this effect at once, 0 = no cap
+    float spawn_random_pos = 0.0f;
+    vec3d spawn_offset = vec3d(0.0, 0.0, 0.0); // from the ground point of the target
+    bool spawn_instant = false;
+
+    // Sound, palette and shake per phase: snd/pal/shk_<cast|open|loop|close>_*.
+    TVhclSound cast_snd;
+    TVhclSound open_snd;
+    TVhclSound loop_snd;
+    TVhclSound close_snd;
+
+    // Host Station voice: original speech clips by name (played from the
+    // installed speech folder of the current language) or data paths, in order.
+    std::vector<std::string> voice_cast;
+    std::vector<std::string> voice_open;
+    std::vector<std::string> voice_close;
+
+    std::vector<TChainFXConfig> chain_fx; // begin_fx, triggers cast|open|pulse|close
+
+    TSpecialAbilityProfile()
+    {
+        for (TVhclSound *snd : {&cast_snd, &open_snd, &loop_snd, &close_snd})
+        {
+            snd->volume = 120;
+            snd->sndPrm.mag0 = 1.0;
+            snd->sndPrm.time = 1000;
+            snd->sndPrm_shk.mag0 = 1.0;
+            snd->sndPrm_shk.time = 1000;
+            snd->sndPrm_shk.mute = 0.02;
+            snd->sndPrm_shk.pos.z = 1.0;
+        }
+    }
+
+    bool EnabledFor(int owner) const
+    {
+        return owner > 0 && owner < 8 && (enable_mask & (1u << owner));
+    }
+};
+
+constexpr int SPECIAL_ABILITY_ID_MAX = 255;
+
+}
+
+#endif // WORLD_SPECIAL_ABILITY_H_INCLUDED

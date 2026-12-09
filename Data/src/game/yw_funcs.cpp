@@ -182,7 +182,7 @@ void NC_STACK_ypaworld::FreeBriefing()
     stru_5C91D0.Free();
 }
 
-static std::string yw_BriefingPlayAsOwnerName(int owner)
+std::string yw_OwnerFactionName(int owner)
 {
     switch (owner)
     {
@@ -240,7 +240,7 @@ void NC_STACK_ypaworld::BriefingInitPlayAsOwners()
         if ( !ownersLog.empty() )
             ownersLog += ", ";
 
-        ownersLog += fmt::sprintf("%d=%s", robo.Owner, yw_BriefingPlayAsOwnerName(robo.Owner));
+        ownersLog += fmt::sprintf("%d=%s", robo.Owner, yw_OwnerFactionName(robo.Owner));
         _briefScreen.PlayAsOwners.push_back(robo.Owner);
     }
 
@@ -288,7 +288,7 @@ void NC_STACK_ypaworld::BriefingCyclePlayAsOwner()
         _briefScreen.PlayAsSelectedIndex = 0;
 
     int owner = BriefingSelectedPlayAsOwner();
-    ypa_log_out("Play As: selected owner %d (%s)\n", owner, yw_BriefingPlayAsOwnerName(owner).c_str());
+    ypa_log_out("Play As: selected owner %d (%s)\n", owner, yw_OwnerFactionName(owner).c_str());
 }
 
 std::vector<MapRobo> NC_STACK_ypaworld::BriefingReorderRobosForPlayAs(const std::vector<MapRobo> &Robos) const
@@ -304,7 +304,7 @@ std::vector<MapRobo> NC_STACK_ypaworld::BriefingReorderRobosForPlayAs(const std:
     if ( !yw_BriefingPlayAsOwnerValid(owner) || Robos.empty() )
         return Robos;
 
-    ypa_log_out("Play As: start mission selected owner %d (%s)\n", owner, yw_BriefingPlayAsOwnerName(owner).c_str());
+    ypa_log_out("Play As: start mission selected owner %d (%s)\n", owner, yw_OwnerFactionName(owner).c_str());
 
     size_t selectedIndex = Robos.size();
     for ( size_t i = 0; i < Robos.size(); i++ )
@@ -351,7 +351,7 @@ std::string NC_STACK_ypaworld::BriefingPlayAsButtonText() const
         return Locale::Text::OpenUA(Locale::OUA_PLAY_AS);
 
     return fmt::sprintf(Locale::Text::OpenUA(Locale::OUA_PLAY_AS_FORMAT),
-                        yw_BriefingPlayAsOwnerName(owner));
+                        yw_OwnerFactionName(owner));
 }
 
 void NC_STACK_ypaworld::FreeDebrief()

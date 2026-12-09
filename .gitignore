@@ -150,7 +150,9 @@
 /Data/Models/Sectors/*/[Oo][Rr][Ii][Gg][Ii][Nn][Aa][Ll]/
 
 # Sulg textures derived from original Set3 FBAGGER/BODEN: never publish.
+# The singular Sector/ spelling is a legacy path used by older exports.
 /Data/Models/Sectors/Set3/Textures/
+/Data/Models/Sector/
 [Ss][Gg][Gg][Rr][Nn][Dd].*
 [Ss][Gg][Ss][Kk][Ii][Nn].*
 [Ss][Gg][Tt][Oo][Rr][Nn].*

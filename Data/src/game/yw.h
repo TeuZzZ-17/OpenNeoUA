@@ -581,7 +581,8 @@ enum DOACTION
     DOACTION_WP_BEGIN,
     DOACTION_WP_ADD,
     DOACTION_WP_CYCLE,
-    DOACTION_19
+    DOACTION_19,
+    DOACTION_ABILITY // OpenNeoUA: cast the armed Special Ability at the cursor
 };
 
 
@@ -2900,6 +2901,34 @@ public:
     void UpdateMobilePowerFX();
     void ClearMobilePowerFXRuntime();
     void ClearSuperItemRuntime();
+
+    // OpenNeoUA Special Abilities (game/yw_special_ability.cpp, HUD in
+    // game/yw_ui_special_ability.cpp). Off unless game.special_abilities = yes,
+    // and always off in network games.
+    enum SpecialAbilityCastError
+    {
+        ABILITY_CAST_OK = 0,
+        ABILITY_CAST_UNAVAILABLE,
+        ABILITY_CAST_COOLDOWN,
+        ABILITY_CAST_NO_ENERGY,
+        ABILITY_CAST_DARK_SECTOR,
+        ABILITY_CAST_OUTSIDE_MAP
+    };
+    bool SpecialAbilitiesActive() const;
+    // Abilities the level enables for an owner, in id order.
+    std::vector<const World::TSpecialAbilityProfile *> GetSpecialAbilitiesFor(int owner) const;
+    const World::TSpecialAbilityProfile *FindSpecialAbility(int32_t id) const;
+    int32_t GetSpecialAbilityCooldown(int owner, int32_t id) const;
+    int GetSpecialAbilityEnergyCost(const World::TSpecialAbilityProfile &ability) const;
+    SpecialAbilityCastError CanCastSpecialAbility(int owner, int32_t id, const vec3d &target);
+    bool CastSpecialAbility(int owner, int32_t id, const vec3d &target);
+    void UpdateSpecialAbilities();
+    void ClearSpecialAbilityRuntime();
+    // HUD hooks.
+    void UpdateSpecialAbilityTargeting(int &mousePointer, int &tooltip, int &doAction);
+    void RenderSpecialAbilityMapPreview();
+    void CastArmedSpecialAbility();
+    void FillSpecialAbilityCountdownLines(std::vector<std::pair<std::string, int>> &lines) const;
     bool IsCustomSuperItem(const TMapSuperItem &sitem) const;
     const World::TSuperItemProfile *GetSuperItemProfile(const TMapSuperItem &sitem) const;
     std::string GetSuperItemDisplayName(const TMapSuperItem &sitem) const;
@@ -3342,6 +3371,34 @@ public:
     std::map<int32_t, World::TWeaponDebuffConfig> _debuffProfiles;
     std::map<int32_t, World::TGroundDecalProfile> _decalProfiles;
     std::map<int32_t, World::TSuperItemProfile> _superItemDefs;
+    std::map<int32_t, World::TSpecialAbilityProfile> _specialAbilityDefs;
+
+    struct TSpecialAbilityCast
+    {
+        enum Phase { PHASE_COUNTDOWN = 0, PHASE_OPEN, PHASE_CLOSING };
+        int32_t abilityId = 0;
+        uint8_t owner = 0;
+        uint32_t serial = 0;
+        vec3d pos;               // ground point of the target
+        int phase = PHASE_COUNTDOWN;
+        int32_t timer = 0;       // countdown left, then time open, then closing tail
+        int32_t nextWave = 0;
+        int spawned = 0;
+        int lastSec = -1;
+        int lastTenSec = -1;
+        std::vector<int32_t> unitGids;
+        std::unique_ptr<TSndCarrier> carrier; // slots: cast, open, loop, close
+    };
+    std::list<TSpecialAbilityCast> _specialAbilityCasts;
+    // Cooldown left per owner and ability id, in engine ticks.
+    std::array<std::map<int32_t, int32_t>, 8> _specialAbilityCooldowns;
+    std::array<int32_t, 8> _specialAbilityAiThink {};
+    uint32_t _specialAbilitySerial = 0;
+    // Player HUD: ability armed for targeting (0 = none), list row, 3D preview.
+    int32_t _specialAbilityArmed = 0;
+    vec3d _specialAbilityTarget;
+    int8_t _specialAbilityTargetState = -1; // -1 none, 0 invalid, 1 valid (this frame)
+    std::vector<std::string> _specialAbilityVoiceQueue;
     std::map<int32_t, World::TAtmosphericFXProfile> _fieldProfiles;
     std::vector<World::TSuperItemProfile> _superItemProfiles;
     World::TAtmosphericFXProfile _atmosphericFXProfile;

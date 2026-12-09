@@ -381,7 +381,14 @@ int yw_GetGuiListScrollbarGapFillWidth(const GuiList *lstvw, NC_STACK_ypaworld *
 void yw_StoreGuiListRowBackground(const GuiList *lstvw, CmdStream *cur, int fillTileset, int fillWidth, int opacityOverride = -1);
 int yw_GetGenesisScreenTextWidth(NC_STACK_ypaworld *yw, const std::string &text);
 std::string yw_FormatGenesisVehicleName(NC_STACK_ypaworld *yw, int normalTextWidth, int selectedTextWidth, const std::string &name, int remaining);
-void buy_list_update_sub(NC_STACK_ypaworld *yw, int a2, GuiList *lstvw, CmdStream *cur, uint32_t a5, const std::string &a6, int a7, int remaining);
+void buy_list_update_sub(NC_STACK_ypaworld *yw, int a2, GuiList *lstvw, CmdStream *cur, uint32_t a5, const std::string &a6, int a7, int remaining, bool greyed = false);
+// Special Abilities HUD (yw_ui_special_ability.cpp).
+bool yw_SpecialAbilityButtonAvailable(NC_STACK_ypaworld *yw);
+void yw_ToggleSpecialAbilityMode(NC_STACK_ypaworld *yw);
+void yw_SelectSpecialAbilityListEntry(NC_STACK_ypaworld *yw, int entry);
+void yw_UpdateSpecialAbilityToolbar(NC_STACK_ypaworld *yw);
+bool yw_CancelSpecialAbilityOnRmb(NC_STACK_ypaworld *yw, TInputState *arg);
+void yw_RenderSpecialAbilityHud(NC_STACK_ypaworld *yw);
 void gui_update_create_btn__sub0(NC_STACK_ypaworld *yw);
 void gui_update_create_btn(NC_STACK_ypaworld *yw, CmdStream *cur);
 void gui_update_map_squad_btn(NC_STACK_ypaworld *yw, CmdStream *cur);

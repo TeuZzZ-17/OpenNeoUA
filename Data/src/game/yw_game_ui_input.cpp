@@ -274,7 +274,7 @@ void NC_STACK_ypaworld::ypaworld_func64__sub21__sub1__sub0(TInputState *arg)
 
         if ( bzda.field_1D0 == 8 )
             _guiActFlags |= 2;
-        else if ( bzda.field_1D0 == 1 || bzda.field_1D0 == 2 || bzda.field_1D0 == 4 || bzda.field_1D0 == 16 || bzda.field_1D0 == 32 )
+        else if ( bzda.field_1D0 == 1 || bzda.field_1D0 == 2 || bzda.field_1D0 == 4 || bzda.field_1D0 == 16 || bzda.field_1D0 == 32 || bzda.field_1D0 == 0x40 )
             _guiActFlags |= 0x83;
     }
 }
@@ -503,6 +503,10 @@ void NC_STACK_ypaworld::ypaworld_func64__sub21__sub5(int arg)
         bzda.field_1D0 = 1;
         break;
 
+    case World::DOACTION_ABILITY:
+        CastArmedSpecialAbility();
+        break;
+
     case World::DOACTION_19:
         // OpenNeoUA custom: refuse to cycle the viewer into an artillery shell platform.
         if ( _bactOnMouse && _bactOnMouse->IsArtilleryShellPlatform() )
@@ -533,6 +537,11 @@ void NC_STACK_ypaworld::ypaworld_func64__sub21(TInputState *arg)
         arg->ClickInf.flag &= ~TClickBoxInf::FLAG_RM_DOWN;
         return;
     }
+
+    // OpenNeoUA Special Abilities: RMB in the world or on the map disarms.
+    _specialAbilityTargetState = -1;
+    if ( !IsSpectatorControlled() && yw_CancelSpecialAbilityOnRmb(this, arg) )
+        return;
 
     if ( _userRobo && (arg->ClickInf.flag & TClickBoxInf::FLAG_OK) && _viewerBact )
     {
@@ -900,6 +909,10 @@ void NC_STACK_ypaworld::ypaworld_func64__sub21(TInputState *arg)
                         break;
                     }
                 }
+            }
+            else if ( bzda.field_1D0 == 0x40 )
+            {
+                UpdateSpecialAbilityTargeting(mousePointer, tooltip, doAction);
             }
 
             if ( IsSpectatorControlled() )

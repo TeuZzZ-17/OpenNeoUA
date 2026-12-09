@@ -446,7 +446,13 @@ struct TChainFXConfig
         TRIGGER_DESTROYED,
         TRIGGER_DETONATE,
         TRIGGER_IMPACT_WORLD,
-        TRIGGER_LAUNCH
+        TRIGGER_LAUNCH,
+        // Special Ability phases: cast = target marked, open = effect begins,
+        // pulse = every spawn wave, close = effect ends.
+        TRIGGER_ABILITY_CAST,
+        TRIGGER_ABILITY_OPEN,
+        TRIGGER_ABILITY_PULSE,
+        TRIGGER_ABILITY_CLOSE
     };
 
     uint8_t mode = MODE_VISUAL;

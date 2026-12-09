@@ -37,6 +37,14 @@ public:
             return OpenUA(OUA_HOST_STATION_AI_TOOLTIP);
         if (id == TIP_CONF_SPECTATORMODE)
             return OpenUA(OUA_SPECTATOR_MODE_TOOLTIP);
+        if (id == TIP_GUI_ABILITIES)
+            return OpenUA(OUA_SPECIAL_ABILITIES);
+        if (id == TIP_DO_CASTABILITY)
+            return OpenUA(OUA_ABILITY_CAST_HERE);
+        if (id == TIP_ERR_ABILITY_DARK)
+            return OpenUA(OUA_ABILITY_DARK_SECTOR);
+        if (id == TIP_ERR_ABILITY_COOLDOWN)
+            return OpenUA(OUA_ABILITY_COOLDOWN);
         return Get(LBL_TIPS + id, DefaultStrings::Tooltips[id]);
     }
 

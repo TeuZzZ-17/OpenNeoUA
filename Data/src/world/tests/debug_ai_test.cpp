@@ -73,6 +73,31 @@ int main() {
     Check(enemy.TargetAssess(&target) == NC_STACK_ypabact::TA_IGNORE, "allied follow target remains valid");
     enemy._owner = 2;
 
+    // At maximum aggression an owned sector stays a target while its building stands.
+    cellArea targetCell;
+    targetCell.owner = 1;
+    targetCell.SectorType = 0;
+    targetCell.PurposeType = cellArea::PT_NONE;
+    targetCell.buildings_health.At(0, 0) = 100;
+    enemy._owner = 1;
+    enemy._aggr = 100;
+    enemy._primTtype = BACT_TGT_TYPE_CELL;
+    enemy._secndTtype = BACT_TGT_TYPE_NONE;
+    enemy._primT.pcell = &targetCell;
+    enemy._position = vec3d(0.0, 0.0, 0.0);
+    enemy._primTpos = vec3d(0.0, 0.0, 0.0);
+    bact_arg110 cellTarget{BACT_TGT_TYPE_CELL, 0};
+    Check(enemy.TargetAssess(&cellTarget) == NC_STACK_ypabact::TA_FIGHT, "aggr 100 fights own intact sector");
+    targetCell.buildings_health.fill(0);
+    Check(enemy.TargetAssess(&cellTarget) == NC_STACK_ypabact::TA_IGNORE, "aggr 100 ignores own razed sector nearby");
+    enemy._primTpos = vec3d(500.0, 0.0, 0.0);
+    Check(enemy.TargetAssess(&cellTarget) == NC_STACK_ypabact::TA_MOVE, "aggr 100 moves to own razed sector far away");
+    targetCell.buildings_health.At(0, 0) = 100;
+    Check(enemy.TargetAssess(&cellTarget) == NC_STACK_ypabact::TA_FIGHT, "aggr 100 fights own intact sector from distance");
+    targetCell.owner = 2;
+    enemy._primTpos = vec3d(0.0, 0.0, 0.0);
+    Check(enemy.TargetAssess(&cellTarget) == NC_STACK_ypabact::TA_FIGHT, "aggr 100 fights enemy sector");
+
     Host enemyHost;
     enemyHost.Bind(world);
     enemyHost._owner = 2;

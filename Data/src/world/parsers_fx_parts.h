@@ -12,7 +12,8 @@ enum ChainFXParseContext
     CHAIN_FX_VEHICLE,
     CHAIN_FX_WEAPON,
     CHAIN_FX_SUPERITEM,
-    CHAIN_FX_BRUCH
+    CHAIN_FX_BRUCH,
+    CHAIN_FX_ABILITY
 };
 }
 }

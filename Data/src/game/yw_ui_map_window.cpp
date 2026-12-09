@@ -922,14 +922,14 @@ int sb_0x451034__sub3(NC_STACK_ypaworld *yw)
     bzda.field_914 = 1;
     bzda.field_918 = 0;
     bzda.flags = 0;
-    bzda.buttons.resize(11);
+    bzda.buttons.resize(12); // 11 = OpenNeoUA Special Abilities
 
     bzda.x = 0;
     bzda.y = yw->_screenSize.y - yw->_iconOrderH;
     bzda.w = yw->_screenSize.x;
     bzda.h = yw->_iconOrderH;
 
-    for (int i = 0; i < 11; i++)
+    for (int i = 0; i < 12; i++)
         bzda.buttons[i] = ButtonBox();
 
     bzda.cmdCommands.reserve(1088);

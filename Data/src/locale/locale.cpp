@@ -477,6 +477,11 @@ std::string Text::OpenUA(uint32_t id)
         case OUA_DB_DESCRIPTION: fallback = "Description"; break;
         case OUA_WEAPON_COLLISION: fallback = "Weapon Collision"; break;
         case OUA_HS_DEATH_SLOWMO: fallback = "HS Death Slowdown"; break;
+        case OUA_SPECIAL_ABILITY: fallback = "Special Ability"; break;
+        case OUA_SPECIAL_ABILITIES: fallback = "Special Abilities"; break;
+        case OUA_ABILITY_CAST_HERE: fallback = "Cast the special ability here"; break;
+        case OUA_ABILITY_DARK_SECTOR: fallback = "Target outside radar coverage"; break;
+        case OUA_ABILITY_COOLDOWN: fallback = "Special ability recharging"; break;
         default: break;
     }
 

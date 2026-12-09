@@ -1008,11 +1008,11 @@ static float ParseSuperItemScale(ScriptParser::Parser &parser,
     return 1.0f;
 }
 
-static bool ParseSuperItemSoundEventParam(ScriptParser::Parser &parser,
-                                          const std::string &eventName,
-                                          const std::string &p1,
-                                          const std::string &p2,
-                                          TVhclSound &sound)
+bool ParseSoundEventParam(ScriptParser::Parser &parser,
+                          const std::string &eventName,
+                          const std::string &p1,
+                          const std::string &p2,
+                          TVhclSound &sound)
 {
     const std::string sndPrefix = "snd_" + eventName + "_";
     const std::string palPrefix = "pal_" + eventName + "_";
@@ -1166,10 +1166,10 @@ int SuperItemProfileParser::Handle(ScriptParser::Parser &parser,
             : -1;
         _profile->debuff = TWeaponDebuffConfig();
     }
-    else if ( ParseSuperItemSoundEventParam(parser, "detonate", p1, p2,
+    else if ( ParseSoundEventParam(parser, "detonate", p1, p2,
                                              _profile->detonate_snd) )
     {}
-    else if ( ParseSuperItemSoundEventParam(parser, "wave", p1, p2,
+    else if ( ParseSoundEventParam(parser, "wave", p1, p2,
                                              _profile->wave_snd) )
     {}
     else

@@ -11,6 +11,7 @@
 #include "common/def_parser.h"
 
 #include "protos.h"
+#include "special_ability.h"
 #include "grounddecal_profile.h"
 #include "locations.h"
 
@@ -117,6 +118,21 @@ protected:
     TSuperItemProfile *_profile = nullptr;
     // Receives the lines of a block that has no valid id, so they are skipped cleanly.
     TSuperItemProfile _discard;
+};
+
+// new_ability <id> blocks of Scripts/SpecialAbilities.cfg.
+class SpecialAbilityProfileParser : public ScriptParser::DataHandler
+{
+public:
+    SpecialAbilityProfileParser(std::map<int32_t, TSpecialAbilityProfile> *profiles)
+    : _profiles(*profiles) {};
+    virtual int Handle(ScriptParser::Parser &parser, const std::string &p1, const std::string &p2) override;
+    virtual bool IsScope(ScriptParser::Parser &parser, const std::string &word, const std::string &opt) override;
+protected:
+    std::map<int32_t, TSpecialAbilityProfile> &_profiles;
+    TSpecialAbilityProfile *_profile = nullptr;
+    // Receives the lines of a block that has no valid id, so they are skipped cleanly.
+    TSpecialAbilityProfile _discard;
 };
 
 class BuffProfileParser : public ScriptParser::DataHandler

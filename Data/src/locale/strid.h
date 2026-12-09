@@ -353,6 +353,12 @@ enum OPENUA_STRING
     OUA_SUPPORT,
     OUA_WEAPON_COLLISION,
     OUA_HS_DEATH_SLOWMO,
+    // Special Abilities. Appended to preserve existing IDs.
+    OUA_SPECIAL_ABILITY,
+    OUA_SPECIAL_ABILITIES,
+    OUA_ABILITY_CAST_HERE,
+    OUA_ABILITY_DARK_SECTOR,
+    OUA_ABILITY_COOLDOWN,
     OUA_STRING_MAX
 };
 
@@ -815,6 +821,11 @@ enum TIP
     TIP_INPUT_FFJOY         = 197,
     TIP_INPUT_REMOVEKEY     = 198,
     TIP_CONF_SPECTATORMODE  = 199,
+    // OpenNeoUA Special Abilities: text from the OpenNeoUA strings.
+    TIP_GUI_ABILITIES       = 200,
+    TIP_DO_CASTABILITY      = 201,
+    TIP_ERR_ABILITY_DARK    = 202,
+    TIP_ERR_ABILITY_COOLDOWN = 203,
 
     TIP_MAX
 };

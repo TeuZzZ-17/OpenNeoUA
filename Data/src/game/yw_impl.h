@@ -102,6 +102,8 @@ float yw_ReadNonNegativeDistance(Common::Ini::Key &key, float fallback);
 uint32_t yw_GetGemUnlockDuration();
 TimedGameplayScaleProfile yw_GetRoboDeathScaleProfile();
 bool yw_IsRoboDeathSlowMoEnabled();
+// Localized faction name of an owner (1..6), "Unknown" otherwise.
+std::string yw_OwnerFactionName(int owner);
 World::TAbsoluteOrPercent yw_ParseSprintAbsoluteOrPercent(Common::Ini::Key &key, float maximumPercent);
 float yw_ParseSprintExplicitPercent(Common::Ini::Key &key, float maximum);
 int32_t yw_ParseSprintTime(Common::Ini::Key &key);

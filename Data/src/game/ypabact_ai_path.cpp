@@ -605,7 +605,7 @@ size_t NC_STACK_ypabact::TargetAssess(bact_arg110 *arg)
 
         if ( _aggr >= 100 )
         {
-            if ( pCell->owner == _owner )
+            if ( cellEnergy <= 0 && pCell->owner == _owner )
             {
                 if ( cellDistance < arriveDist )
                     return TA_IGNORE;

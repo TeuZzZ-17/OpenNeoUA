@@ -1034,6 +1034,9 @@ bool LevelEnableParser::IsScope(ScriptParser::Parser &parser, const std::string 
     for (TBuildingProto &bld : _o._buildProtos)
         bld.EnableMask &= ~(1 << _fraction);
 
+    for (auto &ability : _o._specialAbilityDefs)
+        ability.second.enable_mask &= ~(1u << _fraction);
+
     return true;
 }
 
@@ -1057,6 +1060,16 @@ int LevelEnableParser::Handle(ScriptParser::Parser &parser, const std::string &p
             _o._buildProtos[id].EnableMask |= (1 << _fraction);
         else
             return ScriptParser::RESULT_BAD_DATA;
+    }
+    else if ( !StriCmp(p1, "ability") )
+    {
+        // Special Ability from SpecialAbilities.cfg; an unknown id is only reported.
+        const long id = parser.stol(p2, nullptr, 0);
+        auto ability = _o._specialAbilityDefs.find((int32_t)id);
+        if ( ability != _o._specialAbilityDefs.end() && _fraction > 0 && _fraction < 8 )
+            ability->second.enable_mask |= (1u << _fraction);
+        else
+            ypa_log_out("WARNING: begin_enable %d: unknown Special Ability %s ignored.\n", _fraction, p2.c_str());
     }
     else
         return ScriptParser::RESULT_UNKNOWN;

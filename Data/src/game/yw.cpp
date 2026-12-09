@@ -303,6 +303,7 @@ size_t NC_STACK_ypaworld::Deinit()
     ClearMobilePowerFXRuntime();
     _atmosphericFXProfile = World::TAtmosphericFXProfile();
     ClearSuperItemRuntime();
+    ClearSpecialAbilityRuntime();
     for (World::TSuperItemProfile &profile : _superItemProfiles)
     {
         profile.debuff.tick_snd.ClearSounds();
@@ -314,6 +315,7 @@ size_t NC_STACK_ypaworld::Deinit()
     _debuffProfiles.clear();
     _decalProfiles.clear();
     _superItemDefs.clear();
+    _specialAbilityDefs.clear();
     _fieldProfiles.clear();
     _debugBlastRings.clear();
     ClearProceduralEnergyFX();
@@ -1046,6 +1048,7 @@ size_t NC_STACK_ypaworld::Process(base_64arg *arg)
                 BuildingConstructUpdate(arg->DTime);
                 BuildingParticleFXUpdate();
                 UpdateAtmosphericFX();
+                UpdateSpecialAbilities();
             }
 
             if ( !_doNotRender )

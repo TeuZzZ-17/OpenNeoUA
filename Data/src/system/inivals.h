@@ -255,6 +255,7 @@ public:
     static Common::Ini::Key GameSpectatorMode;
     static Common::Ini::Key GamePlayAsOtherFactions;
     static Common::Ini::Key GameWeaponVsWeaponCollision;
+    static Common::Ini::Key GameSpecialAbilities;
     static Common::Ini::Key GameRoboBuildingCollisionEnergy;
     static Common::Ini::Key GameUnitEnemyCollisionEnergy;
     static Common::Ini::Key GameUnitFriendlyCollisionEnergy;

@@ -111,6 +111,9 @@ void sub_4C3A54(NC_STACK_ypaworld *yw)
             if ( bzda.field_8E4 )
                 bzda.field_1CC |= 0x10;
 
+            if ( yw_SpecialAbilityButtonAvailable(yw) )
+                bzda.field_1CC |= 0x40;
+
             bzda.field_1D4 = 1;
         }
         else

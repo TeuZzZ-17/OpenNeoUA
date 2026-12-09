@@ -215,6 +215,7 @@ void NC_STACK_ypaworld::BeginLevelTeardown()
     ClearMobilePowerFXRuntime();
     _atmosphericFXProfile = World::TAtmosphericFXProfile();
     ClearSuperItemRuntime();
+    ClearSpecialAbilityRuntime();
 
     // NC_STACK_ypaworld is reused by restart/load/menu transitions. Invalidate
     // every mission-owned reference before the first BACT is destroyed so UI,

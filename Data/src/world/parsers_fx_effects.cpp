@@ -771,6 +771,13 @@ int ParseSuperItemChainFXBlock(ScriptParser::Parser &parser, TSuperItemProfile *
                              CHAIN_FX_SUPERITEM);
 }
 
+int ParseSpecialAbilityChainFXBlock(ScriptParser::Parser &parser, TSpecialAbilityProfile *profile)
+{
+    return ParseChainFXBlock(parser,
+                             &profile->chain_fx,
+                             CHAIN_FX_ABILITY);
+}
+
 bool IsMimicVehicleShellParam(const std::string &p1)
 {
     return !StriCmp(p1, "model") ||

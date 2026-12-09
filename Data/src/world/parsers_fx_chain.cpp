@@ -29,6 +29,8 @@ static const char *ChainFXContextName(ChainFXParseContext context)
         return "weapon";
     if ( context == CHAIN_FX_SUPERITEM )
         return "SuperItem";
+    if ( context == CHAIN_FX_ABILITY )
+        return "Special Ability";
     return "vehicle";
 }
 
@@ -51,6 +53,17 @@ static World::TChainFXConfig::Trigger ParseChainFXTrigger(const std::string &nam
     {
         if ( !StriCmp(name, "detonate") )
             return World::TChainFXConfig::TRIGGER_DETONATE;
+    }
+    else if ( context == CHAIN_FX_ABILITY )
+    {
+        if ( !StriCmp(name, "cast") )
+            return World::TChainFXConfig::TRIGGER_ABILITY_CAST;
+        if ( !StriCmp(name, "open") )
+            return World::TChainFXConfig::TRIGGER_ABILITY_OPEN;
+        if ( !StriCmp(name, "pulse") )
+            return World::TChainFXConfig::TRIGGER_ABILITY_PULSE;
+        if ( !StriCmp(name, "close") )
+            return World::TChainFXConfig::TRIGGER_ABILITY_CLOSE;
     }
     else
     {
@@ -387,9 +400,11 @@ int ParseChainFXBlock(ScriptParser::Parser &parser,
             {
                 mode = ParseChainFXMode(p2);
                 legacyPhysical = !StriCmp(p2, "physical");
-                if ( context == CHAIN_FX_SUPERITEM && mode != World::TChainFXConfig::MODE_VISUAL )
+                if ( (context == CHAIN_FX_SUPERITEM || context == CHAIN_FX_ABILITY) &&
+                     mode != World::TChainFXConfig::MODE_VISUAL )
                 {
-                    ypa_log_out("WARNING: SuperItem begin_fx supports only visual mode; block ignored\n");
+                    ypa_log_out("WARNING: %s begin_fx supports only visual mode; block ignored\n",
+                                ChainFXContextName(context));
                     badMode = true;
                 }
             }
@@ -665,9 +680,10 @@ int ParseChainFXBlock(ScriptParser::Parser &parser,
         else if ( !StriCmp(p1, "physical_vehicle") )
         {
             hasPhysicalVehicleKey = true;
-            if ( context == CHAIN_FX_SUPERITEM )
+            if ( context == CHAIN_FX_SUPERITEM || context == CHAIN_FX_ABILITY )
             {
-                ypa_log_out("WARNING: SuperItem begin_fx does not support physical_vehicle; block ignored\n");
+                ypa_log_out("WARNING: %s begin_fx does not support physical_vehicle; block ignored\n",
+                            ChainFXContextName(context));
                 badMode = true;
             }
             else
@@ -677,9 +693,10 @@ int ParseChainFXBlock(ScriptParser::Parser &parser,
             randomRotation = StrGetBool(p2);
         else
         {
-            if ( context == CHAIN_FX_SUPERITEM )
+            if ( context == CHAIN_FX_SUPERITEM || context == CHAIN_FX_ABILITY )
             {
-                ypa_log_out("WARNING: Unknown SuperItem begin_fx parameter '%s'; block ignored\n", p1.c_str());
+                ypa_log_out("WARNING: Unknown %s begin_fx parameter '%s'; block ignored\n",
+                            ChainFXContextName(context), p1.c_str());
                 badMode = true;
                 continue;
             }

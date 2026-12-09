@@ -24,7 +24,7 @@
 #include "world/collision_shape.h"
 
 void buy_list_update_sub(NC_STACK_ypaworld *yw, int a2, GuiList *lstvw, CmdStream *cur,
-                         uint32_t a5, const std::string &a6, int a7, int remaining)
+                         uint32_t a5, const std::string &a6, int a7, int remaining, bool greyed)
 {
     const int scrollbarGap = yw_GetGuiListScrollbarGapFillWidth(lstvw, yw);
     int v33 = lstvw->entryWidth - 2 * yw->_fontBorderW + scrollbarGap;
@@ -54,7 +54,7 @@ void buy_list_update_sub(NC_STACK_ypaworld *yw, int a2, GuiList *lstvw, CmdStrea
     // A capped Genesis entry at zero remains selectable, but its text uses a
     // fixed neutral disabled gray for every faction. Keep it bright enough to
     // remain readable over both the normal and selected row backgrounds.
-    if ( remaining == 0 )
+    if ( remaining == 0 || greyed )
         FontUA::set_txtColor(cur, 160, 160, 160);
     else if ( a2 )
         FontUA::set_txtColor(cur, yw->_iniColors[62].r, yw->_iniColors[62].g, yw->_iniColors[62].b);
@@ -755,6 +755,7 @@ void ypaworld_func64__sub7__sub2__sub1(NC_STACK_ypaworld *yw)
             FontUA::add_xpos(&bzda.cmdCommands, bzda.field_904);
 
         gui_update_create_btn(yw, &bzda.cmdCommands);
+        yw_UpdateSpecialAbilityToolbar(yw);
 
         // The create glyph advances the command cursor by one icon. From here
         // onward use the same absolute anchors as the click boxes instead of
@@ -1822,6 +1823,15 @@ void  ypaworld_func64__sub7__sub2(NC_STACK_ypaworld *yw, TInputState *inpt)
                 // Deprecated online-help button removed from the toolbar.
                 break;
 
+            case 11: // OpenNeoUA Special Abilities
+                if ( winpt->flag & TClickBoxInf::FLAG_BTN_DOWN )
+                {
+                    yw_ToggleSpecialAbilityMode(yw);
+                    a2a = 0;
+                }
+                yw->SetShowingTooltip(Locale::TIP_GUI_ABILITIES);
+                break;
+
             case 10:
                 if ( winpt->flag & (TClickBoxInf::FLAG_BTN_DOWN | TClickBoxInf::FLAG_BTN_HOLD) )
                     bzda.field_91C |= 0x400;
@@ -1869,6 +1879,8 @@ void  ypaworld_func64__sub7__sub2(NC_STACK_ypaworld *yw, TInputState *inpt)
                             bzda.field_1D0 = 2;
                     }
                 }
+                else
+                    yw_SelectSpecialAbilityListEntry(yw, gui_lstvw.selectedEntry);
             }
         }
     }

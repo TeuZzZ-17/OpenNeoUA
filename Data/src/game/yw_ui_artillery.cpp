@@ -352,6 +352,7 @@ void NC_STACK_ypaworld::RenderArtilleryShellMapMarkers()
                                               markerPath, previewColor);
         }
     }
+    RenderSpecialAbilityMapPreview();
 }
 
 // OpenNeoUA custom: ultra-simple manual artillery shell control on the 2D strategic map.

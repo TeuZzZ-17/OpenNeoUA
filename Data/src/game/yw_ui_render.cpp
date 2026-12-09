@@ -82,6 +82,7 @@ void sb_0x4d7c08__sub0(NC_STACK_ypaworld *yw)
             GFX::Engine.ProcessDrawSeq(up_panel.cmdCommands, &up_panel.cmdInclude, uiAccent);
             yw_RenderPlasmaCurrencyHudIcon(yw);
             sb_0x4d7c08__sub0__sub1(uiAccent);
+            yw_RenderSpecialAbilityHud(yw);
 
             // Unlike ordinary windows, the complete Exit Menu flow is
             // finalized after every gameplay overlay so nothing from the
@@ -1019,6 +1020,20 @@ void sb_0x4d7c08__sub0__sub2(NC_STACK_ypaworld *yw)
                 FontUA::next_line(&superItemBuf);
             }
         }
+    }
+
+    // Special Ability countdowns share the SuperItem rows and owner colours.
+    std::vector<std::pair<std::string, int>> abilityLines;
+    yw->FillSpecialAbilityCountdownLines(abilityLines);
+    for (const auto &line : abilityLines)
+    {
+        const int owner = line.second >= 0 && line.second <= World::OWNER_7 ? line.second : World::OWNER_0;
+        FontUA::set_xpos(&superItemBuf, v25);
+        FontUA::set_txtColor(&superItemBuf, yw->_iniColors[owner].r,
+                             yw->_iniColors[owner].g, yw->_iniColors[owner].b);
+        FontUA::FormateClippedText(yw->_guiTiles[15], &superItemBuf, line.first.c_str(),
+                                   yw->_screenSize.x - v25, 32);
+        FontUA::next_line(&superItemBuf);
     }
 
     FontUA::set_end(&superItemBuf);

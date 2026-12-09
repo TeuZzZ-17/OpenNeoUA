@@ -120,6 +120,7 @@ set(SOURCES
     world/parsers_vehicle.cpp
     world/parsers_weapon.cpp
     world/parsers_world.cpp
+    world/parsers_special_ability.cpp
     world/nparticle.cpp
     world/protos.cpp
     world/saveparsers.cpp
@@ -167,6 +168,7 @@ set(SOURCES
     game/yw_game_level.cpp
     game/yw_spectator.cpp
     game/yw_superitem.cpp
+    game/yw_special_ability.cpp
     game/yw_mobile_power.cpp
     game/yw_fx.cpp
     game/yw_external_sector.cpp
@@ -184,6 +186,7 @@ set(SOURCES
     game/yw_ui_panels.cpp
     game/yw_ui_render.cpp
     game/yw_ui_artillery.cpp
+    game/yw_ui_special_ability.cpp
     game/yw_ui_squadron.cpp
     game/yw_ui_map.cpp
     game/yw_ui_hud.cpp
