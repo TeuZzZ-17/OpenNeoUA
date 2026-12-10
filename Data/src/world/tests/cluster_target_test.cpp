@@ -177,6 +177,45 @@ int main() {
               "friendly, dead and out-of-radius units are not targeted");
     }
 
+    // A cluster child's launch sample must survive an immediate impact.
+    {
+        auto kids = SplitParent(w, emitter, 1, center);
+        Check(kids.size() >= 2, "cluster children for launch sound test");
+        if (kids.size() >= 2) {
+            TSampleData sample{};
+            TSoundSource &launch = kids[0]->_soundcarrier.Sounds[World::TWeapProto::SND_LAUNCH];
+            launch.PSample = &sample;
+            SFXEngine::SFXe.startSound(&kids[0]->_soundcarrier, World::TWeapProto::SND_LAUNCH);
+            launch.SetPFxEnable(true);
+            launch.SetShkEnable(true);
+            setState_msg death{};
+            death.newStatus = BACT_STATUS_DEAD;
+            kids[0]->SetState(&death);
+            Check(launch.IsEnabled(), "cluster launch sample survives immediate impact");
+            Check(!launch.IsPFxEnabled() && !launch.IsShkEnabled(), "launch palette and shake stop at impact");
+            launch.SetEnabled(false);
+            launch.PSample = nullptr;
+            TSoundSource &groundLaunch = kids[1]->_soundcarrier.Sounds[World::TWeapProto::SND_LAUNCH];
+            groundLaunch.PSample = &sample;
+            SFXEngine::SFXe.startSound(&kids[1]->_soundcarrier, World::TWeapProto::SND_LAUNCH);
+            setState_msg groundDeath{};
+            groundDeath.setFlags = BACT_STFLAG_DEATH2;
+            kids[1]->SetState(&groundDeath);
+            Check(groundLaunch.IsEnabled(), "cluster launch sample survives ground impact");
+            groundLaunch.SetEnabled(false);
+            groundLaunch.PSample = nullptr;
+
+            ParentProbe ordinary;
+            ordinary.Bind(w, emitter, 1, center);
+            TSoundSource &ordinaryLaunch = ordinary._soundcarrier.Sounds[World::TWeapProto::SND_LAUNCH];
+            ordinaryLaunch.PSample = &sample;
+            SFXEngine::SFXe.startSound(&ordinary._soundcarrier, World::TWeapProto::SND_LAUNCH);
+            ordinary.SetState(&death);
+            Check(!ordinaryLaunch.IsEnabled(), "ordinary projectile retains vanilla launch interruption");
+            ordinaryLaunch.PSample = nullptr;
+        }
+    }
+
     // No radius: vanilla, a parent without a target gives free-flying children.
     {
         auto kids = SplitParent(w, emitter, 3, center);

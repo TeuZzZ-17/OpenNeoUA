@@ -526,7 +526,16 @@ size_t NC_STACK_ypamissile::SetStateInternal(setState_msg *arg, bool allowConfig
 {
     SFXEngine::SFXe.sub_424000(&_soundcarrier, 2);
     SFXEngine::SFXe.sub_424000(&_soundcarrier, 0);
-    SFXEngine::SFXe.sub_424000(&_soundcarrier, 1);
+    const bool preserveClusterLaunch = allowConfiguredEffects && _mislClusterGeneration > 0 &&
+        (arg->newStatus == BACT_STATUS_DEAD || (arg->setFlags & BACT_STFLAG_DEATH2));
+    if ( preserveClusterLaunch && _soundcarrier.Sounds.size() > World::TWeapProto::SND_LAUNCH )
+    {
+        TSoundSource &launch = _soundcarrier.Sounds[World::TWeapProto::SND_LAUNCH];
+        launch.SetPFxEnable(false);
+        launch.SetShkEnable(false);
+    }
+    else
+        SFXEngine::SFXe.sub_424000(&_soundcarrier, 1);
 
     if ( arg->newStatus )
         _status = arg->newStatus;
