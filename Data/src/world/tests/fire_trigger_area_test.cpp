@@ -1777,6 +1777,49 @@ void TestGuidedBombDriveLimit() {
           "invalid drive time keeps legacy guided bomb thrust");
 }
 
+void TestVerticalBombWithoutTarget() {
+    BoomerangWorld world;
+    Unit emitter;
+    emitter.Bind(world, 1, 972, vec3d(2400, -500, -2400));
+    BoomerangMissileProbe vertical, ordinary, expiredHoming, expiredDrive, unpowered;
+    vertical.Bind(world, emitter, 208);
+    ordinary.Bind(world, emitter, 208);
+    expiredHoming.Bind(world, emitter, 208);
+    expiredDrive.Bind(world, emitter, 208);
+    unpowered.Bind(world, emitter, 208);
+    vertical.PrepareGuidedBomb(1000, false);
+    ordinary.PrepareGuidedBomb(1000, false);
+    expiredHoming.PrepareGuidedBomb(1000, false);
+    expiredDrive.PrepareGuidedBomb(-1, true);
+    unpowered.PrepareGuidedBomb(1000, false);
+    vertical.SetVerticalBomb(true);
+    expiredHoming.SetVerticalBomb(true);
+    expiredDrive.SetVerticalBomb(true);
+    unpowered.SetVerticalBomb(true);
+    vertical._primTtype = ordinary._primTtype = BACT_TGT_TYPE_DRCT;
+    expiredHoming._primTtype = expiredDrive._primTtype = BACT_TGT_TYPE_DRCT;
+    unpowered._primTtype = BACT_TGT_TYPE_DRCT;
+    vertical._fly_dir_length = ordinary._fly_dir_length = 0;
+    expiredHoming._fly_dir_length = expiredDrive._fly_dir_length = 0;
+    unpowered._fly_dir_length = 0;
+    unpowered._force = 0;
+    expiredHoming.SetHomingTime(1);
+    update_msg frame{}; frame.frameTime = 16;
+    vertical.AI_layer3(&frame);
+    ordinary.AI_layer3(&frame);
+    expiredHoming.AI_layer3(&frame);
+    expiredDrive.AI_layer3(&frame);
+    unpowered.AI_layer3(&frame);
+    Check(vertical._fly_dir.y > 0 && vertical._fly_dir_length > unpowered._fly_dir_length,
+          "vertical bomb without a target uses thrust downward");
+    Check(ordinary._fly_dir_length > vertical._fly_dir_length,
+          "ordinary bomb without a target keeps its normal gravity");
+    Check(Near(vertical._fly_dir_length, expiredHoming._fly_dir_length),
+          "vertical bomb without a target keeps thrust after homing expires");
+    Check(Near(unpowered._fly_dir_length, expiredDrive._fly_dir_length),
+          "vertical bomb without a target stops thrust after explicit drive time");
+}
+
 void TestSpawnerCountdown()
 {
     auto world = std::make_unique<WorldProbe>();
@@ -2058,6 +2101,7 @@ int main() {
     TestBoomerangLifetimeReturn();
     TestExpiredHomingFalls();
     TestGuidedBombDriveLimit();
+    TestVerticalBombWithoutTarget();
     TestFrontVolumes(w, wp.data());
     TestArcFallback();
     TestTurretSlotsAndCadence();

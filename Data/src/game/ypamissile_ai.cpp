@@ -146,7 +146,13 @@ void NC_STACK_ypamissile::AI_layer3(update_msg *arg)
             case MISL_BOMB:
                 arg74.field_0 = v38;
                 arg74.flag = 1;
-                if ( _mislHomingTimeRemaining != 0 )
+                if ( _mislVerticalBomb && !ypamissile_HasGuidedBombTarget(this) &&
+                     _force > 0.0 && (!_mislGuidedBombDriveLimit || _mislDriveTime >= 0) )
+                {
+                    arg74.flag = 0;
+                    arg74.vec = vec3d(0.0, 1.0, 0.0);
+                }
+                else if ( _mislHomingTimeRemaining != 0 )
                 {
                     // Homing bomb: force pushes toward the target like a missile, and
                     // homing_force adds the extra steering. A missile whose engine has
