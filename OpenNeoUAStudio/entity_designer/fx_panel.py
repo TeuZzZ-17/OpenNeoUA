@@ -645,6 +645,9 @@ class FxEffectsView(QWidget):
 
         self.list.clearSelection()
         self.list.setCurrentRow(-1)
+        # Do not rely only on the selection signals: a highlight left without a
+        # selected row would keep drawing the white outline in the preview.
+        self.panel.set_highlight(None)
 
     # -- actions ------------------------------------------------------------------------
 
@@ -750,7 +753,7 @@ class FxEffectsView(QWidget):
         """Only effects are highlighted in the preview and on the timeline."""
 
         index = row.data(Qt.ItemDataRole.UserRole) if row is not None else None
-        return index if index is not None and index >= 0 else None
+        return index if index is not None and (index >= 0 or index == fx_visuals.DECAL_INDEX) else None
 
 
 class DestructionFxPanel(QWidget):

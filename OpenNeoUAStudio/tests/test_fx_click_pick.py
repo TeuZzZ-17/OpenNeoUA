@@ -132,7 +132,7 @@ def test_outline_follows_selected_rows_not_a_bare_current_row(app):
         panel.close()
 
 
-def test_double_click_away_from_effects_deselects_and_on_an_effect_does_not(viewport):
+def test_double_click_only_on_empty_space_deselects_every_effect(viewport):
     viewport.set_fx_preview(active=True, items=[_decal(3, 0.0)], show_unit=False)
     _paint(viewport)
     requests = []
@@ -141,7 +141,7 @@ def test_double_click_away_from_effects_deselects_and_on_an_effect_does_not(view
     assert requests == [1]
     centre = _screen(viewport, (0.0, 0.0, 0.0)).toPoint()
     QTest.mouseDClick(viewport, Qt.MouseButton.LeftButton, pos=centre)
-    assert requests == [1]
+    assert requests == [1], "double-clicking an effect must keep the selection"
 
 
 def test_deselect_all_clears_rows_and_outline(app):
@@ -159,5 +159,41 @@ def test_deselect_all_clears_rows_and_outline(app):
         assert panel.highlight == 0
         view.deselect_all()
         assert panel.highlight is None and not view.list.selectedItems()
+        # A highlight left without a selected row must clear too.
+        panel.set_highlight(0)
+        view.deselect_all()
+        assert panel.highlight is None
+    finally:
+        panel.close()
+
+
+def test_exact_hit_beats_nearby_tiny_hit(viewport):
+    from PySide6.QtCore import QPointF
+    viewport._fx_pick_shapes = {}
+    viewport._fx_pick_add(1, [QPointF(0, 0), QPointF(20, 0), QPointF(20, 20), QPointF(0, 20)])
+    viewport._fx_pick_add(2, [QPointF(11, 9), QPointF(12, 9), QPointF(12, 10), QPointF(11, 10)])
+    assert viewport.fx_pick_at(QPointF(9, 9)) == 1
+
+
+def test_profile_decal_selects_its_list_row(viewport):
+    from entity_designer.fx_visuals import DECAL_INDEX
+    item = _decal(fx.PROFILE_DECAL_SOURCE, 0.0)
+    viewport.set_fx_preview(active=True, items=[item], show_unit=False)
+    _paint(viewport)
+    assert viewport.fx_pick_at(_screen(viewport, (0.0, 0.0, 0.0))) == DECAL_INDEX
+
+
+def test_profile_decal_row_highlights_its_shape(app):
+    from PySide6.QtWidgets import QListWidgetItem
+    from entity_designer.fx_panel import DestructionFxPanel
+    from entity_designer.fx_visuals import DECAL_INDEX
+    panel = DestructionFxPanel()
+    try:
+        panel.effects_view.list.clear()
+        row = QListWidgetItem("Ground decal")
+        row.setData(Qt.ItemDataRole.UserRole, DECAL_INDEX)
+        panel.effects_view.list.addItem(row)
+        panel.effects_view.select_effect(DECAL_INDEX)
+        assert panel.highlight == DECAL_INDEX
     finally:
         panel.close()

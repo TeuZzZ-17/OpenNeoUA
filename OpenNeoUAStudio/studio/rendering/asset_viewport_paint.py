@@ -13,6 +13,7 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
+    QPixmap,
     QPolygonF,
     QRegion,
     QTransform,
@@ -58,6 +59,53 @@ def animated_vertices(session) -> set[int]:
             if 0 <= entry.poly_id < len(polygons):
                 result.update(polygons[entry.poly_id])
     return result
+
+
+def _glow_rgb(rgb, glow) -> tuple[int, int, int]:
+    """Apply the engine Buff glow multiplier to one RGB colour."""
+
+    if glow is None:
+        return tuple(int(max(0, min(255, value))) for value in rgb)
+    return tuple(
+        int(max(0, min(255, round(value * factor))))
+        for value, factor in zip(rgb, glow)
+    )
+
+
+def _glow_image(image: QImage, glow) -> QImage:
+    """Multiply the RGB channels of a transparent model layer."""
+
+    if glow is None or image.isNull():
+        return image
+    converted = image.convertToFormat(QImage.Format.Format_RGBA8888)
+    width, height = converted.width(), converted.height()
+    try:
+        import numpy as np
+        rows = np.frombuffer(converted.constBits(), np.uint8).reshape(
+            height, converted.bytesPerLine())
+        pixels = np.ascontiguousarray(
+            rows[:, :width * 4]).reshape(height, width, 4).astype(
+            np.float32)
+        pixels[..., :3] = np.clip(
+            pixels[..., :3] * np.asarray(glow, np.float32), 0.0, 255.0)
+        data = np.ascontiguousarray(pixels.astype(np.uint8))
+        return QImage(
+            data.tobytes(), width, height, width * 4,
+            QImage.Format.Format_RGBA8888).copy()
+    except (ImportError, ValueError, TypeError):
+        # Slow fallback without numpy: only the model pixels are touched.
+        result = QImage(converted)
+        for y in range(height):
+            for x in range(width):
+                color = result.pixelColor(x, y)
+                if color.alpha() == 0:
+                    continue
+                result.setPixelColor(x, y, QColor(
+                    min(255, round(color.red() * glow[0])),
+                    min(255, round(color.green() * glow[1])),
+                    min(255, round(color.blue() * glow[2])),
+                    color.alpha()))
+        return result
 
 
 class _PaintingMixin:
@@ -171,13 +219,17 @@ class _PaintingMixin:
                       allow_transparent_background: bool = False,
                       force_textured: bool = False,
                       geometry_capture: list | None = None,
-                      additive_capture: list | None = None) -> None:
+                      additive_capture: list | None = None,
+                      allow_buff_glow: bool = True) -> None:
         """Shared QWidget/QImage renderer; ``clean`` draws model pixels only.
 
         ``additive_capture`` collects the flat-TRACY pieces instead of drawing
         them, for layers that must add them to the final scene themselves.
         """
 
+        buff_glow = (self._buff_glow_multiplier()
+                     if allow_buff_glow and not self._snapshot_active
+                     and not (clean and force_textured) else None)
         # While the camera is actively moving, favor response time over
         # sub-pixel filtering.  Mouse release immediately requests a normal
         # repaint, so the exact visual quality is restored at rest.
@@ -248,7 +300,7 @@ class _PaintingMixin:
                 else:
                     self._draw_face(
                         painter, face, screen, mode=surface_mode or mode,
-                        draw_wire=False)
+                        draw_wire=False, glow=buff_glow)
             if not clean and self._mapping_diagnostics and face.mapped \
                     and face.primary and face.poly_id in self._duplicate_polys:
                 painter.setPen(Qt.PenStyle.NoPen)
@@ -471,7 +523,8 @@ class _PaintingMixin:
                                   self._show_grid, self._show_axes, camera_preview,
                                   allow_transparent_background)
                 gpu_rendered = self._draw_gpu_indexed(
-                    painter, target, indexed_ordered, camera, backdrop=backdrop)
+                    painter, target, indexed_ordered, camera, backdrop=backdrop,
+                    glow=buff_glow)
                 if gpu_rendered:
                     indexed_image = None
                 elif (use_view_cache
@@ -481,7 +534,7 @@ class _PaintingMixin:
                 else:
                     indexed_image = self._render_indexed_model(
                         render_target, indexed_ordered, camera,
-                        collect_diagnostics=clean,
+                        collect_diagnostics=clean, glow=buff_glow,
                         background_indices=self._indexed_background_bytes(backdrop))
                     self._last_indexed_stats.update({
                         "viewport_target_width": target_width,
@@ -532,7 +585,7 @@ class _PaintingMixin:
                     continue
                 self._draw_face(
                     painter, face, list(polygon),
-                    mode="wireframe", draw_wire=False)
+                    mode="wireframe", draw_wire=False, glow=buff_glow)
 
         if mode == "textured" and self._last_render_error and not clean:
             painter.save()
@@ -651,6 +704,10 @@ class _PaintingMixin:
                 and len(self._materials[selected_face.material].anim_frames) > 1):
             self._draw_anim_frame_stepper(
                 painter, target, selected_shape, selected_face.material)
+
+        if (not clean and allow_buff_glow
+                and not getattr(self, "_fx_active", False)):
+            self._draw_buff_status(painter, target)
 
     def _indexed_scene_background(self, target, camera, background, clean,
                                   camera_preview=False):
@@ -794,6 +851,7 @@ class _PaintingMixin:
     def _render_indexed_model(
             self, target: QRectF, ordered, camera: dict, *,
             collect_diagnostics: bool = True,
+            glow: tuple[float, float, float] | None = None,
             background_indices: bytes | None = None) -> QImage:
         """Render BSP pieces through the sole palette-index textured backend."""
 
@@ -809,6 +867,8 @@ class _PaintingMixin:
         rgba = result.to_rgba(adapter.tables, transparent_background=True)
         image = QImage(
             rgba, width, height, width * 4, QImage.Format.Format_RGBA8888)
+        if glow is not None:
+            return _glow_image(image, glow)
         return image.copy()
 
     def _indexed_pieces(self, target, ordered, camera):
@@ -873,7 +933,7 @@ class _PaintingMixin:
 
     def _draw_gpu_indexed(self, painter, target, ordered, camera, *, backdrop=None,
                           canvas=None, renderer_owner=None, tint=None, opacity=1.0,
-                          additive=False):
+                          additive=False, glow=None):
         owner = renderer_owner or self
         canvas = canvas or getattr(owner, '_gpu_canvas', None)
         if (canvas is None or painter.device() is not canvas
@@ -905,7 +965,7 @@ class _PaintingMixin:
                 round(target.width()*ratio), round(target.height()*ratio),
                 canvas.defaultFramebufferObject(),
                 background_indices=self._indexed_background_bytes(backdrop),
-                tint=tint, opacity=opacity, additive=additive)
+                tint=tint, opacity=opacity, additive=additive, glow=glow)
         except Exception as exc:
             owner._cleanup_gpu()
             owner._gpu_indexed_unavailable = True
@@ -1390,6 +1450,49 @@ class _PaintingMixin:
             painter.drawText(16, y, line)
             y += metrics.height()
 
+    def _draw_buff_status(self, painter: QPainter, target: QRectF, points=None) -> None:
+        """Draw camera-facing status icons anchored above the model."""
+
+        icons = self._buff_icons
+        if not icons or not self._buff_status_visible():
+            return
+        from studio.rendering.status_icons import (
+            draw_status_badge, status_icon_pixmap)
+        size = 32
+        gap = 2
+        width = len(icons) * size + (len(icons) - 1) * gap
+        points = self._static_points() if points is None else points
+        if points:
+            xs, ys, zs = zip(*points)
+            anchor = ((min(xs) + max(xs)) * 0.5, min(ys),
+                      (min(zs) + max(zs)) * 0.5)
+        else:
+            anchor = (0.0, 0.0, 0.0)
+        camera = self._camera_state()
+        screen = self._project(self._camera_vertex(anchor, camera), target, camera)
+        left = screen.x() - width / 2.0
+        top = screen.y() - size - 8.0
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(12, 15, 20, 120))
+        painter.drawRoundedRect(
+            QRectF(left - 4.0, top - 4.0, width + 8.0, size + 8.0), 5.0, 5.0)
+        ratio = max(1.0, float(self.devicePixelRatioF()))
+        for index, icon in enumerate(icons):
+            pixmap = status_icon_pixmap(
+                str(icon.path), int(round(size * ratio)))
+            if pixmap.isNull():
+                continue
+            pixmap = QPixmap(pixmap)
+            pixmap.setDevicePixelRatio(ratio)
+            x = left + index * (size + gap)
+            painter.drawPixmap(QPointF(x, top), pixmap)
+            if icon.badge > 0:
+                draw_status_badge(
+                    painter, QRectF(x, top, size, size), icon.badge)
+        painter.restore()
+
     def _face_brightness(self, face: ViewFace) -> float:
         # CONFIRMED: brightness = clamp(1 - shade/256) (amesh.cpp GenMesh)
         value = 1.0 - face.shade / 256.0
@@ -1397,30 +1500,34 @@ class _PaintingMixin:
 
     def _draw_face(self, painter: QPainter, face: ViewFace,
                    screen: list[QPointF], mode: str | None = None,
-                   draw_wire: bool | None = None) -> None:
+                   draw_wire: bool | None = None, glow=None) -> None:
         polygon = QPolygonF(screen)
         mat = self._materials[face.material]
         mode = mode or self._mode
         draw_wire = self._show_wire_overlay if draw_wire is None else draw_wire
 
         if mode == "wireframe":
-            painter.setPen(QPen(QColor(112, 210, 255), 1.0))
+            color = _glow_rgb((112, 210, 255), glow)
+            painter.setPen(QPen(QColor(*color), 1.0))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPolygon(polygon)
             return
 
         if mode == "solid":
             level = int(210 * self._face_brightness(face))
+            color = _glow_rgb((level, level, level), glow)
             painter.setPen(QPen(QColor(30, 32, 38), 0.5))
-            painter.setBrush(QColor(level, level, level))
+            painter.setBrush(QColor(*color))
             painter.drawPolygon(polygon)
         elif mode == "materials":
             brightness = self._face_brightness(face)
-            color = QColor(int(mat.color.red() * brightness),
-                           int(mat.color.green() * brightness),
-                           int(mat.color.blue() * brightness))
+            color = _glow_rgb((
+                int(mat.color.red() * brightness),
+                int(mat.color.green() * brightness),
+                int(mat.color.blue() * brightness),
+            ), glow)
             painter.setPen(QPen(QColor(30, 32, 38), 0.5))
-            painter.setBrush(color)
+            painter.setBrush(QColor(*color))
             painter.drawPolygon(polygon)
         else:
             # Textured surfaces are drawn once, before overlays, by the shared

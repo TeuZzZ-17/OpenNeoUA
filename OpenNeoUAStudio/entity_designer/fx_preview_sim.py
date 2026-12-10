@@ -925,7 +925,7 @@ class PreviewSimulation:
         if cluster is not None and cluster.trigger_time <= 0:
             # trigger_time 0: the split happens on impact.
             self._spawn_cluster(cluster, definition, target, look, end, speed,
-                                generation)
+                                generation, ground_burst=hit_ground)
         return stop
 
     # -- damage overlay ----------------------------------------------------------------------
@@ -1096,7 +1096,7 @@ class PreviewSimulation:
 
     def _spawn_cluster(self, spec: ClusterSpec, parent: "_Def", position,
                        look: Matrix3, at: float, speed: float,
-                       generation: int) -> None:
+                       generation: int, *, ground_burst: bool = False) -> None:
         """TryClusterSplit: the flash, the sound and the child projectiles."""
 
         child = self.weapons.get(spec.weapon_id)
@@ -1108,6 +1108,9 @@ class PreviewSimulation:
         if spec.visual.vp > 0 or _external_paths(spec.visual):
             self._events.append((-3, "cluster", at, at + CLUSTER_FLASH_MS,
                                  (spec.visual, position, look)))
+        if ground_burst:
+            # Like the engine, children leave the surface instead of starting inside it.
+            position = (position[0], self.ground_y - 25.0, position[2])
         if spec.sound is not None:
             self._add_sound({"cluster": spec.sound}, "cluster", at,
                             label="cluster", salt=parent.salt)
@@ -1441,6 +1444,17 @@ class PreviewSimulation:
         """True when the unit is drawn through its own phase items."""
 
         return any(kind == "unit" for _s, kind, _a, _b, _p in self._events)
+
+    @property
+    def unit_death_ms(self) -> float | None:
+        """Moment the vehicle stops being the living unit; None for weapons."""
+
+        if self.unit.weapon:
+            return None
+        for _source, kind, _start, end, payload in self._events:
+            if kind == "unit" and len(payload) >= 3 and payload[2] == "normal":
+                return float(end)
+        return None
 
     def items_at(self, time_ms: float) -> list[PreviewItem]:
         items: list[PreviewItem] = []

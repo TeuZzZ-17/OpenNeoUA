@@ -1404,17 +1404,19 @@ class StudioGpuRenderer(GpuRenderer):
                     _program(SCREEN_VERTEX,SCREEN_FRAGMENT.replace(
                         'if(code==0 && index==0u)', 'if(code==0)').replace(
                         'uniform float pixelScale;',
-                        'uniform float pixelScale;\nuniform vec4 layerTint;\nuniform bool colorizeLayer;').replace(
+                        'uniform float pixelScale;\nuniform vec4 layerTint;\nuniform bool colorizeLayer;\nuniform vec3 layerGlow;').replace(
                         'color=texelFetch(palette,ivec2(int(index),0),0);',
                         'color=texelFetch(palette,ivec2(int(index),0),0);\n'
                         'if(colorizeLayer) color.rgb=max(max(color.r,color.g),color.b)*layerTint.rgb;\n'
+                        'color.rgb*=layerGlow;\n'
                         'color.a*=layerTint.a;')))
         super().__init__(programs)
         self.owns_programs = True
         self._tables = None
 
     def render_pieces(self, pieces, tables, width, height, target, *, blend=True,
-                      background_indices=None, tint=None, opacity=1.0, additive=False):
+                      background_indices=None, tint=None, opacity=1.0, additive=False,
+                      glow=None):
         if background_indices is not None and len(background_indices) != width * height:
             raise ValueError('Background indices must match render dimensions')
         if any(piece.distance_fade for piece in pieces):
@@ -1460,6 +1462,8 @@ class StudioGpuRenderer(GpuRenderer):
         gl.glUniform1i(self.uniform(self.screen_program, 'colorizeLayer'), tint is not None)
         color = (1.0, 1.0, 1.0) if tint is None else tuple(v / 255.0 for v in tint)
         gl.glUniform4f(self.uniform(self.screen_program, 'layerTint'), *color, opacity)
+        glow_color = (1.0, 1.0, 1.0) if glow is None else tuple(float(v) for v in glow)
+        gl.glUniform3f(self.uniform(self.screen_program, 'layerGlow'), *glow_color)
         if blend:
             gl.glEnable(gl.GL_BLEND)
             gl.glBlendFunc(gl.GL_SRC_ALPHA, gl.GL_ONE if additive else gl.GL_ONE_MINUS_SRC_ALPHA)

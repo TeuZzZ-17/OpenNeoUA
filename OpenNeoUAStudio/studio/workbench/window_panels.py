@@ -84,6 +84,8 @@ class _FamilyPanelsMixin:
 
     def _set_family(self, family: AssetFamily) -> None:
         self._clear_entity_sound_context()
+        # A new family is not necessarily a Vehicle from the Entity List.
+        self.viewport.set_buff_status((), None)
         self._cancel_live_scale()
         self._texture_preview_cache.clear()
         self._texture_qimage_cache.clear()

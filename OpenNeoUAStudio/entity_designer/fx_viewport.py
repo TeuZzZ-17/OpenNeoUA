@@ -250,6 +250,9 @@ class FxPreviewViewportMixin:
         self._fx_unit_owners: set[str] = set()
         self._fx_time_ms = 0.0
         self._fx_show_unit = True
+        self._fx_unit_death_ms = None
+        self._fx_buff_visible = True
+        self._fx_playing = False
         self._fx_revision = 0
         self._fx_data_root: Path | None = None
         self._fx_decal_cache: dict[tuple, QImage | None] = {}
@@ -290,7 +293,8 @@ class FxPreviewViewportMixin:
                        external_loader=None,
                        weapon_context: bool = False, palette=None,
                        shake=(0.0, 0.0, 0.0), damage=(), vp_source=None,
-                       required_vps=()) -> None:
+                       required_vps=(), unit_death_ms=None,
+                       buff_visible: bool = True, playing: bool = False) -> None:
         self._fx_active = bool(active)
         if vp_source is not None:
             self._fx_set_vp_source = vp_source
@@ -307,6 +311,11 @@ class FxPreviewViewportMixin:
         self._fx_unit_owners = set(unit_owners or ())
         self._fx_time_ms = float(time_ms)
         self._fx_show_unit = bool(show_unit)
+        self._fx_unit_death_ms = (float(unit_death_ms)
+                                  if active and unit_death_ms is not None
+                                  else None)
+        self._fx_buff_visible = bool(active and buff_visible)
+        self._fx_playing = bool(active and playing)
         self._fx_highlight = highlight
         if data_root is not None and Path(data_root) != self._fx_data_root:
             self._fx_data_root = Path(data_root)
@@ -671,7 +680,7 @@ class FxPreviewViewportMixin:
 
     def _draw_fx_external(self, painter, target, camera, helper, items, *,
                           opacity: float = 1.0, rgb=None,
-                          additive: bool = False) -> None:
+                          additive: bool = False, glow=None) -> None:
         """Render external-model instances with their own family palette.
 
         ``rgb`` colorizes the layer and ``opacity`` fades it; ``additive``
@@ -719,43 +728,49 @@ class FxPreviewViewportMixin:
             if additive:
                 painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
             self._paint_flat_faces(painter, target, camera, helper._faces,
-                                   shaded=items[0].kind != "tracer", rgb=rgb)
+                                   shaded=items[0].kind != "tracer", rgb=rgb,
+                                   glow=glow)
             painter.restore()
             return
         if not getattr(helper, "_fx_flat", False) and self._draw_fx_gpu_layer(
-                painter, target, camera, helper, opacity, rgb, additive):
+                painter, target, camera, helper, opacity, rgb, additive, glow):
             return
         width = max(1, int(round(target.width())))
         height = max(1, int(round(target.height())))
         layer = QImage(width, height, QImage.Format.Format_RGBA8888)
         layer.fill(Qt.GlobalColor.transparent)
         layer_painter = QPainter(layer)
-        glow = []
+        glow_items = []
         try:
             if getattr(helper, "_fx_flat", False):
                 # 3DS meshes carry no texture: the textured pass would draw
                 # nothing, so they are filled with plain white and tinted.
                 self._paint_flat_faces(
                     layer_painter, QRectF(0, 0, width, height), camera,
-                    helper._faces, shaded=items[0].kind != "tracer")
+                    helper._faces, shaded=items[0].kind != "tracer",
+                    glow=glow)
             else:
                 helper._render_scene(
                     layer_painter, QRectF(0, 0, width, height), None,
                     clean=True, camera=camera,
-                    allow_transparent_background=True, additive_capture=glow)
+                    allow_transparent_background=True,
+                    additive_capture=glow_items, allow_buff_glow=False)
         finally:
             layer_painter.end()
         if not getattr(helper, "_fx_flat", False):
             self._last_effective_renderer = helper._last_effective_renderer
         if rgb is not None:
             layer = colorize_image(layer, (*rgb, 255))
+        if glow is not None:
+            from studio.rendering.asset_viewport_paint import _glow_image
+            layer = _glow_image(layer, glow)
         painter.save()
         painter.setOpacity(max(0.0, min(1.0, opacity)))
         if additive:
             painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
         painter.drawImage(target, layer)
         painter.restore()
-        self._draw_fx_glow(painter, glow, opacity, rgb, target.topLeft())
+        self._draw_fx_glow(painter, glow_items, opacity, rgb, target.topLeft())
 
     def _draw_fx_glow(self, painter, glow, opacity, rgb, offset=None) -> None:
         """Add a layer's flat-TRACY pieces straight onto the scene.
@@ -777,7 +792,7 @@ class FxPreviewViewportMixin:
         self._draw_additive_pieces(painter, glow, opacity=opacity, offset=offset)
 
     def _paint_flat_faces(self, painter, target, camera, faces, *,
-                          shaded: bool, rgb=None) -> None:
+                          shaded: bool, rgb=None, glow=None) -> None:
         """Fill untextured faces far to near; ``shaded`` darkens grazing faces.
 
         Both sides are drawn, like the engine does for its beam meshes.
@@ -805,6 +820,10 @@ class FxPreviewViewportMixin:
         for _depth, level, points in sorted(drawn, key=lambda entry: entry[0]):
             color = (level, level, level) if rgb is None else tuple(
                 int(level * component / 255) for component in rgb)
+            if glow is not None:
+                color = tuple(
+                    int(min(255, round(value * factor)))
+                    for value, factor in zip(color, glow))
             painter.setBrush(QColor(*color))
             painter.drawPolygon(QPolygonF(
                 [self._project(point, target, camera) for point in points]))
@@ -971,6 +990,8 @@ class FxPreviewViewportMixin:
 
         main_faces: list[ViewFace] = []
         layers: dict[tuple, list[ViewFace]] = {}
+        unit_layer_keys: set[tuple] = set()
+        unit_external_keys: set[tuple] = set()
         markers = []
         decals = []
         craters = []
@@ -982,10 +1003,13 @@ class FxPreviewViewportMixin:
         for item in self._fx_items:
             if item.kind == "ground_decal":
                 decals.append(item)
+                from entity_designer.destruction_fx import PROFILE_DECAL_SOURCE
+                from entity_designer.fx_visuals import DECAL_INDEX
+                source = DECAL_INDEX if item.source == PROFILE_DECAL_SOURCE else item.source
                 self._fx_pick_add(
-                    item.source, [self._fx_project(corner, target, camera)
-                                  for corner in self._decal_corners(item)],
-                    self._fx_depth(item.position, camera))
+                    source, [self._fx_project(corner, target, camera)
+                             for corner in self._decal_corners(item)],
+                    self._fx_depth(item.position, camera), list_source=(source == DECAL_INDEX))
                 continue
             if item.kind == "crater":
                 craters.append(item)
@@ -1006,9 +1030,10 @@ class FxPreviewViewportMixin:
                 if step:
                     self._fx_pick_box(item, self._fx_helper_faces(helper, item),
                                       pick_boxes, target, camera)
-                    externals.setdefault(
-                        (id(helper), rgb, step, item.additive),
-                        (helper, []))[1].append(item)
+                    key = (id(helper), rgb, step, item.additive)
+                    externals.setdefault(key, (helper, []))[1].append(item)
+                    if item.kind == "unit":
+                        unit_external_keys.add(key)
                 continue
             if item.kind == "tracer":
                 # One marker is enough when the tracer mesh cannot be loaded.
@@ -1034,7 +1059,10 @@ class FxPreviewViewportMixin:
                 continue
             if step == 0:
                 continue
-            layers.setdefault((step, rgb), []).extend(faces)
+            key = (step, rgb)
+            layers.setdefault(key, []).extend(faces)
+            if unit_owners and any(face.owner in unit_owners for face in faces):
+                unit_layer_keys.add(key)
 
         # The toolbar controls unit VANM textures independently of the FX clock.
         # Effect textures still follow scene playback and timeline scrubbing.
@@ -1051,6 +1079,7 @@ class FxPreviewViewportMixin:
                 self._anim_states[material_id] = anim_state_at(
                     material.anim_frames, material.anim_type, self._fx_time_ms)
 
+        buff_glow = self._buff_glow_multiplier()
         textured = self._mode == "textured"
         try:
             self._faces = unit_faces + main_faces
@@ -1071,17 +1100,23 @@ class FxPreviewViewportMixin:
             on_craters = self._draw_fx_craters(painter, target, camera, craters, decals)
             self._draw_fx_decals(painter, target, camera,
                                  [item for item in decals if id(item) not in on_craters])
-            for (_key, rgb, step, additive), (helper, helper_items) in sorted(
+            for external_key, (helper, helper_items) in sorted(
                     externals.items(), key=lambda entry: (entry[0][3], entry[0][2])):
+                _helper_id, rgb, step, additive = external_key
+                _tinted, rgb, _opacity, step = self._fx_item_look(helper_items[0])
                 self._draw_fx_external(
                     painter, target, camera, helper, helper_items,
-                    opacity=step / _ALPHA_STEPS, rgb=rgb, additive=additive)
+                    opacity=step / _ALPHA_STEPS, rgb=rgb, additive=additive,
+                    glow=(buff_glow if external_key in unit_external_keys
+                          else None))
             if textured:
                 for (step, rgb), faces in sorted(
                         layers.items(), key=lambda entry: entry[0][0]):
                     self._faces = faces
                     self._draw_fx_layer(
-                        painter, target, camera, step / _ALPHA_STEPS, rgb)
+                        painter, target, camera, step / _ALPHA_STEPS, rgb,
+                        glow=(buff_glow if (step, rgb) in unit_layer_keys
+                              else None))
         finally:
             self._faces = saved_faces
             self._anim_states = saved_anim
@@ -1092,47 +1127,55 @@ class FxPreviewViewportMixin:
         self._draw_fx_pick_outline(painter)
         # Fire Area tab: its volume is drawn over the unit and the shot.
         self._draw_fire_area_overlay(painter)
+        unit_points = [vertex for face in unit_faces for vertex in face.vertices]
+        self._draw_buff_status(painter, target, unit_points)
 
-    def _draw_fx_layer(self, painter, target, camera, opacity, rgb) -> None:
-        if self._draw_fx_gpu_layer(painter, target, camera, self, opacity, rgb, False):
+    def _draw_fx_layer(self, painter, target, camera, opacity, rgb,
+                       glow=None) -> None:
+        if self._draw_fx_gpu_layer(
+                painter, target, camera, self, opacity, rgb, False, glow):
             return
         width = max(1, int(round(target.width())))
         height = max(1, int(round(target.height())))
         layer = QImage(width, height, QImage.Format.Format_RGBA8888)
         layer.fill(Qt.GlobalColor.transparent)
         layer_painter = QPainter(layer)
-        glow = []
+        glow_items = []
         try:
             self._render_scene(
                 layer_painter, QRectF(0, 0, width, height), None, clean=True,
                 camera=camera, allow_transparent_background=True,
-                additive_capture=glow)
+                additive_capture=glow_items, allow_buff_glow=False)
         finally:
             layer_painter.end()
         if rgb is not None:
             layer = colorize_image(layer, (*rgb, 255))
+        if glow is not None:
+            from studio.rendering.asset_viewport_paint import _glow_image
+            layer = _glow_image(layer, glow)
         painter.save()
         painter.setOpacity(max(0.0, min(1.0, opacity)))
         painter.drawImage(target, layer)
         painter.restore()
-        self._draw_fx_glow(painter, glow, opacity, rgb, target.topLeft())
+        self._draw_fx_glow(painter, glow_items, opacity, rgb, target.topLeft())
 
-    def _draw_fx_gpu_layer(self, painter, target, camera, renderer, opacity, rgb, additive):
+    def _draw_fx_gpu_layer(self, painter, target, camera, renderer, opacity,
+                           rgb, additive, glow=None):
         """Draw an FX layer on the active GPU canvas, or use the software path."""
         canvas = getattr(self, "_gpu_canvas", None)
         if canvas is None or painter.device() is not canvas:
             return False
         pieces = []
-        glow = []
+        glow_items = []
         renderer._render_scene(painter, target, None, clean=True, camera=camera,
                                allow_transparent_background=True, geometry_capture=pieces,
-                               additive_capture=glow)
+                               additive_capture=glow_items, allow_buff_glow=False)
         if not renderer._draw_gpu_indexed(
                 painter, target, pieces, camera, canvas=canvas, renderer_owner=self,
-                tint=rgb, opacity=opacity, additive=additive):
+                tint=rgb, opacity=opacity, additive=additive, glow=glow):
             return False
         renderer._last_effective_renderer = "retail_indexed_gpu"
-        self._draw_fx_glow(painter, glow, opacity, rgb)
+        self._draw_fx_glow(painter, glow_items, opacity, rgb)
         return True
 
     def _fx_project(self, point, target, camera) -> QPointF | None:
@@ -1143,13 +1186,14 @@ class FxPreviewViewportMixin:
 
     # -- click picking of effects -------------------------------------------------------
 
-    def _fx_pick_add(self, source, points, depth: float = 0.0, *, hull: bool = True) -> None:
+    def _fx_pick_add(self, source, points, depth: float = 0.0, *, hull: bool = True,
+                     list_source: bool = False) -> None:
         """Remember the screen shape of effect ``source`` for clicks and the white outline.
 
         The unit (source -1) and shapes with no visible point are not pickable.
         """
 
-        if source is None or int(source) < 0:
+        if source is None or (int(source) < 0 and not list_source):
             return
         points = [point for point in points if point is not None]
         if not points:
@@ -1162,21 +1206,12 @@ class FxPreviewViewportMixin:
 
         if int(item.source) < 0:
             return
-        low_high = cache.get(id(pairs))
-        if low_high is None:
-            vertices = [vertex for _face, face_vertices in pairs for vertex in face_vertices]
-            if not vertices:
-                return
-            low_high = cache[id(pairs)] = (
-                tuple(min(vertex[axis] for vertex in vertices) for axis in range(3)),
-                tuple(max(vertex[axis] for vertex in vertices) for axis in range(3)))
-        low, high = low_high
-        corners = [(x, y, z) for x in (low[0], high[0])
-                   for y in (low[1], high[1]) for z in (low[2], high[2])]
-        self._fx_pick_add(
-            item.source,
-            [self._fx_project(_transform(item, corner), target, camera) for corner in corners],
-            self._fx_depth(item.position, camera))
+        for _face, vertices in pairs:
+            world = [_transform(item, vertex) for vertex in vertices]
+            self._fx_pick_add(
+                item.source,
+                [self._fx_project(vertex, target, camera) for vertex in world],
+                self._fx_depth(item.position, camera))
 
     def _fx_depth(self, position, camera) -> float:
         return float(self._camera_vertex(position, camera)[2])
@@ -1189,14 +1224,15 @@ class FxPreviewViewportMixin:
         for source, shapes in self._fx_pick_shapes.items():
             for polygon, depth in shapes:
                 rect = polygon.boundingRect()
-                if not polygon.containsPoint(point, Qt.FillRule.OddEvenFill):
+                inside = polygon.containsPoint(point, Qt.FillRule.OddEvenFill)
+                if not inside:
                     # A tiny sprite is hard to hit: it gets a small click margin.
                     center = rect.center()
                     if (max(rect.width(), rect.height()) > _PICK_TINY
                             or math.hypot(point.x() - center.x(),
                                           point.y() - center.y()) > _PICK_MARGIN):
                         continue
-                key = (max(rect.width() * rect.height(), 1.0), depth)
+                key = (not inside, max(rect.width() * rect.height(), 1.0), -depth)
                 if best is None or key < best[0]:
                     best = (key, source)
         return best[1] if best else None

@@ -379,9 +379,37 @@ class _ViewControlsMixin:
 
     @property
     def has_animation(self) -> bool:
-        return bool(self._particle_emitters) or any(
+        return (bool(self._particle_emitters) or any(
             m.anim_frames for m in self._materials) or bool(
             getattr(getattr(self, "_static_tracer", None), "animated", False))
+            or bool(self._buff_glow is not None
+                    and self._buff_glow.pulse_seconds > 0.0))
+
+    def _buff_status_visible(self) -> bool:
+        """False while the Visuals & FX preview shows the unit already dead."""
+
+        if self._snapshot_active:
+            return False
+        if getattr(self, "_fx_active", False):
+            if not getattr(self, "_fx_buff_visible", True):
+                return False
+            death = getattr(self, "_fx_unit_death_ms", None)
+            if death is not None and getattr(self, "_fx_time_ms", 0.0) >= death:
+                return False
+        return True
+
+    def _buff_glow_multiplier(self):
+        """Current Buff glow multiplier, or None when no Buff glows now."""
+
+        if not self._buff_status_visible():
+            return None
+        from studio.assets.buff_status import glow_multiplier
+        if getattr(self, "_fx_active", False):
+            return glow_multiplier(
+                self._buff_glow, getattr(self, "_fx_time_ms", 0.0),
+                bool(getattr(self, "_fx_playing", False)))
+        return glow_multiplier(
+            self._buff_glow, self._anim_clock_ms, self._anim_playing)
 
     @property
     def animation_duration_ms(self) -> float:

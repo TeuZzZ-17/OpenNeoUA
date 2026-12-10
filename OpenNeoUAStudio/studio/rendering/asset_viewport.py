@@ -14,6 +14,7 @@ from PySide6.QtGui import (
     QImage,
 )
 
+from studio.assets.buff_status import BuffGlow, BuffIcon
 from studio.assets.family import AssetFamily
 from studio.rendering.gpu import AcceleratedWidget
 from studio.ui.cursor_themes import studio_cursor
@@ -117,6 +118,9 @@ class AssetViewport(
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         self._faces: list[ViewFace] = []
+        # Status Icons and full-model glow of the Buffs of the shown Vehicle.
+        self._buff_icons: tuple[BuffIcon, ...] = ()
+        self._buff_glow: BuffGlow | None = None
         # Mounted models of the shown unit (set by Snapshot Studio only);
         # survives clear() so owner/scope reloads keep drawing them.
         self._attachments: AttachedFaces | None = None
@@ -342,6 +346,16 @@ class AssetViewport(
 
     def set_diagnostics(self, diagnostics: list[str]) -> None:
         self._diagnostics = list(diagnostics)
+        self.update()
+
+    def set_buff_status(
+            self, icons=(), glow: BuffGlow | None = None) -> None:
+        """Show a Vehicle's Buff Status Icons and its full-model glow."""
+
+        self._buff_icons = tuple(icons or ())
+        self._buff_glow = glow
+        if self._anim_playing and not self.has_animation:
+            self.play_animation(False)
         self.update()
 
     def load_family(self, family: AssetFamily,

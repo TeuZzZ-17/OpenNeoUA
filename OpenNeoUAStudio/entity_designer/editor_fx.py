@@ -242,6 +242,22 @@ class _FxPreviewMixin:
             resolve_wireframe_path(
                 value, self._active_script_path, self._active_base_path))
 
+    def _sync_buff_preview(self, top_values, block) -> None:
+        """Show the born Buff icons and glow of the loaded Vehicle."""
+
+        icons, glow = (), None
+        if block.kind.endswith("vehicle"):
+            try:
+                from map_editor import bootstrap
+                from studio.assets.buff_status import buff_status_for_vehicle
+                install = bootstrap.installation()
+                if install is not None:
+                    icons, glow = buff_status_for_vehicle(
+                        top_values, self._active_script_path, install)
+            except (OSError, TypeError, ValueError, RuntimeError):
+                icons, glow = (), None
+        self.viewport.set_buff_status(icons, glow)
+
     def _show_static_tracer(self, top_values) -> None:
         """Still tracer behind the model in every tab except the animated effects scene."""
 
@@ -257,6 +273,7 @@ class _FxPreviewMixin:
 
         from entity_designer.fire_area_units import mirrored_single_fire_point
         top_values = fx.top_level_values(text, block.start_line, block.end_line)
+        self._sync_buff_preview(top_values, block)
         self._active_entity_audio_context = (
             block.kind, block.object_id, top_values,
             (self._active_script_path, self._active_base_path))
@@ -966,11 +983,18 @@ class _FxPreviewMixin:
             if not show_unit:
                 # Decorations and the tracer belong to the normal model and hide with it.
                 particles = [sprite for sprite in particles if sprite.source >= 0]
+        buff_visible = (
+            panel.context == fx.CONTEXT_VEHICLE
+            and not panel.kamikaze
+            and (show_unit or phased))
         self.viewport.set_fx_preview(
             active=True, items=items, owner_by_vp=self._fx_owner_map,
             unit_owners={self._current_owner} if self._current_owner else set(),
             time_ms=panel.time_ms,
             show_unit=show_unit and not phased and not panel.kamikaze,
+            unit_death_ms=(panel.simulation.unit_death_ms
+                           if panel.simulation is not None else None),
+            buff_visible=buff_visible, playing=panel.is_playing(),
             weapon_context=panel.context == fx.CONTEXT_WEAPON,
             data_root=_data_root_for_path(
                 self._active_script_path, self._active_base_path),

@@ -325,6 +325,7 @@ class _ScriptFilesMixin:
         self._active_vehicle_model = ""
         self._fx_base_unit = None
         self.viewport.set_model_preview_tint(None)
+        self.viewport.set_buff_status((), None)
         self._active_model_reference = None
         self._active_visual_reference = None
         self._active_entity_audio_context = None

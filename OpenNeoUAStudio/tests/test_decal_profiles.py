@@ -79,3 +79,30 @@ def _decal_items(simulation, when):
 def app():
     from PySide6.QtWidgets import QApplication
     return QApplication.instance() or QApplication([])
+
+
+def test_cluster_children_leave_the_ground_and_keep_their_decals():
+    parent_text = (
+        "new_weapon 73\n    model = missile\n    vp_normal = 1\n"
+        "    start_speed = 500\n    ground_decal_id = 1\n"
+        "    ground_decal_size = 90~110\n"
+        "    cluster_weapon_id = 74\n    cluster_count = 2\n"
+        "    cluster_horizontal_angle = 0\n    cluster_vertical_angle = -90\nend\n")
+    child_text = (
+        "new_weapon 74\n    model = missile\n    vp_normal = 2\n"
+        "    start_speed = 500\n    ground_decal_id = 1\n"
+        "    ground_decal_size = 25~40\nend\n")
+    parent = fx.weapon_def_from_text(73, parent_text)
+    child = fx.weapon_def_from_text(74, child_text)
+    simulation = fx.PreviewSimulation(
+        parent.document, fx.CONTEXT_WEAPON, fx.WEAPON_HIT_GROUND,
+        unit=parent.unit, weapons={74: child}, decals=_profiles(),
+        shot=((-300.0, 0.0, 0.0), (0.0, 0.0, 0.0)))
+
+    impacts = [event[2] for event in simulation._events
+               if event[1] == fx.MODE_DECAL]
+    assert len(impacts) == 3, "the relay and both landed bolts leave a decal"
+    assert impacts[1] > impacts[0] and impacts[2] > impacts[0]
+    shown = _decal_items(simulation, max(impacts) + 1)
+    assert len(shown) == 3
+    assert all(item.position[1] == 0.0 for item in shown)

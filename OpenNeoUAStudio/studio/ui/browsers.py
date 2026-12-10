@@ -86,6 +86,8 @@ class EntityListMixin:
         self._current_entity = None
         self._entity_model_active = False
         self._loaded_entity_choice = None
+        if hasattr(self, "viewport"):
+            self.viewport.set_buff_status((), None)
         if hasattr(self, "_sync_animation_controls"):
             self._sync_animation_controls()
 
@@ -197,6 +199,7 @@ class EntityListMixin:
             self.entity_browser.set_visual_state(self._current_entity,
                 choice.label.split(' — ')[-1] if self._current_entity.kind == 'building' else choice.label.split(' — ')[0])
             self._refresh_dirty_resource_rows()
+            self._apply_entity_buff_status(self._current_entity)
             if hasattr(self, "_sync_animation_controls"):
                 self._sync_animation_controls()
             opened = True
@@ -212,6 +215,23 @@ class EntityListMixin:
                     self._sync_animation_controls()
             self._skip_model_switch_warning = skip_warning
             self._entity_loading = previous_loading
+
+    def _apply_entity_buff_status(self, entity):
+        """Show the born Buff icons and glow of a Vehicle in the 3D preview."""
+
+        icons, glow = (), None
+        if entity is not None and entity.kind == "vehicle":
+            install = bootstrap.installation()
+            if install is not None:
+                try:
+                    from studio.assets.buff_status import (
+                        buff_status_for_vehicle)
+                    icons, glow = buff_status_for_vehicle(
+                        entity.values, entity.source, install)
+                except (OSError, TypeError, ValueError, RuntimeError):
+                    icons, glow = (), None
+        if hasattr(self, "viewport"):
+            self.viewport.set_buff_status(icons, glow)
 
     def _active_entity_sound_target(self):
         if not getattr(self, "_entity_model_active", False):

@@ -982,7 +982,8 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
                 if self._show_axes:
                     self._draw_axes(painter, target, camera)
                 self._draw_fx_layer(painter, target, camera,
-                                    tint[3] / 255.0, tint[:3])
+                                    tint[3] / 255.0, tint[:3],
+                                    glow=self._buff_glow_multiplier())
                 self._paint_static_tracer(painter)
             else:
                 super()._paint_viewport(painter)
@@ -1397,7 +1398,6 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
                 event.accept()
                 return
             if self._fx_active:
-                # Visuals & FX: a double click away from every effect deselects them all.
                 if self.fx_pick_at(event.position()) is None:
                     self.fxDeselectRequested.emit()
                 event.accept()
