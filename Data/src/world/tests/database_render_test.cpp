@@ -313,6 +313,28 @@ int main(int argc,char **argv)
             for(const auto &r:user.db_session->statRows)if(r.stat==Workshop::Stat::Count&&r.blue)left=&r;
             check(left&&left->label=="Upgrades Left"&&left->total==Workshop::MaxUpgrades&&
                   left->base==world->GetVehicleLevels(1).Left()&&!left->upgradable,"Upgrades Left is a blue, non-upgradable row");
+            if(left)check(left->value==std::to_string(left->base)+"/"+std::to_string(Workshop::MaxUpgrades),
+                          "Upgrades Left reads the remaining upgrades out of ten");
+            // Deployable Units right above the total Score, with the current deploy count only.
+            const WorkshopStatRow *deploy=nullptr,*score=nullptr;
+            int deployAt=-1,scoreAt=-1;
+            for(size_t i=0;i<user.db_session->statRows.size();++i)
+            {
+                const auto &r=user.db_session->statRows[i];
+                if(r.stat==Workshop::Stat::Deploy){deploy=&r;deployAt=(int)i;}
+                if(r.label=="Score"){score=&r;scoreAt=(int)i;}
+            }
+            check(deploy&&deploy->label=="Deployable Units"&&score,
+                  "the card shows Deployable Units and the total Score");
+            check(deployAt>=0&&scoreAt==deployAt+1,"Deployable Units sits right above Score");
+            if(deploy)
+            {
+                const auto &vp=user.db_session->definitions->GetVhclProtos()[1];
+                const int limit=Workshop::DeployLimit(vp.max_active_at_once,
+                    world->GetVehicleLevels(1).Get(Workshop::Stat::Deploy));
+                check(deploy->value==std::to_string(limit),
+                      "Deployable Units reads only the number of units deployable now");
+            }
             for(const auto &r:user.db_session->statRows)check(r.label!="Max Deployable Units","deploy row is named Deployable Units");
         }
         if(plus>=0)
@@ -335,7 +357,9 @@ int main(int argc,char **argv)
             {
                 const WorkshopStatRow *left=nullptr;
                 for(const auto &r:user.db_session->statRows)if(r.stat==Workshop::Stat::Count&&r.blue)left=&r;
-                check(left&&left->base==world->GetVehicleLevels(1).Left(),"Upgrades Left follows the purchase");
+                check(left&&left->base==world->GetVehicleLevels(1).Left()&&
+                      left->value==std::to_string(left->base)+"/"+std::to_string(Workshop::MaxUpgrades),
+                      "Upgrades Left follows the purchase");
             }
             check(world->GetVehicleLevels(1).Get(Workshop::Stat::Defense)==1&&world->GetPlasmaCurrencyBank()==(uint64_t)(100000-cost),"+ buys the next Defense level");
             check(user.db_session->flashStatRow==plus,"clicking + triggers a momentary glow flash on that row");
@@ -373,10 +397,12 @@ int main(int argc,char **argv)
             if(deployIdx>=0)
             {
                 for(int step=1;step<=9;++step)click(DatabaseLayout::PlusButton+deployIdx);
+                const auto &deployRow=user.db_session->statRows[deployIdx];
                 check(world->GetVehicleLevels(1).Get(Workshop::Stat::Deploy)==9&&
-                      user.db_session->statRows[deployIdx].maxed&&
-                      user.db_session->statRows[deployIdx].value=="\xE2\x88\x9E",
-                      "Deployable Units upgrades smoothly past 75/85 to level 9 (unlimited)");
+                      deployRow.maxed&&deployRow.value=="\xE2\x88\x9E"&&
+                      deployRow.total==10&&deployRow.base+deployRow.glow>=10,
+                      "Deployable Units ends at ∞ with a full 10-block bar");
+                draw("workshop-deploy-max");
             }
             // Reset unit 1 to Defense=1 for the screenshot and remaining checks.
             world->_workshopVehicleLevels[1]=Workshop::VehicleLevels();

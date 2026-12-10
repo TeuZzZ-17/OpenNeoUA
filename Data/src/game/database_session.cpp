@@ -289,7 +289,8 @@ DatabaseLayout DatabaseLayout::For(const NC_STACK_ypaworld &world, bool workshop
     if(workshop)
     {
         // Workshop: full-width preview, then one line per stat (label, blocks, value, +, cost).
-        r.previewWidth=r.width;r.previewHeight=std::max(5*r.detailLine,h*22/100);
+        // Leaves room below the facts for the full VS grid on small screens.
+        r.previewWidth=r.width;r.previewHeight=std::max(5*r.detailLine,h*18/100);
         r.statsLeft=r.right;r.statsWidth=r.width;
         r.statsTop=r.textTop=r.previewTop+r.previewHeight+4;
     }

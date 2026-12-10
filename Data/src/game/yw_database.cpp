@@ -195,21 +195,30 @@ void arrowHead(SDL_Surface *s,int x,int y,int size,Uint32 color)
 int blocks(SDL_Surface *s,int x,int y,int width,int line,int count,int total=10,int glow=0,int pulse=0,bool blue=false,bool nullLine=false)
 {
     total=std::max(1,total);
-    const int gap=std::max(2,line/7),size=std::max(2,std::min(line/2,(width-(total-1)*gap)/total));
+    const int gap=std::max(2,line/5),size=std::max(2,std::min(line/2,(width-(total-1)*gap)/total));
     const int barEnd=x+total*(size+gap)-gap;
     if(nullLine&&!blue&&count<=0&&glow<=0)
     {
         fill(s,x,y+std::max(1,size/2)-1,barEnd-x,2,SDL_MapSurfaceRGB(s,76,145,156));
         return barEnd;
     }
+    const Uint32 rimLit=SDL_MapSurfaceRGB(s,52,96,108),rimOff=SDL_MapSurfaceRGB(s,22,42,50);
+    const Uint32 fillLit=SDL_MapSurfaceRGB(s,118,193,198),fillOff=SDL_MapSurfaceRGB(s,5,12,16);
+    const Uint32 fillBlue=SDL_MapSurfaceRGB(s,44,86,240),rimBlue=SDL_MapSurfaceRGB(s,20,42,140);
+    const Uint32 fillGain=SDL_MapSurfaceRGB(s,120+pulse*100/255,225+pulse*30/255,255);
+    // A rim eats most of a tiny block and makes a lit one look empty: fill those solid.
+    const bool solid=size<5;
     for(int i=0;i<total;++i)
     {
-        const bool gained=i>=count&&i<count+glow;
-        fill(s,x+i*(size+gap),y,size,size,gained?SDL_MapSurfaceRGB(s,120+pulse*100/255,225+pulse*30/255,255):
-             (blue&&i<count)?SDL_MapSurfaceRGB(s,18,36,150):SDL_MapSurfaceRGB(s,48,91,103));
-        fill(s,x+i*(size+gap)+1,y+1,size-2,size-2,
-             i<count?(blue?SDL_MapSurfaceRGB(s,44,86,240):SDL_MapSurfaceRGB(s,118,193,198)):
-             gained?SDL_MapSurfaceRGB(s,215+pulse*40/255,252,255):SDL_MapSurfaceRGB(s,5,12,16));
+        const bool gained=i>=count&&i<count+glow,lit=i<count;
+        if(solid)
+            fill(s,x+i*(size+gap),y,size,size,lit?(blue?fillBlue:fillLit):gained?fillGain:rimOff);
+        else
+        {
+            fill(s,x+i*(size+gap),y,size,size,lit?(blue?rimBlue:rimLit):gained?fillGain:rimOff);
+            fill(s,x+i*(size+gap)+1,y+1,size-2,size-2,
+                 lit?(blue?fillBlue:fillLit):gained?SDL_MapSurfaceRGB(s,215+pulse*40/255,252,255):fillOff);
+        }
     }
     return barEnd;
 }
@@ -225,14 +234,14 @@ StatColumns statColumns(DatabaseSession &session,const DatabaseLayout &l)
     c.label=l.right+4;c.labelW=labelText+2*gap;c.valueW=smallWidth(session,"10/10")+gap;c.costW=l.width*16/100;
     c.plusW=std::max(l.line+4,l.width*6/100);
     // The bar column is only as wide as the ten blocks really are, so + and costs follow right after them.
-    const int natural=10*(l.line/2+std::max(2,l.line/7));
+    const int natural=10*(l.line/2+std::max(2,l.line/5));
     c.value=c.label+c.labelW;c.bar=c.value+c.valueW+gap;
     c.barW=std::max(10,std::min(natural,l.width-8-c.labelW-c.valueW-c.plusW-c.costW-4*gap));
     c.plus=c.bar+c.barW+2*gap;c.cost=c.plus+c.plusW+gap;
     return c;
 }
-// Workshop lines of the selected element: the card's bars and Score with the
-// glowing blocks, then the upgradable limit. The + is
+// Workshop lines of the selected element: the card's bars, the deployable limit,
+// the total Score with the glowing blocks, then the upgradable limit. The + is
 // offered only on owned elements in the Workshop, for stats with an in-game effect.
 void workshopStats(DatabaseSession &s,const NC_STACK_ypaworld &w,int mode,int category,int id,bool owned)
 {
@@ -292,16 +301,19 @@ void workshopStats(DatabaseSession &s,const NC_STACK_ypaworld &w,int mode,int ca
             break;
         }
     }
-    add(Stat::Count,"Score",s.card.score,s.card.scoreUpgraded,10,"",false);
     if(vehicle&&!gun&&v->max_active_at_once>0)
     {
+        // The number is the current limit; level 9 removes it, so the value reads ∞.
         const int l=level(Stat::Deploy),limit=Workshop::DeployLimit(v->max_active_at_once,l);
-        add(Stat::Deploy,"Deployable Units",1,l,10,limit==0?"\xE2\x88\x9E":std::to_string(limit),true);
+        add(Stat::Deploy,"Deployable Units",1,l,10,
+            limit==0?"\xE2\x88\x9E":std::to_string(limit),true);
     }
+    add(Stat::Count,"Score",s.card.score,s.card.scoreUpgraded,10,"",false);
     if(vehicle&&owned)
     {
         // Starts full and empties with every upgrade bought; drawn in deep blue.
-        add(Stat::Count,"Upgrades Left",left,0,Workshop::MaxUpgrades,std::to_string(left),false);
+        add(Stat::Count,"Upgrades Left",left,0,Workshop::MaxUpgrades,
+            std::to_string(left)+"/"+std::to_string(Workshop::MaxUpgrades),false);
         s.statRows.back().blue=true;
     }
     if(!vehicle&&b->max_placements>0)
@@ -769,7 +781,7 @@ void UserData::RenderDatabaseEntryMedia()
             const auto &row=db_session->statRows[i];
             const int top=l.statsTop+(int)i*l.line,mid=top+(l.line-l.detailLine)/2;
             smallCaption(*db_session,row.label,c.label,mid,c.labelW-4,true);
-            // Just before the blocks: the limit or count for Deployable Units, Max Placements and Upgrades Left,
+            // Value column: the count for Deployable Units, Max Placements and Upgrades Left,
             // otherwise the lit blocks out of the total (gained ones included), e.g. 6/10.
             const bool counted=row.stat==Workshop::Stat::Deploy||row.stat==Workshop::Stat::Placements||row.blue;
             // A stat drawn as a flat line (value 0, no blocks) reads 0/0.
@@ -828,17 +840,33 @@ void UserData::RenderDatabaseEntryMedia()
     }
     if(!card.versus.empty())
     {
-        const int vsColumns=4,vsStep=l.detailLine+10,width=(l.width-8)/vsColumns;
+        const int count=(int)card.versus.size();
         y+=l.detailLine/2;
+        const int available=l.bottom-y;
+        // Widen the grid only when needed to keep every authored class, and only
+        // while a class label still reads; then compress the row step and finally
+        // the bar, so a small screen never drops a matchup.
+        int vsColumns=4;
+        while(vsColumns<count&&
+              (count+vsColumns-1)/vsColumns*(l.detailLine+10)>available&&
+              (l.width-8)/(vsColumns+1)>=l.detailLine*7)
+            ++vsColumns;
+        const int vsRows=(count+vsColumns-1)/vsColumns,width=(l.width-8)/vsColumns;
+        int vsStep=l.detailLine+10,barH=std::max(4,l.detailLine/2+1);
+        if(vsRows*vsStep>available)
+        {
+            vsStep=std::max(l.detailLine+1,available/vsRows);
+            barH=std::max(1,std::min(barH,vsStep-l.detailLine-1));
+        }
         for(size_t i=0;i<card.versus.size();++i)
         {
-            const int x=l.right+4+(i%vsColumns)*width,top=y+(i/vsColumns)*vsStep;
-            if(top+vsStep>l.bottom)break;
+            const int x=l.right+4+(int)(i%vsColumns)*width,top=y+(int)(i/vsColumns)*vsStep;
+            if(top+l.detailLine>l.bottom)break;
             const std::string label="VS "+(card.versus[i].first=="robo"?std::string("Host Station"):card.versus[i].first);
             smallCaption(*db_session,label,x,top,width-6,true);
-            blocks(surface,x,top+l.detailLine,width-10,10,card.versus[i].second);
+            blocks(surface,x,top+l.detailLine,width-10,barH,card.versus[i].second);
         }
-        y+=((int)card.versus.size()+vsColumns-1)/vsColumns*vsStep;
+        y+=vsRows*vsStep;
     }
     if(!card.description.empty()&&y+3*l.detailLine<=l.bottom)
     {
