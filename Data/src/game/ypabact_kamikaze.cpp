@@ -365,10 +365,15 @@ NC_STACK_ypabact *ypabact_FindKamikazeContactTarget(const TKamikazeMount &mount,
     NC_STACK_ypaworld *world = carrier->getBACT_pWorld();
     NC_STACK_ypabact *firstTarget = nullptr;
     double first = 1.0;
+    const auto *orderedEnemy = (carrier->_oflags & BACT_OFLAG_USERINPT) ?
+        nullptr : ypabact_GetOrderedEnemy(carrier);
     const auto consider = [&](NC_STACK_ypabact *target)
     {
+        if ( orderedEnemy && target != orderedEnemy )
+            return;
         double entry;
         if ( ypabact_IsKamikazeContact(mount, target, from, &entry) &&
+             ypabact_GetDebuffTargetLoad(carrier, target, mount.weapon, false) >= 0 &&
              (!firstTarget || entry < first) )
         {
             first = entry;

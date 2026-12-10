@@ -206,6 +206,9 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
 
     World::TWeapProto &cooldownProto = _world->GetWeaponsProtos().at(cooldownWeapon);
 
+    if ( weaponTarget && ypabact_GetDebuffTargetLoad(this, weaponTarget, &cooldownProto, false) < 0 )
+        return 0;
+
     // AI: projectiles with a scope fire at the nearest allowed pitch (clamped below).
     if ( !getBACT_inputting() &&
          !IsAIWeaponElevationAllowed(scopeAim, &cooldownProto,
@@ -383,12 +386,14 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
 
     bool guidedBomb = ypabact_IsGuidedBombWeapon(wproto);
     bool missileTargeting = ypabact_UsesMissileTargeting(wproto);
-    int maxTargets = ypabact_GetMultiTargetLimit(this, wproto, v13);
+    const bool orderedAttack = weaponTarget && !getBACT_inputting() &&
+                               ypabact_GetOrderedEnemy(this) == weaponTarget;
+    int maxTargets = orderedAttack ? 1 : ypabact_GetMultiTargetLimit(this, wproto, v13);
     bool missileMultiTarget = maxTargets > 1 && missileTargeting;
     bool bombMultiTarget = maxTargets > 1 && guidedBomb;
     std::vector<NC_STACK_ypabact *> weaponTargets;
 
-    if ( !(arg->flags & BACT_ARG79_FLAG_NO_AUTO_TARGETS) )
+    if ( !orderedAttack && !(arg->flags & BACT_ARG79_FLAG_NO_AUTO_TARGETS) )
     {
         if ( missileMultiTarget )
             weaponTargets = ypabact_CollectMissileMultiTargets(this, arg, wproto, maxTargets);
@@ -727,6 +732,17 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
                 if ( missileArg.tgType == BACT_TGT_TYPE_CELL )
                     wobj->_primTpos.y = missileArg.tgt_pos.y;
             }
+        }
+
+        else if ( !_world->_isNetGame && missileArg.tgType == BACT_TGT_TYPE_UNIT &&
+                  (wproto.debuff.valid || wproto.delay_time_debuff.valid || wproto.blast_debuff.valid) )
+        {
+            // Reserve the intended target without giving a ballistic shot a guidance target.
+            setTarget_msg reservation;
+            reservation.tgt = missileArg.target;
+            reservation.tgt_type = BACT_TGT_TYPE_UNIT;
+            reservation.priority = 1;
+            wobj->SetTarget(&reservation);
         }
 
         uamessage_newWeapon wpnMsg;

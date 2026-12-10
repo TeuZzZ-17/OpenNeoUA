@@ -746,7 +746,7 @@ public:
     void HandleUnitCollisionContact(NC_STACK_ypabact *other, int frameTime);
     virtual void Recoil(bact_arg88 *arg);
     virtual void ypabact_func89(IDVPair *arg);
-    virtual NC_STACK_ypabact *GetSectorTarget(Common::Point CellId) const;
+    virtual NC_STACK_ypabact *GetSectorTarget(Common::Point CellId, bool requireFresh = false) const;
     virtual void GetBestSectorPart(vec3d *arg);
     virtual void GetForcesRatio(bact_arg92 *arg);
     virtual void ypabact_func93(IDVPair *arg);
@@ -893,7 +893,8 @@ public:
     virtual void setBACT_extraViewer(bool);
     virtual void setBACT_alwaysRender(bool);
 
-    NC_STACK_ypabact * GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, int *spreadLoad = nullptr) const;
+    NC_STACK_ypabact * GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, std::pair<int, int> *spreadLoad, bool requireFresh, bool spreadAttacks) const;
+    NC_STACK_ypabact *FindDebuffRetarget(NC_STACK_ypabact *current);
 
     virtual NC_STACK_ypaworld *getBACT_pWorld()
     { return _world; }
@@ -1421,6 +1422,7 @@ public:
     int _mgun_energy_cost_time;
     int _salve_counter;
     int _kill_after_shot;
+    uint32_t _debuffRetargetGid = 0;
     // Transient player-input latch used only after a suicide handoff. It prevents
     // the same still-held FIRE press from cascading through newly controlled
     // squad members during the current/subsequent update frames.

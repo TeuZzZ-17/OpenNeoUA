@@ -19,6 +19,7 @@
 // detonation. Local games only, like radial_shot: no orbiter is spawned
 // in a network game, so nothing can desync.
 #include "game/ypamissile_internal.h"
+#include "game/ypabact_internal.h"
 
 namespace
 {
@@ -464,6 +465,9 @@ bool NC_STACK_ypamissile::LaunchOrbiter(NC_STACK_ypabact *target)
         return false;
 
     const World::TWeapProto &proto = _world->GetWeaponsProtos().at(_vehicleID);
+    if ( ypabact_GetDebuffTargetLoad(carrier, target, &proto, false) < 0 )
+        return false;
+
     _orbiterState = ORBITER_FLIGHT;
     _orbiterTargetGid = target->_gid;
     _orbiterStrikeCount = ypamissile_RollInt(proto.orbiter.strike_count_min, proto.orbiter.strike_count_max);

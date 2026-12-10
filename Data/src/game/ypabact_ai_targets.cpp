@@ -4,6 +4,7 @@
 #include <queue>
 #include "game/ypabact_internal.h"
 #include "game/ypabact_ai_parts.h"
+#include "game/ypacar.h"
 
 float ypabact_GetAiMaxAltitudeAboveGround()
 {
@@ -252,158 +253,182 @@ bool NC_STACK_ypabact::IsAnyKidWithoutSecondUnitTarget() const
     return false;
 }
 
-// Highest ai_spread_target_chance (percent) among the unit's own weapons, 0 = off.
-static float ypabact_GetSpreadTargetPercent(NC_STACK_ypabact *unit)
+
+static bool ypabact_TargetsEnemy(const TBactAttacker &entry, const NC_STACK_ypabact *enemy)
 {
-    const std::vector<World::TWeapProto> &weapons = unit->getBACT_pWorld()->GetWeaponsProtos();
-    const int weaponIds[4] = { unit->_weapon, unit->_extra_weapons[0], unit->_extra_weapons[1], unit->_extra_weapons[2] };
-    float percent = 0.0f;
+    const NC_STACK_ypabact *attacker = entry.attacker;
+    if ( attacker->_secndTtype != BACT_TGT_TYPE_NONE )
+        return entry.type == 1 && attacker->_secndTtype == BACT_TGT_TYPE_UNIT &&
+               attacker->_secndT.pbact == enemy;
 
-    for ( int id : weaponIds )
-    {
-        if ( id > 0 && (size_t)id < weapons.size() )
-            percent = std::max(percent, weapons[id].ai_spread_target_chance);
-    }
-
-    return percent;
+    return entry.type == 0 && attacker->_primTtype == BACT_TGT_TYPE_UNIT &&
+           attacker->_primT.pbact == enemy;
 }
 
-// True if both units carry at least one same Weapon (main or extra).
-static bool ypabact_SharesWeapon(const NC_STACK_ypabact *a, const NC_STACK_ypabact *b)
+static bool ypabact_IsSuicideAttacker(const NC_STACK_ypabact *unit)
 {
-    const int idsA[4] = { a->_weapon, a->_extra_weapons[0], a->_extra_weapons[1], a->_extra_weapons[2] };
-    const int idsB[4] = { b->_weapon, b->_extra_weapons[0], b->_extra_weapons[1], b->_extra_weapons[2] };
-
-    for ( int idA : idsA )
-    {
-        if ( idA <= 0 )
-            continue;
-
-        for ( int idB : idsB )
-        {
-            if ( idA == idB )
-                return true;
-        }
-    }
-
-    return false;
-}
-
-// True if the unit carries a Weapon with delay_time_debuff_id (spore/parasite).
-// max_stacks defaults to 1 when stack_max == 0.
-bool ypabact_GetDelayDebuffRule(const NC_STACK_ypabact *unit,
-                                int32_t *outProfileId,
-                                int *outMaxStacks,
-                                bool *outAllowHostStation)
-{
-    if ( !unit )
-        return false;
-
-    NC_STACK_ypaworld *world = const_cast<NC_STACK_ypabact *>(unit)->getBACT_pWorld();
-    if ( !world )
-        return false;
-
-    const std::vector<World::TWeapProto> &weapons = world->GetWeaponsProtos();
-    const int weaponIds[4] = {
-        unit->_weapon,
-        unit->_extra_weapons[0],
-        unit->_extra_weapons[1],
-        unit->_extra_weapons[2]
-    };
-
-    for ( int id : weaponIds )
-    {
-        if ( id <= 0 || (size_t)id >= weapons.size() )
-            continue;
-
-        const World::TWeaponDebuffConfig &cfg = weapons[id].delay_time_debuff;
-        if ( !cfg.valid )
-            continue;
-
-        if ( outProfileId )
-            *outProfileId = cfg.profile_id;
-        if ( outMaxStacks )
-            *outMaxStacks = std::max(1, cfg.stack_max);
-        if ( outAllowHostStation )
-            *outAllowHostStation = cfg.allow_on_host_station;
+    if ( unit->_kill_after_shot )
         return true;
-    }
-
-    return false;
+    auto *actor = const_cast<NC_STACK_ypabact *>(unit);
+    auto *car = dynamic_cast<NC_STACK_ypacar *>(actor);
+    return (car && car->getCAR_kamikaze()) || ypabact_IsKamikazeArmed(actor);
 }
 
-// Total load of a delay_time_debuff profile on an enemy: active stacks on the
-// target + allied units already targeting it + own unattached in-flight spores.
-int ypabact_CountDelayDebuffLoad(const NC_STACK_ypabact *unit,
-                                 const NC_STACK_ypabact *enemy,
-                                 int32_t profileId)
+static const World::TWeapProto *ypabact_GetTargetWeapon(const NC_STACK_ypabact *unit,
+                                                       const NC_STACK_ypabact *target)
 {
-    if ( !unit || !enemy )
-        return 0;
+    auto *actor = const_cast<NC_STACK_ypabact *>(unit);
+    TKamikazeMount mount;
+    if ( ypabact_ResolveKamikazeMount(actor, &mount) && mount.carrier == actor )
+        return mount.weapon;
 
+    auto *enemy = const_cast<NC_STACK_ypabact *>(target);
+    // Looking at a candidate must not roll the random firing slot.
+    const int id = (unit->_oflags & BACT_OFLAG_USERINPT) ||
+                   unit->_weapon_ai_switch_mode == World::TVhclProto::WEAPON_AI_SWITCH_MODE_RANDOM
+        ? actor->GetCurrentWeaponId()
+        : ypabact_SelectPrimaryWeaponSlot(actor, unit->_weapon, -1, enemy, nullptr);
+    return actor->getBACT_pWorld()->FindWeaponProto(id);
+}
+
+static bool ypabact_HasDebuffProfile(const World::TWeapProto *weapon, int32_t profile)
+{
+    return weapon &&
+           ((weapon->debuff.valid && weapon->debuff.profile_id == profile) ||
+            (weapon->delay_time_debuff.valid && weapon->delay_time_debuff.profile_id == profile) ||
+            (weapon->blast_debuff.valid && weapon->blast_debuff.profile_id == profile));
+}
+
+static int ypabact_DebuffLoad(const NC_STACK_ypabact *unit, const NC_STACK_ypabact *enemy,
+                             int32_t profile, bool includeAssignments, int *activeStacks)
+{
     int load = 0;
     for ( const TActiveDebuffState &active : enemy->_debuff_list )
     {
-        if ( active.profile_id == profileId && active.expire_time > unit->_clock )
+        if ( active.profile_id == profile && active.expire_time > unit->_clock )
             load += std::max(1, active.stack_count);
     }
+    *activeStacks = load;
 
-    for ( const TBactAttacker &ainf : enemy->_attackersList )
+    bool aheadInQueue = true;
+    for ( const TBactAttacker &entry : enemy->_attackersList )
     {
-        const NC_STACK_ypabact *ally = ainf.attacker;
-        if ( ainf.type != 1 || !ally || ally == unit || ally->_owner != unit->_owner )
+        const NC_STACK_ypabact *ally = entry.attacker;
+        if ( !ally || ally->_status == BACT_STATUS_DEAD ||
+             (ally->_status_flg & (BACT_STFLAG_DEATH1 | BACT_STFLAG_DEATH2)) ||
+             !ypabact_TargetsEnemy(entry, enemy) )
             continue;
-
-        const bool targetingEnemy =
-            (ally->_secndTtype == BACT_TGT_TYPE_UNIT && ally->_secndT.pbact == enemy) ||
-            (ally->_primTtype == BACT_TGT_TYPE_UNIT && ally->_primT.pbact == enemy);
-        if ( !targetingEnemy )
+        if ( ally == unit )
+        {
+            aheadInQueue = false;
             continue;
-
-        int32_t allyProfile = -1;
-        int allyMax = 0;
-        if ( ypabact_GetDelayDebuffRule(ally, &allyProfile, &allyMax) && allyProfile == profileId )
-            load++;
+        }
+        if ( ally->_bact_type == BACT_TYPES_MISSLE )
+        {
+            const auto *missile = static_cast<const NC_STACK_ypamissile *>(ally);
+            if ( !missile->IsCountingDelay() &&
+                 ypabact_HasDebuffProfile(missile->GetWeaponProto(), profile) )
+                ++load;
+        }
+        else if ( includeAssignments && aheadInQueue && entry.type == 1 &&
+                  ally->_owner == unit->_owner &&
+                  ypabact_HasDebuffProfile(ypabact_GetTargetWeapon(ally, enemy), profile) )
+            ++load;
     }
 
-    for ( NC_STACK_ypamissile *misl : unit->_missiles_list )
+    return load;
+}
+
+const NC_STACK_ypabact *ypabact_GetOrderedEnemy(const NC_STACK_ypabact *unit)
+{
+    if ( unit->_primTtype != BACT_TGT_TYPE_UNIT )
+        return nullptr;
+    const auto *enemy = unit->_primT.pbact;
+    if ( !enemy || enemy->_owner == unit->_owner || enemy->_owner == World::OWNER_0 ||
+         enemy->_status == BACT_STATUS_DEAD ||
+         (enemy->_status_flg & (BACT_STFLAG_DEATH1 | BACT_STFLAG_DEATH2)) )
+        return nullptr;
+    return enemy;
+}
+
+int ypabact_GetDebuffTargetLoad(const NC_STACK_ypabact *unit, const NC_STACK_ypabact *enemy,
+                               const World::TWeapProto *weapon, bool includeAssignments,
+                               int *activeStacks)
+{
+    auto *world = const_cast<NC_STACK_ypabact *>(unit)->getBACT_pWorld();
+    if ( world->_isNetGame || (unit->_oflags & BACT_OFLAG_USERINPT) ||
+         ypabact_GetOrderedEnemy(unit) == enemy )
+        return 0;
+
+    if ( !weapon )
+        weapon = ypabact_GetTargetWeapon(unit, enemy);
+    if ( !weapon )
+        return 0;
+
+    int bestLoad = -1;
+    bool hasDebuff = false;
+    for ( const auto *cfg : { &weapon->debuff, &weapon->delay_time_debuff, &weapon->blast_debuff } )
     {
-        if ( !misl || misl->IsCountingDelay() ||
-             misl->_status == BACT_STATUS_DEAD )
+        if ( !cfg->valid || cfg->duration <= 0 )
             continue;
 
-        if ( misl->_primTtype == BACT_TGT_TYPE_UNIT && misl->_primT.pbact == enemy )
+        hasDebuff = true;
+        if ( enemy->_bact_type == BACT_TYPES_ROBO && !cfg->allow_on_host_station )
+            continue;
+
+        int stacks = 0;
+        const int load = ypabact_DebuffLoad(unit, enemy, cfg->profile_id, includeAssignments, &stacks);
+        if ( load < std::max(1, cfg->stack_max) && (bestLoad < 0 || load < bestLoad) )
         {
-            const World::TWeapProto *wproto = misl->GetWeaponProto();
-            if ( wproto && wproto->delay_time_debuff.valid &&
-                 wproto->delay_time_debuff.profile_id == profileId )
-                load++;
+            bestLoad = load;
+            if ( activeStacks )
+                *activeStacks = stacks;
         }
     }
 
-    return load;
+    return hasDebuff ? bestLoad : 0;
 }
 
-// ai_spread_target_chance load of an enemy: allies with a same Weapon that already picked it as
-// their own target.
-static int ypabact_GetSpreadLoad(const NC_STACK_ypabact *unit, const NC_STACK_ypabact *enemy)
+NC_STACK_ypabact *NC_STACK_ypabact::FindDebuffRetarget(NC_STACK_ypabact *current)
+{
+    if ( _world->_isNetGame || _debuffRetargetGid == current->_gid )
+        return nullptr;
+
+    const auto *weapon = ypabact_GetTargetWeapon(this, current);
+    int activeStacks = 0;
+    if ( !weapon || weapon->ai_debuff_retarget_chance <= 0.0f ||
+         ypabact_GetDebuffTargetLoad(this, current, weapon, true, &activeStacks) < 0 ||
+         activeStacks == 0 )
+        return nullptr;
+
+    auto *fresh = GetSectorTarget(_cellId, true);
+    if ( !fresh || fresh == current || !SupportAllowsEnemyTarget(fresh) ||
+         ypabact_GetDebuffTargetLoad(this, fresh, weapon) != 0 )
+        return nullptr;
+
+    _debuffRetargetGid = current->_gid;
+    const float chance = weapon->ai_debuff_retarget_chance;
+    if ( chance >= 100.0f || World::RandomIntRangeInclusive(0, 9999) < (int)(chance * 100.0f) )
+        return fresh;
+    return nullptr;
+}
+
+static int ypabact_GetAttackLoad(const NC_STACK_ypabact *unit, const NC_STACK_ypabact *enemy)
 {
     int load = 0;
-
-    for ( const TBactAttacker &ainf : enemy->_attackersList )
+    for ( const TBactAttacker &entry : enemy->_attackersList )
     {
-        const NC_STACK_ypabact *ally = ainf.attacker;
-
-        if ( ainf.type == 1 && ally != unit && ally->_owner == unit->_owner &&
-             ally->_secndTtype == BACT_TGT_TYPE_UNIT && ally->_secndT.pbact == enemy &&
-             ypabact_SharesWeapon(unit, ally) )
-            load++;
+        const NC_STACK_ypabact *ally = entry.attacker;
+        if ( ally && ally != unit && ally->_owner == unit->_owner &&
+             ally->_status != BACT_STATUS_DEAD &&
+             !(ally->_status_flg & (BACT_STFLAG_DEATH1 | BACT_STFLAG_DEATH2)) &&
+             ypabact_TargetsEnemy(entry, enemy) )
+            ++load;
     }
-
     return load;
 }
 
-NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, int *spreadLoad) const
+NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, std::pair<int, int> *spreadLoad, bool requireFresh, bool spreadAttacks) const
 {
     NC_STACK_ypabact *lastSelectedUnit = nullptr;
     const TAiTargetRangeConfig &aiTargetRange = ypabact_GetAiTargetRangeConfig();
@@ -420,13 +445,6 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &c
     {
         isDirectFireGun = true;
     }
-
-    int32_t delayDebuffProfile = -1;
-    int delayDebuffMaxStacks = 0;
-    bool delayDebuffAllowRobo = false;
-    const bool useDelayDebuffRule =
-        !_world->_isNetGame &&
-        ypabact_GetDelayDebuffRule(this, &delayDebuffProfile, &delayDebuffMaxStacks, &delayDebuffAllowRobo);
 
     for( NC_STACK_ypabact* cel_unit : cell.unitsList )
     {
@@ -449,15 +467,9 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &c
         if ( cel_unit->_owner == _owner || cel_unit->_owner == World::OWNER_0 )
             continue;
 
-        int delayLoad = 0;
-        if ( useDelayDebuffRule )
-        {
-            if ( cel_unit->_bact_type == BACT_TYPES_ROBO && !delayDebuffAllowRobo )
-                continue;
-            delayLoad = ypabact_CountDelayDebuffLoad(this, cel_unit, delayDebuffProfile);
-            if ( delayLoad >= delayDebuffMaxStacks )
-                continue;
-        }
+        const int debuffLoad = ypabact_GetDebuffTargetLoad(this, cel_unit);
+        if ( debuffLoad < 0 || (requireFresh && debuffLoad != 0) )
+            continue;
 
         int jobLevel;
 
@@ -509,10 +521,8 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &c
 
         // Only compare distance against the previous candidate of the same priority
         // so closer low-priority units never mask higher-priority targets in range.
-        // OpenNeoUA ai_spread_target_chance: among equal priorities the least loaded enemy wins
-        // first, distance only breaks ties.
-        const int load = useDelayDebuffRule ? delayLoad
-                                          : (spreadLoad ? ypabact_GetSpreadLoad(this, cel_unit) : 0);
+        const auto load = std::make_pair(debuffLoad, spreadAttacks ?
+                                ypabact_GetAttackLoad(this, cel_unit) : 0);
         if ( jobLevel == *job )
         {
             if ( spreadLoad && load > *spreadLoad )
@@ -553,7 +563,7 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &c
 
             // if primary/secondary squad target distance is more than 3 sector length
             // do additional check
-            if ( (ownTargetPos.XZ() - _position.XZ()).length() > World::CVUnitFarSecDist )
+            if ( !spreadAttacks && (ownTargetPos.XZ() - _position.XZ()).length() > World::CVUnitFarSecDist )
             {
                 int countOwnAttackers = 0;
 
@@ -597,25 +607,20 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &c
     return lastSelectedUnit;
 }
 
-NC_STACK_ypabact * NC_STACK_ypabact::GetSectorTarget(Common::Point CellId) const
+NC_STACK_ypabact * NC_STACK_ypabact::GetSectorTarget(Common::Point CellId, bool requireFresh) const
 {
+    if ( ypabact_GetOrderedEnemy(this) )
+        return nullptr;
+
     NC_STACK_ypabact *enemy = nullptr;
 
     if ( _world->IsSector(CellId) )
     {
         const TAiTargetRangeConfig &aiTargetRange = ypabact_GetAiTargetRangeConfig();
-        int32_t delayDebuffProfile = -1;
-        int delayDebuffMaxStacks = 0;
-        const bool useDelayDebuffRule =
-            !_world->_isNetGame &&
-            ypabact_GetDelayDebuffRule(this, &delayDebuffProfile, &delayDebuffMaxStacks);
-        // One roll per search so a swarm mixes focus fire and spreading.
-        const float spreadPercent = ypabact_GetSpreadTargetPercent(const_cast<NC_STACK_ypabact *>(this));
-        // Not in multiplayer: the dice roll and the per-peer target state could desync AI choices.
-        const bool spread = useDelayDebuffRule ||
-                            (spreadPercent > 0.0f && !_world->_isNetGame &&
-                             (spreadPercent >= 100.0f || World::RandomIntRangeInclusive(0, 9999) < (int)(spreadPercent * 100.0f)));
-        int spreadLoad = std::numeric_limits<int>::max();
+        const bool spread = !_world->_isNetGame;
+        const bool spreadAttacks = spread && ypabact_IsSuicideAttacker(this);
+        const int maxLoad = std::numeric_limits<int>::max();
+        auto spreadLoad = std::make_pair(maxLoad, maxLoad);
 
         float rad = aiTargetRange.range;
         char job = 0;
@@ -637,7 +642,7 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetSectorTarget(Common::Point CellId) const
                 if ( !_world->IsSector(pt) )
                     continue;
 
-                NC_STACK_ypabact *unit = GetEnemyCandidateInSector(_world->SectorAt(pt), &rad, &job, spread ? &spreadLoad : nullptr);
+                NC_STACK_ypabact *unit = GetEnemyCandidateInSector(_world->SectorAt(pt), &rad, &job, spread ? &spreadLoad : nullptr, requireFresh, spreadAttacks);
 
                 if ( unit ) enemy = unit;
             }

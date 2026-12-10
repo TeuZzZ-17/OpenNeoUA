@@ -469,7 +469,9 @@ void sub_48AB14(NC_STACK_ypabact *bact, const vec3d &vec);
 void CrashOrLand__sub0(NC_STACK_ypabact *bact, int a2);
 void CollisionWithBact__sub0(NC_STACK_ypabact *bact, NC_STACK_ypabact *a2);
 
-bool ypabact_GetDelayDebuffRule(const NC_STACK_ypabact *unit, int32_t *outProfileId, int *outMaxStacks, bool *outAllowHostStation = nullptr);
-int ypabact_CountDelayDebuffLoad(const NC_STACK_ypabact *unit, const NC_STACK_ypabact *enemy, int32_t profileId);
+const NC_STACK_ypabact *ypabact_GetOrderedEnemy(const NC_STACK_ypabact *unit);
+int ypabact_GetDebuffTargetLoad(const NC_STACK_ypabact *unit, const NC_STACK_ypabact *enemy,
+                               const World::TWeapProto *weapon = nullptr, bool includeAssignments = true,
+                               int *activeStacks = nullptr);
 
 #endif // YPABACT_INTERNAL_H_INCLUDED

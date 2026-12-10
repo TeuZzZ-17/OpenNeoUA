@@ -521,7 +521,20 @@ void NC_STACK_ypagun::AI_layer3(update_msg *arg)
         if ( _secndTtype != BACT_TGT_TYPE_UNIT || !_secndT.pbact )
             break;
 
-        bool dropTarget = !TestTargetSector(_secndT.pbact);
+        bool dropTarget = !TestTargetSector(_secndT.pbact) ||
+                          ypabact_GetDebuffTargetLoad(this, _secndT.pbact) < 0;
+        if ( !dropTarget )
+        {
+            if ( auto *fresh = FindDebuffRetarget(_secndT.pbact) )
+            {
+                setTarget_msg target;
+                target.tgt_type = BACT_TGT_TYPE_UNIT;
+                target.priority = 1;
+                target.tgt.pbact = fresh;
+                SetTarget(&target);
+                break;
+            }
+        }
         if ( !dropTarget && !ypagun_UsesArtilleryShellWeapon(this) && (_clock - _search_time2 > 1000) )
         {
             _search_time2 = _clock;

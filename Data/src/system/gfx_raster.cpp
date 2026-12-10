@@ -639,11 +639,38 @@ void GFXEngine::DrawFillIntACpy(SDL_Surface* src, const Common::Rect& sRect, SDL
 
 void GFXEngine::DrawFill(SDL_Surface *src, const Common::Rect &sRect, SDL_Surface *dst, const Common::Rect &dRect)
 {
-    if (sRect.IsEmpty() || dRect.IsEmpty())
+    if (!src || !dst || sRect.IsEmpty() || dRect.IsEmpty())
         return;
 
     if (src->format == dst->format)
     {
+        if (!Common::Rect(src->w, src->h).IsIn(sRect))
+            return;
+
+        const Common::Rect bounds(dst->w, dst->h);
+        if (!bounds.IsIn(dRect))
+        {
+            const Common::Rect visible = bounds.IntersectionRect(dRect);
+            // Start at the original tile phase even when the top or left is clipped.
+            for (int y = visible.top; y < visible.bottom;)
+            {
+                const int sy = sRect.top + (y - dRect.top) % sRect.Height();
+                const int h = sy == sRect.top ? visible.bottom - y :
+                              std::min(sRect.bottom - sy, visible.bottom - y);
+                for (int x = visible.left; x < visible.right;)
+                {
+                    const int sx = sRect.left + (x - dRect.left) % sRect.Width();
+                    const int w = sx == sRect.left ? visible.right - x :
+                                  std::min(sRect.right - sx, visible.right - x);
+                    DrawFill(src, Common::Rect(sx, sy, sRect.right, sRect.bottom),
+                             dst, Common::Rect(x, y, x + w, y + h));
+                    x += w;
+                }
+                y += h;
+            }
+            return;
+        }
+
 #if SDL_VERSION_ATLEAST(2, 0, 9)
         if (SDL_SurfaceHasColorKey(src))
 #else

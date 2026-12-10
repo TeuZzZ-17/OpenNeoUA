@@ -942,6 +942,45 @@ template<class Base> void AirIdleLandingProfile(const char *name, int type, int 
     }
 }
 void RoboRealProfileContacts(const std::shared_ptr<Collision::Shape> &profile);
+void PlaneRoofLossRegression() {
+    std::string error;
+    auto profile=Collision::Load("Data/Collisions/Air_Stick_normal.collision", &error);
+    Check(profile!=nullptr,error.c_str());
+    if (!profile) return;
+    BuildingWorld world;
+    LandingActor<NC_STACK_ypaflyer> plane;
+    plane.Bind(world,740,vec3d(3000,-350,-3000),profile);
+    plane._collisionShapeNormal=profile;
+    plane.setFLY_type(3);
+    plane._bact_type=BACT_TYPES_FLYER;
+    plane._pSector=&world._cells(2,2);
+    plane._status=BACT_STATUS_IDLE;
+    plane._oflags=BACT_OFLAG_EXACTCOLL|BACT_OFLAG_BACTCOLL|BACT_OFLAG_LANDONWAIT;
+    plane._wrldSize=vec2d(9600,-9600);
+    plane._mass=200; plane._force=15000; plane._airconst_static=130;
+    auto advance=[&](int count) {
+        for (int i=0;i<count;++i) {
+            world._timeStamp+=20;
+            plane._clock=plane._newtarget_time=world._timeStamp;
+            update_msg step{}; step.frameTime=20; step.gTime=world._timeStamp;
+            plane.AI_layer3(&step);
+        }
+    };
+    advance(500);
+    const double roof=plane._position.y;
+    Check((plane._status_flg&BACT_STFLAG_LAND) && roof < -175,"plane lands on intact roof");
+    advance(50);
+    Check(std::fabs(plane._position.y-roof)<.1,"plane stays on intact roof");
+    world._cells(2,2).type_id=0;
+    advance(10);
+    Check(plane._position.y>roof+1 && plane._position.y<roof+30,"plane starts a gradual descent when roof disappears");
+    advance(500);
+    const double ground=plane._position.y;
+    std::printf("roof=%.3f ground=%.3f type=%d\n",roof,ground,plane.getFLY_type());
+    Check(std::fabs(ground-roof-180)<1,"plane settles on the lower ground");
+    advance(50);
+    Check(std::fabs(plane._position.y-ground)<.1,"plane stays on lower ground");
+}
 void AirIdleLandingRegression() {
     AirIdleLandingProfile<NC_STACK_ypabact>("Ghargoil_II",BACT_TYPES_BACT);
     AirIdleLandingProfile<NC_STACK_ypabact>("5P0_Air_Prism",BACT_TYPES_BACT);
@@ -3219,6 +3258,12 @@ void GenesisBomberOverlapRegression() {
 }
 int main(int argc,char **argv) {
     std::setvbuf(stdout,nullptr,_IONBF,0);
+    if (argc>1 && std::string(argv[1])=="--plane-roof-loss") {
+        FSMgr::iDir::setBaseDir("");
+        PlaneRoofLossRegression();
+        std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
+        return failures ? 1 : 0;
+    }
     if (argc>1 && std::string(argv[1])=="--genesis-bomber-overlap") {
         FSMgr::iDir::setBaseDir("");
         GenesisBomberOverlapRegression();

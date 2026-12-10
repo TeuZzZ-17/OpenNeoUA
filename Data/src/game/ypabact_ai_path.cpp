@@ -461,18 +461,9 @@ size_t NC_STACK_ypabact::TargetAssess(bact_arg110 *arg)
 
         if ( enemy )
         {
-            if ( isSecTgt && !_world->_isNetGame )
-            {
-                int32_t delayProfile = -1;
-                int delayMax = 0;
-                bool allowRobo = false;
-                if ( ypabact_GetDelayDebuffRule(this, &delayProfile, &delayMax, &allowRobo) )
-                {
-                    if ( (enemy->_bact_type == BACT_TYPES_ROBO && !allowRobo) ||
-                         ypabact_CountDelayDebuffLoad(this, enemy, delayProfile) >= delayMax )
-                        return TA_CANCEL;
-                }
-            }
+            if ( enemy->_owner != _owner && enemy->_owner != World::OWNER_0 &&
+                 ypabact_GetDebuffTargetLoad(this, enemy) < 0 )
+                return isSecTgt ? TA_CANCEL : TA_IGNORE;
 
             if ( enemy->_owner != _owner && enemy->IsIgnoredByAI() )
                 return TA_CANCEL;

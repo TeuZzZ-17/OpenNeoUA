@@ -260,6 +260,13 @@ void NC_STACK_ypaworld::ypaworld_func144(NC_STACK_ypabact *bacto)
     {
         if ( bacto->_primTtype )
             ypa_log_out("OH NO! The DEATH CACHE BUG is back!\n");
+        if ( bacto->_secndTtype == BACT_TGT_TYPE_UNIT )
+        {
+            setTarget_msg clear;
+            clear.tgt_type = BACT_TGT_TYPE_NONE;
+            clear.priority = 1;
+            bacto->SetTarget(&clear);
+        }
     }
 
     SFXEngine::SFXe.StopCarrier(&bacto->_soundcarrier);

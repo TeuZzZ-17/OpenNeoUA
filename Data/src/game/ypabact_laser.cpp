@@ -234,7 +234,8 @@ void ypabact_ApplyLaserUnitTick(NC_STACK_ypabact *shooter, World::TWeapProto &wp
                                        NC_STACK_ypabact::TLaserBeamRuntime &beam,
                                        bool playerControlled, float damageMult)
 {
-    if ( !shooter || !target )
+    if ( !shooter || !target ||
+         (!playerControlled && ypabact_GetDebuffTargetLoad(shooter, target, &wproto, false) < 0) )
         return;
 
     // AI laser contact may remain visible, but only player-controlled lasers
@@ -855,7 +856,8 @@ void ypabact_AddLaserMultiTargetRequests(NC_STACK_ypabact *shooter, const World:
         return;
     const int limit = std::max(1, ypabact_GetMultiTargetLimit(shooter, wproto, (int)requests->size()));
     NC_STACK_ypabact *primary = requests->front().target;
-    if ( !primary || (friendlyTargets && !playerControlled) )
+    if ( !primary || (!playerControlled &&
+                      (friendlyTargets || ypabact_GetOrderedEnemy(shooter) == primary)) )
         return;
     std::vector<NC_STACK_ypabact *> targets{primary};
     while ( (int)targets.size() < limit )

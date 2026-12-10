@@ -534,7 +534,7 @@ bool yw_HasInfoMagazineBar(const World::TWeapProto *wpn);
 void yw_RenderInfoMagazineBar(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, NC_STACK_ypabact *bact, World::TWeapProto *wpn, float xpos, float ypos);
 std::string yw_BuildInfoWeaponDamageText(NC_STACK_ypabact *bact, World::TVhclProto *vhcl, World::TWeapProto *weap, int effectiveEnergy);
 int yw_GetInfoHudTextWidth(NC_STACK_ypaworld *yw, const std::string &text);
-int yw_GetInfoWeaponEffectIcons(NC_STACK_ypaworld *yw, World::TVhclProto *vhcl, World::TWeapProto *weap, int iconSize, std::array<NC_STACK_bitmap *, 2> *bitmaps);
+int yw_GetInfoWeaponEffectIcons(NC_STACK_ypaworld *yw, World::TVhclProto *vhcl, World::TWeapProto *weap, int iconSize, std::vector<NC_STACK_bitmap *> *bitmaps);
 int yw_GetInfoWeaponIconSize(NC_STACK_ypaworld *yw);
 int yw_GetInfoWeaponRightContentWidth(NC_STACK_ypaworld *yw, World::TVhclProto *vhcl, World::TWeapProto *weap, const std::string &damageText, int *iconCountOut = nullptr);
 float yw_GetInfoDamageWireX(NC_STACK_ypaworld *yw, sklt_wis *wis, float vanillaX, World::TVhclProto *vhcl, World::TWeapProto *weap, const std::string &damageText);

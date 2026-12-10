@@ -538,7 +538,8 @@ bool ypabact_FindArtilleryShellTargetZone(NC_STACK_ypabact *unit, const World::T
             bool hasBuildingGunTarget = false;
             for (NC_STACK_ypabact *cand : cell.unitsList)
             {
-                if ( !ypabact_IsArtilleryShellEnemy(unit, cand) )
+                if ( !ypabact_IsArtilleryShellEnemy(unit, cand) ||
+                     ypabact_GetDebuffTargetLoad(unit, cand, &wproto, false) < 0 )
                     continue;
                 if ( cand->_bact_type == BACT_TYPES_ROBO )
                     consider(Priority::HostStation, cand->_position);

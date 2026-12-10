@@ -16,6 +16,9 @@ void NC_STACK_ypabact::SetTarget(setTarget_msg *arg)
     }
     else if ( arg->priority )
     {
+        if ( arg->tgt_type != BACT_TGT_TYPE_UNIT || _secndTtype != BACT_TGT_TYPE_UNIT ||
+             arg->tgt.pbact != _secndT.pbact )
+            _debuffRetargetGid = 0;
         if ( _secndTtype == BACT_TGT_TYPE_UNIT )
             _secndT.pbact->DeleteAttacker(this, 1);
 
@@ -439,6 +442,7 @@ void NC_STACK_ypabact::Renew()
     _fe_time = -45000;
     _salve_counter = 0;
     _kill_after_shot = 0;
+    _debuffRetargetGid = 0;
     _suicide_handoff_wait_fire_release = false;
 
     Common::DeleteAndNull(&_current_vp);

@@ -477,36 +477,71 @@ int yw_GetInfoWeaponEffectIcons(NC_STACK_ypaworld *yw,
                                        World::TVhclProto *vhcl,
                                        World::TWeapProto *weap,
                                        int iconSize,
-                                       std::array<NC_STACK_bitmap *, 2> *bitmaps)
+                                       std::vector<NC_STACK_bitmap *> *bitmaps)
 {
     if ( bitmaps )
-        bitmaps->fill(nullptr);
+        bitmaps->clear();
 
     if ( !yw || !weap )
         return 0;
 
-    StatusIconList paths;
-    int pathCount = 0;
+    std::vector<std::string> paths;
+    auto addIcon = [&](const std::string &value)
+    {
+        const std::string path = StrTrim(value);
+        if ( path.empty() )
+            return;
+        for (const auto &existing : paths)
+            if ( !StriCmp(existing, path) )
+                return;
+        paths.push_back(path);
+    };
 
     // Weapon capability icons share the same DMG-row renderer as Debuff icons.
     // Keep the Debuff last so it remains closest to the damage value when both
     // are configured.
     if ( weap->armor_penetration_targets > 0 )
-        StatusIconAdd(paths, pathCount,
-                      StrTrim(weap->armor_penetration_icon));
+        addIcon(weap->armor_penetration_icon);
 
-    if ( weap->debuff.valid )
-        StatusIconAdd(paths, pathCount, StrTrim(weap->debuff.icon));
+    auto addDebuffs = [&](const World::TWeapProto &weapon)
+    {
+        for (const auto *debuff : { &weapon.debuff, &weapon.delay_time_debuff, &weapon.blast_debuff })
+            if ( debuff->valid )
+                addIcon(debuff->icon);
+    };
+    const World::TWeapProto *current = weap;
+    std::vector<const World::TWeapProto *> visited;
+    int generation = 0;
+    while ( current && std::find(visited.begin(), visited.end(), current) == visited.end() )
+    {
+        visited.push_back(current);
+        addDebuffs(*current);
+        const auto &cluster = current->cluster;
+        if ( !cluster.IsActive() ||
+             (generation > 0 && (cluster.generations <= 0 || generation + 1 > cluster.generations)) ||
+             static_cast<size_t>(cluster.weapon_id) >= yw->_weaponProtos.size() )
+            break;
+        const auto *child = &yw->_weaponProtos[cluster.weapon_id];
+        if ( !(child->_weaponFlags & 1) )
+            break;
+        current = child;
+        ++generation;
+        if ( cluster.generations <= 0 )
+        {
+            addDebuffs(*current);
+            break;
+        }
+    }
 
     int iconCount = 0;
-    for (int i = 0; i < pathCount && iconCount < 2; ++i)
+    for (const auto &path : paths)
     {
-        NC_STACK_bitmap *bitmap = StatusIconLoad(paths[i], iconSize, iconSize);
+        NC_STACK_bitmap *bitmap = StatusIconLoad(path, iconSize, iconSize);
         if ( !bitmap || !bitmap->GetBitmap() )
             continue;
 
         if ( bitmaps )
-            (*bitmaps)[iconCount] = bitmap;
+            bitmaps->push_back(bitmap);
         ++iconCount;
     }
 
@@ -599,7 +634,7 @@ void yw_RenderInfoWeaponEffectIcons(NC_STACK_ypaworld *yw, sklt_wis *wis,
     constexpr int iconTextGap = 4;
 
     const int iconSize = yw_GetInfoWeaponIconSize(yw);
-    std::array<NC_STACK_bitmap *, 2> bitmaps;
+    std::vector<NC_STACK_bitmap *> bitmaps;
     const int iconCount = yw_GetInfoWeaponEffectIcons(
         yw, vhcl, weap, iconSize, &bitmaps);
     if ( iconCount <= 0 )

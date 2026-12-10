@@ -214,6 +214,11 @@ int main(int argc, char **argv) {
           weapon.blast_debuff_name.empty() && weapon.blast_debuff_id==4 &&
           weapon.debuff_name.empty() && weapon.debuff_id==0, "an ID replaces a previous name");
 
+    Check(Parse(world, {"modify_weapon 1", "ai_debuff_retarget_chance = 80%", "end"}) &&
+          weapon.ai_debuff_retarget_chance == 80, "retarget probability parser");
+    Check(Parse(world, {"modify_weapon 1", "ai_debuff_retarget_chance = 80", "end"}) &&
+          weapon.ai_debuff_retarget_chance == 0, "retarget probability requires percent");
+
     const vec3d centre=World::SectorIDToCenterPos3(Common::Point(3,3));
     Unit source, enemy, ally, outside;
     source.Bind(world,1,1,centre+vec3d(50,0,0));
@@ -255,6 +260,67 @@ int main(int argc, char **argv) {
           "different Debuff profiles coexist and their maluses multiply");
     enemy.ClearActiveDebuff();
     Check(enemy.DebuffCount()==0 && !enemy.Debuffed(), "clearing removes every Debuff");
+
+    // Reserve stack capacity while allies are still flying toward the target.
+    weapon.debuff = slow;
+    weapon.debuff.stack_max = 2;
+    source._weapon = ally._weapon = 1;
+    source._kill_after_shot = ally._kill_after_shot = 1;
+    source._clock = ally._clock = enemy._clock = 100;
+    enemy.ApplyDebuff(weapon.debuff, &source);
+    setTarget_msg assigned;
+    assigned.priority = 1;
+    assigned.tgt_type = BACT_TGT_TYPE_UNIT;
+    assigned.tgt.pbact = &enemy;
+    ally.SetTarget(&assigned);
+    Check(ypabact_GetDebuffTargetLoad(&source, &enemy) < 0, "ally assignment reserves the last stack");
+    Check(ypabact_GetDebuffTargetLoad(&ally, &enemy) == 1, "assigned attacker can use its own stack");
+    assigned.tgt_type = BACT_TGT_TYPE_NONE;
+    ally.SetTarget(&assigned);
+    Check(ypabact_GetDebuffTargetLoad(&source, &enemy) == 1, "canceling an attack frees a stack");
+    assigned.tgt_type = BACT_TGT_TYPE_UNIT;
+    assigned.tgt.pbact = &enemy;
+    missile._status = BACT_STATUS_NORMAL;
+    missile.SetTarget(&assigned);
+    Check(ypabact_GetDebuffTargetLoad(&source, &enemy) < 0, "ballistic shot reserves a stack in flight");
+    assigned.tgt_type = BACT_TGT_TYPE_NONE;
+    missile.SetTarget(&assigned);
+    Check(ypabact_GetDebuffTargetLoad(&source, &enemy) == 1, "losing the in-flight reservation frees a stack");
+    source._cellId = World::PositionToSectorID(source._position);
+    weapon.ai_debuff_retarget_chance = 100;
+    Check(source.FindDebuffRetarget(&enemy) == &outside, "100% retarget goes to a fresh enemy");
+    Check(source.FindDebuffRetarget(&enemy) == nullptr, "no second roll for the same target");
+    weapon.ai_debuff_retarget_chance = 0;
+    enemy.ApplyDebuff(weapon.debuff, &source);
+    Check(ypabact_GetDebuffTargetLoad(&source, &enemy) < 0, "direct debuff waits at maximum stacks");
+    weapon.delay_time_debuff = weapon.debuff;
+    weapon.debuff.valid = false;
+    Check(ypabact_GetDebuffTargetLoad(&source, &enemy) < 0, "delay debuff uses the same stack rule");
+    assigned.priority = 0;
+    assigned.tgt_type = BACT_TGT_TYPE_UNIT;
+    assigned.tgt.pbact = &enemy;
+    source.SetTarget(&assigned);
+    source.setBACT_aggression(50);
+    Check(ypabact_GetDebuffTargetLoad(&source, &enemy) == 0, "ordered attack bypasses stack saturation");
+    Check(source.GetSectorTarget(source._cellId) == nullptr, "ordered attack takes precedence over autonomous search");
+    assigned.tgt_type = BACT_TGT_TYPE_NONE;
+    source.SetTarget(&assigned);
+    assigned.priority = 1;
+    weapon.delay_time_debuff.valid = false;
+    Check(ypabact_GetDebuffTargetLoad(&source, &enemy) == 0, "damage-only suicide can keep attacking");
+    enemy.ClearActiveDebuff();
+
+    const auto searchCell = World::PositionToSectorID(source._position);
+    Check(source.GetSectorTarget(searchCell) == &enemy, "nearest equally ranked enemy wins before assignments");
+    assigned.tgt_type = BACT_TGT_TYPE_UNIT;
+    assigned.tgt.pbact = &enemy;
+    ally.SetTarget(&assigned);
+    Check(source.GetSectorTarget(searchCell) == &outside, "damage-only suicide spreads before the first shot");
+    outside._owner = source._owner;
+    Check(source.GetSectorTarget(searchCell) == &enemy, "damage-only suicide keeps a lone enemy");
+    outside._owner = enemy._owner;
+    assigned.tgt_type = BACT_TGT_TYPE_NONE;
+    ally.SetTarget(&assigned);
 
     // Buffs of different profiles coexist; Deflects are spent in order and nothing is lost.
     enemy.ResetBuffState();

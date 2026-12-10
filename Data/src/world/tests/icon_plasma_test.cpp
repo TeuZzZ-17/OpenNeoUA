@@ -210,6 +210,36 @@ int main()
     CHECK(world._weaponProtos[1].ramp_up_overheat_icon.empty());
     CHECK(ScriptParser::Parser::ParseStringList({"modify_weapon 1", "ramp_up_overheat_icon = Data/Graphics/StatusIcons/overheat.svg", "end"}, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
 
+    // The weapon HUD includes direct, delayed, blast and cluster-child Debuffs once each.
+    World::TWeapProto iconWeapon;
+    auto savedChild = world._weaponProtos[1];
+    auto savedGrandchild = world._weaponProtos[2];
+    auto &iconChild = world._weaponProtos[1];
+    iconChild._weaponFlags |= 1;
+    iconChild.debuff.valid = true;
+    iconChild.debuff.icon = "Graphics/StatusIcons/stun.svg";
+    iconWeapon.cluster.enable = true; iconWeapon.cluster.count = 1; iconWeapon.cluster.weapon_id = 1;
+    iconWeapon.blast_debuff.valid = true;
+    iconWeapon.blast_debuff.icon = "Graphics/StatusIcons/broken_armor.svg";
+    iconWeapon.delay_time_debuff.valid = true;
+    iconWeapon.delay_time_debuff.icon = "Graphics/StatusIcons/radiation.svg";
+    iconWeapon.debuff.valid = true;
+    iconWeapon.debuff.icon = "Graphics/StatusIcons/radiation.svg";
+    CHECK(yw_GetInfoWeaponEffectIcons(&world, nullptr, &iconWeapon, STATUS_ICON_SIZE, nullptr) == 3);
+    iconWeapon.cluster.generations = 2;
+    iconChild.cluster.enable = true; iconChild.cluster.count = 1;
+    iconChild.cluster.weapon_id = 2; iconChild.cluster.generations = 2;
+    world._weaponProtos[2]._weaponFlags |= 1;
+    world._weaponProtos[2].debuff.valid = true;
+    world._weaponProtos[2].debuff.icon = "Graphics/StatusIcons/Shock.svg";
+    CHECK(yw_GetInfoWeaponEffectIcons(&world, nullptr, &iconWeapon, STATUS_ICON_SIZE, nullptr) == 4);
+    iconChild.cluster.generations = 1;
+    CHECK(yw_GetInfoWeaponEffectIcons(&world, nullptr, &iconWeapon, STATUS_ICON_SIZE, nullptr) == 3);
+    iconWeapon.cluster.enable = false;
+    CHECK(yw_GetInfoWeaponEffectIcons(&world, nullptr, &iconWeapon, STATUS_ICON_SIZE, nullptr) == 2);
+    world._weaponProtos[1] = savedChild;
+    world._weaponProtos[2] = savedGrandchild;
+
     NC_STACK_ypagun unitGun, hostGun;
     NC_STACK_yparobo roboHost;
     roboHost._world = &world; roboHost._owner = 1; roboHost._vehicleID = 1;

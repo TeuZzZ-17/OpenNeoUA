@@ -116,6 +116,8 @@ rotate their lower parts into the floor. Heli, UFO and all Flyer variants share
 `MaintainIdleGroundSupport`: shaped aircraft retain their accepted hull pose;
 profile-free actors retain the original centre-ray height correction. A live
 shaped actor lands on its real hull contact, rather than an unrelated legacy offset.
+Planes with a hull also sweep gently down while landed, in both AI and player
+control, so a disappearing roof lets them settle on the surface below.
 Falling wrecks are outside the live shape scene and retain the native ground ray
 in `CrashOrLand`, including their original impact, sound and death progression.
 Walkable triangle contacts clear an intersecting hull above the full support

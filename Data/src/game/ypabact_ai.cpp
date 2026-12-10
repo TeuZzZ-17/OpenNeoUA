@@ -321,6 +321,14 @@ void NC_STACK_ypabact::AI_layer2(update_msg *arg)
         return;
     }
 
+    if ( ypabact_GetOrderedEnemy(this) && _secndTtype != BACT_TGT_TYPE_NONE )
+    {
+        setTarget_msg clear;
+        clear.tgt_type = BACT_TGT_TYPE_NONE;
+        clear.priority = 1;
+        SetTarget(&clear);
+    }
+
     constexpr float CurSectrLength = 1.05 * World::CVSectorLength;
 
     if ( (_clock - _AI_time2) < 250
@@ -368,6 +376,23 @@ void NC_STACK_ypabact::AI_layer2(update_msg *arg)
                 _secndTtype == BACT_TGT_TYPE_UNIT ? _secndT.pbact :
                 (_primTtype == BACT_TGT_TYPE_UNIT ? _primT.pbact : nullptr);
             const bool laserHold = ypabact_IsAILaserHoldingUnit(this, fightUnit);
+
+            if ( _secndTtype != BACT_TGT_TYPE_UNIT )
+                _debuffRetargetGid = 0;
+            else if ( fightUnit && _aggr >= 50 &&
+                      !(_status_flg & BACT_STFLAG_ESCAPE) )
+            {
+                if ( auto *fresh = FindDebuffRetarget(fightUnit) )
+                {
+                    _secndT_cmdID = fresh->_commandID;
+                    setTarget_msg target;
+                    target.tgt_type = BACT_TGT_TYPE_UNIT;
+                    target.priority = 1;
+                    target.tgt.pbact = fresh;
+                    SetTarget(&target);
+                    enemy = fresh;
+                }
+            }
 
             if ( enemy )
             {
