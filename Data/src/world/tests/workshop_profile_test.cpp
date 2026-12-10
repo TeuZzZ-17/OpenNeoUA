@@ -39,6 +39,7 @@ int main()
     }
     check(world._workshopVehicleLevels.empty() && world._workshopBuildingLevels.empty() && world.GetWorkshopBuildings().empty(),
           "profile without new keys gives empty maps");
+    check(world.GetWorkshopHost() == NC_STACK_ypaworld::WorkshopResistanceHost, "profile without host equips the Resistance Host Station");
     check(world.GetVehicleLevels(12).Get(Stat::Attack) == 0, "missing id reads as level 0");
 
     {

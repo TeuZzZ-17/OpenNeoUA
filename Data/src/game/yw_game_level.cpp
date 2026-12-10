@@ -438,9 +438,9 @@ bool NC_STACK_ypaworld::yw_createRobos(const std::vector<MapRobo> &Robos)
 
             ypaworld_arg146 v15;
             v15.vehicle_id = roboInf.VhclID;
-            if(first&&IsPlasmaCurrencyEnabled()&&_workshopOwned.count(_workshopHost)&&
+            if(first&&IsPlasmaCurrencyEnabled()&&(_workshopHost==WorkshopResistanceHost||_workshopOwned.count(_workshopHost))&&
                _workshopHost>=0&&_workshopHost<(int)_vhclProtos.size()&&
-               _vhclProtos[_workshopHost].model_id==BACT_TYPES_ROBO)
+               _vhclProtos[_workshopHost].Index>=0&&_vhclProtos[_workshopHost].model_id==BACT_TYPES_ROBO)
                 v15.vehicle_id=_workshopHost;
             v15.pos = roboInf.Pos;
 

@@ -5,6 +5,7 @@
 #include "system/gpu.h"
 #include "system/system.h"
 #include <algorithm>
+#include <cctype>
 #include <sstream>
 
 namespace
@@ -329,7 +330,7 @@ void workshopStats(DatabaseSession &s,const NC_STACK_ypaworld &w,int mode,int ca
 void NC_STACK_ypaworld::ResetWorkshopProfile()
 {
     _workshopOwned.clear();
-    _workshopHost=-1;
+    _workshopHost=WorkshopResistanceHost;
     _workshopBuildings.clear();
     _workshopVehicleLevels.clear();
     _workshopBuildingLevels.clear();
@@ -862,7 +863,9 @@ void UserData::RenderDatabaseEntryMedia()
         {
             const int x=l.right+4+(int)(i%vsColumns)*width,top=y+(int)(i/vsColumns)*vsStep;
             if(top+l.detailLine>l.bottom)break;
-            const std::string label="VS "+(card.versus[i].first=="robo"?std::string("Host Station"):card.versus[i].first);
+            std::string name=card.versus[i].first=="robo"?std::string("Host Station"):card.versus[i].first;
+            if(!name.empty())name[0]=static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+            const std::string label="VS "+name;
             smallCaption(*db_session,label,x,top,width-6,true);
             blocks(surface,x,top+l.detailLine,width-10,barH,card.versus[i].second);
         }
@@ -945,9 +948,20 @@ void UserData::RenderDatabaseEntryMedia()
             const auto &pb=database_button->field_d8[pIdx];
             const bool active=!(pb.flags&NC_STACK_button::FLAG_DISABLED);
             const bool isEquip=pb.caption=="Equip";
-            if(active&&(isEquip||pb.caption.find("Purchase ")==0))
+            const bool isPurchase=pb.caption.find("Purchase ")==0;
+            if((active&&isEquip)||isPurchase)
             {
+                if(isPurchase)fill(surface,pb.xpos,pb.ypos,pb.width,barHeight,SDL_MapSurfaceRGB(surface,40,90,105));
                 glowBar(surface,pb.xpos,pb.ypos,pb.width,barHeight,isEquip,glowPulse);
+                if(isPurchase)
+                {
+                    const int size=std::max(1,std::min(barHeight-2,l.detailLine-2));
+                    const int textWidth=std::min(smallWidth(*db_session,pb.caption),pb.width-size-12);
+                    const int left=pb.xpos+std::max(2,(pb.width-textWidth-size-3)/2);
+                    fitCaption(*db_session,pb.caption,left,pb.ypos,textWidth,barHeight);
+                    if(auto *icon=StatusIconLoad(StatusIconPlasmaPath(p_YW),size,size))
+                        StatusIconRenderBitmap(p_YW,icon,left+textWidth+3,pb.ypos+(barHeight-size)/2,size);
+                }
             }
         }
         const int equipped=p_YW->GetWorkshopHost();

@@ -1800,7 +1800,7 @@ Palette balance rules for the events explode, airexplode, goingdown, launch, hit
 - 🔵 `new_user` — Opens the player data block. It is written by the game and closed by end.
 - 🟢 `plasma_bank = 1500` — Plasma currency collected by the player (OpenNeoUA currency).
 - 🟢 `workshop_owned = 42` — ID of a vehicle owned in the Workshop. One line per vehicle. Ownership only grows: every vehicle enabled for the Resistance at the end of a mission is added, and owned vehicles stay available in every level. The Resistance Host Station (34) is always owned.
-- 🟢 `workshop_host = 35` — ID of the Host Station selected in the Workshop.
+- 🟢 `workshop_host = 35` — ID of the Host Station selected in the Workshop. Absent or invalid ID = Resistance Host Station (34).
 - 🟢 `workshop_building = 32` — ID of a building owned in the Workshop. One line per building; it grows like `workshop_owned`. An invalid ID drops the line.
 - 🟢 `workshop_upgrade = 12|3|1|0|2|1|1|9` — Workshop levels of a vehicle, Host Station or gun: `id|attack|defense|energy|speed|attack_speed|radar|deploy`. Levels go from 0 to 3; radar up to 1, deploy up to 9. Missing fields = 0, values outside the limits are clamped, an invalid ID drops the line. Only entries with a level above 0 are written.
 - 🟢 `workshop_building_upgrade = 32|1|0|1|5` — Workshop levels of a building: `id|energy|defense|radar|placements`. Levels go from 0 to 3; radar up to 1, placements up to 5. Missing fields = 0 and extra trailing fields are ignored, so older profiles still load. Same reading rules as `workshop_upgrade`.
