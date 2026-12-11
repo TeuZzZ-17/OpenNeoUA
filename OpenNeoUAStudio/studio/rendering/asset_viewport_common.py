@@ -266,11 +266,12 @@ def resolve_visible_edit_vertices(
         shapes, screen_points, polygons, owner: str,
         selected=(), target: QRectF | None = None,
         anchor_camera_z: dict[int, float] | None = None) -> set[int]:
-    """Return handles that are front-facing and nearest at their screen point.
+    """Return visible mesh handles and in-frame emitter anchors.
 
     The function consumes the BSP-generated pick pieces, so edit visibility
     follows the same camera/depth result as polygon rendering without a second
-    geometry pass. Explicitly selected handles remain visible by design.
+    geometry pass. Emitter anchors are controls drawn over the scene, even
+    when their attachment points sit inside or behind the mesh.
     """
 
     points = tuple(screen_points)
@@ -324,6 +325,10 @@ def resolve_visible_edit_vertices(
         if index in selected_indices \
                 or not expanded_target.contains(point):
             continue
+        if index in anchor_camera_z:
+            if _PICK_CAMERA_DISTANCE - anchor_camera_z[index] > _PICK_NEAR_DISTANCE:
+                visible.add(index)
+            continue
         grid_x = cell(point.x(), target.left(), columns)
         grid_y = cell(point.y(), target.top(), rows)
         nearest_depth = None
@@ -344,13 +349,6 @@ def resolve_visible_edit_vertices(
                 continue
             if incident_front_depth is None or depth < incident_front_depth:
                 incident_front_depth = depth
-        if index in anchor_camera_z:
-            distance = _PICK_CAMERA_DISTANCE - anchor_camera_z[index]
-            if distance > _PICK_NEAR_DISTANCE and (
-                    nearest_depth is None or distance <= nearest_depth
-                    + _PICK_DEPTH_EPSILON * max(1.0, distance, nearest_depth)):
-                visible.add(index)
-            continue
         if nearest_depth is None or incident_front_depth is None:
             continue
         epsilon = _PICK_DEPTH_EPSILON * max(

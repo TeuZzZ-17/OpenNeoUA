@@ -160,14 +160,14 @@ class PickingDepthTests(unittest.TestCase):
         painter.end()
         self.assertEqual(len(viewport._pick_shapes), 1)
 
-    def test_emitter_handles_use_anchor_depth_even_without_an_incident_face(self):
+    def test_emitter_handles_are_visible_over_geometry_without_an_incident_face(self):
         polygon = [(40, 40), (40, 120), (120, 120)]
         opaque = _shape(0, polygon, [1.0] * 3, 0)
         points = [QPointF(60, 80)] * 3 + [QPointF(200, 80)]
         visible = resolve_visible_edit_vertices(
             [opaque], points, [], "root", target=QRectF(0, 0, 170, 170),
             anchor_camera_z={0: 2.0, 1: -1.0, 2: 4.0, 3: 2.0})
-        self.assertEqual(visible, {0})
+        self.assertEqual(visible, {0, 1})
         self.assertEqual(resolve_visible_edit_vertices(
             [], points, [], "root", target=QRectF(0, 0, 170, 170),
             anchor_camera_z={1: -1.0}), {1})
