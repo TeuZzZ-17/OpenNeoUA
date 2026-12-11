@@ -95,6 +95,7 @@ class ViewMaterial:
     anim_type: int = 0              # 0 loop, 1 ping-pong (from BANI STRC)
     tracy_mode: str = "none"        # none | clear | flat | mapped
     tracy_light: bool = False
+    particle_alpha: bool = False
 
     @property
     def additive(self) -> bool:
@@ -405,4 +406,26 @@ def _image_from_effect_png(path) -> QImage | None:
         r, g, b, a = pixels[offset:offset + 4]
         if a == 0 or (r == 255 and g == 255 and b == 0):
             pixels[offset:offset + 4] = b"\x00\x00\x00\x00"
+    return image.convertToFormat(QImage.Format.Format_ARGB32)
+
+
+def _effect_luma_alpha(image):
+    """Apply the ILBM "luma" alpha to an additive effect PNG.
+
+    The engine draws HI/ALPHA FX textures additively, so their opaque black
+    background adds nothing; alpha blending would show it as a black square.
+    """
+    if image is None:
+        return None
+    image = image.convertToFormat(QImage.Format.Format_RGBA8888)
+    pixels = image.bits()
+    for offset in range(0, image.sizeInBytes(), 4):
+        r, g, b, a = pixels[offset:offset + 4]
+        mx = max(r, g, b)
+        if mx <= 8 or a == 0:
+            pixels[offset:offset + 4] = b"\x00\x00\x00\x00"
+        else:
+            pixels[offset:offset + 4] = bytes((
+                min(255, 255 * r // mx), min(255, 255 * g // mx),
+                min(255, 255 * b // mx), mx * a // 255))
     return image.convertToFormat(QImage.Format.Format_ARGB32)

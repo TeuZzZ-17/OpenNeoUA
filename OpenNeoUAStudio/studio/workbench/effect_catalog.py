@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 
 from studio.assets.family import load_asset_family
 from studio.formats.setbas import read_setbas
-from studio.rendering.asset_viewport_common import _image_from_effect_png
+from studio.rendering.asset_viewport_common import _effect_luma_alpha, _image_from_effect_png
 from studio.rendering.geometry import (
     GeometryClipboardError, build_fx_element_clipboard, detect_fx_elements,
 )
@@ -109,28 +109,6 @@ class FrameSequence:
 _preview_atlases = local()
 
 
-def _luma_alpha(image):
-    """Apply the ILBM "luma" alpha to an additive effect PNG.
-
-    The engine draws HI/ALPHA FX textures additively, so their opaque black
-    background adds nothing; alpha blending would show it as a black square.
-    """
-    if image is None:
-        return None
-    image = image.convertToFormat(QImage.Format.Format_RGBA8888)
-    pixels = image.bits()
-    for offset in range(0, image.sizeInBytes(), 4):
-        r, g, b, a = pixels[offset:offset + 4]
-        mx = max(r, g, b)
-        if mx <= 8 or a == 0:
-            pixels[offset:offset + 4] = b"\x00\x00\x00\x00"
-        else:
-            pixels[offset:offset + 4] = bytes((
-                min(255, 255 * r // mx), min(255, 255 * g // mx),
-                min(255, 255 * b // mx), mx * a // 255))
-    return image.convertToFormat(QImage.Format.Format_ARGB32)
-
-
 def _preview_atlas(family, name, additive=False):
     bitmap = _resource(family.textures, name)
     override = (family.effect_override_paths.get(name.lower())
@@ -148,7 +126,7 @@ def _preview_atlas(family, name, additive=False):
         # opaque black square instead of staying transparent). "luma" keeps
         # the preview a safe, always-transparent approximation of the
         # engine's glow instead.
-        image = (_luma_alpha(_image_from_effect_png(override)) if override is not None
+        image = (_effect_luma_alpha(_image_from_effect_png(override)) if override is not None
                  else qimage_from_ilbm(
                      bitmap, family.external_palette,
                      "luma" if additive else "chroma"))

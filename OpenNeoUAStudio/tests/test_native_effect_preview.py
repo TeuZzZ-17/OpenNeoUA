@@ -9,10 +9,10 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, QTimer, Qt
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QTreeWidgetItem
+from PySide6.QtWidgets import QApplication, QDialog, QSpinBox, QTreeWidgetItem
 
 from studio.assets.family import (
     AssetFamily, FamilyObject, animation_preview_family, load_asset_family,
@@ -271,6 +271,74 @@ def retail_family():
     if not path.is_file():
         pytest.skip("Local Set1 fixture is not installed")
     return load_asset_family(path)
+
+
+def test_hubi5_emitter_keeps_color_in_the_3d_view(app, retail_family, monkeypatch):
+    obj = next(o for o in retail_family.all_objects()
+               if o.display_name.casefold() == "vpxhubi5.sklt")
+    monkeypatch.setattr(obj.base_object, "ades", [obj.base_object.ades[2]])
+    viewport = AssetViewport()
+    try:
+        viewport.load_family(retail_family, {obj.owner_path}, primary_owner=obj.owner_path)
+        size = QSize(256, 256)
+        viewport.seek_animation(500)
+        viewport.apply_snapshot_preset("Front", size)
+        image = viewport.render_snapshot(size, None)
+        pixels = [image.pixelColor(x, y)
+                  for y in range(size.height()) for x in range(size.width())]
+        assert any(c.alpha() > 24 and c.red() > c.blue() + 40 for c in pixels)
+        white_pixels = sum(c.alpha() > 240 and min(c.red(), c.green(), c.blue()) > 235
+                           for c in pixels)
+        assert white_pixels < size.width()
+    finally:
+        viewport.close()
+
+
+@pytest.mark.parametrize("accept", [False, True])
+def test_emitter_settings_preview_is_temporary_until_ok(app, retail_family, monkeypatch, accept):
+    from studio.workbench.window import AssemblyWindow
+
+    obj = next(o for o in retail_family.all_objects()
+               if o.display_name.casefold() == "vpxhubi5.sklt")
+    block = obj.base_object.ades[2]
+    original = block.particle_attributes
+    monkeypatch.setattr(obj.base_object, "ades", [block])
+    window = AssemblyWindow()
+    viewport = window.viewport
+    try:
+        window._workbench_obj = obj
+        viewport.load_family(retail_family, {obj.owner_path}, primary_owner=obj.owner_path)
+        viewport.seek_animation(500)
+        before = viewport.capture_animation_state()
+        monkeypatch.setattr(window, "_selected_emitter", lambda: (0, block))
+        monkeypatch.setattr(window, "_material_structure_reason", lambda: "")
+        committed = []
+        monkeypatch.setattr(window, "_edit_emitter_blocks",
+                            lambda _label, operation: committed.append(operation()))
+        seen = []
+        exec_dialog = QDialog.exec
+
+        def edit(dialog):
+            dialog.findChildren(QSpinBox)[0].setValue(original.start_speed + 30)
+
+            def finish():
+                seen.extend((viewport._particle_emitters[0].attributes.start_speed,
+                             obj.base_object.ades[0], viewport._anim_playing))
+                dialog.accept() if accept else dialog.reject()
+
+            QTimer.singleShot(100, finish)
+            return exec_dialog(dialog)
+
+        monkeypatch.setattr(QDialog, "exec", edit)
+        window._edit_emitter_settings()
+        assert seen == [original.start_speed + 30, block, True]
+        assert viewport.capture_animation_state() == before
+        assert viewport._particle_emitters[0].attributes == original
+        assert committed == ([0] if accept else [])
+        assert obj.base_object.ades[0].particle_attributes.start_speed == (
+            original.start_speed + 30 if accept else original.start_speed)
+    finally:
+        window.close()
 
 
 def test_real_vp129_renders_in_all_canonical_views(app, retail_family):

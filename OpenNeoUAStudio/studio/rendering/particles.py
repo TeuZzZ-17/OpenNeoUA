@@ -189,10 +189,16 @@ class ParticleEmitter:
     @property
     def duration_ticks(self) -> float:
         a = self.attributes
-        return max(0, a.context_stop_generation) + max(0, a.lifetime)
+        if (a.birth_rate <= 0 or a.lifetime <= 0
+                or a.context_stop_generation <= a.context_start_generation):
+            return 0
+        return a.context_stop_generation + a.lifetime
 
     def samples(self, ticks: float, *, limit: int = 6000):
         """Preview one native burst with the shared destruction-FX simulator."""
+        if not self.duration_ticks or max(
+                self.attributes.start_size, self.attributes.end_size) <= 0:
+            return
         spec = EmitterSpec.from_attributes(
             (0.0, 0.0, 0.0), self.attributes, len(self.stages))
         instance = SimpleNamespace(

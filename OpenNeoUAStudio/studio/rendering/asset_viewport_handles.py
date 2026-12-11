@@ -30,6 +30,7 @@ from studio.rendering.asset_viewport_common import (
     _apply,
     _image_from_ilbm,
     _image_from_effect_png,
+    _effect_luma_alpha,
 )
 
 
@@ -399,7 +400,6 @@ class _AxisHandlesMixin:
                     <= attributes.context_start_generation):
                 self._diagnostics.append(
                     f"{owner}: particle emitter has no active generation window.")
-                continue
             if not 0 <= block.ade_point_id < len(world_points):
                 self._diagnostics.append(
                     f"{owner}: particle emitter has an invalid source point.")
@@ -417,7 +417,7 @@ class _AxisHandlesMixin:
                 mat_id = self._ensure_material(
                     f"{owner}|particle|{stage_id}", name, kind, family,
                     material_index, anim_name=name if kind == "bmpanim" else "",
-                    block=stage)
+                    block=stage, particle=True)
                 if self._indexed_adapter is not None:
                     self._indexed_adapter.block_map[(owner, stage_id)] = stage
                 stages.append((mat_id, stage_id, stage))
@@ -459,6 +459,15 @@ class _AxisHandlesMixin:
                        if face.billboard_center is None]
         self._faces.extend(self._particle_faces_at(self._anim_clock_ms))
         self._invalidate_indexed_view_cache()
+
+    def preview_emitter_attributes(self, owner, block_index, attributes) -> None:
+        """Update the viewport simulation without editing the BASE block."""
+        for emitter in self._particle_emitters:
+            if emitter.owner == owner and emitter.block_index == block_index:
+                emitter.attributes = attributes
+                self._refresh_particle_faces()
+                self.update()
+                return
 
     def _sync_particle_anchors(self, owner, blocks, world_points) -> None:
         """Update cached particle origins after a committed skeleton edit."""
@@ -535,7 +544,7 @@ class _AxisHandlesMixin:
 
     def _ensure_material(self, key: str, label: str, kind: str,
                          family: AssetFamily, material_index: dict[str, int],
-                         anim_name: str = "", block=None) -> int:
+                         anim_name: str = "", block=None, *, particle=False) -> int:
         existing = material_index.get(key)
         if existing is not None:
             return existing
@@ -545,6 +554,7 @@ class _AxisHandlesMixin:
         if block is not None:
             mat.tracy_mode = block.tracy_mode
             mat.tracy_light = block.tracy_light
+            mat.particle_alpha = particle and mat.additive
 
         if kind == "bmpanim" and anim_name:
             anm = family.animations.get(anim_name)
@@ -555,7 +565,7 @@ class _AxisHandlesMixin:
                     override = (family.effect_override_paths.get(
                         bitmap_name.lower()) if mat.additive else None)
                     qimage = self._cached_texture_image(
-                        family, bitmap_name, img, override)
+                        family, bitmap_name, img, override, luma=mat.particle_alpha)
                     mat.anim_images.append(qimage if qimage else QImage())
                 mat.anim_uv_groups = [list(g) for g in anm.texcoord_groups]
                 mat.anim_frames = [
@@ -571,7 +581,7 @@ class _AxisHandlesMixin:
             override = (family.effect_override_paths.get(label.lower())
                         if mat.additive else None)
             mat.image = self._cached_texture_image(
-                family, label, img, override)
+                family, label, img, override, luma=mat.particle_alpha)
 
         material_index[key] = len(self._materials)
         self._materials.append(mat)
@@ -579,7 +589,7 @@ class _AxisHandlesMixin:
 
     def _cached_texture_image(
             self, family: AssetFamily, name: str, image,
-            override) -> QImage:
+            override, *, luma: bool = False) -> QImage:
         """Decode each immutable family texture once across scene refreshes."""
 
         external_palette = (
@@ -591,14 +601,18 @@ class _AxisHandlesMixin:
             id(image),
             id(external_palette),
             str(override) if override is not None else "",
+            luma,
         )
         cached = self._texture_image_cache.get(cache_key)
         if cached is not None:
             return QImage(cached)
-        decoded = (
-            _image_from_effect_png(override)
-            if override is not None else
-            _image_from_ilbm(image, external_palette))
+        if override is not None:
+            decoded = _image_from_effect_png(override)
+            if luma:
+                decoded = _effect_luma_alpha(decoded)
+        else:
+            decoded = _image_from_ilbm(
+                image, external_palette, "luma" if luma else "chroma")
         cached = QImage(decoded) if decoded is not None else QImage()
         self._texture_image_cache[cache_key] = cached
         return QImage(cached)

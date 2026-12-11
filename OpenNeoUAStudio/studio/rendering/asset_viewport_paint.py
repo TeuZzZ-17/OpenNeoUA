@@ -204,7 +204,7 @@ class _PaintingMixin:
             return f'Software indexed rasterizer; presentation: {super().renderer_name}'
         if effective == 'retail_indexed_with_additive_tracy':
             prefix = 'OpenGL' if self._last_indexed_stats.get('backend', '').startswith('OpenGL') else 'Software'
-            return f'{prefix} indexed renderer with additive TRACY textures'
+            return f'{prefix} indexed renderer with TRACY textures'
         if effective == 'retail_indexed_error':
             return f'Software renderer error: {self._indexed_runtime_error}'
         return super().renderer_name
@@ -566,7 +566,10 @@ class _PaintingMixin:
                 if additive_items:
                     self._draw_additive_pieces(painter, additive_items)
                     self._last_effective_renderer = "retail_indexed_with_additive_tracy"
-                    self._last_indexed_stats["flat_tracy_rendering"] = "additive_rgba"
+                    self._last_indexed_stats["flat_tracy_rendering"] = (
+                        "particle_alpha_rgba" if any(
+                            alpha for _, pieces in additive_items
+                            for _, _, _, alpha in pieces) else "additive_rgba")
 
         for piece in ordered:
             payload = piece.payload
@@ -757,7 +760,7 @@ class _PaintingMixin:
 
     def _additive_pieces(self, ordered, target: QRectF, camera: dict,
                          images: dict[int, QImage]) -> list:
-        """Flat-TRACY pieces as (cover, [(image, transform, polygon)]) groups.
+        """Flat-TRACY pieces as (cover, [(image, transform, polygon, particle_alpha)]) groups.
 
         Like the indexed pass, an additive piece is hidden only where an opaque
         piece comes after it in the back-to-front BSP order. Walking that order
@@ -790,7 +793,8 @@ class _PaintingMixin:
                 image = images[face.material]
                 transform = self._additive_transform(piece, image, polygons[order])
                 if transform is not None:
-                    current.append((image, transform, polygons[order]))
+                    current.append((image, transform, polygons[order],
+                                    self._materials[face.material].particle_alpha))
                 continue
             if not face.mapped or self._materials[face.material].tracy_mode != "none":
                 continue
@@ -822,30 +826,34 @@ class _PaintingMixin:
 
     def _draw_additive_pieces(self, painter: QPainter, groups, *,
                               opacity: float = 1.0, offset: QPointF | None = None) -> None:
-        """Add flat-TRACY pieces to what the painter already holds (One/One)."""
+        """Composite flat-TRACY pieces over the indexed scene."""
         if not groups:
             return
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         # Hard edges: antialiased seams between fan pieces would add twice.
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
         painter.setOpacity(max(0.0, min(1.0, opacity)))
         painter.setPen(Qt.PenStyle.NoPen)
         if offset is not None:
             painter.translate(offset)
         everything = QRegion(-(1 << 24), -(1 << 24), 1 << 25, 1 << 25)
-        for cover, pieces in groups:
+        # Alpha blending requires back-to-front order. Each group has its
+        # own opaque cover, built while walking the BSP in the opposite order.
+        for cover, pieces in reversed(groups):
+            painter.save()
             if cover is not None:
-                # Covers only grow from group to group, so intersecting keeps
-                # any outer clip and leaves exactly the latest complement.
                 painter.setClipRegion(everything.subtracted(cover),
                                       Qt.ClipOperation.IntersectClip)
-            for image, transform, polygon in pieces:
+            for image, transform, polygon, particle_alpha in reversed(pieces):
+                painter.setCompositionMode(
+                    QPainter.CompositionMode.CompositionMode_SourceOver if particle_alpha
+                    else QPainter.CompositionMode.CompositionMode_Plus)
                 brush = QBrush(image)
                 brush.setTransform(transform)
                 painter.setBrush(brush)
                 painter.drawConvexPolygon(polygon)
+            painter.restore()
         painter.restore()
 
     def _render_indexed_model(

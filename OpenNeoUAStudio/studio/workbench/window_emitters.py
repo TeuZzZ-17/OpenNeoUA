@@ -498,6 +498,7 @@ class _EmittersMixin:
         if selection is None or self._material_structure_reason():
             return
         index, block = selection
+        owner = self._workbench_obj.owner_path
         attrs = block.particle_attributes
         if attrs is None or attrs.version != 1:
             return
@@ -563,15 +564,44 @@ class _EmittersMixin:
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         form.addRow(buttons)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        def read_attributes():
+            values = {key: spin.value() for key, spin in fields.items()}
+            for key, (spins, shown) in vectors.items():
+                # Untouched vectors keep their exact bytes despite the display precision.
+                if [spin.value() for spin in spins] != shown:
+                    values[key] = tuple(
+                        struct.unpack(">f", struct.pack(">f", spin.value()))[0]
+                        for spin in spins)
+            return replace(attrs, **values)
+
+        viewport = self.viewport
+        animation = viewport.capture_animation_state()
+        preview_playing = animation["playing"]
+        preview_timer = QTimer(dialog, singleShot=True, interval=40)
+
+        def refresh_preview():
+            nonlocal preview_playing
+            changed = read_attributes()
+            viewport.preview_emitter_attributes(owner, index, changed)
+            if (not preview_playing and changed.context_stop_generation
+                    > changed.context_start_generation):
+                viewport.seek_animation(changed.context_start_generation * 1000 / 1024)
+                viewport.play_animation(True)
+                preview_playing = True
+
+        preview_timer.timeout.connect(refresh_preview)
+        vector_spins = [spin for spins, _ in vectors.values() for spin in spins]
+        for spin in [*fields.values(), *vector_spins]:
+            spin.valueChanged.connect(lambda _value: preview_timer.start())
+        try:
+            accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        finally:
+            preview_timer.stop()
+            viewport.preview_emitter_attributes(owner, index, attrs)
+            viewport.restore_animation_state(animation)
+        if not accepted:
             return
-        values = {key: spin.value() for key, spin in fields.items()}
-        for key, (spins, shown) in vectors.items():
-            # untouched vectors keep their exact bytes despite the 4-decimal display
-            if [spin.value() for spin in spins] != shown:
-                values[key] = tuple(struct.unpack(">f", struct.pack(">f", spin.value()))[0]
-                                    for spin in spins)
-        changed = replace(attrs, **values)
+        changed = read_attributes()
         if changed == attrs:
             return
 

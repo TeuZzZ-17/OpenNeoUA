@@ -773,7 +773,7 @@ class FxPreviewViewportMixin:
         self._draw_fx_glow(painter, glow_items, opacity, rgb, target.topLeft())
 
     def _draw_fx_glow(self, painter, glow, opacity, rgb, offset=None) -> None:
-        """Add a layer's flat-TRACY pieces straight onto the scene.
+        """Composite a layer's flat-TRACY pieces straight onto the scene.
 
         A transparent layer cannot carry additive light: drawn into it and
         then composited, the dark texels would cover the scene.
@@ -786,8 +786,8 @@ class FxPreviewViewportMixin:
                     colored = colorize_image(image, (*rgb, 255))
                     self._fx_tinted_stage_cache[key] = colored
                 return colored
-            glow = [(cover, [(tinted(image), transform, polygon)
-                             for image, transform, polygon in pieces])
+            glow = [(cover, [(tinted(image), transform, polygon, particle_alpha)
+                             for image, transform, polygon, particle_alpha in pieces])
                     for cover, pieces in glow]
         self._draw_additive_pieces(painter, glow, opacity=opacity, offset=offset)
 
