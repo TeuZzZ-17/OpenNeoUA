@@ -298,7 +298,7 @@ def _rewrite_anm_tables(anm: VanmData, data: bytes, groups, frames) -> VanmData:
 
 
 FRAME_MIN_MS = 1
-FRAME_MAX_MS = 60000
+FRAME_MAX_MS = 2_097_151_999  # largest whole millisecond value that fits signed VANM ticks
 
 
 def ms_to_ticks(ms: float) -> int:
@@ -314,12 +314,37 @@ def set_anm_frame_times(anm: VanmData, indices, milliseconds: float) -> VanmData
     wanted = set(indices)
     if not wanted or not all(0 <= index < len(anm.frames) for index in wanted) or not anm.texcoord_offsets:
         raise AnmParseError("select a valid animation frame")
-    if not FRAME_MIN_MS <= milliseconds <= FRAME_MAX_MS:
-        raise AnmParseError(f"a phase lasts {FRAME_MIN_MS}..{FRAME_MAX_MS} ms")
+    if not 0 <= milliseconds <= FRAME_MAX_MS:
+        raise AnmParseError(f"a phase lasts 0..{FRAME_MAX_MS} ms")
     ticks = ms_to_ticks(milliseconds)
     frames = [replace(frame, frame_time=ticks) if index in wanted else frame
               for index, frame in enumerate(anm.frames)]
     return _rewrite_anm_tables(anm, data, list(anm.texcoord_groups), frames)
+
+
+def set_anm_loop_gap(anm, index, sample, milliseconds, *, ping_pong=False):
+    """Edit an end pause using a regular transparent VANM frame."""
+    from dataclasses import replace
+
+    if not 0 <= milliseconds <= FRAME_MAX_MS or not anm.texcoord_offsets:
+        raise AnmParseError("invalid loop gap or animation")
+    frames, groups = list(anm.frames), list(anm.texcoord_groups)
+    if index is None and not milliseconds:
+        return anm
+    ticks = ms_to_ticks(milliseconds / (2 if ping_pong else 1))
+    if index is not None:
+        if milliseconds:
+            frames[index] = replace(frames[index], frame_time=ticks)
+        else:
+            frames.pop(index)
+    else:
+        if sample is None:
+            raise AnmParseError("no transparent atlas area is available for a loop gap")
+        bitmap, uvs = sample
+        if uvs not in groups:
+            groups.append(uvs)
+        frames.insert(0 if ping_pong else len(frames), VanmFrame(ticks, bitmap, groups.index(uvs)))
+    return _rewrite_anm_tables(anm, export_anm_bytes(anm), groups, frames)
 
 
 # ----------------------------------------------------------------------------

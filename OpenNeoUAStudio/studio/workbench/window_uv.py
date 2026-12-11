@@ -23,6 +23,7 @@ from studio.formats.animation import (
     edit_anm_phase,
     place_new_phase,
     set_anm_frame_times,
+    set_anm_loop_gap,
 )
 from studio.ui.uv_editor import plan_uv_vertex_deletion, plan_uv_vertex_insertion, UVLoop, UVTopologyError
 from studio.workbench.window_uv_edit import _UvEditMixin
@@ -433,12 +434,90 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
         target = self._uv_speed_targets()
         entry = self._animation_for_name(target[0]) if target else None
         frames = entry[1].frames if entry else []
-        indices = [i for i in (target[1] if target else []) if i < len(frames)]
-        spin.setEnabled(bool(indices) and not self._material_structure_reason())
+        refs = self._mapping_index.refs.get(self._selected_poly, ()) if self._mapping_index else ()
+        block = refs[0].block if len(refs) == 1 and self._selected_emitter() is None else None
+        editable = entry is not None and not self._material_structure_reason()
+        can_gap = editable and block is not None and block.tracy_mode in ("flat", "clear")
+        index, _ = self._uv_gap_frame(entry[1], block) if can_gap else (None, None)
+        indices = [i for i in (target[1] if target else []) if i < len(frames) and i != index]
+        enabled = bool(indices) and editable
+        spin.setEnabled(enabled)
+        self.uv_speed_slider.setEnabled(enabled)
         if indices:
             spin.blockSignals(True)
             spin.setValue(round(frames[indices[0]].duration_ms))
             spin.blockSignals(False)
+            self.uv_speed_slider.blockSignals(True)
+            self.uv_speed_slider.setValue(spin.value())
+            self.uv_speed_slider.blockSignals(False)
+        self.uv_gap_spin.setEnabled(can_gap)
+        self.uv_gap_slider.setEnabled(can_gap)
+        index, _ = self._uv_gap_frame(entry[1], block) if can_gap else (None, None)
+        gap = round(frames[index].duration_ms * (2 if block.texture.anim_type else 1)) if index is not None else 0
+        for control in (self.uv_gap_spin, self.uv_gap_slider):
+            control.blockSignals(True)
+            control.setValue(gap)
+            control.blockSignals(False)
+
+    def _uv_gap_frame(self, animation, block, *, find_sample=False):
+        """Find a transparent boundary frame or an unused transparent atlas sample."""
+        if block.tracy_mode not in ("flat", "clear"):
+            return None, None
+        family = self._family
+        def image_for(bitmap):
+            if not 0 <= bitmap < len(animation.bitmap_names):
+                return None
+            name = animation.bitmap_names[bitmap]
+            image = self._matching_ref(family.textures, name)
+            if image is None or not image.pixels:
+                return None
+            palette = image.palette or family.external_palette
+            if not palette or palette[0] != (255, 255, 0):
+                return None
+            return image
+
+        if len(animation.frames) > 1:
+            preferred = 0 if block.texture.anim_type else len(animation.frames) - 1
+            for index in (preferred, len(animation.frames) - 1 - preferred):
+                frame = animation.frames[index]
+                image = image_for(frame.frame_id)
+                if image is None or not 0 <= frame.texcoords_id < len(animation.texcoord_groups):
+                    continue
+                uvs = animation.texcoord_groups[frame.texcoords_id]
+                if not uvs:
+                    continue
+                xs = [u * image.width // 256 for u, _ in uvs]
+                ys = [v * image.height // 256 for _, v in uvs]
+                if all(not any(image.pixels[y * image.width + min(xs):y * image.width + max(xs) + 1])
+                       for y in range(min(ys), max(ys) + 1)):
+                    return index, None
+        if find_sample and animation.frames and 0 <= animation.frames[0].texcoords_id < len(animation.texcoord_groups):
+            count = len(animation.texcoord_groups[animation.frames[0].texcoords_id])
+            for bitmap in dict.fromkeys(frame.frame_id for frame in animation.frames):
+                image = image_for(bitmap)
+                if image is None:
+                    continue
+                for v in range(256):
+                    y = v * image.height // 256
+                    for u in range(256):
+                        x = u * image.width // 256
+                        if all(image.pixels[sy * image.width + sx] == 0
+                               for sy in range(max(0, y - 1), min(image.height, y + 2))
+                               for sx in range(max(0, x - 1), min(image.width, x + 2))):
+                            return None, (bitmap, [(u, v)] * count)
+        return None, None
+
+    def _set_uv_loop_gap(self, milliseconds):
+        target = self._uv_speed_targets()
+        entry = self._animation_for_name(target[0]) if target else None
+        if entry is None or self._material_structure_reason():
+            return
+        try:
+            self._apply_material_structure("ANM loop gap", lambda:
+                self._set_selected_face_duration(entry, (), milliseconds, gap=True))
+        except (MappingEditError, AnmParseError, ValueError, IndexError) as exc:
+            self._notify(f"Loop Gap refused: {exc}", 7000)
+        self._sync_uv_speed_control()
 
     def _set_uv_phase_duration(self, milliseconds: int) -> None:
         target = self._uv_speed_targets()
@@ -467,7 +546,7 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
             self._notify(f"Speed refused: {exc}", 7000)
         self._sync_uv_speed_control()
 
-    def _set_selected_face_duration(self, primary, indices, milliseconds) -> None:
+    def _set_selected_face_duration(self, primary, indices, milliseconds, *, gap=False) -> None:
         """Change the selected bindings, giving shared animations a private copy."""
 
         family, obj = self._family, self._workbench_obj
@@ -503,22 +582,23 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
                                 or not block.atts or any(att.poly_id not in users for att in block.atts)):
                             shared.add(entry[0])
 
-        local_original = "original_refined" in {
-            part.casefold() for part in Path(family.base_path or "").parts}
         all_phases = len(indices) == len(primary[1].frames)
         for name, bindings in targets.items():
             original = family.animations[name]
+            block = obj.base_object.ades[next(iter(bindings))]
             frame_indices = (range(len(original.frames)) if all_phases else
                              [index for index in indices if index < len(original.frames)])
-            if not frame_indices:
+            pause, sample = self._uv_gap_frame(original, block, find_sample=gap and milliseconds > 0)
+            if gap:
+                animation = set_anm_loop_gap(original, pause, sample, milliseconds,
+                                             ping_pong=bool(block.texture.anim_type))
+            elif visible := [index for index in frame_indices if index != pause]:
+                animation = set_anm_frame_times(original, visible, milliseconds)
+            else:
                 continue
-            animation = set_anm_frame_times(original, frame_indices, milliseconds)
             if animation.frames == original.frames:
                 continue
             ref = self._matching_ref(family.animation_refs, name)
-            from_set = ref is not None and ref.status in ("setbas", "manual (SET.BAS)")
-            if from_set and not local_original:
-                raise MappingEditError("SET.BAS animations can only be retimed on a local Original_Refined model")
             if name in shared or ref is not None:
                 blocks = obj.base_object.ades
                 max_length = min(blocks[index].texture.name_capacity - 1 for index in bindings)

@@ -51,7 +51,7 @@ def duration(family, poly_id):
 def test_typed_speed_updates_running_viewport_after_rebinding(editor, tmp_path):
     family, obj = _writable_family(tmp_path, "FX2", vanm=True)
     family.animation_refs["GLOW.ANM"] = ResolvedFile(
-        logical_name="GLOW.ANM", status="found", path=tmp_path / "GLOW.ANM")
+        logical_name="GLOW.ANM", status="setbas", source="SET.BAS")
     open_model(editor, family)
     editor._on_polygon_picked(0)
     editor.play_button.setChecked(True)
@@ -81,6 +81,44 @@ def test_typed_speed_updates_running_viewport_after_rebinding(editor, tmp_path):
     assert view._anim_timer.isActive()
     assert advance(11) == 1
     assert obj.base_object.ades[0].texture.name != "GLOW.ANM"
+    editor.play_button.setChecked(False)
+    editor.uv_speed_slider.setValue(1700)
+    assert duration(family, 0) == 1700
+    assert not view._anim_timer.isActive()
+    editor.uv_speed_spin.stepUp()
+    assert duration(family, 0) == 1701
+    editor.play_button.setChecked(True)
+    assert advance(400) == 0
+    assert advance(1400) == 1
+    assert duration(family, 0) != round(family.animations["GLOW.ANM"].frames[0].duration_ms)
+
+
+def test_loop_gap_uses_native_transparent_frame_and_preserves_frame_times(editor, tmp_path):
+    family, obj = _writable_family(tmp_path, "FX2", vanm=True)
+    family.animation_refs["GLOW.ANM"] = ResolvedFile(
+        logical_name="GLOW.ANM", status="setbas", source="SET.BAS")
+    block = obj.base_object.ades[0]
+    block.texture.anim_type = 0
+    block.polflags = 0x7A
+    image = family.textures["FX2.ILBM"]
+    image.width = image.height = 16
+    image.palette = [(255, 255, 0), (0, 0, 255)]
+    image.pixels = bytes(int(x < 8) for _ in range(16) for x in range(16))
+    open_model(editor, family)
+    editor._on_polygon_picked(0)
+    assert editor.uv_gap_slider.isEnabled()
+    editor.uv_gap_slider.setValue(5000)
+    name = block.texture.name
+    animation = family.animations[name]
+    assert [round(f.duration_ms) for f in animation.frames] == [125, 250, 5000]
+    uvs = animation.texcoord_groups[animation.frames[-1].texcoords_id]
+    assert all(u >= 128 for u, _ in uvs)
+    editor.uv_speed_spin.setValue(12000)
+    assert [round(f.duration_ms) for f in family.animations[name].frames] == [12000, 12000, 5000]
+    editor.uv_gap_spin.setValue(0)
+    assert len(family.animations[name].frames) == 2
+    editor._undo_edit()
+    assert editor.uv_gap_spin.value() == 5000
 
 
 def test_static_face_selects_near_back_but_ctrl_leaves_one_face(editor, tmp_path):
@@ -97,18 +135,55 @@ def test_static_face_selects_near_back_but_ctrl_leaves_one_face(editor, tmp_path
     editor.viewport.repaint()
     hit = editor.viewport._pick_shapes[0]
     point = hit.polygon.boundingRect().center().toPoint()
-    front = hit.face.poly_id
-    back = 1 - front
     QTest.mouseClick(editor.viewport, Qt.MouseButton.LeftButton, pos=point)
     assert editor._selected_polys == {0, 1}
     assert editor.viewport._nearest_edit_vertex(point) is None
+    # Ctrl+click on a selected face removes just that one, so the other side
+    # of the pair can be edited alone ...
     QTest.qWait(QApplication.doubleClickInterval() + 10)
     QTest.mouseClick(editor.viewport, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ControlModifier, point)
-    assert editor._resolved_geometry_polys() == {back}
+    assert editor._resolved_geometry_polys() == {1 - hit.face.poly_id}
     assert len(editor._uv_contexts) == 1
+    # ... and Ctrl+click on an unselected one brings the whole pair back in.
     QTest.qWait(QApplication.doubleClickInterval() + 10)
     QTest.mouseClick(editor.viewport, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ControlModifier, point)
     assert editor._resolved_geometry_polys() == {0, 1}
+
+
+def test_ctrl_click_adds_both_faces_of_another_segment(editor, tmp_path):
+    family, obj = _writable_family(tmp_path, "FX2", vanm=True, bilateral=True)
+    element, = detect_fx_elements(obj, family.animations)
+    clipboard = build_fx_element_clipboard(obj, element, family.animations)
+    append_fx_element_clipboard(obj, clipboard, (12, 0, 0), family.animations)
+    open_model(editor, family)
+    editor._on_polygon_picked(0)
+    assert editor._selected_polys == {0, 1}
+    editor._on_polygon_picked(2, additive=True)
+    assert editor._selected_polys == {0, 1, 2, 3}
+    editor._on_polygon_picked(3, additive=True)
+    assert editor._selected_polys == {0, 1, 2}
+
+
+def test_ctrl_click_extends_a_drag_selection(editor, tmp_path):
+    family, obj = _writable_family(tmp_path, "FX2", vanm=True, bilateral=True)
+    element, = detect_fx_elements(obj, family.animations)
+    clipboard = build_fx_element_clipboard(obj, element, family.animations)
+    append_fx_element_clipboard(obj, clipboard, (12, 0, 0), family.animations)
+    open_model(editor, family)
+    editor._on_polygon_picked(0)
+    session = editor.viewport.edit_session
+    assert session is not None
+    polygons = obj.skeleton.polygons
+    dragged = {vertex for poly in (0, 1) for vertex in polygons[poly]}
+    # What a click-and-drag box does: vertices only, polygon picks cleared.
+    session.set_selection(dragged)
+    editor.viewport._emit_selection_hint("vertex")
+    assert editor._selected_polys == set()
+    editor._on_polygon_picked(2, additive=True)
+    assert editor._selected_polys == {0, 1, 2, 3}
+    assert dragged <= set(editor.viewport.edit_session.selection)
+    assert {v for p in (2, 3) for v in polygons[p]} <= set(
+        editor.viewport.edit_session.selection)
 
 
 def test_shared_amesh_speed_creates_native_variant_and_preserves_source(editor, tmp_path):

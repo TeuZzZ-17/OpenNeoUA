@@ -533,7 +533,7 @@ class CollisionEditorTests(unittest.TestCase):
         self.assertEqual(
             window.properties_tabs.currentIndex(), window.collision_tab_index)
 
-    def test_31_entity_designer_uses_single_toolbar_with_view_preset(self):
+    def test_31_entity_designer_keeps_view_preset_on_preview_toolbar(self):
         window = self._window()
         self.assertIsNone(window.findChild(QToolBar, "collisionTools"))
         toolbar = window.findChild(QToolBar, "modelPreviewScaleTools")
@@ -1742,11 +1742,17 @@ class CollisionEditorTests(unittest.TestCase):
         window = self._window()
         toolbar = window.findChild(QToolBar, "modelPreviewScaleTools")
         self.assertIsNotNone(toolbar)
+        window.resize(1920, 800)
+        window.show()
+        self.app.processEvents()
+        self.assertFalse(window.toolBarBreak(toolbar))
         self.assertEqual(window.reset_model_scale_button.text(), "Reset")
         for spin in (
                 window.model_scale_x_spin, window.model_scale_y_spin,
                 window.model_scale_z_spin):
-            self.assertGreaterEqual(spin.minimumWidth(), 92)
+            self.assertEqual(spin.minimumWidth(), spin.maximumWidth())
+            self.assertEqual(spin.width(), window.model_scale_x_spin.width())
+            self.assertTrue(spin.isVisible())
             self.assertEqual(spin.decimals(), 2)
         window.model_scale_x_spin.setValue(1.2)
         self.assertNotIn("00", window.model_scale_x_spin.text())
@@ -2657,10 +2663,10 @@ class CollisionEditorTests(unittest.TestCase):
         undo_index = widgets.index(window.toolbar_undo_button)
         redo_index = widgets.index(window.toolbar_redo_button)
         preset_index = widgets.index(window.toolbar_view_preset_combo)
-        scale_index = widgets.index(window.model_scale_x_spin)
         self.assertLess(undo_index, redo_index)
         self.assertLess(redo_index, preset_index)
-        self.assertLess(preset_index, scale_index)
+        self.assertIs(window.model_scale_x_spin.parentWidget(), window.model_preview_scale_box)
+        self.assertLess(preset_index, widgets.index(window.model_scale_x_spin))
         self.assertIsNone(window.findChild(QToolBar, "collisionTools"))
 
     def test_95_fire_points_are_listed_and_selectable(self):
@@ -3867,12 +3873,11 @@ class CollisionEditorTests(unittest.TestCase):
         play_index = widgets.index(window.play_button)
         step_index = widgets.index(window.step_button)
         speed_index = widgets.index(window.speed_spin)
-        scale_index = widgets.index(window.model_scale_x_spin)
         self.assertLess(reset_index, reset_view_index)
         self.assertLess(reset_view_index, play_index)
         self.assertLess(play_index, step_index)
         self.assertLess(step_index, speed_index)
-        self.assertLess(speed_index, scale_index)
+        self.assertLess(speed_index, widgets.index(window.model_scale_x_spin))
         self.assertEqual(window.reset_tab_button.text(), "Reset")
         self.assertEqual(window.toolbar_reset_view_button.text(), "Reset View")
         self.assertEqual(window.play_button.text(), "Play")

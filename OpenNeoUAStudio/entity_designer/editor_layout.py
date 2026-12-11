@@ -216,7 +216,7 @@ class _EditorLayoutMixin:
             self._on_manual_camera_changed)
 
     def _build_model_preview_toolbar(self):
-        """Create the single compact toolbar used by the Entity Designer."""
+        """Create the preview and XYZ scale controls on one toolbar."""
 
         toolbar = QToolBar("Model Preview Scale", self)
         toolbar.setObjectName("modelPreviewScaleTools")
@@ -241,15 +241,18 @@ class _EditorLayoutMixin:
         self.toolbar_redo_button.clicked.connect(self.redo_action.trigger)
         toolbar.addWidget(self.toolbar_redo_button)
 
-        toolbar.addWidget(QLabel(" View preset: "))
+        toolbar.addWidget(QLabel(" View: "))
         self.toolbar_view_preset_combo = QComboBox()
         self.toolbar_view_preset_combo.addItems(VIEW_PRESETS)
+        self.toolbar_view_preset_combo.setFixedWidth(140)
+        self.toolbar_view_preset_combo.view().setMinimumWidth(
+            self.toolbar_view_preset_combo.sizeHint().width())
         self.toolbar_view_preset_combo.currentTextChanged.connect(
             self._on_view_preset_changed)
         toolbar.addWidget(self.toolbar_view_preset_combo)
-        toolbar.addWidget(QLabel(" Model state: "))
+        toolbar.addWidget(QLabel(" State: "))
         self.toolbar_model_state_combo = QComboBox()
-        self.toolbar_model_state_combo.setMinimumWidth(150)
+        self.toolbar_model_state_combo.setMinimumWidth(115)
         self.toolbar_model_state_combo.setToolTip(
             "Model state shown in the viewport: Normal, or any other state "
             "(Wait, Fire, Dead...) this unit defines. The collision shape is "
@@ -287,7 +290,7 @@ class _EditorLayoutMixin:
         # Reuse AssetViewport's animation engine exactly as the Model Editor
         # does.  Only the compact UI shell is repeated here; frame stepping,
         # timing and VANM playback remain one shared implementation.
-        toolbar.addWidget(QLabel(" VANM preview: "))
+        toolbar.addWidget(QLabel(" VANM: "))
         self.play_button = PlaybackButton()
         self.play_button.setCheckable(True)
         self.play_button.setEnabled(False)
@@ -298,11 +301,12 @@ class _EditorLayoutMixin:
         self.step_button.setEnabled(False)
         self.step_button.clicked.connect(self.viewport.step_animation)
         toolbar.addWidget(self.step_button)
-        self.audio_control = PlaybackAudioControl(self)
+        self.audio_control = PlaybackAudioControl(self, slider_width=48)
         self.audio_control.audioChanged.connect(self._on_audio_changed)
         toolbar.addWidget(self.audio_control)
         toolbar.addWidget(QLabel(" Speed: "))
         self.speed_spin = PlaybackSpeedSpinBox()
+        self.speed_spin.setFixedWidth(96)
         self.speed_spin.setRange(0.05, 8.0)
         self.speed_spin.setSingleStep(0.25)
         self.speed_spin.setValue(DEFAULT_ANIMATION_SPEED)
@@ -310,9 +314,11 @@ class _EditorLayoutMixin:
         self.speed_spin.valueChanged.connect(
             self._on_animation_speed_changed)
         toolbar.addWidget(self.speed_spin)
-        toolbar.addSeparator()
 
-        toolbar.addWidget(QLabel(" Model Preview Scale: "))
+        toolbar.addSeparator()
+        scale_label = QLabel(" Scale: ")
+        scale_label.setToolTip("Model Preview Scale")
+        toolbar.addWidget(scale_label)
         self.model_scale_spins = {}
         for axis in ("X", "Y", "Z"):
             toolbar.addWidget(QLabel(f" {axis} "))
@@ -322,8 +328,9 @@ class _EditorLayoutMixin:
             spin.setSingleStep(0.1)
             spin.setValue(1.0)
             spin.setKeyboardTracking(False)
-            spin.setMinimumWidth(92)
-            spin.setMaximumWidth(118)
+            # Studio's standard spin box look (22 px arrow buttons), wide
+            # enough for the arrows to sit inside the box like the Model Editor.
+            spin.setFixedWidth(96)
             spin.setToolTip(
                 f"OpenNeoUA scale_{axis.lower()} preview. "
                 "The model changes size; collision spheres and exported "
@@ -334,7 +341,6 @@ class _EditorLayoutMixin:
         self.model_scale_x_spin = self.model_scale_spins["x"]
         self.model_scale_y_spin = self.model_scale_spins["y"]
         self.model_scale_z_spin = self.model_scale_spins["z"]
-        toolbar.addSeparator()
         self.model_preview_scale_toolbar = toolbar
         # Compatibility alias retained for integrations that only used this
         # attribute to locate the preview-scale controls.

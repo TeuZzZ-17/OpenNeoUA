@@ -627,14 +627,27 @@ class _PolygonMappingMixin:
     def _on_polygon_picked(self, poly_id: int,
                            additive: bool = False) -> None:
         self._clear_emitter_selection()
-        was_selected = poly_id in self._selected_polys
         mirror_active = self._mirror_select_active()
+        # A box/drag selection only exists as vertices (the vertex gesture
+        # clears _selected_polys).  Ctrl+click must extend it, so promote the
+        # complete polygons it covers to the polygon selection first.
+        stray_vertices: set[int] = set()
+        if additive and not mirror_active and not self._selected_polys:
+            session = self.viewport.edit_session
+            if session is not None:
+                stray_vertices = set(session.selection)
+            self._selected_polys = set(self._resolved_geometry_polys())
+        was_selected = poly_id in self._selected_polys
+        # Both faces of a textured segment (front and back) are added
+        # together.  Ctrl+click on an already selected face removes only that
+        # face, so one side of the pair can still be edited on its own.
+        group = self._smart_polygon_selection(poly_id)
         if additive and was_selected:
             self._selected_polys.discard(poly_id)
             self._mirror_select_source_polys.discard(poly_id)
         elif mirror_active:
             if additive:
-                self._mirror_select_source_polys.add(poly_id)
+                self._mirror_select_source_polys |= group
             else:
                 self._mirror_select_source_polys = self._smart_polygon_selection(poly_id)
             self._mirror_select_source_polys = \
@@ -653,9 +666,9 @@ class _PolygonMappingMixin:
         else:
             self._mirror_select_source_polys.clear()
             if additive:
-                self._selected_polys.add(poly_id)
+                self._selected_polys |= group
             else:
-                self._selected_polys = self._smart_polygon_selection(poly_id)
+                self._selected_polys = set(group)
         self._selected_poly = (
             poly_id if poly_id in self._selected_polys else
             (min(self._selected_polys, default=None)))
@@ -697,6 +710,8 @@ class _PolygonMappingMixin:
         target = self._selected_polygon_vertices()
         if target is not None:
             owner, vertices = target
+            if stray_vertices:
+                vertices = sorted(set(vertices) | stray_vertices)
             self.viewport.enter_edit_mode_with_vertices(
                 owner, vertices, pick_polygons=True, include_protected=True)
             if mirror_active:

@@ -862,22 +862,36 @@ class _LayoutMixin:
         self.uv_phase_combo.setToolTip(
             "Choose which UV phase is visible. All UV Phases is the default.")
         self.uv_phase_combo.activated.connect(self._select_uv_phase)
-        self.uv_speed_spin = QSpinBox()
-        self.uv_speed_spin.setMinimumWidth(68)
-        self.uv_speed_spin.setRange(FRAME_MIN_MS, FRAME_MAX_MS)
-        self.uv_speed_spin.setSuffix(" ms")
-        self.uv_speed_spin.setKeyboardTracking(False)
-        self.uv_speed_spin.setEnabled(False)
-        self.uv_speed_spin.setToolTip(
-            "Set frame duration for the selected faces. Choose a UV phase to edit its frames, "
-            "or leave All UV Phases selected to edit the full animation.")
-        self.uv_speed_spin.valueChanged.connect(self._set_uv_phase_duration)
         phase_row = QHBoxLayout()
-        phase_row.setSpacing(3)
         phase_row.addWidget(self.uv_phase_combo, 1)
-        phase_row.addWidget(QLabel("Speed"))
-        phase_row.addWidget(self.uv_speed_spin)
         uv_layout.addLayout(phase_row)
+        timing = QGridLayout()
+        timing.setColumnStretch(1, 1)
+        for row, label, slot in ((0, "Frame Time", self._set_uv_phase_duration),
+                                 (1, "Loop Gap", self._set_uv_loop_gap)):
+            slider = QSlider(Qt.Orientation.Horizontal)
+            slider.setRange(FRAME_MIN_MS, 10000)
+            slider.setTracking(False)
+            spin = QSpinBox()
+            spin.setRange(0, FRAME_MAX_MS)
+            spin.setSuffix(" ms")
+            spin.setFixedWidth(max(spin.sizeHint().width() + 16,
+                                   spin.fontMetrics().horizontalAdvance(f"{FRAME_MAX_MS} ms") + 64))
+            spin.setKeyboardTracking(False)
+            spin.setEnabled(False)
+            slider.setEnabled(False)
+            slider.valueChanged.connect(spin.setValue)
+            spin.valueChanged.connect(slot)
+            timing.addWidget(QLabel(label), row, 0)
+            timing.addWidget(slider, row, 1)
+            timing.addWidget(spin, row, 2)
+            if row == 0:
+                self.uv_speed_spin, self.uv_speed_slider = spin, slider
+                spin.setToolTip("Duration of each selected visible frame. Zero uses one native tick.")
+            else:
+                self.uv_gap_spin, self.uv_gap_slider = spin, slider
+                spin.setToolTip("Time the effect stays off between cycles. Zero removes the gap.")
+        uv_layout.addLayout(timing)
         self.uv_add_phase_button = QPushButton("Add UV Phase")
         self.uv_add_phase_button.setToolTip(
             "Copy the selected or playing frame to a free area on its texture.")
