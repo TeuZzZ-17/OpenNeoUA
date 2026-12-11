@@ -4,6 +4,7 @@ the .ONUA archive import/export."""
 from __future__ import annotations
 
 import copy
+import dataclasses
 import hashlib
 from pathlib import Path
 import re
@@ -41,12 +42,12 @@ from studio.exchange.portable import (
     backup_enabled,
     commit_verified_files as _commit_verified_files,
     DirectoryIndex,
-    find_existing_path,
     MANIFEST_NAME as ASSET_FAMILY_MANIFEST,
     next_backup_path as _next_backup_path,
     package_relative_path,
     VerifiedCommitError as _BundleCommitError,
 )
+from studio.exchange.export_codes import codify_stage
 from studio.formats.animation import AnmParseError, export_anm_bytes, parse_anm_bytes
 from studio.formats.base_format import parse_base_bytes
 from studio.formats.images import TextureConvertError, write_image_as_ilbm
@@ -66,6 +67,19 @@ from studio.rendering.geometry import (
     mat_apply,
 )
 from studio.rendering.asset_viewport_common import _rotation_matrix
+
+
+def _recoded_entry(entry, temp_root: Path, code_map: dict):
+    """A package entry of a file that export renamed to its code."""
+
+    new = code_map.get(temp_root / entry.exported_path)
+    if new is None:
+        return entry
+    folder = entry.logical_reference.replace("\\", "/").rpartition("/")[0]
+    keeps_folder = folder and entry.asset_class == "sklt.class"
+    return dataclasses.replace(
+        entry, exported_path=new.relative_to(temp_root).as_posix(),
+        logical_reference=(folder + "/" if keeps_folder else "") + new.name)
 
 
 class _ModelFilesMixin:
@@ -485,8 +499,8 @@ class _ModelFilesMixin:
         dialog.setWindowTitle("Export Model")
         dialog.setText("How should the exported model get its resources?")
         dialog.setInformativeText(
-            "Lite Version exports fewer files and uses shared resources "
-            "from your installed SET.BAS.\n\n"
+            "Lite Version uses shared resources from your installed set, "
+            "including its HI/ALPHA effect textures.\n\n"
             "Full Version includes all the files the model needs, so it "
             "can be used without SET.BAS. "
             "Keep exports containing original game files for local use.")
@@ -535,11 +549,14 @@ class _ModelFilesMixin:
         if self._write_model_files(
                 owner, family, fam_obj, skeleton_target, base_target,
                 ask_replace=True, use_installed_set=use_installed_set):
-            self._bundle_targets[owner] = (skeleton_target, base_target)
+            # The files on disk carry the export's code, not the names of the open model:
+            # Overwrite needs a new Save As.
+            self._bundle_targets.pop(owner, None)
             self._last_directory = output_root
             self._sync_geometry_save_controls()
             mode = "using the installed set" if use_installed_set else "with all files"
-            self._notify(f"Exported {base_target.name} {mode}.", 9000)
+            exported_base = getattr(self, "_last_export_base_target", None) or base_target
+            self._notify(f"Exported {exported_base.name} {mode}.", 9000)
 
     def _changed_animation_names(self, family) -> set[str]:
         """Animations (casefolded names) created or edited in this session: Overwrite writes their ANM files."""
@@ -850,19 +867,15 @@ class _ModelFilesMixin:
                  Path("REMAP") / indexed_adapter.tracy_path.name,
                  "Retail indexed transparency lookup"),
             ]
-        for name in sorted(texture_names, key=str.casefold):
-            source = family.effect_override_paths.get(name.casefold())
-            if source is None:
-                continue
-            relative = Path("HI") / "ALPHA" / source.name
-            if provider is not None:
-                installed = find_existing_path(
-                    provider.path.parent.parent, *relative.parts)
-                if installed is not None and installed.resolve() == source.resolve():
+            # Lite uses the installed set's standard FX overrides.
+            for name in sorted(texture_names, key=str.casefold):
+                source = family.effect_override_paths.get(name.casefold())
+                if source is None:
                     continue
-            support_exports.append((
-                name, "effect-override", source, relative,
-                "OpenNeoUA alpha effect texture"))
+                relative = Path("HI") / "ALPHA" / source.name
+                support_exports.append((
+                    name, "effect-override", source, relative,
+                    "OpenNeoUA alpha effect texture"))
 
         forbidden = [
             path.resolve() for path in (base_source,)
@@ -1141,12 +1154,35 @@ class _ModelFilesMixin:
                             + reason)
                     return reloaded
 
+                # Every new export (Lite, Full, .ONUA) names the BASE, its skeletons and its
+                # animations with one fresh code; textures, REMAP and PALETTE keep their names.
+                name_map: dict[str, str] = {}
+                self._last_export_base_target = None
+                if not inplace:
+                    code_map = codify_stage(
+                        temp_base, [staged for staged, _ in temp_skeletons],
+                        [staged for staged, _ in temp_animations])
+                    name_map = {old.name: new.name for old, new in code_map.items()}
+                    package_entries = [
+                        _recoded_entry(entry, temp_root, code_map)
+                        for entry in package_entries]
+                    temp_skeletons = [
+                        (code_map[staged], destination.with_name(code_map[staged].name))
+                        for staged, destination in temp_skeletons]
+                    temp_animations = [
+                        (code_map[staged], destination.with_name(code_map[staged].name))
+                        for staged, destination in temp_animations]
+                    temp_base = code_map[temp_base]
+                    base_target = base_target.with_name(temp_base.name)
+                    self._last_export_base_target = base_target
+
                 if provider is None:
                     write_package_manifest(
                         temp_root, temp_base.relative_to(temp_root), family,
                         package_entries, root_object=fam_obj,
                         source_name=str(family.base_path or family.setbas_path
-                                        or base_target.name))
+                                        or base_target.name),
+                        name_map=name_map)
                     package_validation = validate_family_package(
                         temp_root, active_set=active_set_number)
                     if not package_validation.valid:

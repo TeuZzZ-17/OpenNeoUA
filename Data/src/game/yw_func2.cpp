@@ -859,6 +859,14 @@ void UserData::sb_0x46aa8c()
             ypa_log_out("WARNING: Could not save game.weapon_vs_weapon_collision to OpenNeoUA.ini\n");
     }
 
+    if ( _settingsChangeOptions & SETTINGS_CHANGE_SPECIAL_ABILITIES )
+    {
+        System::IniConf::GameSpecialAbilities.Value = confSpecialAbilities;
+
+        if ( !SaveKeyToOpenNeoUAIni("game.special_abilities", confSpecialAbilities ? "yes" : "no") )
+            ypa_log_out("WARNING: Could not save game.special_abilities to OpenNeoUA.ini\n");
+    }
+
     if ( _settingsChangeOptions & SETTINGS_CHANGE_ROBO_DEATH_SLOWMO )
     {
         if ( confRoboDeathSlowMo )
@@ -1283,6 +1291,11 @@ void UserData::sub_46A3C0()
     confRoboDeathSlowMo = yw_IsRoboDeathSlowMoEnabled();
     v10.butID = 1198;
     v10.field_4 = confRoboDeathSlowMo ? 1 : 2;
+    video_button->SetState(&v10);
+
+    confSpecialAbilities = System::IniConf::GameSpecialAbilities.Get<bool>();
+    v10.butID = 1199;
+    v10.field_4 = confSpecialAbilities ? 1 : 2;
     video_button->SetState(&v10);
     UpdateGfxOptionTexts();
     UpdateMenuFontText();

@@ -1559,6 +1559,59 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         }
     }
 
+    // OpenNeoUA: Special Abilities (left column, row 17), only where it fits
+    // above the bottom buttons; the ini key still works without it.
+    const int specialAbilitiesY = 17 * (_fontH + vertMenuSpace);
+    if ( specialAbilitiesY + _fontH + vertMenuSpace <= bottomButtonsY )
+    {
+        const int availableWidth = dword_5A50B2 - 6 * buttonsSpace - 2 * checkBoxWidth;
+        const int columnWidth = availableWidth / 2;
+
+        btn_64arg.tileset_down = 19;
+        btn_64arg.tileset_up = 18;
+        btn_64arg.field_3A = 30;
+        btn_64arg.button_type = NC_STACK_button::TYPE_CHECKBX;
+        btn_64arg.xpos = 0;
+        btn_64arg.ypos = specialAbilitiesY;
+        btn_64arg.width = checkBoxWidth;
+        btn_64arg.caption = "g";
+        btn_64arg.caption2 = "g";
+        btn_64arg.downCode = 1328;
+        btn_64arg.upCode = 1329;
+        btn_64arg.pressedCode = 0;
+        btn_64arg.button_id = 1199;
+        btn_64arg.flags = 0;
+
+        if ( !_GameShell->video_button->Add(&btn_64arg) )
+        {
+            ypa_log_out("Unable to add Special Abilities checkbox\n");
+            return false;
+        }
+
+        btn_64arg.tileset_down = 16;
+        btn_64arg.tileset_up = 16;
+        btn_64arg.field_3A = 16;
+        btn_64arg.button_type = NC_STACK_button::TYPE_CAPTION;
+        btn_64arg.xpos = checkBoxWidth + buttonsSpace;
+        btn_64arg.width = columnWidth;
+        btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_SPECIAL_ABILITIES);
+        btn_64arg.caption2.clear();
+        btn_64arg.downCode = 0;
+        btn_64arg.upCode = 0;
+        btn_64arg.pressedCode = 0;
+        btn_64arg.button_id = 0;
+        btn_64arg.flags = NC_STACK_button::FLAG_TEXT;
+        btn_64arg.txt_r = _iniColors[60].r;
+        btn_64arg.txt_g = _iniColors[60].g;
+        btn_64arg.txt_b = _iniColors[60].b;
+
+        if ( !_GameShell->video_button->Add(&btn_64arg) )
+        {
+            ypa_log_out("Unable to add Special Abilities label\n");
+            return false;
+        }
+    }
+
     _GameShell->UpdatePaletteThemeText();
     _GameShell->UpdateGfxOptionTexts();
     _GameShell->UpdateMenuFontText();

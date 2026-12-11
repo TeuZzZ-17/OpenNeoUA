@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QPushButton
 from studio.workbench.window import AssemblyWindow
 
 
-def test_emitter_commands_keep_copy_and_cut_without_redundant_options(monkeypatch):
+def test_emitter_menus_use_clone_with_add_and_replace(monkeypatch):
     app = QApplication.instance() or QApplication([])
     window = AssemblyWindow()
     try:
@@ -17,8 +17,9 @@ def test_emitter_commands_keep_copy_and_cut_without_redundant_options(monkeypatc
         monkeypatch.setattr(window, "_active_fx_selection", lambda: None)
         viewport_menu = window._create_viewport_context_menu()
         viewport_labels = {action.text() for action in viewport_menu.actions()}
-        removed = {"Clone Emitter", "Move Emitter", "Paste Emitter"}
-        assert {"Copy Emitter", "Cut Emitter"} <= viewport_labels
+        removed = {"Copy Emitter", "Cut Emitter", "Move Emitter", "Paste Emitter"}
+        expected = {"Add Emitter", "Replace Emitter", "Clone Emitter"}
+        assert expected <= viewport_labels
         assert not removed & viewport_labels
 
         emitter_labels = []
@@ -28,7 +29,7 @@ def test_emitter_commands_keep_copy_and_cut_without_redundant_options(monkeypatc
 
         monkeypatch.setattr("studio.workbench.window_emitters.QMenu", RecordingMenu)
         window._show_emitter_context_menu(QPoint())
-        assert {"Copy Emitter", "Cut Emitter"} <= set(emitter_labels)
+        assert expected <= set(emitter_labels)
         assert not removed & set(emitter_labels)
 
         assert not removed & {

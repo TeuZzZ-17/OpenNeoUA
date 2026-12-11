@@ -340,6 +340,8 @@ class LdfDocument:
     tech: dict = field(default_factory=new_tech)
     # Empty begin_enable blocks carry a reset that cannot be inferred from lists.
     tech_explicit: set = field(default_factory=set)
+    # Special Ability ids per faction (begin_enable ... ability = <id>).
+    tech_abilities: dict = field(default_factory=dict)
     custom_tech_names: dict = field(default_factory=dict)
     # Editor-only terrain history, saved as comments the game ignores.
     building_underlays: dict = field(default_factory=dict)
@@ -378,6 +380,7 @@ class LdfDocument:
         self.squads, self.host_stations, self.player_owner = [], [], 1
         self.tech_explicit.clear()
         self.tech = new_tech()
+        self.tech_abilities.clear()
         self.custom_tech_names.clear()
         self.building_underlays.clear()
         self.locations.clear()
@@ -624,6 +627,7 @@ def loads_ldf(raw_text: str, encoding: str = DEFAULT_LDF_ENCODING) -> LdfDocumen
     doc.lvl_info["ambient_sound"] = ambient_sound_value(
         (_level_line_value(parse_text, 'ambient_sound') or '').split(';', 1)[0])
     doc.tech = new_tech()
+    doc.tech_abilities = {}
     doc.encoding, doc.newline = encoding, newline
     set_match = re.search(r'set\s*=\s*(\d+)', parse_text, re.IGNORECASE)
     if set_match:
@@ -750,6 +754,7 @@ def loads_ldf(raw_text: str, encoding: str = DEFAULT_LDF_ENCODING) -> LdfDocumen
                     if cur_enable is not None:
                         doc.tech_explicit.add(fid)
                         doc.tech[fid] = {'veh': [], 'blg': []}
+                        doc.tech_abilities[fid] = []
                 except Exception:
                     cur_enable = None
             elif cur_enable is not None:
@@ -765,6 +770,12 @@ def loads_ldf(raw_text: str, encoding: str = DEFAULT_LDF_ENCODING) -> LdfDocumen
                     b = int(get_val())
                     if b not in doc.tech[cur_enable]['blg']:
                         doc.tech[cur_enable]['blg'].append(b)
+                elif t == 'ability':
+                    doc.tech_explicit.discard(cur_enable)
+                    a = int(get_val())
+                    abilities = doc.tech_abilities.setdefault(cur_enable, [])
+                    if a not in abilities:
+                        abilities.append(a)
             elif cur_gem:
                 if t == 'end':
                     if action_ctx:
@@ -1125,7 +1136,8 @@ def _dumps_generated(doc: LdfDocument, defs: dict | None = None) -> str:
     w(sep)
     for i in TECH_FACTIONS:
         d = doc.tech[i]
-        if d['veh'] or d['blg'] or i in doc.tech_explicit:
+        abilities = doc.tech_abilities.get(i, [])
+        if d['veh'] or d['blg'] or abilities or i in doc.tech_explicit:
             w(f"begin_enable {i}")
             for v in d['veh']:
                 label = doc.custom_tech_names.get(v, veh_names.get(v, ''))
@@ -1133,6 +1145,8 @@ def _dumps_generated(doc: LdfDocument, defs: dict | None = None) -> str:
             for b in d['blg']:
                 label = doc.custom_tech_names.get(b, blg_names.get(b, ''))
                 w(f"   building = {b}" + (f" ; {label}" if label else ''))
+            for a in abilities:
+                w(f"   ability = {a}")
             w("end")
     w(sep)
     w("; --- USER SCRIPT ---")

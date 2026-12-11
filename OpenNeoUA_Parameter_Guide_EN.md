@@ -56,6 +56,7 @@ Each parameter is one line: marker, `name = value`, em dash, short description.
 - [Debuffs (Debuffs.cfg)](#debuffs-debuffscfg)
 - [Fields (Fields.cfg)](#fields-fieldscfg)
 - [SuperItems (SuperItems.cfg)](#superitems-superitemscfg)
+- [Special Abilities (SpecialAbilities.cfg)](#special-abilities-specialabilitiescfg)
 - [Ground Decals (Ground_Decals.cfg)](#ground-decals-ground_decalscfg)
 - [Startup and Game Config (Startup.cfg)](#startup-and-game-config-startupcfg)
 - [OpenNeoUA.ini](#openneouaini)
@@ -1312,6 +1313,56 @@ SuperItem profiles are defined with `new_superitem <id>` in scripts loaded by St
 - 🟢 `trigger = detonate` — Runs when detonation begins.
 - 🟢 `bruch_id = 1002` — Plays the timed visual portion of a [Bruch](#bruch-bruchcfg). Uses offset and random rotation from the caller and emits one instance.
 
+## Special Abilities (SpecialAbilities.cfg)
+
+Special Abilities are Host Station powers. With `game.special_abilities = yes`, a button between Genesis and Map opens a Genesis-style list (name, icon, cost, remaining cooldown); opening it closes Genesis and the other way round. Pick an ability, then click a target in the 3D view or on the map: a round area preview follows the cursor (faction colour = valid, red = not allowed). Right click cancels. A target must be inside the caster's radar view. The AI uses abilities marked `ai_cast` on visible enemy groups, Host Stations and power stations.
+
+After a cast every side gets a message, the countdown appears under the SuperItem timers and the area stays on the map; then the effect opens, releases its waves and closes. A level gives an ability to a faction with `ability = <id>` in `begin_enable`. Profiles live in `new_ability <id>` blocks of scripts loaded by Startup.cfg. Cooldowns and running effects are not saved in savegames. Times are in milliseconds.
+
+- 🟢 `new_ability 1` — Starts Special Ability ID 1 (1-255). Other IDs are ignored with a warning; a repeated ID replaces the earlier one.
+- 🟢 `name = Spore_Portal` — Name shown in the list, messages and countdown; `_` is shown as a space. Absent = `#<id>`.
+- 🟢 `icon = Graphics/Abilities/spore_portal.svg` — SVG or PNG list icon. Absent or missing = no icon.
+- 🟢 `marker = ability_vortex.svg` — Map area marker from `Graphics/Map/Markers/` (SVG or PNG, drawn in the owner colour). Absent or invalid = default artillery marker.
+- 🟢 `energy_cost = 1500` — Cost in Genesis list units (the player pays from the Host Station battery, the AI from its energy). 0 or absent = free.
+- 🟢 `cooldown = 240000` — Time before the same faction can cast it again. 0 or absent = none.
+- 🟢 `countdown = 10000` — Delay between the cast and the effect. 0 or absent = immediate.
+- 🟢 `duration = 60000` — How long the effect stays open and releases waves. 0 or absent = it closes at once.
+- 🟢 `radius = 700` — Radius of the area preview and map marker. 0 or absent = no area drawn.
+- 🟢 `ai_cast = 1` — 1 lets AI Host Stations use it; they keep about a third of their maximum energy in reserve. 0 or absent = player only.
+- 🟢 `spawn_vehicle = 92|51|97` — Vehicles released by the effect; each unit picks one at random, repeat an ID to raise its odds. Invalid IDs are skipped; none valid = no units.
+- 🟢 `spawn_count = 8~12` — Units per wave, fixed or `min~max` (max 64). Invalid = no units.
+- 🟢 `spawn_interval = 600` — Time between waves (minimum 100). 0 or absent = one wave when the effect opens.
+- 🟢 `spawn_total = 1000` — Total units for the whole effect; when reached the waves stop. 0 or absent = no limit.
+- 🟢 `spawn_max_active = 250` — Maximum units of this cast alive at once; waves wait while it is reached. 0 or absent = no limit.
+- 🟢 `spawn_random_pos = 260` — Random horizontal scatter radius around the spawn point. 0 or absent = exact point.
+- 🟢 `spawn_offset_xyz = 0|-320|0` — `x|y|z` offset of the spawn point from the target (negative y = up). Absent = target point.
+- 🟢 `spawn_instant = 0` — 1 = units appear without the Genesis build-up. 0 or absent = normal Genesis appearance.
+- 🟢 `voice_cast = 21111` / `voice_open` / `voice_close` — Speech clips played at the cast, opening and closing, one after the other when the Host Station voice is free; join several with `|`. A plain name is a clip of the installed speech language; a name with `/` is a data path. Missing clips are skipped.
+- Sounds, palette flashes and shakes use the common `snd_<event>_*`, `pal_<event>_*` and `shk_<event>_*` families with the events `cast`, `open`, `loop` (repeats while the effect is open) and `close`, placed at the target.
+- 🟢 `begin_fx` — Visual effect block (`mode = visual` only) with the triggers `cast` (target marker during the countdown), `open`, `pulse` (every wave) and `close`. It accepts `count`, `offset_xyz`, the timed sizes, `duration`, `fade_inout`, `spin_xyz`, `tint` and VP/BASE/3DS models.
+
+```
+new_ability 1
+    name = Spore_Portal
+    energy_cost = 1500
+    countdown = 10000
+    duration = 60000
+    radius = 700
+    spawn_vehicle = 92|51|97
+    spawn_count = 8~12
+    spawn_interval = 600
+    begin_fx
+        trigger = open
+        mode = visual
+        3ds_model = Data/Models/3ds/Abilities/Spore_Portal.3ds
+        duration = 62000
+        start_size = 3
+        end_size = 3.6
+        spin_xyz = 0|4|0
+    end
+end
+```
+
 ## Ground Decals (Ground_Decals.cfg)
 
 A decal is projected per pixel onto what is really drawn, so it looks the same on terrain, slopes, buildings and every LEGO piece, and never lands on units. It keeps its real proportions, continues from the ground up a nearby wall and over edges, and follows the geometry as a building changes state. Destroying a building removes the decals from hits on that piece, with their smoke and pulses. A large decal on a roof also marks the ground around the building when it is within reach. An invisible collision surface receives nothing: the decal lands on the real surface behind it, and a thin wall does not stop a decal on flat ground.
@@ -1418,6 +1469,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 - 🟢 `game.spectator_mode = yes` — Enables spectator mode, starting without a faction and in free camera. The spectator vehicle is read from Data/Scripts/spectator_vehicle.cfg and should define a hidden, invulnerable UFO.
 - 🟢 `game.crash_diagnostics = yes` — yes enables persistent crash diagnostics from startup, independent of `game.new.debug` (restart required). no, absent or invalid = off. Each launch creates a session folder under `Data/Env/Diagnostics/`; see the note above.
 - 🟢 `game.pause_on_focus_loss = yes` — Pauses single-player gameplay automatically when the game window loses focus or is minimized. `yes` or absent = enabled; `no` lets matches keep running in the background.
+- 🟢 `game.special_abilities = no` — Also exposed in the game options. yes enables Host Station Special Abilities in single player; no, absent or invalid = off, no button and no AI casting. Never active in network games.
 - 🟢 `game.play_as_other_factions = yes` — Also exposed in the game options. Allows other factions to be selected and played from the briefing screen.
 - 🟢 `game.cockpit_camera = no` — Enables OpenNeoUA cockpit camera mode in gameplay. yes = enabled; no or absent = disabled.
 
@@ -2066,6 +2118,7 @@ Level-side settings override broader defaults where explicitly documented. This 
 - 🔵 `begin_enable = 1` — Opens a list of units and buildings enabled for a faction (the faction number). Closed by end.
 - 🔵 `vehicle = 6` — ID of a Vehicle to enable for the faction of the block.
 - 🔵 `building = 4` — ID of a Building to enable for the faction of the block.
+- 🟢 `ability = 1` — ID of a Special Ability (`new_ability`) given to the faction of the block. Unknown IDs are skipped with a warning; without it the faction has no ability in this level.
 
 ### Level SuperItems (begin_item)
 

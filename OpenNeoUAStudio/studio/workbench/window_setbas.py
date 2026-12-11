@@ -926,7 +926,7 @@ class _SetBasBrowserMixin:
             if self._write_model_files(
                     owner, family, fam_obj, skeleton_target, base_target,
                     ask_replace=False, use_installed_set=use_installed_set):
-                self._bundle_targets[owner] = (skeleton_target, base_target)
+                self._bundle_targets.pop(owner, None)
                 exported += 1
             else:
                 errors.append(f"{base_name}: export failed")

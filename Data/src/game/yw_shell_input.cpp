@@ -1018,6 +1018,16 @@ void UserData::GameShellUiHandleInput()
             confRoboDeathSlowMo = false;
             _settingsChangeOptions |= SETTINGS_CHANGE_ROBO_DEATH_SLOWMO;
         }
+        else if ( r.code == 1328 ) // Special Abilities checkbox (checked)
+        {
+            confSpecialAbilities = true;
+            _settingsChangeOptions |= SETTINGS_CHANGE_SPECIAL_ABILITIES;
+        }
+        else if ( r.code == 1329 ) // Special Abilities checkbox (unchecked)
+        {
+            confSpecialAbilities = false;
+            _settingsChangeOptions |= SETTINGS_CHANGE_SPECIAL_ABILITIES;
+        }
         else if ( r.code == 1124 )
         {
             if ( (_settingsChangeOptions & 1) &&  _gfxMode != p_YW->_gfxMode && _gfxMode )

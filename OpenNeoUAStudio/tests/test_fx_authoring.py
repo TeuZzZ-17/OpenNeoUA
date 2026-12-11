@@ -37,6 +37,42 @@ class FxAuthoringTests(unittest.TestCase):
                 self.assertEqual(element.fx_name, "VANM" if animated else "FX3")
                 build_fx_element_clipboard(obj, element, family.animations)
 
+    def test_clone_anm_keeps_both_timelines_of_a_picked_pair(self):
+        from studio.formats.animation import VanmFrame
+
+        with tempfile.TemporaryDirectory() as directory:
+            family, obj = _writable_family(
+                Path(directory), "FX1", vanm=True, bilateral=True)
+            front = obj.base_object.ades[0]
+            back = copy.deepcopy(front)
+            back.atts = [front.atts.pop()]
+            back.texture.name = "BACK.ANM"
+            obj.base_object.ades.append(back)
+            animation = copy.deepcopy(next(iter(family.animations.values())))
+            animation.frames[0] = VanmFrame(512, 0, 0)
+            family.animations["back.anm"] = animation
+            window = self.window(family, obj)
+            try:
+                window._on_polygon_picked(0)
+                self.assertEqual(window._resolved_geometry_polys(), {0, 1})
+                menu = window._create_viewport_context_menu()
+                clone = next(a for a in menu.actions() if a.text() == "Clone ANM")
+                self.assertTrue(clone.isEnabled(), window._copy_geometry_reason())
+                clone.trigger()
+                self.assertTrue(window.viewport.paste_preview_active)
+                window._confirm_paste_geometry()
+                self.assertEqual(len(obj.skeleton.polygons), 4)
+                mapping = MappingIndex(obj)
+                self.assertEqual(
+                    [mapping.refs[i][0].block.texture.name for i in (2, 3)],
+                    ["GLOW.ANM", "BACK.ANM"])
+                window._undo_edit()
+                self.assertEqual(len(obj.skeleton.polygons), 2)
+                window._redo_edit()
+                self.assertEqual(len(obj.skeleton.polygons), 4)
+            finally:
+                window.close()
+
     def test_mouse_pick_move_cancel_and_delete_use_complete_bilateral_fx(self):
         with tempfile.TemporaryDirectory() as directory:
             family, obj = _writable_family(Path(directory), "FX1", bilateral=True)

@@ -343,8 +343,7 @@ class _EmittersMixin:
         self.replace_emitter_action.setEnabled(can_edit)
         self.delete_emitter_action.setEnabled(can_edit)
         can_copy = can_edit and bool(selection[1].source_objt_bytes)
-        self.copy_emitter_action.setEnabled(can_copy)
-        self.cut_emitter_action.setEnabled(can_copy)
+        self.clone_emitter_action.setEnabled(can_copy)
         attrs = selection[1].particle_attributes if selection is not None else None
         self.edit_emitter_action.setEnabled(
             can_copy and attrs is not None and attrs.version == 1)
@@ -352,7 +351,7 @@ class _EmittersMixin:
     def _show_emitter_context_menu(self, position):
         menu = QMenu(self)
         for action in (self.add_emitter_action, self.replace_emitter_action,
-                       self.copy_emitter_action, self.cut_emitter_action,
+                       self.clone_emitter_action,
                        self.edit_emitter_action, self.delete_emitter_action):
             menu.addAction(action)
         menu.exec(self.emitter_combo.mapToGlobal(position))
@@ -467,7 +466,7 @@ class _EmittersMixin:
             return
         block = selection[1] if cut else copy.deepcopy(selection[1])
         family, owner = self._family, self._workbench_obj
-        self._notify('Emitter ready to move' if cut else 'Emitter copied', 4500)
+        self._notify('Emitter ready to move' if cut else 'Choose an anchor for the emitter clone', 4500)
 
         def place(anchor):
             if owner is not self._workbench_obj or family is not self._family:
@@ -484,14 +483,11 @@ class _EmittersMixin:
                     return index
                 self._edit_emitter_blocks('Place cut emitter', operation)
             else:
-                self._insert_emitter(family, owner, block, anchor, 'Copy emitter')
+                self._insert_emitter(family, owner, block, anchor, 'Clone emitter')
 
         self._pick_emitter_anchor(
             place, preview=emitter_preview(family, block, sample_limit=48, anchored=True),
             cut_block=block if cut else None)
-
-    def _cut_emitter(self):
-        self._copy_emitter(cut=True)
 
     def _edit_emitter_settings(self):
         selection = self._selected_emitter()

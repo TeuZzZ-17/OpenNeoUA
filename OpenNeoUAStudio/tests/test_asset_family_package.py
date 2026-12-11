@@ -304,7 +304,7 @@ class CompleteAssetFamilyPackageTests(unittest.TestCase):
                 # left inside an exported asset family folder.
                 self.assertFalse((output / MANIFEST_NAME).exists())
                 committed = load_asset_family(
-                    output / "TEST.BASE", isolated_root=output)
+                    window._last_export_base_target, isolated_root=output)
                 self.assertIsNotNone(committed.root_object)
                 self.assertEqual(
                     [dep.status for dep in committed.dependencies
@@ -339,7 +339,7 @@ class CompleteAssetFamilyPackageTests(unittest.TestCase):
                 self.assertEqual(len(texture_files), 1)
                 self.assertFalse((output / "HUBI.ILBM").exists())
                 committed = load_asset_family(
-                    output / "TEST.BASE", isolated_root=output,
+                    window._last_export_base_target, isolated_root=output,
                     active_set=3)
                 self.assertEqual(
                     [dep.status for dep in committed.dependencies
@@ -386,7 +386,8 @@ class CompleteAssetFamilyPackageTests(unittest.TestCase):
                             (output / "Textures" / "Set1" / "HUBI.ILBM").is_file(),
                             label == "custom")
                         reloaded = load_asset_family(
-                            output / "TEST.BASE", setbas=provider, search_parent=False)
+                            window._last_export_base_target, setbas=provider,
+                            search_parent=False)
                         self.assertEqual(reloaded.textures["HUBI.ILBM"].pixels, pixel)
             finally:
                 window.close()
@@ -414,7 +415,7 @@ class CompleteAssetFamilyPackageTests(unittest.TestCase):
                 critical.assert_not_called()
                 self.assertFalse((output / MANIFEST_NAME).exists())
                 committed = load_asset_family(
-                    output / "TEST.BASE", isolated_root=output)
+                    window._last_export_base_target, isolated_root=output)
                 self.assertIsNotNone(committed.root_object)
                 self.assertAlmostEqual(
                     committed.root_object.skeleton.points[0][0],
@@ -438,7 +439,8 @@ class CompleteAssetFamilyPackageTests(unittest.TestCase):
             def fail_destination(base_target, **kwargs):
                 # Simulate a final destination whose committed family cannot be
                 # reopened: the exporter must roll back every written file.
-                if Path(base_target).resolve() == previous_base.resolve():
+                # The export names its BASE with a fresh code inside the folder.
+                if Path(base_target).resolve().parent == output.resolve():
                     return SimpleNamespace(root_object=None, dependencies=())
                 return real_load(base_target, **kwargs)
 

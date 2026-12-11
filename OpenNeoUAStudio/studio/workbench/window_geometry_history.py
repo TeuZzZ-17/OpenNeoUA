@@ -12,6 +12,46 @@ from studio.workbench.effect_catalog import emitter_blocks
 
 
 class _GeometryHistoryMixin:
+    def _static_texture_polygons(self) -> set[int]:
+        mapping = self._mapping_index
+        obj = self._workbench_obj
+        if mapping is None or obj is None or self.viewport.edit_owner != obj.owner_path:
+            return set()
+        animated = {poly_id for element in self._fx_elements
+                    if element.owner_path == obj.owner_path
+                    for poly_id in element.poly_ids}
+        return {
+            poly_id for poly_id, refs in mapping.refs.items()
+            if 0 <= poly_id < mapping.poly_count and len(refs) == 1
+            and refs[0].block.texture is not None
+            and refs[0].block.texture.kind == "ilbm"
+            and poly_id not in animated
+        }
+
+    def _select_static_textures(self, select: bool) -> None:
+        session, owner, obj = self._geometry_context()
+        if (session is None or session.modal_active or self.viewport.paste_preview_active
+                or not self._editing_allowed()):
+            return
+        textures = self._static_texture_polygons()
+        selected = self._resolved_geometry_polys()
+        remaining = textures if select else selected - textures
+        extra_vertices = (set() if select else session.selection
+                          - self._polygon_vertices(session.model, selected & textures))
+        if select:
+            self._clear_emitter_selection()
+        self._mirror_select_source_polys = set(remaining)
+        self._set_mirror_polygon_selection(
+            owner, obj, remaining, remaining, extra_vertices=extra_vertices)
+
+    def _viewport_emitter_anchors(self) -> set[int]:
+        session = self.viewport.edit_session
+        obj = self._workbench_obj
+        if session is None or obj is None or self.viewport.edit_owner != obj.owner_path:
+            return set()
+        return {block.ade_point_id for _, block in emitter_blocks(obj)
+                if 0 <= block.ade_point_id < len(session.model.points)}
+
     def _create_viewport_context_menu(self, position=None) -> QMenu:
         menu = QMenu(self.viewport)
         session = self.viewport.edit_session
@@ -31,111 +71,110 @@ class _GeometryHistoryMixin:
         reset.setEnabled(getattr(self, "edit_reset_action", None) is not None
                          and self.edit_reset_action.isEnabled())
         menu.addSeparator()
-        select_all = menu.addAction(
-            "Select All Geometry", self.viewport.select_all_edit_vertices)
-        select_all.setEnabled(active)
-        select_none = menu.addAction(
-            "Deselect All Geometry", self.viewport.select_no_edit_vertices)
-        select_none.setEnabled(active)
-        menu.addAction(self.select_all_fx_action)
-        menu.addAction(self.deselect_all_fx_action)
-        anchors = {
-            block.ade_point_id for _, block in emitter_blocks(self._workbench_obj)
-            if active and self.viewport.edit_owner == self._workbench_obj.owner_path
-            and 0 <= block.ade_point_id < len(session.model.points)
-        }
-        select_emitters = menu.addAction(
-            "Select All Emitters",
-            lambda: self._select_viewport_emitter_anchors(anchors, True))
-        deselect_emitters = menu.addAction(
-            "Deselect All Emitters",
-            lambda: self._select_viewport_emitter_anchors(anchors, False))
-        can_edit_selection = (editing and active and not session.modal_active
-                              and not self.viewport.paste_preview_active)
-        select_emitters.setEnabled(can_edit_selection and bool(anchors))
-        deselect_emitters.setEnabled(
-            can_edit_selection and bool(anchors & session.selection))
+        menu.addAction(self.edit_select_all_action)
+        menu.addAction(self.edit_select_none_action)
         active_emitter = self._selected_emitter()
         deselect = menu.addAction(
             "Deselect",
             self._clear_model_selection if active_emitter is not None else
             lambda: self.viewport.deselect_at(position) if position is not None
             else self.viewport.select_no_edit_vertices())
-        has_selection = bool(self._selected_polys)
-        if session is not None:
-            has_selection = has_selection or bool(session.selection)
-        has_selection = (
-            has_selection or self._active_fx_selection() is not None
-            or active_emitter is not None)
+        selected = self._resolved_geometry_polys()
+        has_selection = bool(self._selected_polys or selected or (active and session.selection)
+                             or active_emitter is not None)
         deselect.setEnabled(has_selection)
-        menu.addSeparator()
+        can_edit_selection = (editing and active and not session.modal_active
+                              and not self.viewport.paste_preview_active)
         active_fx = self._active_fx_selection()
+        if editing and self._mapping_index is not None:
+            classification = classify_texture_assignment(self._mapping_index, selected)
+            kinds = {group.binding_kind for group in classification.groups}
+        else:
+            kinds = set()
+
+        menu.addSeparator()
+        menu.addAction(self.select_all_fx_action)
+        menu.addAction(self.deselect_all_fx_action)
+        add_fx = menu.addAction(self.add_fx_action.text(), self.add_fx_action.trigger)
+        add_fx.setEnabled(self.add_fx_action.isEnabled() and not has_selection)
         if active_fx is not None:
             menu.addAction(self.clone_fx_action)
             menu.addAction(self.mirror_fx_action)
-        elif active_emitter is None:
-            menu.addAction(self.copy_geometry_action)
-            if not isinstance(self._geometry_clipboard, FxElementClipboard):
-                menu.addAction(self.paste_geometry_action)
-            menu.addAction(self.cut_geometry_action)
-        if active_fx is not None:
-            active_fx_elements = self._active_fx_elements()
-            delete_geometry = menu.addAction(
+            menu.addAction(self.rename_fx_action)
+            delete_anm = menu.addAction(
                 "Delete ANM",
                 self._delete_geometry
-                if len(active_fx_elements) > 1 else
+                if len(self._active_fx_elements()) > 1 else
                 self._delete_selected_fx_element)
-            delete_geometry.setEnabled(self.can_delete_geometry())
-        elif active_emitter is None:
-            delete_geometry = menu.addAction("Delete", self._delete_geometry)
-            delete_geometry.setEnabled(self.can_delete_geometry())
-        if active_emitter is None or active_fx is not None:
-            menu.addSeparator()
-        for add_action, allowed in (
-            (self.add_fx_action, not has_selection),
-            (self.add_emitter_action, not has_selection or self._selected_emitter_anchor() is not None),
-        ):
-            action = menu.addAction(add_action.text(), add_action.trigger)
-            action.setEnabled(add_action.isEnabled() and allowed)
+            delete_anm.setEnabled(self.can_delete_geometry())
+        if kinds == {"bmpanim"} or (active_fx is not None and kinds == {"ilbm"}):
+            menu.addAction("Replace ANM", self._load_model_texture)
+
+        menu.addSeparator()
+        textures = self._static_texture_polygons()
+        select_textures = menu.addAction(
+            "Select All Texture", lambda: self._select_static_textures(True))
+        deselect_textures = menu.addAction(
+            "Deselect All Texture", lambda: self._select_static_textures(False))
+        select_textures.setEnabled(can_edit_selection and bool(textures))
+        deselect_textures.setEnabled(can_edit_selection and bool(textures & selected))
         add_texture = menu.addAction(
             "Add Texture", lambda: self._add_textured_face(position))
         add_texture.setEnabled(can_edit_selection and not has_selection
                                and not self._geometry_writer_reason(
                                    self.viewport.edit_owner, self._workbench_obj))
-        if active_fx is not None:
-            menu.addAction(self.rename_fx_action)
-        if editing and self._mapping_index is not None:
-            classification = classify_texture_assignment(
-                self._mapping_index, self._resolved_geometry_polys())
-            kinds = {group.binding_kind for group in classification.groups}
-            if kinds:
-                label = ("Replace ANM" if kinds == {"bmpanim"} else
-                         "Replace Texture" if kinds == {"ilbm"} else
-                         "Replace Texture / ANM")
-                menu.addAction(label, self._load_model_texture)
-            if active_emitter is None:
-                unify_reason = self._uv_unify_reason()
-                unify_action = menu.addAction(
-                    self._uv_unify_action_label(),
-                    lambda _checked=False: self._unify_selected_uvs())
-                unify_action.setEnabled(not unify_reason)
-                if unify_reason:
-                    unify_action.setToolTip(unify_reason)
+        texture_selection = (active_emitter is None and bool(selected)
+                             and selected.issubset(textures))
+        clone_texture = menu.addAction("Clone Texture", self._copy_geometry)
+        clone_texture.setEnabled(
+            can_edit_selection and texture_selection
+            and self.copy_geometry_action.isEnabled())
+        mirror_texture = menu.addAction("Mirror Texture", self._mirror_texture)
+        mirror_texture.setEnabled(
+            texture_selection and not self._mirror_texture_reason())
+        delete_texture = menu.addAction("Delete Texture", self._delete_geometry)
+        delete_texture.setEnabled(
+            can_edit_selection and texture_selection and self.can_delete_geometry())
+        if kinds == {"ilbm"} and active_fx is None:
+            menu.addAction("Replace Texture", self._load_model_texture)
+        elif len(kinds) > 1:
+            menu.addAction("Replace Texture / ANM", self._load_model_texture)
+        if editing and self._mapping_index is not None and active_emitter is None:
+            unify_reason = (self._uv_unify_reason() if texture_selection else
+                            "Select static textured faces.")
+            unify_action = menu.addAction(
+                "Separate Texture UVs" if self._is_current_uv_unified() else
+                "Unify Texture", self._unify_selected_uvs)
+            unify_action.setEnabled(not unify_reason)
+            if unify_reason:
+                unify_action.setToolTip(unify_reason)
+
+        menu.addSeparator()
+        anchors = self._viewport_emitter_anchors()
+        select_emitters = menu.addAction(
+            "Select All Emitters",
+            lambda: self._select_viewport_emitter_anchors(anchors, True))
+        deselect_emitters = menu.addAction(
+            "Deselect All Emitters",
+            lambda: self._select_viewport_emitter_anchors(anchors, False))
+        select_emitters.setEnabled(can_edit_selection and bool(anchors))
+        deselect_emitters.setEnabled(
+            can_edit_selection and bool(anchors & session.selection))
+        add_emitter = menu.addAction(
+            self.add_emitter_action.text(), self.add_emitter_action.trigger)
+        add_emitter.setEnabled(
+            self.add_emitter_action.isEnabled()
+            and (not has_selection or self._selected_emitter_anchor() is not None))
         if active_emitter is not None:
             menu.addAction(self.replace_emitter_action)
-            menu.addAction(self.copy_emitter_action)
-            menu.addAction(self.cut_emitter_action)
+            menu.addAction(self.clone_emitter_action)
             menu.addAction(self.edit_emitter_action)
             menu.addAction(self.delete_emitter_action)
-        else:
-            menu.addSeparator()
-            menu.addAction(self.edit_move_action)
-            scale = menu.addAction(
-                "Scale", self._scale_selected_geometry)
-            scale.setEnabled(editing and self._family is not None)
-            rotate = menu.addAction(
-                "Rotate", self._rotate_selected_geometry)
-            rotate.setEnabled(editing and self._family is not None)
+
+        menu.addSeparator()
+        menu.addAction(self.edit_move_action)
+        menu.addAction(self.edit_scale_action)
+        menu.addAction(self.edit_rotate_action)
         menu.addSeparator()
         menu.addAction(self.edit_center_action)
         menu.addAction(self.edit_center_selection_action)
@@ -437,7 +476,8 @@ class _GeometryHistoryMixin:
             self.gizmo_intensity_spin.setEnabled(can_use_gizmo)
         if hasattr(self, "edit_move_action"):
             self.edit_move_action.setEnabled(
-                editing and can_copy and session is not None
+                editing and session is not None
+                and (can_copy or self._emitter_anchors_selected())
                 and not session.modal_active and not paste_preview)
         if hasattr(self, "edit_scale_action"):
             self.edit_scale_action.setEnabled(

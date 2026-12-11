@@ -401,13 +401,14 @@ class _GeometryEditMixin(_GeometryOpsMixin, _GeometryHistoryMixin):
 
     def _set_mirror_polygon_selection(
             self, owner: str, fam_obj, polygon_ids,
-            source_polygon_ids=()) -> None:
+            source_polygon_ids=(), *, extra_vertices=()) -> None:
         selected = {
             int(poly_id) for poly_id in polygon_ids
             if 0 <= int(poly_id) < len(fam_obj.skeleton.polygons)}
         vertices = {
             index for poly_id in selected
             for index in fam_obj.skeleton.polygons[poly_id]}
+        vertices.update(extra_vertices)
         self._selected_owner = owner
         self._selected_polys = selected
         self._selected_poly = min(selected, default=None)

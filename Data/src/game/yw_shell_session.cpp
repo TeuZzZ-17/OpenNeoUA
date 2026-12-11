@@ -607,6 +607,11 @@ void NC_STACK_ypaworld::UpdateGameShell()
     v16.field_4 = _GameShell->confRoboDeathSlowMo ? 1 : 2;
     _GameShell->video_button->SetState(&v16);
 
+    _GameShell->confSpecialAbilities = System::IniConf::GameSpecialAbilities.Get<bool>();
+    v16.butID = 1199; // Special Abilities checkbox
+    v16.field_4 = _GameShell->confSpecialAbilities ? 1 : 2;
+    _GameShell->video_button->SetState(&v16);
+
     _GameShell->confGenesisListOrder = System::IniConf::UiGenesisListOrder.Get<std::string>();
 
     _GameShell->video_button->SetText(1156, _GameShell->p_YW->_gfxMode.name);

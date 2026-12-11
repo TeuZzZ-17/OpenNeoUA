@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass, field
 import copy
 import hashlib
 import json
+import re
 from pathlib import Path
 import struct
 from typing import Iterable
@@ -1679,6 +1680,25 @@ def _walk_snapshot_objects(root: dict):
         yield from _walk_snapshot_objects(kid)
 
 
+def rename_snapshot_names(snapshot: dict, name_map: dict[str, str]) -> dict:
+    """The snapshot with exported file names replaced (old file name -> code name).
+
+    Export gives the BASE, skeletons and animations one fresh code (see
+    studio.exchange.export_codes); the source family still holds the old names.
+    """
+
+    if not name_map:
+        return snapshot
+    text = json.dumps(snapshot, ensure_ascii=False)
+    for old, new in name_map.items():
+        pattern = r"(?<![A-Za-z0-9_.\-])" + re.escape(json.dumps(old)[1:-1]) + r"(?![A-Za-z0-9_.\-])"
+        text = re.sub(pattern, lambda _match, new=new: json.dumps(new)[1:-1], text, flags=re.I)
+    renamed = json.loads(text)
+    renamed["dependency_graph"].sort(
+        key=lambda item: tuple(str(value).casefold() for value in item))
+    return renamed
+
+
 def semantic_sha256(snapshot: dict) -> str:
     payload = json.dumps(
         snapshot, ensure_ascii=False, sort_keys=True,
@@ -1690,7 +1710,8 @@ def write_package_manifest(
         package_root: str | Path, entry_base: str | Path,
         source_family: AssetFamily, entries: Iterable[PackageEntry], *,
         root_object: FamilyObject | None = None,
-        source_name: str | None = None) -> tuple[Path, dict]:
+        source_name: str | None = None,
+        name_map: dict[str, str] | None = None) -> tuple[Path, dict]:
     """Write a manifest after all staged package files have been verified."""
 
     root = Path(package_root).resolve()
@@ -1734,7 +1755,8 @@ def write_package_manifest(
             encoded["sha256"] = sha256_file(path)
         normalized_entries.append(encoded)
 
-    snapshot = family_semantic_snapshot(source_family, root_object)
+    snapshot = rename_snapshot_names(
+        family_semantic_snapshot(source_family, root_object), name_map or {})
     manifest = {
         "format": MANIFEST_FORMAT,
         "version": MANIFEST_VERSION,

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QMessageBox
 from studio.assets.mapping import MappingIndex, transfer_material_resources
 from studio.ui.widgets import LiveRotateDialog, LiveScaleDialog
 from studio.rendering.geometry import (
+    append_bilateral_faces,
     append_fx_bilateral_twins,
     fx_has_bilateral_twin,
     append_fx_element_clipboard,
@@ -302,19 +303,25 @@ class _GeometryOpsMixin:
                 and not (fam_obj is not None and fx_has_bilateral_twin(fam_obj, element))]
 
     def _mirror_fx_reason(self) -> str:
+        reason = self._mirror_faces_reason()
+        if reason:
+            return reason
+        if not self._active_fx_elements():
+            return "select an ANM first"
+        if not self._mirror_fx_targets():
+            return "the selected ANM already shows on both sides"
+        return ""
+
+    def _mirror_faces_reason(self) -> str:
         if not self._editing_allowed():
             return "enable Edit Mode on one model"
         if self.viewport.paste_preview_active:
             return "finish or cancel the active placement preview first"
         session, owner, fam_obj = self._geometry_context()
-        if session is None or owner is None:
+        if session is None or session.modal_active or owner is None:
             return "enable Edit Mode on one model"
         if fam_obj is None or fam_obj is not self._workbench_obj:
             return "the active owner is not the editable model"
-        if not self._active_fx_elements():
-            return "select an ANM first"
-        if not self._mirror_fx_targets():
-            return "the selected ANM already shows on both sides"
         model = fam_obj.skeleton
         if model is None or model.poo2_payload_offset is None \
                 or model.pol2_payload_offset is None:
@@ -336,9 +343,43 @@ class _GeometryOpsMixin:
         if reason:
             self._notify(f"Mirror ANM refused: {reason}.", 9000)
             return
+        elements = self._mirror_fx_targets()
+        self._mirror_faces(
+            "Mirror ANM", {pid for element in elements for pid in element.poly_ids},
+            lambda obj: append_fx_bilateral_twins(obj, elements))
+
+    def _mirror_texture_targets(self):
+        return [
+            (pid, ref.block_index, ref.atts_index)
+            for pid in sorted(self._resolved_geometry_polys())
+            if self._smart_polygon_selection(pid) == {pid}
+            for ref in self._mapping_index.refs[pid]
+        ]
+
+    def _mirror_texture_reason(self) -> str:
+        reason = self._mirror_faces_reason()
+        if reason:
+            return reason
+        selected = self._resolved_geometry_polys()
+        if not selected or not selected.issubset(self._static_texture_polygons()):
+            return "select static textured faces"
+        if not self._mirror_texture_targets():
+            return "the selected textures already have a back face"
+        return ""
+
+    def _mirror_texture(self) -> None:
+        reason = self._mirror_texture_reason()
+        if reason:
+            self._notify(f"Mirror Texture refused: {reason}.", 9000)
+            return
+        faces = self._mirror_texture_targets()
+        self._mirror_faces(
+            "Mirror Texture", {pid for pid, _, _ in faces},
+            lambda obj: append_bilateral_faces(obj, faces))
+
+    def _mirror_faces(self, label, source_polys, append) -> None:
         owner = self.viewport.edit_owner
         fam_obj = self._owner_to_obj.get(owner)
-        elements = self._mirror_fx_targets()
         before = self._capture_topology_state(owner)
         if before is None:
             return
@@ -356,11 +397,10 @@ class _GeometryOpsMixin:
             self._topology_original.setdefault(owner, copy.deepcopy(before))
             self._remember_geometry_original(owner)
             resources_before = self._capture_family_resource_state(self._family)
-            result = append_fx_bilateral_twins(fam_obj, elements)
+            result = append(fam_obj)
             self._refresh_object_material_faces(fam_obj)
             self._selected_owner = owner
-            self._selected_polys = set(result.polygon_indices) | {
-                poly_id for element in elements for poly_id in element.poly_ids}
+            self._selected_polys = set(result.polygon_indices) | source_polys
             self._selected_poly = min(self._selected_polys)
             self.viewport.refresh_family_materials()
             self._rebuild_workbench(self._family, owner)
@@ -368,9 +408,8 @@ class _GeometryOpsMixin:
             self.viewport.set_selected_owner(owner)
             self.viewport.set_selected_polygon(self._selected_poly)
             self.viewport.set_highlight_polys(self._selected_polys)
-            vertices = tuple(sorted({
-                index for element in elements for index in element.vertex_indices
-            } | set(result.point_indices)))
+            vertices = sorted(self._polygon_vertices(
+                fam_obj.skeleton, self._selected_polys))
             self.viewport.enter_edit_mode_with_vertices(
                 owner, vertices, pick_polygons=True)
             session = self.viewport.edit_session
@@ -389,12 +428,12 @@ class _GeometryOpsMixin:
                 "after": after,
                 "resource_before": resources_before,
                 "resource_after": self._capture_family_resource_state(self._family),
-                "label": "Mirror ANM",
+                "label": label,
             })
             self._fill_polygon_inspector(self._selected_poly)
             self._sync_editor_context()
             self._notify(
-                f"Mirrored {len(elements)} ANM element(s): they now show from both sides."
+                f"{label}: {len(source_polys)} face(s) now show from both sides."
                 + (" Embedded source: use Export Asset Family to export the edited model."
                    if self._is_embedded_geometry_source(fam_obj) else ""),
                 10000)
@@ -405,7 +444,7 @@ class _GeometryOpsMixin:
                 rolled_back = (
                     self._topology_content(self._capture_topology_state(owner))
                     == self._topology_content(before))
-                self._log(f"Mirror ANM rollback UI refresh failed: {rollback_exc}")
+                self._log(f"{label} rollback UI refresh failed: {rollback_exc}")
             if not had_topology_original:
                 self._topology_original.pop(owner, None)
             if had_geom_original:
@@ -431,9 +470,9 @@ class _GeometryOpsMixin:
                 self.viewport.set_highlight_polys(previous_selected_polys)
                 self._sync_editor_context()
             except Exception as refresh_exc:
-                self._log(f"Mirror ANM rollback UI refresh failed: {refresh_exc}")
+                self._log(f"{label} rollback UI refresh failed: {refresh_exc}")
             self._notify(
-                "Mirror ANM failed and "
+                f"{label} failed and "
                 f"{'was rolled back' if rolled_back else 'rollback failed'}: {exc}.", 9000)
 
     def _delete_geometry_plan(self):
@@ -722,6 +761,9 @@ class _GeometryOpsMixin:
         session = self.viewport.edit_session
         if session is None or session.modal_active:
             return
+        if self._emitter_anchors_selected():
+            self.viewport._begin_modal("grab")
+            return
         reason = self._copy_geometry_reason()
         if reason:
             self._notify(f"Move refused: {reason}.", 7000)
@@ -853,6 +895,12 @@ class _GeometryOpsMixin:
     def _cancel_live_transforms(self) -> None:
         self._cancel_live_scale()
         self._cancel_live_rotate()
+
+    def _emitter_anchors_selected(self) -> bool:
+        session = self.viewport.edit_session
+        return bool(session is not None and session.selection
+                    and session.selection.issubset(self._viewport_emitter_anchors())
+                    and not self._selected_polys)
 
     def _select_viewport_emitter_anchors(self, anchors, select: bool) -> None:
         session = self.viewport.edit_session

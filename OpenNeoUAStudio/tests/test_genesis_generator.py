@@ -329,12 +329,14 @@ def test_genesis_export_writes_only_own_files_and_reloads(tmp_path):
     finally:
         draft.close()
     names = {path.name.casefold() for path in files}
-    assert "vp_simpl_genesis.base" in names
+    # One fresh code names the BASE and its new animation (A24721.BASE, A24721.ANM).
+    assert len({path.stem for path in files}) == 1 and len(files[0].stem) == 6
+    assert files[0].suffix == ".BASE" and any(path.suffix.casefold() == ".anm" for path in files)
     # Never a copy of a SET resource: skeleton, GENES3-1.ANM, FX2 and palettes resolve from the set.
     assert not names & {"genes3-1.anm", "fx2.ilbm", "standard.pal"}
     assert not any(name.endswith(".sklt") for name in names)
     assert {path.name.casefold() for path in tmp_path.iterdir()} == names
-    reloaded = load_asset_family(tmp_path / "VP_SIMPL_GENESIS.BASE", setbas=archive)
+    reloaded = load_asset_family(files[0], setbas=archive)
     assert reloaded.root_object.skeleton.polygons == polygons
     assert all(block.polflags == 0x8a for block in reloaded.root_object.base_object.ades
                if block.class_id == "area.class")
@@ -359,6 +361,7 @@ def test_loose_model_genesis_keeps_its_set_textures_and_exports_beside_it(tmp_pa
         files = write_genesis(draft, folder / "Red_Brood_Pool_GENESIS.BASE")
     finally:
         draft.close()
-    # The skeleton already sits beside the new BASE: it is neither copied nor backed up.
-    assert [path.name for path in files] == ["Red_Brood_Pool_GENESIS.BASE"]
+    # One fresh code names the new BASE and its skeleton (A24721.BASE, A24721.sklt).
+    assert len(files) == 2 and files[0].suffix == ".BASE" and files[1].suffix == ".sklt"
+    assert files[0].stem == files[1].stem and len(files[0].stem) == 6
     assert not any("bak" in path.name.casefold() for path in folder.iterdir())

@@ -2,7 +2,7 @@
 
 ``prepare_genesis`` converts a copy of one model (a loose BASE or a SET.BAS object)
 without touching the loaded one. ``write_genesis`` saves it as a BASE beside the
-files it needs that are ours: loose skeletons and the new .ANM files. Resources of
+files it needs that are ours: loose skeletons and the new .ANM files, all named with one fresh code. Resources of
 the installed SET (skeletons, GENES3-1.ANM, FX2.ILBM...) stay references and are
 never copied.
 """
@@ -21,6 +21,7 @@ from studio.assets.family import (
 from studio.assets.mapping import (
     MappingEditError, export_base_object_bytes, save_model_base_copy,
 )
+from studio.exchange.export_codes import codify_stage, new_code
 from studio.exchange.portable import backup_existing_file, commit_verified_files
 from studio.formats.animation import export_anm_bytes
 from studio.rendering.geometry import build_topology_states
@@ -141,15 +142,19 @@ def write_genesis(draft: GenesisDraft, target: str | Path) -> list[Path]:
         stage = Path(folder)
         save_model_base_copy(draft.base_bytes, [], [], stage / target.name,
                              structural_blocks=states)
-        names = [target.name]
+        staged_base = stage / target.name
+        staged_skeletons, staged_animations = [], []
         for name, source in draft.skeletons.items():
-            if source.resolve() == (target.parent / name).resolve():
-                continue   # already beside the new BASE: the reload finds it there
             (stage / name).write_bytes(source.read_bytes())
-            names.append(name)
+            staged_skeletons.append(stage / name)
         for name, data in _new_animations(draft).items():
             (stage / name).write_bytes(data)
-            names.append(name)
+            staged_animations.append(stage / name)
+        # One fresh code names the BASE, its skeletons and its animations (A24721.BASE...).
+        code_map = codify_stage(staged_base, staged_skeletons, staged_animations,
+                                code=new_code(target.parent))
+        target = target.with_name(code_map[staged_base].name)
+        names = [path.name for path in code_map.values()]
         check = load_asset_family(stage / target.name, setbas=draft.setbas)
         root = check.root_object
         if root is None or root.skeleton is None:

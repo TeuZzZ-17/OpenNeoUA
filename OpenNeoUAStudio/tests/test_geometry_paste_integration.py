@@ -294,10 +294,47 @@ class GeometryPasteIntegrationTests(unittest.TestCase):
         ]
         self.assertNotIn("Copy Selected Vertex Positions", context_labels)
         self.assertNotIn("Paste Vertex Positions", context_labels)
-        self.assertEqual(
-            [label for label in context_labels
-             if label in ("Copy", "Paste", "Cut", "Delete")],
-            ["Copy", "Paste", "Cut", "Delete"])
+        self.assertTrue({"Copy", "Paste", "Cut", "Delete"}.isdisjoint(context_labels))
+        menu = self.window._create_viewport_context_menu()
+        groups = [[]]
+        for action in menu.actions():
+            if action.isSeparator():
+                groups.append([])
+            else:
+                groups[-1].append(action.text())
+        self.assertIn("Select All Geometry", groups[2])
+        self.assertIn("Select All ANM", groups[3])
+        self.assertEqual(groups[4], [
+            "Select All Texture", "Deselect All Texture", "Add Texture",
+            "Clone Texture", "Mirror Texture", "Delete Texture",
+            "Replace Texture", "Unify Texture",
+        ])
+        self.assertIn("Select All Emitters", groups[5])
+        self.assertEqual(groups[6], ["Move", "Scale", "Rotate"])
+        actions = {action.text(): action for action in menu.actions()}
+        actions["Deselect All Texture"].trigger()
+        self.assertFalse(self.window._resolved_geometry_polys())
+        self.assertFalse(self.window.viewport.edit_session.selection)
+        actions["Select All Texture"].trigger()
+        self.assertEqual(self.window._resolved_geometry_polys(), {0})
+        self.assertEqual(self.window.viewport.edit_session.selection, {0, 1, 2})
+        actions["Clone Texture"].trigger()
+        self.assertTrue(self.window.viewport.paste_preview_active)
+
+    def test_mirror_texture_preserves_material_and_uv_order(self):
+        menu = self.window._create_viewport_context_menu()
+        mirror = next(a for a in menu.actions() if a.text() == "Mirror Texture")
+        self.assertTrue(mirror.isEnabled(), self.window._mirror_texture_reason())
+        mirror.trigger()
+        self.assertEqual(len(self.model.polygons), 2)
+        self.assertEqual(self.block.atts[1].poly_id, 1)
+        self.assertEqual(self.block.olpl[0], self.block.olpl[1])
+        self.assertEqual(self.window._smart_polygon_selection(0), {0, 1})
+        self.assertTrue(self.window._mirror_texture_reason())
+        self.window._undo_edit()
+        self.assertEqual(len(self.model.polygons), 1)
+        self.window._redo_edit()
+        self.assertEqual(len(self.model.polygons), 2)
 
     def test_preview_and_commit_do_not_depend_on_loose_paths(self):
         self.obj.skeleton_ref.path = None

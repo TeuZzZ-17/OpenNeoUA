@@ -58,6 +58,14 @@ def _minimal_base():
             b"OBJT", _chunk(b"CLID", b"base.class\0") + base))
 
 
+
+def _exported(window):
+    """The BASE and skeleton the last export wrote: both carry the export's one fresh code."""
+    base = window._last_export_base_target
+    return base, next(path for path in base.parent.glob(base.stem + ".*")
+                      if path.suffix.casefold() == ".sklt")
+
+
 class StructuralSaveTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -186,8 +194,9 @@ class StructuralSaveTests(unittest.TestCase):
             self.assertTrue(window._write_model_files(
                 "root", family, obj, target_sklt, target_base,
                 ask_replace=False))
-            saved_sklt = parse_sklt_file(target_sklt)
-            saved_base = parse_base_bytes(target_base.read_bytes())
+            result_base, result_sklt = _exported(window)
+            saved_sklt = parse_sklt_file(result_sklt)
+            saved_base = parse_base_bytes(result_base.read_bytes())
             self.assertEqual(
                 (len(saved_sklt.points), len(saved_sklt.polygons)), (6, 2))
             self.assertEqual(
@@ -200,14 +209,15 @@ class StructuralSaveTests(unittest.TestCase):
             self.assertTrue(window._write_model_files(
                 "root", family, obj, target_sklt, target_base,
                 ask_replace=False))
-            saved_sklt = parse_sklt_file(target_sklt)
-            saved_base = parse_base_bytes(target_base.read_bytes())
+            result_base, result_sklt = _exported(window)
+            saved_sklt = parse_sklt_file(result_sklt)
+            saved_base = parse_base_bytes(result_base.read_bytes())
             self.assertEqual(
                 (len(saved_sklt.points), len(saved_sklt.polygons)), (9, 3))
             self.assertEqual(
                 (len(saved_base.root.ades[0].atts),
                  len(saved_base.root.ades[0].olpl)), (3, 3))
-            reloaded = load_asset_family(target_base)
+            reloaded = load_asset_family(result_base)
             self.assertIsNotNone(reloaded.root_object.skeleton)
             self.assertEqual(
                 (len(reloaded.root_object.skeleton.points),
@@ -272,27 +282,30 @@ class StructuralSaveTests(unittest.TestCase):
             self.assertTrue(window._write_model_files(
                 "root", family, obj, target_sklt, target_base,
                 ask_replace=False))
-            self.assertEqual(len(parse_sklt_file(target_sklt).polygons), 1)
+            result_base, result_sklt = _exported(window)
+            self.assertEqual(len(parse_sklt_file(result_sklt).polygons), 1)
             self.assertEqual(
-                len(parse_base_bytes(target_base.read_bytes())
+                len(parse_base_bytes(result_base.read_bytes())
                     .root.ades[0].atts), 1)
 
             window._undo_edit()
             self.assertTrue(window._write_model_files(
                 "root", family, obj, target_sklt, target_base,
                 ask_replace=False))
-            self.assertEqual(len(parse_sklt_file(target_sklt).polygons), 2)
+            result_base, result_sklt = _exported(window)
+            self.assertEqual(len(parse_sklt_file(result_sklt).polygons), 2)
             self.assertEqual(
-                len(parse_base_bytes(target_base.read_bytes())
+                len(parse_base_bytes(result_base.read_bytes())
                     .root.ades[0].atts), 2)
 
             window._redo_edit()
             self.assertTrue(window._write_model_files(
                 "root", family, obj, target_sklt, target_base,
                 ask_replace=False))
-            self.assertEqual(len(parse_sklt_file(target_sklt).polygons), 1)
+            result_base, result_sklt = _exported(window)
+            self.assertEqual(len(parse_sklt_file(result_sklt).polygons), 1)
             self.assertEqual(
-                len(parse_base_bytes(target_base.read_bytes())
+                len(parse_base_bytes(result_base.read_bytes())
                     .root.ades[0].atts), 1)
             window.close()
 
@@ -341,12 +354,13 @@ class StructuralSaveTests(unittest.TestCase):
             self.assertTrue(window._write_model_files(
                 "root", family, obj, target_sklt, target_base,
                 ask_replace=False))
+            result_base, result_sklt = _exported(window)
             self.assertEqual(model.original_data, original_sklt)
             self.assertEqual(base_asset.tree.data, archive_data)
             self.assertEqual(
-                parse_sklt_file(target_sklt).polygons, [[0, 1, 2]])
+                parse_sklt_file(result_sklt).polygons, [[0, 1, 2]])
             self.assertEqual(
-                len(parse_base_bytes(target_base.read_bytes())
+                len(parse_base_bytes(result_base.read_bytes())
                     .root.ades[0].atts), 1)
             window.close()
 

@@ -1484,6 +1484,7 @@ class FxClipboardPolygon:
     olpl: tuple[tuple[int, int], ...] | None
     texture: FxTextureSnapshot
     block_class_id: str
+    animation: FxAnimationSnapshot | None
     block_template: AmeshBlock | None = field(
         default=None, repr=False, compare=False)
 
@@ -1568,6 +1569,7 @@ def _validate_animation_snapshot(
 def build_fx_element_clipboard(
         fam_obj: FamilyObject, element: FxElement,
         animations: Mapping[str, VanmData] | None = None,
+        *, paired_faces: bool = False,
         ) -> FxElementClipboard:
     """Copy one complete valid ANM element without static conversion."""
 
@@ -1625,12 +1627,12 @@ def build_fx_element_clipboard(
                 "the ANM polygon contains non-finite coordinates")
 
         source = _rendered_fx(block.texture, animation_map)
-        if source is None or source.fx_name != element.fx_name:
+        if source is None or (not paired_faces and source.fx_name != element.fx_name):
             raise GeometryClipboardError(
                 "the ANM material no longer resolves to its source")
         if source_kind is None:
             source_kind = source.source_kind
-        elif source_kind != source.source_kind:
+        elif not paired_faces and source_kind != source.source_kind:
             raise GeometryClipboardError(
                 "one ANM element mixes direct and VANM materials")
         texture = _texture_snapshot(block.texture)
@@ -1641,7 +1643,7 @@ def build_fx_element_clipboard(
             _validate_animation_snapshot(current_animation, len(polygon))
             if animation_snapshot is None:
                 animation_snapshot = current_animation
-            elif animation_snapshot != current_animation:
+            elif not paired_faces and animation_snapshot != current_animation:
                 raise GeometryClipboardError(
                     "one ANM element references different VANM timelines")
 
@@ -1660,7 +1662,7 @@ def build_fx_element_clipboard(
             else "OLPL" if olpl is not None else "none")
         if uv_source is None:
             uv_source = face_uv_source
-        elif uv_source != face_uv_source:
+        elif not paired_faces and uv_source != face_uv_source:
             raise GeometryClipboardError(
                 "one ANM element mixes incompatible UV sources")
 
@@ -1684,6 +1686,7 @@ def build_fx_element_clipboard(
             olpl=olpl,
             texture=texture,
             block_class_id=block_class,
+            animation=current_animation,
             block_template=(
                 copy.deepcopy(block)
                 if block_class == "area.class" else None),
@@ -1747,7 +1750,11 @@ def build_fx_elements_clipboard(
         raise GeometryClipboardError(
             "the mirrored ANM selection contains overlapping elements")
     fx_names = {element.fx_name for element in selected}
-    if len(fx_names) != 1:
+    paired_faces = (
+        len(poly_ids) == 2 and fam_obj.skeleton is not None
+        and all(0 <= poly_id < len(fam_obj.skeleton.polygons) for poly_id in poly_ids)
+        and textured_back_face(fam_obj.skeleton, poly_ids[0], poly_ids) == poly_ids[1])
+    if len(fx_names) != 1 and not paired_faces:
         raise GeometryClipboardError(
             "FX1 and FX2 cannot be combined in one Paste ANM Preview")
 
@@ -1780,7 +1787,8 @@ def build_fx_elements_clipboard(
         warnings=tuple(dict.fromkeys(
             warning for element in selected for warning in element.warnings)),
     )
-    return build_fx_element_clipboard(fam_obj, combined, animations)
+    return build_fx_element_clipboard(
+        fam_obj, combined, animations, paired_faces=paired_faces)
 
 
 def detach_shared_fx_vertices(
@@ -1919,19 +1927,14 @@ def validate_fx_element_clipboard(
             raise GeometryClipboardError(
                 f"the ANM clipboard uses unsupported class "
                 f"{copied.block_class_id!r}")
-        if clipboard.source_kind == "VANM":
-            if copied.texture.kind != "bmpanim":
-                raise GeometryClipboardError(
-                    "the VANM ANM clipboard lost its bmpanim material")
+        if copied.texture.kind == "bmpanim":
             current = _animation_snapshot(
                 animation_map, copied.texture.name)
-            if current != clipboard.animation:
+            if current != copied.animation:
                 raise GeometryClipboardError(
                     "the ANM VANM timeline changed after Copy")
             _validate_animation_snapshot(current, len(copied.local_indices))
-        elif copied.texture.kind == "bmpanim" \
-                or normalize_fx_name(copied.texture.name) \
-                != clipboard.fx_name:
+        elif normalize_fx_name(copied.texture.name) is None:
             raise GeometryClipboardError(
                 "the direct ANM clipboard material is inconsistent")
         if copied.olpl is None:
@@ -1987,10 +1990,10 @@ def append_fx_element_clipboard(
                     or _texture_snapshot(block.texture) != copied.texture:
                 raise GeometryClipboardError(
                     "the ANM material changed after Copy")
-        if clipboard.source_kind == "VANM":
+        if copied.texture.kind == "bmpanim":
             current = _animation_snapshot(
                 animation_map, copied.texture.name)
-            if current != clipboard.animation:
+            if current != copied.animation:
                 raise GeometryClipboardError(
                     "the ANM VANM timeline changed after Copy")
             _validate_animation_snapshot(current, len(copied.local_indices))
@@ -2137,19 +2140,7 @@ def append_fx_bilateral_twins(
     comes from reflecting across the face's horizontal axis.
     """
 
-    model = fam_obj.skeleton
-    blocks = fam_obj.base_object.ades
-    if model is None:
-        raise GeometryClipboardError("the ANM owner is not editable")
-    new_polygons = [list(polygon) for polygon in model.polygons]
-    first_new_point = len(model.points)
-    new_points = list(model.points)
-    block_values = {
-        index: (list(block.atts), [list(group) for group in block.olpl])
-        for index, block in enumerate(blocks)
-    }
-    new_area_blocks: list[AmeshBlock] = []
-    polygon_indices: list[int] = []
+    faces = []
     for element in elements:
         if element.owner_path != fam_obj.owner_path:
             raise GeometryClipboardError("the selected ANM owner is not editable")
@@ -2159,20 +2150,38 @@ def append_fx_bilateral_twins(
         if fx_has_bilateral_twin(fam_obj, element):
             raise GeometryClipboardError(
                 f"{element.fx_name} already has its mirrored face")
-        block_index = element.block_indices[0]
-        atts_index = element.atts_indices[0]
-        poly_id = element.poly_ids[0]
-        if not (0 <= block_index < len(blocks))                 or not (0 <= poly_id < len(model.polygons)):
-            raise GeometryClipboardError("the ANM material block is invalid")
+        faces.append((element.poly_ids[0], element.block_indices[0], element.atts_indices[0]))
+    return append_bilateral_faces(fam_obj, faces)
+
+
+def append_bilateral_faces(fam_obj: FamilyObject, faces) -> TopologyAppendResult:
+    """Reflect mapped faces while keeping their material and UV order."""
+
+    model = fam_obj.skeleton
+    if model is None:
+        raise GeometryClipboardError("the face owner is not editable")
+    blocks = fam_obj.base_object.ades
+    new_polygons = [list(polygon) for polygon in model.polygons]
+    first_new_point = len(model.points)
+    new_points = list(model.points)
+    block_values = {
+        index: (list(block.atts), [list(group) for group in block.olpl])
+        for index, block in enumerate(blocks)
+    }
+    new_area_blocks: list[AmeshBlock] = []
+    polygon_indices: list[int] = []
+    for poly_id, block_index, atts_index in faces:
+        if not (0 <= block_index < len(blocks)) or not (0 <= poly_id < len(model.polygons)):
+            raise GeometryClipboardError("the face material block is invalid")
         block = blocks[block_index]
         polygon = model.polygons[poly_id]
         if len(polygon) < 3 or len(set(polygon)) != len(polygon):
-            raise GeometryClipboardError("the ANM face has no clean outline")
+            raise GeometryClipboardError("the face has no clean outline")
         if len(new_polygons) + 1 > 0x8000:
             raise GeometryClipboardError("the model would exceed the signed ATTS polyID limit")
         block_class = (block.class_id or "").lower()
-        if block_class not in ("amesh.class", "area.class")                 or not (0 <= atts_index < len(block.atts)):
-            raise GeometryClipboardError("the ANM material block is invalid")
+        if block_class not in ("amesh.class", "area.class") or not (0 <= atts_index < len(block.atts)):
+            raise GeometryClipboardError("the face material block is invalid")
         source = block.atts[atts_index]
         new_id = len(new_polygons)
         targets, shared_order, error, size = fx_mirrored_corners(polygon, model.points)
@@ -2200,10 +2209,10 @@ def append_fx_bilateral_twins(
             if olpl_group is None:
                 if olpl:
                     raise GeometryClipboardError(
-                        "the ANM material block has ambiguous ATTS/OLPL counts")
+                        "the face material block has ambiguous ATTS/OLPL counts")
             elif len(atts) != len(olpl):
                 raise GeometryClipboardError(
-                    "the ANM material block has ambiguous ATTS/OLPL counts")
+                    "the face material block has ambiguous ATTS/OLPL counts")
             atts.append(entry)
             if olpl_group is not None:
                 olpl.append(olpl_group)
