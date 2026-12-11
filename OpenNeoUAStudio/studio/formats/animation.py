@@ -297,7 +297,7 @@ def _rewrite_anm_tables(anm: VanmData, data: bytes, groups, frames) -> VanmData:
 
 
 
-FRAME_MIN_MS = 10
+FRAME_MIN_MS = 1
 FRAME_MAX_MS = 60000
 
 

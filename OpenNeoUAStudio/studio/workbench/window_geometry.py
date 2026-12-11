@@ -982,6 +982,9 @@ class _GeometryEditMixin(_GeometryOpsMixin, _GeometryHistoryMixin):
                 len(fam_obj.materials) != len(blocks)
                 or any(
                     group.block is not block
+                    or (group.texture_name, group.kind) != (
+                        (block.texture.name, block.texture.kind)
+                        if block.texture is not None else ("", ""))
                     for group, block in zip(fam_obj.materials, blocks))):
             rebuild_materials(fam_obj, self._family)
         for group in fam_obj.materials:

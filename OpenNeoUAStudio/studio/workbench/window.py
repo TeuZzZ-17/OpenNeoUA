@@ -161,6 +161,7 @@ class AssemblyWindow(
         self._material_clipboard: MaterialBlockClipboard | None = None
         self._geometry_writer_capability_cache: dict[tuple, str] = {}
         self._topology_original: dict[str, dict] = {}
+        self._onua_saved_state = None
         self._edit_undo_stack: list[dict] = []
         self._pending_origin_deltas: dict[str, tuple[float, float, float]] = {}
         self._edit_redo_stack: list[dict] = []

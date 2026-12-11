@@ -954,7 +954,8 @@ def _propagate_anm_tracy_usage(family: AssetFamily) -> None:
             family.texture_tracy_usage.setdefault(bitmap_name, set()).update(modes)
 
 
-def _find_engine_effect_overrides(family: AssetFamily) -> None:
+def _find_engine_effect_overrides(
+        family: AssetFamily, *, search_parents: bool = True) -> None:
     """Locate the same HI/ALPHA FX PNG overrides used by modern OpenNeoUA."""
 
     effect_names = {
@@ -973,7 +974,8 @@ def _find_engine_effect_overrides(family: AssetFamily) -> None:
         root = Path(value)
         if root.is_file():
             root = root.parent
-        for candidate in (root, *list(root.parents)[:5]):
+        parents = list(root.parents)[:5] if search_parents else []
+        for candidate in (root, *parents):
             if candidate not in roots:
                 roots.append(candidate)
 
@@ -1090,6 +1092,7 @@ def load_asset_family(base_path: str | Path,
                       setbas: SetBasArchive | str | Path | None = None,
                       *, isolated_root: str | Path | None = None,
                       active_set: int | None = None,
+                      search_parent: bool = True,
                       ) -> AssetFamily:
     """Mode A: open a .base file and assemble the referenced family.
 
@@ -1100,7 +1103,9 @@ def load_asset_family(base_path: str | Path,
     still win, matching the engine's precedence).  ``active_set`` names the
     Textures/Set<N>/ folder to search when there is no ``setbas`` of its own
     to derive that number from (an isolated package reload, see
-    AssetFamily.active_set_number).  Session-only: nothing is written to disk.
+    AssetFamily.active_set_number). Set ``search_parent=False`` to resolve an
+    exported model using only its own folder and the supplied set.
+    Session-only: nothing is written to disk.
     """
 
     family = AssetFamily()
@@ -1133,7 +1138,9 @@ def load_asset_family(base_path: str | Path,
                     "isolated AssetFamily loading cannot use an external "
                     "SET.BAS provider") from exc
     else:
-        roots = [path.parent, path.parent.parent]
+        roots = [path.parent]
+        if search_parent:
+            roots.append(path.parent.parent)
         for extra in extra_roots or []:
             roots.append(extra)
     _attach_setbas(family, setbas, roots)
@@ -1175,7 +1182,8 @@ def load_asset_family(base_path: str | Path,
         )
 
     _propagate_anm_tracy_usage(family)
-    _find_engine_effect_overrides(family)
+    _find_engine_effect_overrides(
+        family, search_parents=isolated_root is None and search_parent)
     _find_external_palette(family, resolver)
     _collect_textured_diagnostics(family)
     _run_checks(family)

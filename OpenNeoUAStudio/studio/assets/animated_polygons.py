@@ -92,13 +92,18 @@ def animated_polygon_block(anm_name, poly_id):
     return block
 
 
-def new_animation_name(is_taken):
-    """First free ``UVAnnn.ANM`` (``is_taken(name)`` -> bool), 10 characters like the block template allows."""
-    for number in range(1, 1000):
-        name = f"UVA{number:03d}.ANM"
+def new_animation_name(is_taken, max_length=ANIMATION_NAME_LIMIT):
+    """First free ANM name that fits the existing BANI name allocation."""
+    stem_length = min(ANIMATION_NAME_LIMIT, max_length) - len(".ANM")
+    if stem_length < 1:
+        raise MappingEditError("The material has no room for an ANM filename.")
+    width = min(stem_length, 3)
+    prefix = "UVA"[:stem_length - width]
+    for number in range(1, 10 ** width):
+        name = f"{prefix}{number:0{width}d}.ANM"
         if not is_taken(name):
             return name
-    raise MappingEditError("No free UVAnnn.ANM name is left.")
+    raise MappingEditError("No free ANM filename fits the material.")
 
 
 def suggest_second_phase(uvs, bitmap_name="", frame_time=DEFAULT_FRAME_TIME):

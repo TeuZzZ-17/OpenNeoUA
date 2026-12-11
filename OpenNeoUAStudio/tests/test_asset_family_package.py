@@ -19,6 +19,7 @@ from studio.exchange.portable import MANIFEST_NAME
 from studio.exchange.portable import AssetFamilyPackageError
 from studio.assets.family import PackageEntry, validate_family_package, write_package_manifest
 from studio.exchange.portable import package_relative_path
+from studio.formats.setbas import SetBasArchive, SetBasResource
 from studio.formats.sklt import create_minimal_sklt_model, save_sklt_with_poo2_pol2_structure
 
 
@@ -344,6 +345,49 @@ class CompleteAssetFamilyPackageTests(unittest.TestCase):
                     [dep.status for dep in committed.dependencies
                      if dep.status in ("missing", "ambiguous", "failed_load")],
                     [])
+            finally:
+                window.close()
+
+    def test_export_with_installed_set_omits_shared_files_but_keeps_custom_texture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            source = parent / "source"
+            _make_package_with_ilbm_texture(source)
+            set_root = parent / "Set1"
+            for path in (*source.glob("PALETTE/*"), *source.glob("REMAP/*")):
+                target = set_root / path.relative_to(source)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(path.read_bytes())
+            pixels = _vbmp(1, 1, b"\x08")
+            resource = SetBasResource(
+                0, "ilbm.class", "HUBI.ILBM", 0, payload_size=len(pixels),
+                payload_source="inline")
+            provider = SetBasArchive(
+                set_root / "Objects" / "SET.BAS", pixels, [resource],
+                _by_name={"hubi.ilbm": [resource]})
+            window = AssemblyWindow()
+            try:
+                for label, pixel in (("shared", b"\x08"), ("custom", b"\x0a")):
+                    with self.subTest(label=label):
+                        (source / "HUBI.ILBM").write_bytes(_vbmp(1, 1, pixel))
+                        family = load_asset_family(source / "TEST.BASE", setbas=provider)
+                        window._set_family(family)
+                        output = parent / label
+                        with patch.object(window, "_notify"), \
+                                patch("studio.workbench.window.QMessageBox.critical") as critical:
+                            exported = window._write_model_files(
+                                "root", family, family.root_object,
+                                output / "TEST.SKLT", output / "TEST.BASE",
+                                ask_replace=False, use_installed_set=True)
+                        self.assertTrue(exported, critical.call_args_list)
+                        self.assertFalse((output / "PALETTE").exists())
+                        self.assertFalse((output / "REMAP").exists())
+                        self.assertEqual(
+                            (output / "Textures" / "Set1" / "HUBI.ILBM").is_file(),
+                            label == "custom")
+                        reloaded = load_asset_family(
+                            output / "TEST.BASE", setbas=provider, search_parent=False)
+                        self.assertEqual(reloaded.textures["HUBI.ILBM"].pixels, pixel)
             finally:
                 window.close()
 

@@ -11,11 +11,13 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QMenu
 
 from studio.assets.animated_polygons import (
+    ANIMATION_NAME_LIMIT,
     convert_polygon_to_animation,
     new_animation_name,
     suggest_second_phase,
 )
-from studio.assets.mapping import MappingEditError
+from studio.assets.mapping import MappingEditError, retarget_material_polygons
+from studio.exchange.portable import find_existing_path
 from studio.formats.animation import (
     AnmParseError,
     edit_anm_phase,
@@ -444,14 +446,90 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
         if entry is None or self._material_structure_reason():
             return
         name, indices = target
+        phase_row = self.uv_phase_combo.currentIndex()
         try:
-            animation = set_anm_frame_times(entry[1], indices, milliseconds)
-            self._apply_material_structure(
-                "UV phase speed",
-                lambda: self._family.animations.__setitem__(name, animation))
+            if self._selected_emitter() is not None:
+                animation = set_anm_frame_times(entry[1], indices, milliseconds)
+                operation = lambda: self._family.animations.__setitem__(entry[0], animation)
+            else:
+                operation = lambda: self._set_selected_face_duration(entry, indices, milliseconds)
+            self._apply_material_structure("UV phase speed", operation)
+            timeline = self._uv_timeline
+            if timeline is not None and timeline[0] != name and len(indices) < len(timeline[2]):
+                key = timeline[2][indices[0]]
+                if phase_row > 0:
+                    row = self.uv_phase_combo.findData(key)
+                    if row > 0:
+                        self.uv_phase_combo.setCurrentIndex(row)
+                elif key is not None:
+                    self._show_all_phases_selecting(key)
         except (MappingEditError, AnmParseError, ValueError, IndexError) as exc:
             self._notify(f"Speed refused: {exc}", 7000)
         self._sync_uv_speed_control()
+
+    def _set_selected_face_duration(self, primary, indices, milliseconds) -> None:
+        """Change the selected bindings, giving shared animations a private copy."""
+
+        family, obj = self._family, self._workbench_obj
+        selected = self._resolved_geometry_polys()
+        targets = {}
+        for poly_id in sorted(selected):
+            refs = self._mapping_index.refs.get(poly_id, ())
+            if len(refs) != 1:
+                continue
+            ref, = refs
+            texture = ref.block.texture
+            entry = (self._animation_for_name(texture.name)
+                     if texture is not None and texture.kind == "bmpanim" else None)
+            if entry is not None:
+                targets.setdefault(entry[0], {}).setdefault(ref.block_index, set()).add(poly_id)
+        if primary[0] not in targets:
+            raise MappingEditError("select a polygon using the displayed animation")
+
+        shared = set()
+        for other in family.all_objects():
+            for block_index, block in enumerate(other.base_object.ades):
+                pending = [block]
+                while pending:
+                    material = pending.pop()
+                    pending.extend(material.particle_stages)
+                    for slot in ("texture", "tracy_texture"):
+                        texture = getattr(material, slot, None)
+                        entry = self._animation_for_name(texture.name) if texture is not None else None
+                        if entry is None or entry[0] not in targets:
+                            continue
+                        users = targets[entry[0]].get(block_index, set())
+                        if (other is not obj or material is not block or slot != "texture"
+                                or not block.atts or any(att.poly_id not in users for att in block.atts)):
+                            shared.add(entry[0])
+
+        local_original = "original_refined" in {
+            part.casefold() for part in Path(family.base_path or "").parts}
+        all_phases = len(indices) == len(primary[1].frames)
+        for name, bindings in targets.items():
+            original = family.animations[name]
+            frame_indices = (range(len(original.frames)) if all_phases else
+                             [index for index in indices if index < len(original.frames)])
+            if not frame_indices:
+                continue
+            animation = set_anm_frame_times(original, frame_indices, milliseconds)
+            if animation.frames == original.frames:
+                continue
+            ref = self._matching_ref(family.animation_refs, name)
+            from_set = ref is not None and ref.status in ("setbas", "manual (SET.BAS)")
+            if from_set and not local_original:
+                raise MappingEditError("SET.BAS animations can only be retimed on a local Original_Refined model")
+            if name in shared or ref is not None:
+                blocks = obj.base_object.ades
+                max_length = min(blocks[index].texture.name_capacity - 1 for index in bindings)
+                new_name = self._new_animation_name(max_length)
+                for block_index, polygon_ids in bindings.items():
+                    retarget_material_polygons(blocks, blocks[block_index], polygon_ids, new_name)
+                animation.source_name = new_name
+                animation.new_file = True
+                family.animations[new_name] = animation
+            else:
+                family.animations[name] = animation
 
     def _uv_still_polygon_reason(self, key, context) -> str:
         fam_obj, block, _block_index, _atts_index, poly_id = context
@@ -487,8 +565,8 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
         key, context = next(iter(self._uv_contexts.items()))
         return self._uv_still_polygon_reason(key, context)
 
-    def _new_animation_name(self) -> str:
-        """Free UVAnnn.ANM name: not in the family, in the set archive or beside the BASE."""
+    def _new_animation_name(self, max_length=ANIMATION_NAME_LIMIT) -> str:
+        """Find a free name in the family, the set archive and beside the BASE."""
 
         family = self._family
         archive = self._setbas or getattr(family, "setbas_archive", None)
@@ -497,9 +575,9 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
         def taken(name: str) -> bool:
             return (any(key.casefold() == name.casefold() for key in family.animations)
                     or (archive is not None and bool(archive.find(name, "bmpanim.class")))
-                    or (folder is not None and (folder / name).exists()))
+                    or (folder is not None and find_existing_path(folder, name) is not None))
 
-        return new_animation_name(taken)
+        return new_animation_name(taken, max_length)
 
     def _animate_still_polygon(self, second_uvs=None) -> bool:
         """Still polygon -> 2-phase animation: phase 1 = its UVs, phase 2 = second_uvs (None = a free-area copy)."""

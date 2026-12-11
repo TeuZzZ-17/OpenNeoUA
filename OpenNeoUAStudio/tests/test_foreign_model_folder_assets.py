@@ -8,27 +8,36 @@ import unittest
 from studio.assets.family import load_asset_family
 
 DATA = Path(__file__).resolve().parents[2] / "Data"
-BASE = DATA / "Models" / "Base" / "Alpha_Models" / "Leopard_Fire" / "ALPHA_LEOPARD_FIRE.BASE"
+CRUSHER = (DATA / "Models" / "Base" / "Original_Refined" / "Mykonian"
+           / "Crusher" / "Crusher_Genesis")
+BASE = CRUSHER / "VP_MMYKO_GENESIS.BASE"
 SETBAS = DATA / "Sets" / "Set1" / "Objects" / "Set.BAS"
 
 
 @unittest.skipUnless(BASE.is_file() and SETBAS.is_file(), "game data not available")
 class ForeignModelFolderAssetsTest(unittest.TestCase):
-    def test_fx2_and_hotshot_come_from_set_bas(self):
-        family = load_asset_family(BASE, setbas=SETBAS)
-        self.assertEqual(family.texture_refs["FX2.ILBM"].status, "setbas")
-        self.assertEqual(family.animation_refs["HOTSHOT1.ANM"].status, "setbas")
-        bad = [d for d in family.dependencies
-               if d.status in ("missing", "ambiguous", "failed_load")]
-        self.assertEqual(bad, [])
+    def test_fx2_and_genesis_animation_come_from_set_bas(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            models = Path(tmp) / "Models" / "Base"
+            own, foreign = models / "fixture", models / "other"
+            own.mkdir(parents=True)
+            foreign.mkdir()
+            shutil.copyfile(BASE, own / BASE.name)
+            shutil.copyfile(CRUSHER / "VPKMMYKO.sklt", own / "VPKMMYKO.sklt")
+            for name in ("FX2.ILBM", "GENES3-1.ANM"):
+                (foreign / name).write_bytes(b"Unrelated model")
+            family = load_asset_family(own / BASE.name, setbas=SETBAS)
+            self.assertEqual(family.texture_refs["FX2.ILBM"].status, "setbas")
+            self.assertEqual(family.animation_refs["GENES3-1.ANM"].status, "setbas")
+            bad = [d for d in family.dependencies
+                   if d.status in ("missing", "ambiguous", "failed_load")]
+            self.assertEqual(bad, [])
 
     def test_own_folder_files_still_win(self):
-        own = DATA / "Models" / "Base" / "Alpha_Models" / "Weasel_Alpha_Fire" / "ALPHA_VP_SIMP2_FIRE.BASE"
-        if not own.is_file():
-            self.skipTest("ALPHA_VP_SIMP2_FIRE not available")
-        family = load_asset_family(own, setbas=SETBAS)
-        self.assertEqual(family.texture_refs["BAGGER.ILBM"].status, "found")
-        self.assertEqual(family.animation_refs["SIMPEL.ANM"].status, "found")
+        if not (CRUSHER / "GENES3-1.ANM").is_file():
+            self.skipTest("Loose Crusher animation not available")
+        family = load_asset_family(BASE, setbas=SETBAS)
+        self.assertEqual(family.animation_refs["GENES3-1.ANM"].status, "found")
 
 
 SKY = DATA / "Objects" / "Loose" / "h2"

@@ -1733,6 +1733,33 @@ def rewrite_block_texture_template(
     return parsed.root.ades[0].source_objt_bytes
 
 
+def retarget_material_polygons(blocks, block, polygon_ids, name, slot="texture") -> bool:
+    """Retarget selected mappings, splitting a shared AMESH when needed."""
+
+    selected = [entry.poly_id in polygon_ids for entry in block.atts]
+    if not any(selected):
+        raise MappingEditError("the selected polygons are no longer in their material")
+    template = rewrite_block_texture_template(block, name, slot)
+    if all(selected):
+        getattr(block, slot).name = name
+        block.source_objt_bytes = template
+        return False
+    if (block.class_id or "").casefold() != "amesh.class":
+        raise MappingEditError("only AMESH material blocks can be split by polygon")
+    if not block.uses_atts_only_mapping and len(block.atts) != len(block.olpl):
+        raise MappingEditError("the shared material has ambiguous ATTS/OLPL counts")
+
+    clone = copy.deepcopy(block)
+    clone.atts = [entry for entry, take in zip(clone.atts, selected) if take]
+    clone.olpl = [uvs for uvs, take in zip(clone.olpl, selected) if take]
+    block.atts = [entry for entry, take in zip(block.atts, selected) if not take]
+    block.olpl = [uvs for uvs, take in zip(block.olpl, selected) if not take]
+    getattr(clone, slot).name = name
+    clone.source_objt_bytes = template
+    blocks.append(clone)
+    return True
+
+
 def rewrite_area_uv_template(block, uvs) -> bytes:
     """Rewrite a static AREA's primary OTL2, preserving its typed OBJT template."""
     wrapped = _wrap_ades_objt(block.source_objt_bytes)

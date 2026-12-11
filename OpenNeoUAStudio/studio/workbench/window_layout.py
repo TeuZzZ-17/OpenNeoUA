@@ -105,7 +105,7 @@ class _LayoutMixin:
         self.export_model_action.setEnabled(False)
         self.export_model_action.triggered.connect(self._save_model_as)
         self.save_asset_family_action = self.export_model_action
-        self.export_onua_action = QAction("Export Whole Model as Archive (.ONUA)", self)
+        self.export_onua_action = QAction("Export Full Model as Archive (.ONUA)", self)
         self.export_onua_action.setEnabled(False)
         self.export_onua_action.triggered.connect(self._export_onua_archive)
         self.overwrite_action = QAction("Overwrite", self)
@@ -231,7 +231,7 @@ class _LayoutMixin:
         self.mirror_fx_action = QAction("Mirror ANM", self)
         self.mirror_fx_action.setEnabled(False)
         self.mirror_fx_action.setStatusTip(
-            "Make the selected ANM show from both sides: add the opposite face with the same texture.")
+            "Show the selected ANM from both sides while keeping its forward direction.")
         self.mirror_fx_action.triggered.connect(self._mirror_fx_elements)
         edit_menu.addAction(self.mirror_fx_action)
         self.rename_fx_action = QAction("Rename ANM", self)
@@ -775,8 +775,7 @@ class _LayoutMixin:
         self.mirror_fx_button = QPushButton("Mirror ANM")
         self.mirror_fx_button.setEnabled(False)
         self.mirror_fx_button.setToolTip(
-            "Make the selected ANM visible from both sides: adds the opposite face with the "
-            "same texture. The operation can be undone.")
+            "Add a back face with the same ANM and forward direction. The operation can be undone.")
         self.mirror_fx_button.clicked.connect(self.mirror_fx_action.trigger)
         self.delete_fx_button = QPushButton("Delete ANM")
         self.delete_fx_button.setEnabled(False)
@@ -870,8 +869,8 @@ class _LayoutMixin:
         self.uv_speed_spin.setKeyboardTracking(False)
         self.uv_speed_spin.setEnabled(False)
         self.uv_speed_spin.setToolTip(
-            "How long the selected UV phase stays on screen (its frames in the ANM timeline). "
-            "Without a selected phase it sets every frame of the animation.")
+            "Set frame duration for the selected faces. Choose a UV phase to edit its frames, "
+            "or leave All UV Phases selected to edit the full animation.")
         self.uv_speed_spin.valueChanged.connect(self._set_uv_phase_duration)
         phase_row = QHBoxLayout()
         phase_row.setSpacing(3)

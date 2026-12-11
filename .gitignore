@@ -136,15 +136,19 @@
 
 # ============================================================
 # MODELS
-# Everything published except refined originals, alpha and experimental.
+# Publish Base/New, 3ds and sector assets that meet the rules below.
 # ============================================================
 
 !/Data/Models/
-/Data/Models/Base/Original_Refined/
-/Data/Models/Base/Alpha_Models/
-/Data/Models/Base/Experimental/
+/Data/Models/*
+!/Data/Models/Base/
+/Data/Models/Base/*
+!/Data/Models/Base/New/
+!/Data/Models/3ds/
+!/Data/Models/Sectors/
 # REMAP folders hold copies of original game remaps.
-/Data/Models/**/[Rr][Ee][Mm][Aa][Pp]/
+/Data/Models/Base/**/[Rr][Ee][Mm][Aa][Pp]/
+/Data/Models/Sectors/**/[Rr][Ee][Mm][Aa][Pp]/
 
 # Original folders of external sectors hold local copies of SET.BAS resources: never publish.
 /Data/Models/Sectors/*/[Oo][Rr][Ii][Gg][Ii][Nn][Aa][Ll]/

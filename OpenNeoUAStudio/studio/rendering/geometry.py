@@ -2041,35 +2041,40 @@ def append_fx_element_clipboard(
     )
 
 
-def fx_mirrored_corners(polygon, points):
-    """Corners of one ANM face reflected across its vertical plane, and the best shared-vertex order.
+def fx_mirrored_corners(polygon, points, *, legacy=False):
+    """Reflect an ANM across its horizontal axis to reverse its winding in place.
 
-    UA +Y is down, so seen from behind the horizontal in-plane axis flips; a face with no
-    horizontal axis (flat on the ground) flips along its first edge.  Returns ``(targets, order,
-    error, size)``: where each picture corner must sit for the back to read like the front, the
-    reversed cyclic order of the face's own vertices closest to that, how far that order is off,
-    and the face size.
+    Returns the target corners in UV order, the closest reversed vertex order,
+    its error, and the face size. Legacy reflection is read for existing twins.
     """
 
     count = len(polygon)
     pts = [points[i] for i in polygon]
     center = [sum(pt[a] for pt in pts) / count for a in range(3)]
-    edge = [pts[1][a] - pts[0][a] for a in range(3)]
-    side = [pts[2][a] - pts[1][a] for a in range(3)]
-    normal = [edge[1] * side[2] - edge[2] * side[1], edge[2] * side[0] - edge[0] * side[2],
-              edge[0] * side[1] - edge[1] * side[0]]
-    # horizontal in-plane axis = up (0, 1, 0) x normal
-    horiz = [normal[2], 0.0, -normal[0]]
-    length = math.sqrt(sum(v * v for v in horiz))
-    if length < 1e-6 * max(1.0, math.sqrt(sum(v * v for v in normal))):
-        horiz, length = edge, math.sqrt(sum(v * v for v in edge))
+    normal = _polygon_normal(points, polygon)
+    if normal is None:
+        raise GeometryClipboardError("the ANM face has no clean outline")
+    horizontal = (normal[2], 0.0, -normal[0])
+    if math.hypot(*horizontal) < 1e-6:
+        edges = [tuple(b - a for a, b in zip(pt, pts[(i + 1) % count]))
+                 for i, pt in enumerate(pts)]
+        # A flat face has no preferred horizontal axis. Use its longest edge.
+        horizontal = edges[0] if legacy and any(edges[0]) else max(
+            edges, key=lambda edge: (math.hypot(*edge), *map(abs, edge)))
+    axis = horizontal
+    if not legacy:
+        # Flip the transverse axis so the ANM keeps its forward direction.
+        nx, ny, nz = normal
+        x, y, z = horizontal
+        axis = (ny * z - nz * y, nz * x - nx * z, nx * y - ny * x)
+    length = math.hypot(*axis)
     if length <= 1e-9:
         raise GeometryClipboardError("the ANM face has no clean outline")
-    horiz = [v / length for v in horiz]
+    axis = tuple(v / length for v in axis)
     targets = []
     for pt in pts:
-        d = sum((pt[a] - center[a]) * horiz[a] for a in range(3))
-        targets.append(tuple(pt[a] - 2.0 * d * horiz[a] for a in range(3)))
+        d = sum((pt[a] - center[a]) * axis[a] for a in range(3))
+        targets.append(tuple(pt[a] - 2.0 * d * axis[a] for a in range(3)))
     reverse = [[polygon[(c - k) % count] for k in range(count)] for c in range(count)]
 
     def worst(order):
@@ -2080,16 +2085,8 @@ def fx_mirrored_corners(polygon, points):
     return targets, order, worst(order), size
 
 
-def fx_bilateral_twin_polygon(polygon, points=None) -> list[int]:
-    """Shared-vertex order of the opposite-winding twin (see ``fx_mirrored_corners``)."""
-
-    if points is None:
-        return [polygon[(1 - k) % len(polygon)] for k in range(len(polygon))]
-    return fx_mirrored_corners(polygon, points)[1]
-
-
 def fx_has_bilateral_twin(fam_obj: FamilyObject, element) -> bool:
-    """Whether another face already sits on this ANM face's mirrored corners."""
+    """Whether this ANM already has a back face, including older mirrors."""
 
     model = fam_obj.skeleton
     if model is None or len(element.poly_ids) != 1:
@@ -2098,19 +2095,36 @@ def fx_has_bilateral_twin(fam_obj: FamilyObject, element) -> bool:
     if not 0 <= poly_id < len(model.polygons):
         return False
     polygon = model.polygons[poly_id]
-    if len(polygon) < 3 or len(set(polygon)) != len(polygon):
+    if len(polygon) < 3 or len(set(polygon)) != len(polygon) or not all(
+            0 <= index < len(model.points) for index in polygon):
         return False
     try:
         targets, _order, _error, size = fx_mirrored_corners(polygon, model.points)
+        legacy_targets, _, _, _ = fx_mirrored_corners(polygon, model.points, legacy=True)
     except GeometryClipboardError:
         return False
     tolerance = max(0.5, 0.01 * size)
-    for other_id, other in enumerate(model.polygons):
-        if other_id == poly_id or len(other) != len(targets):
+    normal = _polygon_normal(model.points, polygon)
+    source_name = _logical_key(element.material_names[0])
+    for block in fam_obj.base_object.ades:
+        if block.texture is None or _logical_key(block.texture.name) != source_name:
             continue
-        if all(any(math.dist(model.points[index], target) <= tolerance
-                   for index in other) for target in targets):
-            return True
+        for entry in block.atts:
+            other_id = entry.poly_id
+            if other_id == poly_id or not 0 <= other_id < len(model.polygons):
+                continue
+            other = model.polygons[other_id]
+            if len(other) != len(targets) or not all(
+                    0 <= index < len(model.points) for index in other):
+                continue
+            other_normal = _polygon_normal(model.points, other)
+            if other_normal is None or sum(
+                    a * b for a, b in zip(normal, other_normal)) > -0.95:
+                continue
+            if any(all(math.dist(model.points[index], target) <= tolerance
+                       for index, target in zip(other, corners))
+                   for corners in (targets, legacy_targets)):
+                return True
     return False
 
 
@@ -2119,8 +2133,8 @@ def append_fx_bilateral_twins(
         ) -> TopologyAppendResult:
     """Make single-face ANM elements visible from both sides.
 
-    Each element gets an opposite-winding twin face on the same vertices, with the same material
-    block, ATTS values and UV list (the layout the game's two-sided ANM elements use).
+    Each twin keeps the material, ATTS values and UV order. Its opposite winding
+    comes from reflecting across the face's horizontal axis.
     """
 
     model = fam_obj.skeleton
@@ -2162,7 +2176,7 @@ def append_fx_bilateral_twins(
         source = block.atts[atts_index]
         new_id = len(new_polygons)
         targets, shared_order, error, size = fx_mirrored_corners(polygon, model.points)
-        if error <= max(0.5, 0.01 * size):
+        if error <= max(1e-6, 1e-6 * size):
             twin = list(shared_order)  # the face is its own mirror image: share its vertices
         else:
             # A skewed face does not mirror onto its own corners: the twin gets mirrored corners.
@@ -2305,6 +2319,52 @@ def _polygon_normal(points, polygon) -> Normal3 | None:
     if length < 1e-9:
         return None
     return nx / length, ny / length, nz / length
+
+
+def textured_back_face(model, polygon_id: int, candidates) -> int | None:
+    """Find a unique opposite-winding, nearly coplanar textured counterpart."""
+
+    polygons, points = model.polygons, model.points
+    outlines = {}
+    for index in candidates:
+        polygon = polygons[index]
+        if len(polygon) != len(polygons[polygon_id]) or not all(
+                0 <= vertex < len(points) for vertex in polygon):
+            continue
+        normal = _polygon_normal(points, polygon)
+        if normal is not None:
+            corners = [points[vertex] for vertex in polygon]
+            center = tuple(sum(axis) / len(corners) for axis in zip(*corners))
+            outlines[index] = (corners, center, normal)
+
+    def matches(source):
+        corners, center, normal = outlines[source]
+        mirrored, _, _, size = fx_mirrored_corners(polygons[source], points)
+        legacy, _, _, _ = fx_mirrored_corners(polygons[source], points, legacy=True)
+        tolerance = 0.075 * size
+        result = []
+        for index, (other, other_center, other_normal) in outlines.items():
+            if sum(a * b for a, b in zip(normal, other_normal)) > -0.98:
+                continue
+            offset = tuple(b - a for a, b in zip(center, other_center))
+            if math.hypot(*offset) > tolerance or abs(sum(
+                    a * b for a, b in zip(offset, normal))) > 0.01 * size:
+                continue
+            # Compare cyclic corner correspondence independently of the UV start corner.
+            corner_count = len(corners)
+            if any(all(math.dist(corner, other[(start + step * i) % corner_count]) <= tolerance
+                       for i, corner in enumerate(shape))
+                   for shape, step in ((corners, -1), (mirrored, 1), (legacy, 1))
+                   for start in range(corner_count)):
+                result.append(index)
+        return result
+
+    if polygon_id not in outlines:
+        return None
+    possible = matches(polygon_id)
+    if len(possible) == 1 and matches(possible[0]) == [polygon_id]:
+        return possible[0]
+    return None
 
 
 def _normals_confirm_bilateral(faces: list[_FxFace]) -> bool:

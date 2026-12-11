@@ -9,7 +9,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from studio.assets.family import load_asset_family
 from studio.exchange.onua_archive import import_onua
@@ -49,7 +49,7 @@ def test_menus_offer_archive_import_and_export_and_no_blender_format(app):
     window = ModelEditorWindow()
     try:
         assert window.import_onua_action.text() == "Import Whole Model from Archive (.ONUA)"
-        assert window.export_onua_action.text() == "Export Whole Model as Archive (.ONUA)"
+        assert window.export_onua_action.text() == "Export Full Model as Archive (.ONUA)"
         assert not hasattr(window, "import_onua3d_action")
     finally:
         window.close()
@@ -62,10 +62,26 @@ def test_export_then_import_round_trip(app):
     try:
         with tempfile.TemporaryDirectory() as temp:
             archive = Path(temp) / "radar.onua"
+            owner = window._selected_owner
+            model = window._owner_to_obj[owner].skeleton
+            window._remember_geometry_original(owner)
+            x, y, z = model.points[0]
+            model.points[0] = (x + 3.0, y, z)
+            window._on_geometry_edited(owner)
+            with patch.object(QMessageBox, "exec", return_value=QMessageBox.StandardButton.No):
+                assert not window._confirm_discard_geometry()
             with patch("studio.workbench.window_model_io.QFileDialog.getSaveFileName",
                        return_value=(str(archive), "")):
-                window._export_onua_archive()
+                window.export_onua_action.trigger()
             assert archive.is_file()
+            with patch.object(QMessageBox, "exec", return_value=QMessageBox.StandardButton.No) as dialog:
+                assert window._confirm_discard_geometry()
+                dialog.assert_not_called()
+                assert window._owner_has_unsaved_changes(owner)
+                model.points[0] = (x + 6.0, y, z)
+                window._on_geometry_edited(owner)
+                assert not window._confirm_discard_geometry()
+                dialog.assert_called_once()
             with zipfile.ZipFile(archive) as zipped:   # plain ZIP: any archiver can open it
                 names = zipped.namelist()
             assert MANIFEST_NAME in names
@@ -74,7 +90,8 @@ def test_export_then_import_round_trip(app):
             destination = Path(temp) / "unpacked"
             entry = import_onua(archive, destination)
             assert entry.is_file()
-            assert load_asset_family(entry, isolated_root=destination).root_object is not None
+            saved = load_asset_family(entry, isolated_root=destination).root_object
+            assert tuple(saved.skeleton.points[0]) == pytest.approx((x + 3.0, y, z))
             with pytest.raises(AssetFamilyPackageError):   # destination must be empty
                 import_onua(archive, destination)
     finally:

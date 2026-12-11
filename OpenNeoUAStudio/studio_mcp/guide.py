@@ -79,7 +79,7 @@ CONVENTIONS = """CONVENTIONS
 - Limits: 65536 points and 32768 polygons per skeleton.
 - Renumbering: delete_polygons, subdivide, weld and cleanup shift indices. Inside a batch use save_as/named
   selections; across separate calls re-run studio_select.
-- Organize model folders as Data/Models/Base/<origin>/<faction>/<name>/<state>, where origin is Alpha_Models, Original_Refined or New; preserve the BASE filename.
+- Organize model folders as Data/Models/Base/<origin>/<faction>/<name>/<state>, where origin is Original_Refined, Experimental or New; preserve the BASE filename.
 """
 
 SELECTORS = """SELECTORS (which points / polygons an operation affects)

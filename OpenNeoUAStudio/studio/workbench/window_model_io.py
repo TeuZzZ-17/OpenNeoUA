@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QInputDialog,
     QMessageBox,
+    QDialogButtonBox,
 )
 
 from studio.assets.family import (
@@ -40,6 +41,7 @@ from studio.exchange.portable import (
     backup_enabled,
     commit_verified_files as _commit_verified_files,
     DirectoryIndex,
+    find_existing_path,
     MANIFEST_NAME as ASSET_FAMILY_MANIFEST,
     next_backup_path as _next_backup_path,
     package_relative_path,
@@ -48,6 +50,7 @@ from studio.exchange.portable import (
 from studio.formats.animation import AnmParseError, export_anm_bytes, parse_anm_bytes
 from studio.formats.base_format import parse_base_bytes
 from studio.formats.images import TextureConvertError, write_image_as_ilbm
+from studio.formats.setbas import decode_animation, decode_texture
 from studio.formats.sklt import (
     parse_sklt_bytes,
     parse_sklt_file,
@@ -447,7 +450,7 @@ class _ModelFilesMixin:
         stem = re.sub(r'[^A-Za-z0-9_.-]', "_", obj.base_object.name or "MODEL")
         stem = Path(stem).stem or "MODEL"
         output, _ = QFileDialog.getSaveFileName(
-            self, "Export Whole Model as Archive (.ONUA)",
+            self, "Export Full Model as Archive (.ONUA)",
             str(self._last_directory / (stem + ONUA_SUFFIX)), FILE_FILTER)
         if not output:
             return
@@ -465,8 +468,42 @@ class _ModelFilesMixin:
             QMessageBox.critical(self, "Archive export failed", str(exc))
             return
         if exported:
+            owner = obj.owner_path
+            animation_names, _ = self._visual_reference_names(obj.iter_tree())
+            animation_names = {name.casefold() for name in animation_names}
+            self._onua_saved_state = (
+                owner, copy.deepcopy(self._onua_model_state(obj)),
+                {name.casefold(): copy.deepcopy(animation)
+                 for name, animation in family.animations.items()
+                 if name.casefold() in animation_names})
             self._last_directory = target.parent
             self._notify(f"Exported {target.name}: the model and all its resources.", 12000)
+
+    def _choose_model_export_mode(self) -> bool | None:
+        """Return whether to use the installed set, or None on cancel."""
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle("Export Model")
+        dialog.setText("How should the exported model get its resources?")
+        dialog.setInformativeText(
+            "Lite Version exports fewer files and uses shared resources "
+            "from your installed SET.BAS.\n\n"
+            "Full Version includes all the files the model needs, so it "
+            "can be used without SET.BAS. "
+            "Keep exports containing original game files for local use.")
+        minimal = dialog.addButton(
+            "Lite Version", QMessageBox.ButtonRole.AcceptRole)
+        complete = dialog.addButton(
+            "Full Version", QMessageBox.ButtonRole.ActionRole)
+        dialog.addButton(QMessageBox.StandardButton.Cancel)
+        dialog.findChild(QDialogButtonBox).setCenterButtons(True)
+        dialog.setDefaultButton(minimal)
+        dialog.exec()
+        clicked = dialog.clickedButton()
+        if clicked is minimal:
+            return True
+        if clicked is complete:
+            return False
+        return None
 
     def _save_model_as(self) -> None:
         owner = self._export_owner_for_selection()
@@ -476,6 +513,9 @@ class _ModelFilesMixin:
         if context is None:
             return
         owner, family, fam_obj, _model, _tree = context
+        use_installed_set = self._choose_model_export_mode()
+        if use_installed_set is None:
+            return
         skeleton_relative = self._bundle_skeleton_relative_path(fam_obj)
         base_label = (fam_obj.base_object.name
                       or skeleton_relative.stem)
@@ -494,13 +534,12 @@ class _ModelFilesMixin:
         skeleton_target = output_root / skeleton_relative
         if self._write_model_files(
                 owner, family, fam_obj, skeleton_target, base_target,
-                ask_replace=True):
+                ask_replace=True, use_installed_set=use_installed_set):
             self._bundle_targets[owner] = (skeleton_target, base_target)
             self._last_directory = output_root
             self._sync_geometry_save_controls()
-            self._notify(
-                f"Exported complete asset family rooted at "
-                f"{base_target.name}.", 9000)
+            mode = "using the installed set" if use_installed_set else "with all files"
+            self._notify(f"Exported {base_target.name} {mode}.", 9000)
 
     def _changed_animation_names(self, family) -> set[str]:
         """Animations (casefolded names) created or edited in this session: Overwrite writes their ANM files."""
@@ -629,7 +668,8 @@ class _ModelFilesMixin:
     def _write_model_files(self, owner: str, family: AssetFamily, fam_obj,
                            skeleton_target: Path, base_target: Path,
                            *, ask_replace: bool, staged_consumer=None,
-                           inplace: bool = False) -> bool:
+                           inplace: bool = False,
+                           use_installed_set: bool = False) -> bool:
         """Export one portable Asset Family package.
 
         ``inplace`` overwrites the BASE and skeletons the model was opened from:
@@ -649,6 +689,16 @@ class _ModelFilesMixin:
         # isolated reload below must be told it explicitly, since it has no
         # SET.BAS of its own to derive it from.
         active_set_number = _active_set_number(family)
+        provider = family.setbas_archive if use_installed_set else None
+        if use_installed_set and (provider is None or (
+                base_source is not None
+                and base_source.suffix.casefold() != ".bas"
+                and provider.path.resolve() == base_source.resolve())):
+            QMessageBox.warning(
+                self, "Select an installed set",
+                "Open the installed SET.BAS in Model Editor, or export "
+                "with Full Version.")
+            return False
 
         # Scope dependencies to the selected BASE object and its KIDS.  A
         # SET.BAS session can contain hundreds of unrelated resources; an
@@ -705,6 +755,7 @@ class _ModelFilesMixin:
             family_objects)
 
         animation_exports = []
+        changed_names = self._changed_animation_names(family)
         for canonical in sorted(animation_names, key=str.casefold):
             animation = next((
                 value for key, value in family.animations.items()
@@ -722,15 +773,28 @@ class _ModelFilesMixin:
                     self, "Export failed - current files unchanged",
                     str(exc))
                 return False
-            animation_exports.append((canonical, animation, relative))
             texture_names.update(animation.bitmap_names)
+            if provider is not None and canonical.casefold() not in changed_names:
+                matches = provider.find(canonical, "bmpanim.class")
+                if len(matches) == 1 and matches[0].decodable:
+                    try:
+                        embedded = decode_animation(provider, matches[0])
+                    except AnmParseError:
+                        embedded = None
+                    if (embedded is not None
+                            and animation.bitmap_class == embedded.bitmap_class
+                            and animation.bitmap_names == embedded.bitmap_names
+                            and animation.texcoord_groups == embedded.texcoord_groups
+                            and animation.frames == embedded.frames):
+                        continue
+            animation_exports.append((canonical, animation, relative))
 
         texture_exports = []
         for canonical in sorted(texture_names, key=str.casefold):
             try:
                 raw_data, loose_source = self._texture_export_source(
                     family, canonical)
-            except OSError as exc:
+            except (OSError, MappingEditError) as exc:
                 QMessageBox.critical(
                     self, "Export failed - current files unchanged",
                     f"Texture dependency {canonical} could not be read: "
@@ -745,6 +809,16 @@ class _ModelFilesMixin:
                     f"Texture dependency {canonical} is unresolved; the asset "
                     "family would be incomplete.")
                 return False
+            if provider is not None and image is not None:
+                matches = provider.find(canonical, "ilbm.class")
+                if len(matches) == 1 and matches[0].decodable:
+                    embedded = decode_texture(provider, matches[0])
+                    if (embedded.has_body and image.width == embedded.width
+                            and image.height == embedded.height
+                            and image.pixels == embedded.pixels
+                            and (image.palette or family.external_palette)
+                            == (embedded.palette or family.external_palette)):
+                        continue
             try:
                 relative = self._bundle_texture_relative_path(
                     canonical, family, active_set_number)
@@ -756,25 +830,39 @@ class _ModelFilesMixin:
             texture_exports.append((
                 canonical, raw_data, image, relative, loose_source))
 
-        indexed_adapter, indexed_reason = IndexedFamilyAdapter.try_create(
-            family)
-        if indexed_adapter is None:
-            QMessageBox.critical(
-                self, "Export failed - current files unchanged",
-                "An Asset Family must contain one coherent SET "
-                "palette/SHADERMP/TRACYRMP profile.\n\n" + indexed_reason)
-            return False
-        profile_exports = [
-            ("SET palette", "palette.class", indexed_adapter.palette_path,
-             Path("PALETTE") / indexed_adapter.palette_path.name,
-             "Retail indexed palette"),
-            ("SHADERMP", "shadermap.class", indexed_adapter.shader_path,
-             Path("REMAP") / indexed_adapter.shader_path.name,
-             "Retail indexed shade lookup"),
-            ("TRACYRMP", "tracymap.class", indexed_adapter.tracy_path,
-             Path("REMAP") / indexed_adapter.tracy_path.name,
-             "Retail indexed transparency lookup"),
-        ]
+        support_exports = []
+        if provider is None:
+            indexed_adapter, indexed_reason = IndexedFamilyAdapter.try_create(family)
+            if indexed_adapter is None:
+                QMessageBox.critical(
+                    self, "Export failed - current files unchanged",
+                    "An Asset Family must contain one coherent SET "
+                    "palette/SHADERMP/TRACYRMP profile.\n\n" + indexed_reason)
+                return False
+            support_exports = [
+                ("SET palette", "palette.class", indexed_adapter.palette_path,
+                 Path("PALETTE") / indexed_adapter.palette_path.name,
+                 "Retail indexed palette"),
+                ("SHADERMP", "shadermap.class", indexed_adapter.shader_path,
+                 Path("REMAP") / indexed_adapter.shader_path.name,
+                 "Retail indexed shade lookup"),
+                ("TRACYRMP", "tracymap.class", indexed_adapter.tracy_path,
+                 Path("REMAP") / indexed_adapter.tracy_path.name,
+                 "Retail indexed transparency lookup"),
+            ]
+        for name in sorted(texture_names, key=str.casefold):
+            source = family.effect_override_paths.get(name.casefold())
+            if source is None:
+                continue
+            relative = Path("HI") / "ALPHA" / source.name
+            if provider is not None:
+                installed = find_existing_path(
+                    provider.path.parent.parent, *relative.parts)
+                if installed is not None and installed.resolve() == source.resolve():
+                    continue
+            support_exports.append((
+                name, "effect-override", source, relative,
+                "OpenNeoUA alpha effect texture"))
 
         forbidden = [
             path.resolve() for path in (base_source,)
@@ -794,7 +882,7 @@ class _ModelFilesMixin:
                 forbidden.append(source.resolve())
         forbidden.extend(
             source.resolve() for _logical, _class, source, _relative,
-            _relation in profile_exports if source.exists())
+            _relation in support_exports if source.exists())
 
         skeleton_targets = [entry[3] for entry in skeleton_exports]
         animation_targets = [
@@ -803,14 +891,14 @@ class _ModelFilesMixin:
         texture_targets = [
             base_target.parent / relative
             for _name, _raw, _image, relative, _source in texture_exports]
-        profile_targets = [
+        support_targets = [
             package_root / relative
             for _logical, _class, _source, relative, _relation
-            in profile_exports]
+            in support_exports]
         all_targets = [
             *skeleton_targets, base_target,
             *animation_targets, *texture_targets,
-            *profile_targets]
+            *support_targets]
         target_keys = [str(path.resolve()).casefold() for path in all_targets]
         if len(target_keys) != len(set(target_keys)):
             QMessageBox.critical(
@@ -857,7 +945,7 @@ class _ModelFilesMixin:
                 self._bundle_topology_states(standalone, fam_obj))
             with tempfile.TemporaryDirectory(
                     prefix="OpenNeoUAStudio_bundle_") as temp_dir:
-                temp_root = Path(temp_dir)
+                temp_root = Path(temp_dir) / "model"
 
                 def staged_path(target: Path) -> Path:
                     try:
@@ -923,7 +1011,6 @@ class _ModelFilesMixin:
 
                 temp_animations = []
                 changed_animation_pairs = []
-                changed_names = self._changed_animation_names(family)
                 for canonical, animation, relative in animation_exports:
                     data = export_anm_bytes(animation)
                     verified = parse_anm_bytes(data, canonical)
@@ -1010,9 +1097,9 @@ class _ModelFilesMixin:
                             "ADES texture/TRACY or VANM frame bitmap"),
                     ))
 
-                temp_profiles = []
+                temp_support_files = []
                 for logical, asset_class, source, relative, relation in \
-                        profile_exports:
+                        support_exports:
                     target = package_root / relative
                     staged = staged_path(target)
                     staged.parent.mkdir(parents=True, exist_ok=True)
@@ -1020,8 +1107,8 @@ class _ModelFilesMixin:
                     if hashlib.sha256(staged.read_bytes()).digest() \
                             != hashlib.sha256(source.read_bytes()).digest():
                         raise AssetFamilyPackageError(
-                            f"Profile staging hash mismatch: {source}")
-                    temp_profiles.append((staged, target))
+                            f"Support file staging hash mismatch: {source}")
+                    temp_support_files.append((staged, target))
                     package_entries.append(PackageEntry(
                         logical_reference=logical,
                         asset_class=asset_class,
@@ -1030,22 +1117,45 @@ class _ModelFilesMixin:
                         dependency_relation=relation,
                     ))
 
-                temp_manifest, _manifest = write_package_manifest(
-                    temp_root,
-                    temp_base.relative_to(temp_root),
-                    family,
-                    package_entries,
-                    root_object=fam_obj,
-                    source_name=str(family.base_path or family.setbas_path
-                                    or base_target.name),
-                )
-                package_validation = validate_family_package(
-                    temp_root, active_set=active_set_number)
-                if not package_validation.valid:
-                    raise AssetFamilyPackageError(
-                        "Asset Family validation failed:\n"
-                        + "\n".join(package_validation.errors))
-                reloaded_obj = package_validation.family.root_object
+                def reload_export(path: Path) -> AssetFamily:
+                    DirectoryIndex.clear_cache()
+                    reloaded = load_asset_family(
+                        path, setbas=provider, active_set=active_set_number,
+                        isolated_root=path.parent if provider is None else None,
+                        search_parent=False)
+                    if reloaded.root_object is None:
+                        raise AssetFamilyPackageError(
+                            "Exported model could not be opened.")
+                    failures = [
+                        f"{dep.status} {dep.kind}: {dep.raw_ref}"
+                        for dep in reloaded.dependencies
+                        if dep.status in ("missing", "ambiguous", "failed_load")]
+                    if failures:
+                        raise AssetFamilyPackageError(
+                            "Exported model has unresolved resources: "
+                            + "; ".join(failures[:8]))
+                    adapter, reason = IndexedFamilyAdapter.try_create(reloaded)
+                    if adapter is None:
+                        raise AssetFamilyPackageError(
+                            "Exported model's rendering profile is incomplete: "
+                            + reason)
+                    return reloaded
+
+                if provider is None:
+                    write_package_manifest(
+                        temp_root, temp_base.relative_to(temp_root), family,
+                        package_entries, root_object=fam_obj,
+                        source_name=str(family.base_path or family.setbas_path
+                                        or base_target.name))
+                    package_validation = validate_family_package(
+                        temp_root, active_set=active_set_number)
+                    if not package_validation.valid:
+                        raise AssetFamilyPackageError(
+                            "Asset Family validation failed:\n"
+                            + "\n".join(package_validation.errors))
+                    reloaded_obj = package_validation.family.root_object
+                else:
+                    reloaded_obj = reload_export(temp_base).root_object
                 reloaded_model = (
                     reloaded_obj.skeleton if reloaded_obj is not None
                     else None)
@@ -1082,7 +1192,7 @@ class _ModelFilesMixin:
                 origin_pairs = []
                 if not inplace:
                     commit_pairs += [
-                        *temp_animations, *temp_textures, *temp_profiles]
+                        *temp_animations, *temp_textures, *temp_support_files]
                 else:
                     # Overwrite also writes the ANM files this session created or changed,
                     # beside the overwritten BASE, or the model would lose its animations.
@@ -1094,30 +1204,7 @@ class _ModelFilesMixin:
                         commit_pairs.extend(origin_pairs)
 
                 def verify_destination_package() -> None:
-                    # The JSON manifest is a staging/verification aid, not a
-                    # runtime asset.  Reopen the committed family in isolated
-                    # mode so validation stays strict without exporting it.
-                    DirectoryIndex.clear_cache()
-                    committed = load_asset_family(
-                        base_target, isolated_root=package_root,
-                        active_set=active_set_number)
-                    if committed.root_object is None:
-                        raise AssetFamilyPackageError(
-                            "committed Asset Family entry BASE failed to parse")
-                    failures = [
-                        dep for dep in committed.dependencies
-                        if dep.status in ("missing", "ambiguous", "failed_load")]
-                    if failures:
-                        details = "; ".join(
-                            f"{dep.status} {dep.kind}: {dep.raw_ref}"
-                            for dep in failures[:8])
-                        raise AssetFamilyPackageError(
-                            "committed Asset Family failed isolated dependency "
-                            "reload: " + details)
-                    adapter, reason = IndexedFamilyAdapter.try_create(committed)
-                    if adapter is None:
-                        raise AssetFamilyPackageError(
-                            "committed indexed profile is incomplete: " + reason)
+                    reload_export(base_target)
 
                 def verify_inplace() -> None:
                     # The game folder does not hold the exported textures and

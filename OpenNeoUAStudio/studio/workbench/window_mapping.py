@@ -36,6 +36,7 @@ from studio.ui.uv_editor import UVLoop
 from studio.rendering.asset_viewport_common import _image_from_effect_png
 from studio.rendering.geometry import (
     FxElement,
+    textured_back_face,
 )
 
 
@@ -608,19 +609,34 @@ class _PolygonMappingMixin:
             self, owner: str, poly_id: int, block_index: int) -> None:
         self._picked_structure = (owner, poly_id, block_index)
 
+    def _smart_polygon_selection(self, poly_id: int) -> set[int]:
+        mapping = self._mapping_index
+        if mapping is None or self._workbench_obj is None:
+            return {poly_id}
+        candidates = {
+            index for index, refs in mapping.refs.items()
+            if 0 <= index < mapping.poly_count and len(refs) == 1
+            and refs[0].block.texture is not None
+            and refs[0].block.texture.kind in ("ilbm", "bmpanim")
+        }
+        if poly_id not in candidates:
+            return {poly_id}
+        back = textured_back_face(self._workbench_obj.skeleton, poly_id, candidates)
+        return {poly_id} if back is None else {poly_id, back}
+
     def _on_polygon_picked(self, poly_id: int,
                            additive: bool = False) -> None:
         self._clear_emitter_selection()
         was_selected = poly_id in self._selected_polys
         mirror_active = self._mirror_select_active()
-        if mirror_active:
-            if additive and was_selected:
-                self._mirror_select_source_polys.difference_update(
-                    self._mirrored_polygon_selection({poly_id}))
-            elif additive:
+        if additive and was_selected:
+            self._selected_polys.discard(poly_id)
+            self._mirror_select_source_polys.discard(poly_id)
+        elif mirror_active:
+            if additive:
                 self._mirror_select_source_polys.add(poly_id)
             else:
-                self._mirror_select_source_polys = {poly_id}
+                self._mirror_select_source_polys = self._smart_polygon_selection(poly_id)
             self._mirror_select_source_polys = \
                 self._complete_fx_polygon_selection(
                     self._mirror_select_source_polys)
@@ -636,14 +652,10 @@ class _PolygonMappingMixin:
                     mirrored_polys)
         else:
             self._mirror_select_source_polys.clear()
-            picked_polys = self._complete_fx_polygon_selection({poly_id})
             if additive:
-                if was_selected:
-                    self._selected_polys.difference_update(picked_polys)
-                else:
-                    self._selected_polys.update(picked_polys)
+                self._selected_polys.add(poly_id)
             else:
-                self._selected_polys = picked_polys
+                self._selected_polys = self._smart_polygon_selection(poly_id)
         self._selected_poly = (
             poly_id if poly_id in self._selected_polys else
             (min(self._selected_polys, default=None)))
@@ -748,7 +760,9 @@ class _PolygonMappingMixin:
         model = getattr(obj, "skeleton", None)
         loops, keys = [], set()
         image = None
-        records = sorted(self._fx_face_records(element),
+        selected = self._resolved_geometry_polys() or {self._selected_poly}
+        records = sorted((record for record in self._fx_face_records(element)
+                          if record[0] in selected),
                          key=lambda record: record[0] != self._selected_poly)
         for poly_id, block_index, atts_index, block, material in records:
             if model is None or not 0 <= poly_id < len(model.polygons):
@@ -760,8 +774,6 @@ class _PolygonMappingMixin:
                 extra_animations = []
                 seen_names = {entry[0].casefold()}
                 for other in self._active_fx_elements():
-                    if other.identity == element.identity:
-                        continue
                     for o_poly_id, _o_blk_idx, _o_atts, o_block, o_mat in self._fx_face_records(other):
                         if not (o_block.texture and o_block.texture.kind == "bmpanim"):
                             continue

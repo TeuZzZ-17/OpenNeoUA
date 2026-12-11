@@ -670,11 +670,6 @@ class _GeometryHistoryMixin:
                 names.add(entry[0].casefold())
         return names
 
-    def _has_uv_timeline_changes(self):
-        return self._family is not None and any(
-            getattr(animation, "timeline_dirty", False)
-            for animation in getattr(self._family, "animations", {}).values())
-
     def _owner_vanm_uv_keys(self, owner: str | None):
         names = self._owner_animation_names(owner)
         return {
@@ -893,14 +888,43 @@ class _GeometryHistoryMixin:
                          6000)
         self._sync_edit_action_states()
 
+    @staticmethod
+    def _onua_model_state(obj):
+        model = obj.skeleton
+        geometry = (model.points, model.polygons, model.sensors) if model else None
+        return geometry, obj.base_object.ades
+
+    def _has_unsaved_model_changes(self) -> bool:
+        owners = (self._geom_dirty.keys()
+                  | {key[0] for key in self._texture_original}
+                  | {key[0] for key in self._uv_original})
+        animations = {key[0].casefold() for key in self._vanm_uv_original}
+        family_animations = {
+            name.casefold(): animation for name, animation in
+            getattr(self._family, "animations", {}).items()}
+        animations.update(name for name, animation in family_animations.items()
+                          if animation.timeline_dirty)
+        if not owners and not animations:
+            return False
+        if self._onua_saved_state is None:
+            return True
+
+        # A complete archive can preserve edits while Overwrite still has work
+        # to do in the original model folder.
+        owner, saved_model, saved_animations = self._onua_saved_state
+        obj = self._owner_to_obj.get(owner)
+        return bool(
+            owners - {owner}
+            or (owner in owners and (
+                obj is None or self._onua_model_state(obj) != saved_model))
+            or any(name not in saved_animations
+                   or family_animations.get(name) != saved_animations[name]
+                   for name in animations))
+
     def _confirm_discard_geometry(self) -> bool:
         """Confirm switching away from unsaved in-memory model edits."""
 
-        model_dirty = bool(
-            self._geom_dirty or self._texture_original
-            or self._uv_original or self._vanm_uv_original
-            or self._has_uv_timeline_changes())
-        if not model_dirty:
+        if not self._has_unsaved_model_changes():
             return True
         if self._skip_model_switch_warning:
             return True

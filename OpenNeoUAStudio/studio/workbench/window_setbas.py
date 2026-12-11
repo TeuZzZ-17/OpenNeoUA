@@ -889,6 +889,9 @@ class _SetBasBrowserMixin:
 
         import re
 
+        use_installed_set = self._choose_model_export_mode()
+        if use_installed_set is None:
+            return
         output = QFileDialog.getExistingDirectory(
             self, f"Choose destination folder for {len(base_names)} "
             "model(s)", str(self._last_directory))
@@ -922,7 +925,7 @@ class _SetBasBrowserMixin:
             skeleton_target = output_root / skeleton_relative
             if self._write_model_files(
                     owner, family, fam_obj, skeleton_target, base_target,
-                    ask_replace=False):
+                    ask_replace=False, use_installed_set=use_installed_set):
                 self._bundle_targets[owner] = (skeleton_target, base_target)
                 exported += 1
             else:

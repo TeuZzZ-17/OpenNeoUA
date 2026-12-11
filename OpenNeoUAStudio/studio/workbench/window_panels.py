@@ -83,6 +83,7 @@ class _FamilyPanelsMixin:
         )
 
     def _set_family(self, family: AssetFamily) -> None:
+        self._onua_saved_state = None
         self._clear_entity_sound_context()
         # A new family is not necessarily a Vehicle from the Entity List.
         self.viewport.set_buff_status((), None)

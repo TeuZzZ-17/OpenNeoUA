@@ -12,7 +12,7 @@ from studio.assets.mapping import (
     build_material_block_clipboard,
     create_textured_area,
     MappingEditError,
-    rewrite_block_texture_template,
+    retarget_material_polygons,
 )
 from studio.formats.base_format import BaseObject
 from studio.formats.sklt import SkltModel
@@ -323,50 +323,9 @@ class _UvTextureFilesMixin:
                     raise MappingEditError(
                         "the selected material block no longer exists")
                 block = blocks[binding.block_index]
-                selected = set(binding.selected_polys)
-                selected_positions = [
-                    index for index, entry in enumerate(block.atts)
-                    if entry.poly_id in selected
-                ]
-                if not selected_positions:
-                    raise MappingEditError(
-                        "the selected segment is no longer in its material")
-                new_template = rewrite_block_texture_template(
-                    block, loaded_name, binding.binding_slot)
-                if len(selected_positions) == len(block.atts):
-                    getattr(block, binding.binding_slot).name = loaded_name
-                    block.source_objt_bytes = new_template
-                    continue
-                if (block.class_id or "").casefold() != "amesh.class":
-                    raise MappingEditError(
-                        "only AMESH material blocks can be split by segment")
-                atts_only = bool(
-                    block.texture is not None
-                    and block.texture.kind == "bmpanim"
-                    and not block.olpl)
-                if not atts_only and len(block.atts) != len(block.olpl):
-                    raise MappingEditError(
-                        "the shared material has ambiguous ATTS/OLPL counts")
-                selected_set = set(selected_positions)
-                clone = copy.deepcopy(block)
-                clone.atts = [
-                    copy.deepcopy(block.atts[index])
-                    for index in selected_positions]
-                clone.olpl = (
-                    [] if atts_only else [
-                        copy.deepcopy(block.olpl[index])
-                        for index in selected_positions])
-                block.atts = [
-                    entry for index, entry in enumerate(block.atts)
-                    if index not in selected_set]
-                if not atts_only:
-                    block.olpl = [
-                        uvs for index, uvs in enumerate(block.olpl)
-                        if index not in selected_set]
-                getattr(clone, binding.binding_slot).name = loaded_name
-                clone.source_objt_bytes = new_template
-                blocks.append(clone)
-                split_count += 1
+                split_count += retarget_material_polygons(
+                    blocks, block, set(binding.selected_polys), loaded_name,
+                    binding.binding_slot)
 
             self._refresh_object_material_faces(fam_obj)
             self._selected_owner = owner
