@@ -61,12 +61,7 @@ from studio.formats.sklt import (
     SkltParseError,
 )
 from studio.rendering.indexed import IndexedFamilyAdapter
-from studio.rendering.geometry import (
-    build_topology_states,
-    invert_3x3,
-    mat_apply,
-)
-from studio.rendering.asset_viewport_common import _rotation_matrix
+from studio.rendering.geometry import build_topology_states
 
 
 def _recoded_entry(entry, temp_root: Path, code_map: dict):
@@ -275,50 +270,6 @@ class _ModelFilesMixin:
             raise MappingEditError(
                 "exported SKLT failed coordinate round-trip verification")
         return verified
-
-    def _stage_state_origins(self, family, fam_obj, base_target, skeleton_target,
-                             offset, temp_root, existing_pairs):
-        from map_editor import bootstrap
-        from model_editor.state_discovery import discover_states, origin_state_paths
-
-        def matrix(obj):
-            transform = obj.base_object.transform
-            return _rotation_matrix(
-                transform.euler if transform else (0, 0, 0),
-                transform.scale if transform else (1.0, 1.0, 1.0))
-
-        set_number = getattr(getattr(self, "entity_browser", None), "set_number", None) or 1
-        declared = discover_states(family, fam_obj, bootstrap.installation(), set_number)
-        root, states = origin_state_paths(
-            base_target, (item.path for item in declared if item.writable))
-        world_delta = mat_apply(matrix(fam_obj), offset)
-        scheduled = {skeleton_target.resolve(): offset}
-        occupied = {destination.resolve() for _, destination in existing_pairs}
-        pairs = []
-        for path in states:
-            sibling = load_asset_family(path, setbas=family.setbas_archive)
-            obj = sibling.root_object
-            ref = getattr(obj, "skeleton_ref", None)
-            target = Path(ref.path).resolve() if ref is not None and ref.path else None
-            inverse = invert_3x3(matrix(obj)) if obj is not None else None
-            if (target is None or not target.is_relative_to(root) or not target.is_file()
-                    or inverse is None or obj.skeleton is None):
-                raise MappingEditError(f"Cannot safely update the origin of {path.name}.")
-            delta = mat_apply(inverse, world_delta)
-            if target in scheduled:
-                if any(abs(a - b) > 1e-5 for a, b in zip(delta, scheduled[target])):
-                    raise MappingEditError(f"Shared skeleton has conflicting origins: {target}")
-                continue
-            if target in occupied:
-                raise MappingEditError(f"State skeleton is also an edited BASE dependency: {target}")
-            model = obj.skeleton
-            model.points[:] = [
-                tuple(a + b for a, b in zip(point, delta)) for point in model.points]
-            staged = temp_root / "state_origins" / str(len(pairs)) / target.name
-            self._write_verified_sklt(model, staged, sensor_offset=delta)
-            pairs.append((staged, target))
-            scheduled[target] = delta
-        return pairs
 
     def _owners_for_component(self, kind: str, name: str) -> list[str]:
         family = self._family
@@ -638,8 +589,6 @@ class _ModelFilesMixin:
                 self, "Overwrite BASE",
                 f"Overwrite the model opened from disk?\n\n{base_target}\n"
                 f"{skeleton_target}"
-                + ("\n\nThe origin change will also be saved to matching model states."
-                   if owner in self._pending_origin_deltas and fam_obj is family.root_object else "")
                 + "".join(f"\n{base_target.parent / name}" for name in animation_files)
                 + ("\n\nA .bak copy of each existing file is created first."
                    if backup_enabled() else ""),
@@ -1225,7 +1174,6 @@ class _ModelFilesMixin:
                     *temp_skeletons,
                     (temp_base, base_target),
                 ]
-                origin_pairs = []
                 if not inplace:
                     commit_pairs += [
                         *temp_animations, *temp_textures, *temp_support_files]
@@ -1233,11 +1181,6 @@ class _ModelFilesMixin:
                     # Overwrite also writes the ANM files this session created or changed,
                     # beside the overwritten BASE, or the model would lose its animations.
                     commit_pairs += changed_animation_pairs
-                    if origin_delta is not None and fam_obj is family.root_object:
-                        origin_pairs = self._stage_state_origins(
-                            family, fam_obj, base_target, skeleton_target,
-                            origin_delta, temp_root, commit_pairs)
-                        commit_pairs.extend(origin_pairs)
 
                 def verify_destination_package() -> None:
                     reload_export(base_target)
@@ -1252,15 +1195,12 @@ class _ModelFilesMixin:
                     if reloaded is None or reloaded.skeleton is None:
                         raise AssetFamilyPackageError(
                             "overwritten BASE failed to reload")
-                    if (reloaded.skeleton.polygons != model.polygons
-                            or len(reloaded.skeleton.points)
-                            != len(model.points)):
+                    saved = parse_sklt_file(staged_path(skeleton_target))
+                    if (reloaded.skeleton.polygons != saved.polygons
+                            or reloaded.skeleton.points != saved.points
+                            or reloaded.skeleton.sensors != saved.sensors):
                         raise AssetFamilyPackageError(
-                            "overwritten skeleton does not match the edited one")
-                    for staged, destination in origin_pairs:
-                        if destination.read_bytes() != staged.read_bytes():
-                            raise AssetFamilyPackageError(
-                                f"Saved state skeleton failed verification: {destination}")
+                            "overwritten BASE did not reload the saved skeleton")
 
                 if inplace and backup_enabled():
                     for _temp_file, final_file in commit_pairs:

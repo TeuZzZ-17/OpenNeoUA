@@ -350,8 +350,8 @@ void NC_STACK_ypabact::Update(update_msg *arg)
                  !getBACT_landingOnWait() ||
                  (_status_flg & BACT_STFLAG_LAND));
 
-            SetVP(useWaitVP ? _vp_wait : _vp_normal);
             _vp_active = useWaitVP ? 6 : 1;
+            SetVP(useWaitVP ? _vp_wait : _vp_normal);
             _vehicle_fire_vp_end_time = 0;
         }
         ypabact_UpdateStatusSoundCarrier(this, &_debuff_soundcarrier);

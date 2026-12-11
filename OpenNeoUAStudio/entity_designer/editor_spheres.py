@@ -1095,7 +1095,7 @@ class _SpheresMixin:
 
     def _suggest_overeof_from_bounds(self):
         bounds, additive_only = self.viewport.ground_contact_bounds(
-            self._current_owner)
+            self._ground_contact_owner())
         if bounds is None:
             QMessageBox.warning(
                 self, "No model", "Load and select a model first.")
@@ -1270,6 +1270,10 @@ class _SpheresMixin:
         briefing_active = self.properties_tabs.currentIndex() == self.briefing_tab_index
         icon_active = self.properties_tabs.currentIndex() == self.icon_tab_index
         genesis_active = self._genesis_tab_active()
+        if genesis_active != getattr(self, "_genesis_camera_toolbar_active", False):
+            self._genesis_camera_toolbar_active = genesis_active
+            with QSignalBlocker(self.toolbar_view_preset_combo):
+                self.toolbar_view_preset_combo.setCurrentText("Current View")
         self.renderer_badge.set_viewport(
             self.briefing_preview if briefing_active
             else self.genesis_panel.preview if genesis_active else self.viewport)
@@ -1296,12 +1300,10 @@ class _SpheresMixin:
         self.viewport.set_cockpit_preview_active(cockpit_active)
         if hasattr(self, "toolbar_view_preset_combo"):
             self.toolbar_view_preset_combo.setEnabled(not cockpit_active)
-        if (self.properties_tabs.currentIndex() == self.ground_tab_index
-                and hasattr(self, "toolbar_model_state_combo")):
-            wait_idx = self.toolbar_model_state_combo.findData("wait")
-            if wait_idx >= 0 and self.toolbar_model_state_combo.currentIndex() != wait_idx:
-                self.toolbar_model_state_combo.setCurrentIndex(wait_idx)
-        elif hasattr(self, "toolbar_model_state_combo"):
+        if self.properties_tabs.currentIndex() != self.ground_tab_index:
+            self._restore_ground_preview()
+        if (self.properties_tabs.currentIndex() != self.ground_tab_index
+                and not genesis_active and hasattr(self, "toolbar_model_state_combo")):
             desired_state = (
                 self._active_collision_shape_state()
                 if shape_tab_active and hasattr(self, "_active_collision_shape_state")
@@ -1315,6 +1317,7 @@ class _SpheresMixin:
             if shape_tab_active and hasattr(self, "_refresh_collision_geometry_widget"):
                 self._refresh_collision_geometry_widget()
                 self._sync_collision_shape_status()
+        self._sync_model_state_combo_enabled()
         self._update_reset_view_controls()
         if hasattr(self, "transform_box"):
             self.transform_box.setVisible(

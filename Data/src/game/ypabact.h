@@ -1025,7 +1025,7 @@ public:
                                  vec3d *otherCenter, float *penetration);
     bool ResolveGenesisCompoundOverlap(int frameTime);
     bool HasCollisionShape() const { return _collisionShape && _collisionShape->impl; }
-    void SyncActiveCollisionShape(NC_STACK_base *targetVP = nullptr);
+    void SyncActiveCollisionShape();
     std::shared_ptr<Collision::Shape> _collisionShape;
     std::shared_ptr<Collision::Shape> _collisionShapeNormal;
     std::shared_ptr<Collision::Shape> _collisionShapeWait;

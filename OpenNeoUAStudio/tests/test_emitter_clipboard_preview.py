@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QImage
+from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QWidget
 
@@ -164,28 +164,44 @@ def test_preview_confirms_clicked_anchor(app):
     viewport.close()
 
 
-@pytest.mark.parametrize("shared", [False, True])
+@pytest.mark.parametrize("remaining", [0, 1, 2, 12])
 @pytest.mark.parametrize("hover", [None, 0])
-def test_cut_hides_only_marker_without_another_emitter(shared, hover):
+@pytest.mark.parametrize("visibility", ["visible", "occluded", "offscreen"])
+def test_anchor_marker_counts_emitters_remaining_after_cut(app, remaining, hover, visibility):
     block = SimpleNamespace(class_id="particle.class", ade_point_id=0, texture=None, atts=[])
     blocks = [block]
-    if shared:
+    for _ in range(remaining):
         blocks.append(SimpleNamespace(class_id="particle.class", ade_point_id=0, texture=None, atts=[]))
     session = SimpleNamespace(
         fam_obj=SimpleNamespace(base_object=SimpleNamespace(ades=blocks)),
         model=SimpleNamespace(polygons=[]),
-        selection=set(), selection_pivot=lambda: None, position=(0.0, 0.0, 0.0))
+        selection={0}, selection_pivot=lambda: None, position=(0.0, 0.0, 0.0))
     viewport = SimpleNamespace(
-        _edit_session=session, _edit_screen_points=lambda *args: [QPointF(20, 20)],
+        _edit_session=session, _edit_screen_points=lambda *args: [
+            QPointF(130 if visibility == "offscreen" else 30, 30)],
         _available_edit_vertices=lambda screen: {0}, _modal_op=None,
-        _edit_read_only_vertices=set(), _edit_visible_vertices={0},
+        _edit_read_only_vertices={0},
+        _edit_visible_vertices=set() if visibility == "occluded" else {0},
         _direct_transform_mode="move", _active_edit_vertex=None,
         _draw_gizmo_handles=Mock(), _emitter_anchor_hover=hover,
         _emitter_cut_block=block, _box_rect=None, _draw_mode_label=Mock(),
         _draw_origin_marker=Mock())
-    painter = Mock()
-    _PaintingMixin._draw_edit_overlay(viewport, painter, QRectF(0, 0, 50, 50), {})
-    assert painter.drawEllipse.call_count == int(shared)
+    image = QImage(100, 60, QImage.Format.Format_ARGB32)
+    image.fill(Qt.GlobalColor.transparent)
+    with QPainter(image) as real_painter:
+        painter = Mock(wraps=real_painter)
+        _PaintingMixin._draw_edit_overlay(viewport, painter, QRectF(image.rect()), {})
+    marker_visible = remaining > 0 and visibility == "visible"
+    assert painter.drawEllipse.call_count == int(marker_visible)
+    if marker_visible:
+        badge = painter.drawRoundedRect.call_args.args[0]
+        assert badge.center().x() == 30
+        assert badge.bottom() == 18
+        painter.drawText.assert_called_once_with(
+            badge, Qt.AlignmentFlag.AlignCenter, str(remaining))
+        assert image.pixelColor(badge.toRect().center()).alpha() == 255
+    else:
+        painter.drawText.assert_not_called()
 
 
 @pytest.mark.parametrize("cut", [False, True])

@@ -1,15 +1,17 @@
 """Genesis tab of the Entity Designer.
 
-Shows a new Genesis (spawn-in plasma) generated from the normal model of the vehicle and
+Shows a new Genesis (spawn-in plasma) generated from the selected model state of the vehicle and
 exports it as a BASE that ``base_genesis`` points to.
 """
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QComboBox,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -113,6 +115,8 @@ class GenesisPanel(QWidget):
         self.host = host
         self.draft = None
         self._draft_key = None
+        self._shown_draft = None
+        self._preview_scope = None
         self._error = ""
         # Drawn in place of the editor viewport while the tab is open.
         self.preview = AssetViewport()
@@ -128,8 +132,14 @@ class GenesisPanel(QWidget):
         box_layout = QVBoxLayout(box)
         box_layout.setContentsMargins(8, 8, 8, 8)
         box_layout.setSpacing(8)
+        self.state_combo = QComboBox(box)
+        self.state_combo.setAccessibleName("Genesis source state")
+        self.state_combo.setToolTip("Model state used to generate the Genesis.")
+        for state in ("normal", "wait", "fire"):
+            self.state_combo.addItem(state.title(), state)
+        box_layout.addWidget(self.state_combo)
         self.new_card = GenesisCard(
-            "New", "Genesis generated from the normal model of the definition.", box)
+            "New", "Genesis generated from the selected model state of the definition.", box)
         box_layout.addWidget(self.new_card)
 
         self.error_label = QLabel("", box)
@@ -149,13 +159,19 @@ class GenesisPanel(QWidget):
         box_layout.addWidget(self.export_button)
         layout.addWidget(box)
         layout.addStretch(1)
+        self.state_combo.currentIndexChanged.connect(self.activate)
+
+    @property
+    def source_state(self) -> str:
+        return self.state_combo.currentData()
 
     # -- lifecycle ------------------------------------------------------------------
 
     def refresh(self) -> None:
         """The definition or its model may have changed: rebuild what the open tab shows."""
 
-        if self.isVisible():
+        active = getattr(self.host, "_genesis_tab_active", self.isVisible)
+        if active():
             self.activate()
 
     def activate(self) -> None:
@@ -163,6 +179,7 @@ class GenesisPanel(QWidget):
 
         source = self._call("genesis_source")
         key = None if source is None else (
+            self.source_state,
             id(source[0]), str(getattr(source[0], "base_path", "")),
             getattr(source[1], "owner_path", None), str(source[2]))
         if key != self._draft_key or self.draft is None:
@@ -205,7 +222,7 @@ class GenesisPanel(QWidget):
     def _fill_card(self) -> None:
         skeleton = self.draft.obj.skeleton if self.draft is not None else None
         counts = (len(skeleton.polygons), len(skeleton.points)) if skeleton else None
-        files = [("normal", self._source_name, "")]
+        files = [(self.source_state, self._source_name, "")]
         output = self._call("genesis_export_path") if self.draft is not None else None
         if output is not None:
             files.append(("output", Path(output).name, str(output)))
@@ -219,9 +236,19 @@ class GenesisPanel(QWidget):
         self.export_button.setEnabled(self.draft is not None)
         if self.draft is None:
             self.preview.play_animation(False)
+            self.preview.hide()
             return
-        self.preview.load_family(self.draft.family, None, primary_owner=None)
-        self.preview.frame_all()
+        if self._shown_draft is not self.draft:
+            scope = self._call("genesis_camera_scope")
+            keep_camera = self._shown_draft is not None and scope == self._preview_scope
+            camera = self.preview.preserved_camera() if keep_camera else nullcontext()
+            with camera:
+                self.preview.load_family(self.draft.family, None, primary_owner=None)
+                self.preview.frame_all()
+                self.preview.capture_reset_view()
+            self._shown_draft = self.draft
+            self._preview_scope = scope
+        self.preview.show()
         self.preview.play_animation(True)
 
     # -- export ---------------------------------------------------------------------

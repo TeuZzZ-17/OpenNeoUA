@@ -65,7 +65,8 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         _vhcl->air_dead = StrGetBool(p2);
         return ScriptParser::RESULT_OK;
     }
-    if ( !StriCmp(p1, "collision_shape") || !StriCmp(p1, "collision_shape_normal") )
+    if ( !StriCmp(p1, "collision_shape_default") || !StriCmp(p1, "collision_shape") ||
+         !StriCmp(p1, "collision_shape_normal") )
     {
         _vhcl->collision_shape.clear();
         if (p2.empty() || p2 == "0") return ScriptParser::RESULT_OK;

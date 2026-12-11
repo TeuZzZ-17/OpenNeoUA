@@ -499,9 +499,16 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnVehiclePrototype(ypaworld_arg146 *vhcl
             bacto->_bact_type == BACT_TYPES_UFO || bacto->_bact_type == BACT_TYPES_GUN ||
             bacto->_bact_type == BACT_TYPES_ROBO)
         {
-            bacto->_collisionShapeNormal = loadVhclShape(vhcl.collision_shape, "collision_shape");
-            bacto->_collisionShapeWait = loadVhclShape(vhcl.collision_shape_wait, "collision_shape_wait");
-            bacto->_collisionShapeFire = loadVhclShape(vhcl.collision_shape_fire, "collision_shape_fire");
+            bacto->_collisionShapeNormal = loadVhclShape(vhcl.collision_shape, "collision_shape_default");
+            if (bacto->_collisionShapeNormal)
+            {
+                bacto->_collisionShapeWait = loadVhclShape(vhcl.collision_shape_wait, "collision_shape_wait");
+                bacto->_collisionShapeFire = loadVhclShape(vhcl.collision_shape_fire, "collision_shape_fire");
+            }
+            else if (!vhcl.collision_shape_wait.empty() || !vhcl.collision_shape_fire.empty())
+            {
+                ypa_log_out("WARNING: Wait and Fire collision shapes require a valid collision_shape_default.\n");
+            }
             bacto->SyncActiveCollisionShape();
         }
         bacto->_vp_spin_strength = vhcl.visual_spin;

@@ -95,7 +95,6 @@ class ViewMaterial:
     anim_type: int = 0              # 0 loop, 1 ping-pong (from BANI STRC)
     tracy_mode: str = "none"        # none | clear | flat | mapped
     tracy_light: bool = False
-    particle_alpha: bool = False
 
     @property
     def additive(self) -> bool:
@@ -265,7 +264,8 @@ def resolve_pick_shape(shapes, point: QPointF) -> PickShape | None:
 
 def resolve_visible_edit_vertices(
         shapes, screen_points, polygons, owner: str,
-        selected=(), target: QRectF | None = None) -> set[int]:
+        selected=(), target: QRectF | None = None,
+        anchor_camera_z: dict[int, float] | None = None) -> set[int]:
     """Return handles that are front-facing and nearest at their screen point.
 
     The function consumes the BSP-generated pick pieces, so edit visibility
@@ -279,7 +279,8 @@ def resolve_visible_edit_vertices(
         if isinstance(index, int) and 0 <= index < len(points)
     }
     visible = set(selected_indices)
-    if not shapes or not points:
+    anchor_camera_z = anchor_camera_z or {}
+    if not points or (not shapes and not anchor_camera_z):
         return visible
 
     if target is None:
@@ -343,6 +344,13 @@ def resolve_visible_edit_vertices(
                 continue
             if incident_front_depth is None or depth < incident_front_depth:
                 incident_front_depth = depth
+        if index in anchor_camera_z:
+            distance = _PICK_CAMERA_DISTANCE - anchor_camera_z[index]
+            if distance > _PICK_NEAR_DISTANCE and (
+                    nearest_depth is None or distance <= nearest_depth
+                    + _PICK_DEPTH_EPSILON * max(1.0, distance, nearest_depth)):
+                visible.add(index)
+            continue
         if nearest_depth is None or incident_front_depth is None:
             continue
         epsilon = _PICK_DEPTH_EPSILON * max(
@@ -407,6 +415,27 @@ def _image_from_effect_png(path) -> QImage | None:
         if a == 0 or (r == 255 and g == 255 and b == 0):
             pixels[offset:offset + 4] = b"\x00\x00\x00\x00"
     return image.convertToFormat(QImage.Format.Format_ARGB32)
+
+
+def _particle_additive_image(image: QImage | None) -> QImage | None:
+    """Store native One/One light exactly in a premultiplied preview image.
+
+    The engine uses RGB as the contribution of every nontransparent texel.
+    Use the smallest representable alpha so zero light stays transparent in
+    snapshots while Qt's additive compositor preserves the authored RGB.
+    """
+    if image is None:
+        return None
+    image = image.convertToFormat(QImage.Format.Format_RGBA8888)
+    pixels = image.bits()
+    for offset in range(0, image.sizeInBytes(), 4):
+        r, g, b, a = pixels[offset:offset + 4]
+        if a:
+            pixels[offset + 3] = max(r, g, b)
+        else:
+            pixels[offset:offset + 3] = b"\x00\x00\x00"
+    image.reinterpretAsFormat(QImage.Format.Format_RGBA8888_Premultiplied)
+    return image
 
 
 def _effect_luma_alpha(image):

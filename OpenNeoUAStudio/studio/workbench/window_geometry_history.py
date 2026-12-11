@@ -54,6 +54,10 @@ class _GeometryHistoryMixin:
 
     def _create_viewport_context_menu(self, position=None) -> QMenu:
         menu = QMenu(self.viewport)
+        self._populate_model_edit_menu(menu, position)
+        return menu
+
+    def _populate_model_edit_menu(self, menu: QMenu, position=None) -> None:
         session = self.viewport.edit_session
         active = session is not None
         mode_text = "View Mode" if active else "Edit Mode"
@@ -182,7 +186,6 @@ class _GeometryHistoryMixin:
         reset_camera = menu.addAction(
             "Reset Camera", self._reset_view_and_gizmo)
         reset_camera.setEnabled(self.viewport.can_reset_camera)
-        return menu
 
     def _show_viewport_context_menu(self, position) -> None:
         if self.viewport.consume_context_menu_suppression():

@@ -505,6 +505,8 @@ class _EditorLayoutMixin:
         from entity_designer.genesis_panel import (
             TAB_TITLE as GENESIS_TAB_TITLE, GenesisPanel)
         self.genesis_panel = GenesisPanel(self)
+        self.genesis_panel.preview.manualCameraChanged.connect(
+            self._on_manual_camera_changed)
         self.genesis_tab_index = self.properties_tabs.addTab(
             self.genesis_panel, GENESIS_TAB_TITLE)
         self.renderer_badge.add_viewport(self.genesis_panel.preview)
@@ -619,6 +621,7 @@ class _EditorLayoutMixin:
         self.ground_alignment_notice = QLabel("")
         self.ground_alignment_notice.hide()
         self.ground_tab_layout.addWidget(self.ground_alignment_box)
+        self.ground_tab_layout.addWidget(self.ground_alignment_notice)
         self.ground_profile = GroundProfile(self.ground_tab)
         self.ground_profile.wheelSteps.connect(self._ground_profile_wheel)
         self.ground_tab_layout.addWidget(self.ground_profile)
@@ -633,12 +636,11 @@ class _EditorLayoutMixin:
         shape_layout.setContentsMargins(6, 4, 6, 4)
         shape_layout.setSpacing(4)
         self.collision_shape_state_combo = QComboBox()
-        self.collision_shape_state_combo.addItem("Normal (default)", "normal")
-        self.collision_shape_state_combo.addItem("Wait (idle/landed)", "wait")
+        self.collision_shape_state_combo.addItem("Default", "normal")
+        self.collision_shape_state_combo.addItem("Wait", "wait")
         self.collision_shape_state_combo.addItem("Fire", "fire")
         self.collision_shape_state_combo.setToolTip(
-            "Select which vehicle state's collision_shape to view, bake, or edit. "
-            "Wait and Fire are optional and fall back to Normal when unset.")
+            "Default applies to all states. Wait and Fire can override it for their own state.")
         self.collision_shape_state_combo.currentIndexChanged.connect(
             self._on_collision_shape_state_changed)
         shape_layout.addWidget(self.collision_shape_state_combo)

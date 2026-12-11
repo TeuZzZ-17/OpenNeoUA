@@ -1,8 +1,11 @@
 # Model-derived collision profiles
 
-`collision_shape = Data/Collisions/Tiger_Set1.collision` is an optional
-vehicle prototype field. Absence, empty input or `0` preserve the existing
-radius/coll_* path. Unsupported actors, a missing or malformed file, or changed
+`collision_shape_default = Data/Collisions/Tiger.collision` defines the base
+profile for all vehicle states. Optional `collision_shape_wait` and
+`collision_shape_fire` profiles override it in their respective states and
+require a valid default profile. Older scripts can still use `collision_shape`
+or `collision_shape_normal` for the default profile. Absence, empty input or
+`0` preserve the existing radius/coll_* path. Unsupported actors, a missing or malformed file, or changed
 visual scale/rotation retain that same fallback.
 
 A valid profile replaces the physical vehicle body for movement, vehicle

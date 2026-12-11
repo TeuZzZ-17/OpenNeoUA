@@ -1571,7 +1571,7 @@ class _EditModeMixin:
 
     def _refresh_edit_vertex_visibility(
             self, screen_points=None, target: QRectF | None = None,
-            view_key: tuple | None = None) -> set[int]:
+            view_key: tuple | None = None, camera: dict | None = None) -> set[int]:
         """Cache non-selected handles proven visible by rendered pick pieces."""
 
         session = self._edit_session
@@ -1583,17 +1583,23 @@ class _EditModeMixin:
         points = (
             list(screen_points) if screen_points is not None
             else self._edit_screen_points())
+        anchor_indices = {
+            block.ade_point_id for block in session.fam_obj.base_object.ades
+            if (block.class_id or "").lower() == "particle.class"
+            and 0 <= block.ade_point_id < len(points)
+        }
+        world_points = session.world_points() if anchor_indices else ()
         self._edit_visible_vertices = resolve_visible_edit_vertices(
             self._pick_shapes,
             points,
             session.model.polygons,
             self._edit_owner or "",
             target=target if target is not None else QRectF(self.rect()),
+            anchor_camera_z={
+                index: self._camera_vertex(world_points[index], camera)[2]
+                for index in anchor_indices
+            },
         )
-        self._edit_visible_vertices.update(
-            block.ade_point_id for block in session.fam_obj.base_object.ades
-            if (block.class_id or '').lower() == 'particle.class'
-            and 0 <= block.ade_point_id < len(points))
         self._edit_visibility_ready = True
         self._edit_visibility_view_key = view_key
         return set(self._edit_visible_vertices)

@@ -265,7 +265,8 @@ def test_the_dialog_previews_in_memory_and_writes_only_ticked_states(flak):
     dialog.close()
 
 
-def test_overwrite_propagates_origin_into_nested_states(flak, monkeypatch):
+@pytest.mark.parametrize("selection_only", [False, True])
+def test_overwrite_keeps_saved_origins_independent(flak, monkeypatch, selection_only):
     from PySide6.QtWidgets import QApplication, QMessageBox
     from model_editor.window import ModelEditorWindow
     from studio.formats.setbas import read_setbas
@@ -276,11 +277,13 @@ def test_overwrite_propagates_origin_into_nested_states(flak, monkeypatch):
     nested = flak / "Variants" / "Level" / "Normal"
     nested.mkdir(parents=True)
     target = nested / "Kyt_Flak_Normal.BASE"
+    source_sklt = load(flak, "Normal")[1].skeleton_ref.path
     (flak / target.name).rename(target)
-    sklt = nested / "KYTFLKN1.sklt"
-    (flak / sklt.name).rename(sklt)
+    sklt = nested / source_sklt.name
+    source_sklt.rename(sklt)
     before = parse_sklt_file(sklt)
     base_before = target.read_bytes()
+    skeleton_before = sklt.read_bytes()
     window = ModelEditorWindow()
     try:
         archive = Path(os.environ["NME_GAME_DATA"]) / "Sets/Set1/Objects/Set.BAS"
@@ -290,30 +293,33 @@ def test_overwrite_propagates_origin_into_nested_states(flak, monkeypatch):
         assert window.viewport.enter_edit_mode("root")
         session = window.viewport.edit_session
         index = next(i for i, p in enumerate(session.model.points) if any(p))
-        old_point = tuple(session.model.points[index])
-        window.viewport.select_edit_vertices([index])
-        assert window.viewport.center_edit_model_at_origin(selection_only=True)
-        assert parse_sklt_file(sklt).points == before.points
-        window._undo_edit()
-        assert not window._pending_origin_deltas
-        window._redo_edit()
-        assert window._pending_origin_deltas["root"] == tuple(-v for v in old_point)
+
+        if selection_only:
+            window.viewport.select_edit_vertices([index])
+            window._set_selection_as_origin()
+            assert session.model.points[index] == (0.0, 0.0, 0.0)
+        else:
+            window._set_origin_to_model_center()
+        expected = list(session.model.points)
+        assert window._pending_origin_deltas
         monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
         monkeypatch.setattr(QMessageBox, "critical", lambda *args: pytest.fail(args[2]))
         window._overwrite_model()
-        after = parse_sklt_file(sklt)
         assert target.read_bytes() == base_before
-        assert after.polygons == before.polygons
-        for actual, old in zip(after.points + after.sensors, before.points + before.sensors):
-            assert actual == pytest.approx(tuple(a - b for a, b in zip(old, old_point)), abs=1e-5)
+        assert sklt.read_bytes() == skeleton_before
+        assert parse_sklt_file(sklt).points == before.points
         assert not window._pending_origin_deltas
+        source_sklt = window._family.root_object.skeleton_ref.path
+        source_bytes = source_sklt.read_bytes()
+        window.open_base(target, confirm_discard=False)
+        window.edit_toggle_action.setChecked(True)
+        assert window.viewport.enter_edit_mode("root")
+        window._set_origin_to_model_center()
         window._overwrite_model()
-        assert parse_sklt_file(sklt).points == after.points
-        window._undo_edit()
-        window._overwrite_model()
-        restored = parse_sklt_file(sklt)
-        for actual, old in zip(restored.points + restored.sensors, before.points + before.sensors):
-            assert actual == pytest.approx(old, abs=1e-5)
+        assert source_sklt.read_bytes() == source_bytes
+        window.open_base(source, confirm_discard=False)
+        for actual, saved in zip(window._family.root_object.skeleton.points, expected, strict=True):
+            assert actual == pytest.approx(saved, abs=1e-5)
     finally:
         window._geom_dirty.clear()
         window.close()

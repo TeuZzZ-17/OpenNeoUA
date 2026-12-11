@@ -282,8 +282,6 @@ class _FxPreviewMixin:
         self._show_static_tracer(top_values)
         self._fx_catalog = self._build_fx_catalog(text, objects)
         self._sync_wireframe_current(text, block)
-        # A new definition (or the same one after a save) may change its Genesis.
-        self.genesis_panel.refresh()
         if not keep_view:
             self._fx_changed_assets.clear()
         if not keep_view or self._fx_source_from_catalog:
@@ -355,6 +353,7 @@ class _FxPreviewMixin:
             self._fx_loaded_signatures = self._fx_signatures(self._fx_tracked)
             self._fx_failed_signatures = None
         self._sync_fx_preview()
+        self.genesis_panel.refresh()
 
     @staticmethod
     def _fx_kamikaze_carriers(weapon_id, objects):

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtGui import QAction
-from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction, QDesktopServices
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton, QVBoxLayout
 
 
@@ -82,9 +82,10 @@ class ModelEditorWindow(EntityListMixin, SetBasMixin, AssemblyWindow):
 
         self.generate_genesis_action = QAction("Generate Model Genesis", self)
         self.generate_genesis_action.triggered.connect(self._generate_genesis_action)
-        # Generating a Genesis edits the model, so it lives in the Edit menu.
-        self.edit_menu.addSeparator()
-        self.edit_menu.addAction(self.generate_genesis_action)
+        self.open_model_folder_action = QAction("Open Model Folder", self)
+        self.open_model_folder_action.triggered.connect(self._open_model_folder)
+        self.file_menu.insertAction(
+            self.close_bas_archive_action, self.open_model_folder_action)
         self.apply_states_action = QAction("Apply Changes to Other States", self)
         self.apply_states_action.triggered.connect(self._apply_to_other_states)
         self.file_menu.insertAction(self.exit_action, self.apply_states_action)
@@ -118,8 +119,12 @@ class ModelEditorWindow(EntityListMixin, SetBasMixin, AssemblyWindow):
         toolbar.addWidget(QLabel(" Polygon ID: "))
         toolbar.addWidget(self.poly_id_spin)
         self.file_menu.aboutToShow.connect(self._sync_generator_actions)
-        self.edit_menu.aboutToShow.connect(self._sync_generator_actions)
-        self._sync_generator_actions()
+        self.file_menu.aboutToShow.connect(self._sync_model_folder_action)
+        self.edit_menu.aboutToShow.connect(self._refresh_model_edit_menu)
+        self.addActions([
+            self.edit_toggle_action, self.edit_undo_action, self.edit_redo_action,
+        ])
+        self._refresh_model_edit_menu()
 
         # Keep the detached container alive because the shared AssemblyWindow
         # still owns the Snapshot controls and their signal connections.
@@ -293,13 +298,43 @@ class ModelEditorWindow(EntityListMixin, SetBasMixin, AssemblyWindow):
         action.triggered.connect(
             lambda _checked=False: self._generate_from_setbas_item(item))
 
+    def _model_folder(self) -> Path | None:
+        family = self._family
+        if family is None:
+            return None
+        source = family.base_path or family.setbas_path
+        if source is None:
+            return None
+        folder = Path(source).absolute().parent
+        return folder if folder.is_dir() else None
+
+    def _sync_model_folder_action(self) -> None:
+        self.open_model_folder_action.setEnabled(self._model_folder() is not None)
+
+    def _open_model_folder(self) -> None:
+        folder = self._model_folder()
+        if folder is None:
+            self._notify("No model folder is available.", 7000)
+        elif not QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder))):
+            QMessageBox.warning(self, "Could not open folder", str(folder))
+
+    def _refresh_model_edit_menu(self) -> None:
+        self.edit_menu.clear()
+        self._populate_model_edit_menu(self.edit_menu)
+        self._add_model_menu_actions(self.edit_menu)
+
     def _create_viewport_context_menu(self, position=None):
         menu = super()._create_viewport_context_menu(position)
+        self._add_model_menu_actions(menu)
+        return menu
+
+    def _add_model_menu_actions(self, menu) -> None:
         self._sync_generator_actions()
         reset_camera = menu.actions()[-1]
         menu.insertAction(reset_camera, self.generate_genesis_action)
         menu.insertSeparator(reset_camera)
-        return menu
+        self._sync_model_folder_action()
+        menu.addAction(self.open_model_folder_action)
 
     def _generate_from_setbas_item(self, item) -> None:
         if self._setbas is None or item is None:
@@ -365,6 +400,8 @@ class ModelEditorWindow(EntityListMixin, SetBasMixin, AssemblyWindow):
                      "Export Asset Family saves the result.", 7000)
 
     def _set_document_title(self, path: str | Path | None) -> None:
+        if hasattr(self, "open_model_folder_action"):
+            self._sync_model_folder_action()
         if path is None:
             self.setWindowTitle(WINDOW_TITLE)
             return

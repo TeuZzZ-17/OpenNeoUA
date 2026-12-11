@@ -685,7 +685,7 @@ class CollisionShapeTests(unittest.TestCase):
         self.assertIn("; keep this comment", updated)
         self.assertIn("mass = 100", updated)
         self.assertIn(
-            "collision_shape_normal = Data/Collisions/Mixed.collision", updated)
+            "collision_shape_default = Data/Collisions/Mixed.collision", updated)
         self.assertIn("coll_radius = 2", updated)
         self.assertNotIn("Old.collision", updated)
 
@@ -717,7 +717,7 @@ class CollisionShapeTests(unittest.TestCase):
         self.assertFalse(any(key.startswith("coll_") for key in assignments))
         self.assertIn("mass = 80", updated)
         self.assertIn(
-            "collision_shape_normal = Data/Collisions/Fox.collision", updated)
+            "collision_shape_default = Data/Collisions/Fox.collision", updated)
         self.assertNotIn("Old.collision", updated)
 
     def test_export_validation_blocks_sphere_overcap_without_mutating_import(self):
@@ -1262,7 +1262,7 @@ class CollisionShapeTests(unittest.TestCase):
                 return_value=("", "")) as choose_path:
             window.export_collision_shape()
         self.assertEqual(Path(choose_path.call_args.args[2]).name,
-                         "Fox_normal.collision")
+                         "Fox.collision")
 
     def test_imported_shape_without_selection_metadata_is_marked_unverified(self):
         window = CollisionEditorWindow()

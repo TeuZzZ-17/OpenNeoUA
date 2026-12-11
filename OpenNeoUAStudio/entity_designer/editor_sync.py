@@ -312,18 +312,24 @@ class _EditorSyncMixin:
         self._sync_gizmo_camera()
         self._update_reset_view_controls()
 
+    def _toolbar_camera_viewport(self):
+        if self._genesis_tab_active():
+            return self.genesis_panel.preview
+        return self.viewport
+
     def _on_view_preset_changed(self, preset: str):
         if preset != "Current View":
-            self.viewport.apply_view_preset(
-                preset, self.viewport.size(), 100)
+            viewport = self._toolbar_camera_viewport()
+            viewport.apply_view_preset(preset, viewport.size(), 100)
         self._sync_gizmo_camera()
         self._update_reset_view_controls()
 
     def _reset_view(self):
-        if not self.viewport.can_reset_camera:
+        viewport = self._toolbar_camera_viewport()
+        if not viewport.can_reset_camera:
             self._update_reset_view_controls()
             return
-        self.viewport.reset_view()
+        viewport.reset_view()
         with QSignalBlocker(self.toolbar_view_preset_combo):
             self.toolbar_view_preset_combo.setCurrentText("Current View")
         self._sync_gizmo_camera()
@@ -333,7 +339,7 @@ class _EditorSyncMixin:
         """Mirror Model Editor Reset View enable/disable semantics."""
 
         enabled = (
-            self.viewport.can_reset_camera
+            self._toolbar_camera_viewport().can_reset_camera
             and not self._is_cockpit_tab_active()
         )
         if hasattr(self, "reset_view_action"):
@@ -681,8 +687,10 @@ class _EditorSyncMixin:
         self.overeof_spin.setValue(self.project.overeof)
         self.overeof_spin.setEnabled(
             vehicle_mode and self.project.overeof_enabled)
+        if vehicle_mode and self.properties_tabs.currentIndex() == self.ground_tab_index:
+            self._sync_ground_preview()
         model_bounds, additive_only = self.viewport.ground_contact_bounds(
-            self._current_owner)
+            self._ground_contact_owner())
         self.ground_profile.set_profile(
             model_bounds, vehicle_mode and self.project.overeof_enabled,
             self.project.overeof, additive_only=additive_only)

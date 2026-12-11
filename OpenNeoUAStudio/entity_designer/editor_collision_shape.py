@@ -787,8 +787,11 @@ class _CollisionShapeMixin:
             return
         default_name = _collision_shape_export_filename(self.project)
         stem = Path(default_name).stem
-        if not stem.casefold().endswith(f"_{state}"):
-            default_name = f"{stem}_{state}.collision"
+        if stem.casefold().endswith("_normal") and self.project.target_category == VEHICLE:
+            stem = stem[:-len("_normal")]
+        if state != "normal" and not stem.casefold().endswith(f"_{state}"):
+            stem = f"{stem}_{state}"
+        default_name = f"{stem}.collision"
         data_root = _data_root_for_path(
             self._active_base_path, self._active_script_path)
         file_path = self._get_shape_slot("_file_path", state)
@@ -797,6 +800,8 @@ class _CollisionShapeMixin:
                        or data_root / "Collisions") / default_name
         elif file_path:
             initial = Path(file_path)
+            if state == "normal" and initial.stem.casefold().endswith("_normal"):
+                initial = initial.with_name(default_name)
         else:
             initial = self._last_directory / default_name
         path, _ = QFileDialog.getSaveFileName(

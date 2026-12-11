@@ -181,6 +181,32 @@ def test_particle_preview_uses_engine_rgba_override(app, effect, tmp_path):
         viewport.close()
 
 
+@pytest.mark.parametrize("red,alpha", [(48, 255), (5, 128), (48, 0)])
+def test_flat_tracy_particle_adds_color_without_dimming_background(
+        app, effect, tmp_path, red, alpha):
+    emitter = effect.root_object.base_object.ades[0]
+    emitter.particle_attributes = replace(emitter.particle_attributes, start_speed=0)
+    emitter.particle_stages[0].polflags = 0x8A
+    image = QImage(16, 16, QImage.Format.Format_ARGB32)
+    image.fill(QColor(red, 0, 0, alpha))
+    path = tmp_path / "dark_red_sprite.png"
+    assert image.save(str(path))
+    effect.effect_override_paths["sprite.ilbm"] = path
+    viewport = AssetViewport()
+    try:
+        viewport.load_family(effect)
+        size = QSize(64, 64)
+        viewport.apply_snapshot_preset("Front", size)
+        background = QColor(20, 100, 150)
+        result = viewport.render_snapshot(size, background)
+        color = result.pixelColor(32, 32)
+        assert color.red() == result.pixelColor(0, 0).red() + (red if alpha else 0)
+        assert color.green() == result.pixelColor(0, 0).green()
+        assert color.blue() == result.pixelColor(0, 0).blue()
+    finally:
+        viewport.close()
+
+
 def test_flat_tracy_mesh_adds_light_and_is_hidden_by_nearer_opaque(app, tmp_path):
     """Engine One/One: black texels leave the scene unchanged, opaque faces in front cut it."""
     from studio.assets.family import MaterialGroup
@@ -283,6 +309,11 @@ def test_hubi5_emitter_keeps_color_in_the_3d_view(app, retail_family, monkeypatc
         size = QSize(256, 256)
         viewport.seek_animation(500)
         viewport.apply_snapshot_preset("Front", size)
+        # One real sprite tests its texture color without saturation from
+        # additive overlap with the other sprites in the same emitter.
+        sprites = [face for face in viewport._faces if face.billboard_center is not None]
+        assert sprites
+        viewport._faces = [sprites[0]]
         image = viewport.render_snapshot(size, None)
         pixels = [image.pixelColor(x, y)
                   for y in range(size.height()) for x in range(size.width())]

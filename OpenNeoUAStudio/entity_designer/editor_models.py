@@ -414,7 +414,8 @@ class _ModelBrowserMixin:
         self._sync_animation_controls()
         self._sync_gizmo_camera()
         self._update_reset_view_controls()
-        self.genesis_panel.refresh()
+        if self._active_model_reference is None:
+            self.genesis_panel.refresh()
 
     def _script_model_state_vps(self, text, block, reference) -> dict[str, int]:
         """State -> VP of every extra model state the unit defines and can show."""
@@ -447,7 +448,70 @@ class _ModelBrowserMixin:
             for state, vp in self._model_state_vps.items():
                 combo.addItem(f"{labels[state]} (VP {vp})", state)
             combo.setCurrentIndex(0)
-        combo.setEnabled(combo.count() > 1)
+        self._sync_model_state_combo_enabled()
+
+    def _sync_model_state_combo_enabled(self) -> None:
+        combo = self.toolbar_model_state_combo
+        combo.setEnabled(combo.count() > 1
+                         and self.properties_tabs.currentIndex() != self.ground_tab_index
+                         and not self._genesis_tab_active())
+
+    def _sync_ground_preview(self) -> None:
+        """Resolve Wait using the script's visual precedence."""
+
+        self.toolbar_model_state_combo.setEnabled(False)
+        unit = getattr(self, "_fx_base_unit", None)
+        wait = (unit.main_visuals[2]
+                if self._active_model_reference is not None and unit is not None
+                else None)
+        key = (self._active_script_path, self._active_model_reference,
+               self._resource_set_bas_path(), id(self.family), wait)
+        preview = getattr(self, "_ground_preview", None)
+        if preview is None or preview[0] != key:
+            family, owner = self.family, None
+            available = False
+            if wait is not None:
+                for path in (wait.mesh3ds, wait.base_path):
+                    if path and (external := self._load_fx_external_model(path)) is not None:
+                        family, available = external, True
+                        break
+                if not available:
+                    owner = self._owner_for_vp(wait.vp)
+                    if owner is None:
+                        source = self._fx_set_vp_source(wait.vp)
+                        if source is not None:
+                            family, owner = source
+                    available = owner is not None
+            preview = self._ground_preview = (key, family, owner, available)
+
+        _, family, owner, available = preview
+        self.ground_alignment_notice.setText("Wait model unavailable.")
+        self.ground_alignment_notice.setVisible(not available)
+        owners = ({owner} if owner else None) if available else set()
+        if family is not None and (self.viewport._family_ref is not family
+                                   or self.viewport._visible_owners != owners):
+            camera = self.viewport._camera_state()
+            home = self.viewport._home_camera_state
+            self.viewport.load_family(family, owners, keep_camera=True,
+                                      primary_owner=owner)
+            self.viewport._set_camera_state(camera)
+            self.viewport._home_camera_state = home
+            self._sync_animation_controls()
+
+    def _restore_ground_preview(self) -> None:
+        if getattr(self, "_ground_preview", None) is None:
+            return
+        self._ground_preview = None
+        self.ground_alignment_notice.hide()
+        self._sync_model_state_combo_enabled()
+        if self.family is not None:
+            owner = self._current_owner
+            self._load_viewport_scope({owner} if owner else None)
+            self._viewport_owner = owner
+
+    def _ground_contact_owner(self):
+        preview = getattr(self, "_ground_preview", None)
+        return preview[2] if preview is not None else self._current_owner
 
     def _fx_unit_in_model_state(self, unit):
         """The FX unit showing the Model state on screen as its normal model."""

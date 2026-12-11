@@ -29,8 +29,18 @@ class _GenesisMixin:
         return next((obj for obj in objects if obj.owner_path == owner),
                     objects[0] if objects and owner in (None, "root") else None)
 
+    def genesis_camera_scope(self):
+        reference = self._active_model_reference
+        if reference is None:
+            return self.family.base_path if self.family is not None else None
+        return self._active_script_path, reference.block.kind, reference.block.object_id
+
+    def _genesis_selected_state(self) -> str:
+        panel = getattr(self, "genesis_panel", None)
+        return panel.source_state if panel is not None else "normal"
+
     def genesis_source(self):
-        """(family, normal object, SET.BAS) the new Genesis is built from.
+        """(family, state object, SET.BAS) the new Genesis is built from.
 
         None when nothing is loaded; (None, None, reason) when it cannot be converted.
         """
@@ -39,12 +49,37 @@ class _GenesisMixin:
             return None
         if self.project.target_category != VEHICLE:
             return None, None, "Only vehicles have a Genesis."
-        if str(getattr(self.family, "base_path", "")).casefold().endswith(".3ds"):
-            return None, None, "A 3DS model has no BASE to convert: use base_normal or vp_normal."
-        obj = self._genesis_object()
+        state = self._genesis_selected_state()
+        family = self.family
+        if state == "normal":
+            obj = self._genesis_object()
+        else:
+            unit = getattr(self, "_fx_base_unit", None)
+            visuals = unit.main_visuals if unit is not None else ()
+            index = 1 if state == "fire" else 2
+            obj = None
+            if len(visuals) > index:
+                visual = visuals[index]
+                for path in (visual.mesh3ds, visual.base_path):
+                    if path and (external := self._load_fx_external_model(path)) is not None:
+                        family = external
+                        obj = next((item for item in family.all_objects()
+                                    if item.skeleton is not None), None)
+                        break
+                else:
+                    owner = self._owner_for_vp(visual.vp)
+                    if owner is None:
+                        source = self._fx_set_vp_source(visual.vp)
+                        if source is not None:
+                            family, owner = source
+                    if owner is not None:
+                        obj = next((item for item in family.all_objects()
+                                    if item.owner_path == owner and item.skeleton is not None), None)
+        if str(getattr(family, "base_path", "")).casefold().endswith(".3ds"):
+            return None, None, f"The {state} model is a 3DS and has no BASE to convert."
         if obj is None:
-            return None, None, "The normal model of this definition was not found."
-        return self.family, obj, self._resource_set_bas_path()
+            return None, None, f"The {state} model of this definition was not found."
+        return family, obj, self._resource_set_bas_path()
 
     def genesis_export_path(self) -> Path:
         """Suggested file: <Name>_Genesis beside a <Name>_Normal folder, else the BASE folder.

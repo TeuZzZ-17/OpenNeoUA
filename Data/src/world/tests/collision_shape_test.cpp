@@ -1811,14 +1811,20 @@ void RoboFluxGroundRegression()
         host.SyncActiveCollisionShape();
         Check(host._collisionShape == waitShape,
               "wait state selects _collisionShapeWait when configured");
+        host._status_flg |= BACT_STFLAG_LAND;
         host._vp_active = 7;
         host.SyncActiveCollisionShape();
         Check(host._collisionShape == fireShape,
-              "fire state selects _collisionShapeFire when configured");
+              "fire state selects its override even when landed");
         host._collisionShapeFire.reset();
         host.SyncActiveCollisionShape();
         Check(host._collisionShape == hostShape,
               "missing per-state shape falls back to _collisionShapeNormal");
+        host._vp_active = 2;
+        host.SyncActiveCollisionShape();
+        Check(host._collisionShape == hostShape,
+              "dead state uses default even when landed");
+        host._status_flg &= ~BACT_STFLAG_LAND;
         host._collisionShapeWait.reset();
         host._vp_active = 1;
         host.SyncActiveCollisionShape();
@@ -3583,6 +3589,9 @@ int main(int argc,char **argv) {
           "large briefing size supported");
     Check(parse({"new_vehicle 1","model = heli","end"}) && world._vhclProtos[1].briefing_size == 0,
           "new vehicle resets briefing override");
+    Check(parse({"modify_vehicle 1","collision_shape_default = Data/Collisions/Bomber.collision","end"}) &&
+          world._vhclProtos[1].collision_shape == "Data/Collisions/Bomber.collision",
+          "production vehicle parser recognizes collision_shape_default");
     Check(parse({"modify_vehicle 1","collision_shape = Data/Collisions/Pilot.collision","end"}) && world._vhclProtos[1].collision_shape=="Data/Collisions/Pilot.collision","production vehicle parser");
     Check(parse({"modify_vehicle 1","collision_shape = 0","end"}) && world._vhclProtos[1].collision_shape.empty(),"explicit zero stays vanilla");
     Check(parse({"modify_vehicle 1","collision_shape = ../escape.collision","end"}) && world._vhclProtos[1].collision_shape.empty(),"invalid path fallback");
@@ -3593,6 +3602,9 @@ int main(int argc,char **argv) {
     missile._old_pos=center; missile._position=center;
     Check(missile.TubeCollisionTest(false,&target) && target==&a,"stationary projectile initially inside shape hits");
     Check(world._collisionScene->Trace(&a,center,center+vec3d(0,0,100),0,&hit) && hit.fraction==0,"ray starts inside shape");
+    Check(parse({"modify_vehicle 1","collision_shape_default = Data/Collisions/Bomber.collision","end"}) &&
+          world._vhclProtos[1].collision_shape == "Data/Collisions/Bomber.collision",
+          "production vehicle parser recognizes collision_shape_default");
     Check(parse({"modify_vehicle 1","collision_shape = Data/Collisions/Pilot.collision","end"}) &&
           parse({"modify_vehicle 1","energy = 32000","end"}) &&
           !world._vhclProtos[1].collision_shape.empty(),"saved modifier preserves base profile binding");

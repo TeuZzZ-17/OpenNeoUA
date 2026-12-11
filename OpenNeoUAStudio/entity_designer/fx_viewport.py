@@ -786,8 +786,8 @@ class FxPreviewViewportMixin:
                     colored = colorize_image(image, (*rgb, 255))
                     self._fx_tinted_stage_cache[key] = colored
                 return colored
-            glow = [(cover, [(tinted(image), transform, polygon, particle_alpha)
-                             for image, transform, polygon, particle_alpha in pieces])
+            glow = [(cover, [(tinted(image), transform, polygon)
+                             for image, transform, polygon in pieces])
                     for cover, pieces in glow]
         self._draw_additive_pieces(painter, glow, opacity=opacity, offset=offset)
 

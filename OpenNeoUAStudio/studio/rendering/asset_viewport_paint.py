@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import bisect
 import math
+from collections import Counter
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import (
@@ -566,10 +567,7 @@ class _PaintingMixin:
                 if additive_items:
                     self._draw_additive_pieces(painter, additive_items)
                     self._last_effective_renderer = "retail_indexed_with_additive_tracy"
-                    self._last_indexed_stats["flat_tracy_rendering"] = (
-                        "particle_alpha_rgba" if any(
-                            alpha for _, pieces in additive_items
-                            for _, _, _, alpha in pieces) else "additive_rgba")
+                    self._last_indexed_stats["flat_tracy_rendering"] = "additive_rgba"
 
         for piece in ordered:
             payload = piece.payload
@@ -659,7 +657,7 @@ class _PaintingMixin:
                         != visibility_view_key:
                     self._refresh_edit_vertex_visibility(
                         self._edit_screen_points(target, camera), target,
-                        visibility_view_key)
+                        visibility_view_key, camera)
             else:
                 self._edit_visible_vertices.clear()
                 self._edit_visibility_ready = False
@@ -760,7 +758,7 @@ class _PaintingMixin:
 
     def _additive_pieces(self, ordered, target: QRectF, camera: dict,
                          images: dict[int, QImage]) -> list:
-        """Flat-TRACY pieces as (cover, [(image, transform, polygon, particle_alpha)]) groups.
+        """Flat-TRACY pieces as (cover, [(image, transform, polygon)]) groups.
 
         Like the indexed pass, an additive piece is hidden only where an opaque
         piece comes after it in the back-to-front BSP order. Walking that order
@@ -793,8 +791,7 @@ class _PaintingMixin:
                 image = images[face.material]
                 transform = self._additive_transform(piece, image, polygons[order])
                 if transform is not None:
-                    current.append((image, transform, polygons[order],
-                                    self._materials[face.material].particle_alpha))
+                    current.append((image, transform, polygons[order]))
                 continue
             if not face.mapped or self._materials[face.material].tracy_mode != "none":
                 continue
@@ -838,17 +835,14 @@ class _PaintingMixin:
         if offset is not None:
             painter.translate(offset)
         everything = QRegion(-(1 << 24), -(1 << 24), 1 << 25, 1 << 25)
-        # Alpha blending requires back-to-front order. Each group has its
-        # own opaque cover, built while walking the BSP in the opposite order.
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
+        # Each group has its own opaque cover from the BSP walk.
         for cover, pieces in reversed(groups):
             painter.save()
             if cover is not None:
                 painter.setClipRegion(everything.subtracted(cover),
                                       Qt.ClipOperation.IntersectClip)
-            for image, transform, polygon, particle_alpha in reversed(pieces):
-                painter.setCompositionMode(
-                    QPainter.CompositionMode.CompositionMode_SourceOver if particle_alpha
-                    else QPainter.CompositionMode.CompositionMode_Plus)
+            for image, transform, polygon in reversed(pieces):
                 brush = QBrush(image)
                 brush.setTransform(transform)
                 painter.setBrush(brush)
@@ -1032,6 +1026,20 @@ class _PaintingMixin:
         screen = self._edit_screen_points(target, camera)
         available = self._available_edit_vertices(screen)
 
+        cut_block = getattr(self, "_emitter_cut_block", None)
+        emitter_counts = Counter(
+            block.ade_point_id for block in session.fam_obj.base_object.ades
+            if (block.class_id or "").lower() == "particle.class"
+            and block is not cut_block
+        )
+        visible_vertices = {
+            index for index in self._edit_visible_vertices
+            if 0 <= index < len(screen) and target.contains(screen[index])
+        }
+        visible_anchors = emitter_counts.keys() & visible_vertices
+        hidden_emitters = emitter_counts.keys() - visible_anchors
+        shown_selection = session.selection - hidden_emitters
+
         # Constraint guide: model axis through the pivot, in the axis color.
         if self._modal_op is not None and self._modal_axis is not None:
             axis_world = session.model_axis_world(self._modal_axis)
@@ -1087,7 +1095,7 @@ class _PaintingMixin:
             "scale": QColor(62, 205, 105),
         }[self._direct_transform_mode]
         painter.setBrush(mode_color)
-        for index in session.selection:
+        for index in shown_selection:
             if index < len(screen):
                 point = screen[index]
                 radius = 5.5 if index == self._active_edit_vertex else 4.5
@@ -1105,7 +1113,7 @@ class _PaintingMixin:
 
         self._draw_origin_marker(painter, target, camera, session.position)
 
-        pivot = session.selection_pivot()
+        pivot = session.selection_pivot() if shown_selection else None
         if pivot is not None:
             world = _apply(session.matrix, pivot, session.position)
             center = self._project(self._camera_vertex(world, camera),
@@ -1116,29 +1124,44 @@ class _PaintingMixin:
             painter.drawLine(QPointF(center.x(), center.y() - 6),
                              QPointF(center.x(), center.y() + 6))
 
-        self._draw_gizmo_handles(painter, target)
+        if shown_selection or not session.selection:
+            self._draw_gizmo_handles(painter, target)
 
         hover = getattr(self, "_emitter_anchor_hover", None)
-        cut_block = getattr(self, "_emitter_cut_block", None)
-        emitter_anchors = {
-            block.ade_point_id for block in session.fam_obj.base_object.ades
-            if (block.class_id or "").lower() == "particle.class"
-            and block is not cut_block
-        }
-        visible_anchors = emitter_anchors & (
-            self._edit_visible_vertices | session.selection)
         painter.setPen(QPen(EMITTER_HIGHLIGHT_GREEN, 1.8))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         for index in visible_anchors:
-            if index != hover and 0 <= index < len(screen):
+            if index != hover:
                 painter.drawEllipse(screen[index], 9, 9)
 
         hidden_cut_anchor = (cut_block is not None and hover == cut_block.ade_point_id
-                             and hover not in emitter_anchors)
-        if hover is not None and not hidden_cut_anchor and 0 <= hover < len(screen):
+                             and hover not in emitter_counts)
+        if hover in visible_vertices and not hidden_cut_anchor:
             painter.setPen(QPen(QColor("white"), 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawEllipse(screen[hover], 8, 8)
+
+        if visible_anchors:
+            painter.save()
+            painter.setClipRect(target, Qt.ClipOperation.IntersectClip)
+            font = painter.font()
+            font.setPixelSize(11)
+            font.setBold(True)
+            painter.setFont(font)
+            metrics = painter.fontMetrics()
+            height = metrics.height() + 2
+            for index in visible_anchors:
+                label = str(emitter_counts[index])
+                width = metrics.horizontalAdvance(label) + 8
+                point = screen[index]
+                badge = QRectF(point.x() - width / 2, point.y() - height - 12,
+                               width, height)
+                painter.setPen(QPen(EMITTER_HIGHLIGHT_GREEN, 1))
+                painter.setBrush(QColor(20, 22, 26))
+                painter.drawRoundedRect(badge, 4, 4)
+                painter.setPen(QColor("white"))
+                painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, label)
+            painter.restore()
 
         if self._box_rect is not None:
             painter.setPen(QPen(QColor(90, 230, 255), 1.0,

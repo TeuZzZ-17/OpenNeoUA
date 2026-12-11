@@ -303,11 +303,8 @@ def parse_particle_rise(
         return (a, max(a, b))
 
     def bounded_float(key: str, low: float, high: float, default: float) -> float:
-        raw = values.get(key)
-        if raw is None:
-            return default
-        val = _stof(raw, default)
-        return max(low, min(high, val)) if math.isfinite(val) else default
+        val = _full_float(values.get(key, "").strip())
+        return max(low, min(high, val)) if val is not None else default
 
     fade_parts = split_tuple(values.get("particle_fx_fade_inout"), 2)
     fade = ((_non_negative_int(fade_parts[0]), _non_negative_int(fade_parts[1]))
@@ -328,11 +325,11 @@ def parse_particle_rise(
     if not raw_spread:
         spread = 100.0
     elif raw_spread.endswith("%"):
-        val = _stof(raw_spread[:-1], 100.0)
-        spread = max(0.0, min(100.0, val)) if math.isfinite(val) else 100.0
+        val = _full_float(raw_spread[:-1].rstrip())
+        spread = max(0.0, min(100.0, val)) if val is not None else 100.0
     else:
-        val = _stof(raw_spread, 0.0)
-        spread = max(0.0, val) if math.isfinite(val) else 0.0
+        val = _full_float(raw_spread)
+        spread = max(0.0, val) if val is not None else 0.0
 
     tint_val = _tint_value(values, "particle_fx_tint", defaults.tint)
     chance_val = _non_negative_int(values.get("particle_fx_chance"), defaults.chance)

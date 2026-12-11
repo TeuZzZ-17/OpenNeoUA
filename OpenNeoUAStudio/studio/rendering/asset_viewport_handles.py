@@ -30,7 +30,7 @@ from studio.rendering.asset_viewport_common import (
     _apply,
     _image_from_ilbm,
     _image_from_effect_png,
-    _effect_luma_alpha,
+    _particle_additive_image,
 )
 
 
@@ -554,8 +554,8 @@ class _AxisHandlesMixin:
         if block is not None:
             mat.tracy_mode = block.tracy_mode
             mat.tracy_light = block.tracy_light
-            mat.particle_alpha = particle and mat.additive
 
+        particle_light = particle and mat.additive
         if kind == "bmpanim" and anim_name:
             anm = family.animations.get(anim_name)
             if anm is not None:
@@ -565,7 +565,7 @@ class _AxisHandlesMixin:
                     override = (family.effect_override_paths.get(
                         bitmap_name.lower()) if mat.additive else None)
                     qimage = self._cached_texture_image(
-                        family, bitmap_name, img, override, luma=mat.particle_alpha)
+                        family, bitmap_name, img, override, particle_light=particle_light)
                     mat.anim_images.append(qimage if qimage else QImage())
                 mat.anim_uv_groups = [list(g) for g in anm.texcoord_groups]
                 mat.anim_frames = [
@@ -581,7 +581,7 @@ class _AxisHandlesMixin:
             override = (family.effect_override_paths.get(label.lower())
                         if mat.additive else None)
             mat.image = self._cached_texture_image(
-                family, label, img, override, luma=mat.particle_alpha)
+                family, label, img, override, particle_light=particle_light)
 
         material_index[key] = len(self._materials)
         self._materials.append(mat)
@@ -589,7 +589,7 @@ class _AxisHandlesMixin:
 
     def _cached_texture_image(
             self, family: AssetFamily, name: str, image,
-            override, *, luma: bool = False) -> QImage:
+            override, *, particle_light: bool = False) -> QImage:
         """Decode each immutable family texture once across scene refreshes."""
 
         external_palette = (
@@ -601,18 +601,17 @@ class _AxisHandlesMixin:
             id(image),
             id(external_palette),
             str(override) if override is not None else "",
-            luma,
+            particle_light,
         )
         cached = self._texture_image_cache.get(cache_key)
         if cached is not None:
             return QImage(cached)
         if override is not None:
             decoded = _image_from_effect_png(override)
-            if luma:
-                decoded = _effect_luma_alpha(decoded)
         else:
-            decoded = _image_from_ilbm(
-                image, external_palette, "luma" if luma else "chroma")
+            decoded = _image_from_ilbm(image, external_palette)
+        if particle_light:
+            decoded = _particle_additive_image(decoded)
         cached = QImage(decoded) if decoded is not None else QImage()
         self._texture_image_cache[cache_key] = cached
         return QImage(cached)

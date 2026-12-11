@@ -1,6 +1,6 @@
 import os
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -87,3 +87,51 @@ def test_genesis_preview_has_no_edit_mode(app):
     panel = GenesisPanel(_Host())
     assert not panel.preview.edit_mode_available
     assert not panel.preview.enter_edit_mode()
+
+def test_genesis_rebuilds_for_each_selected_state(app):
+    from entity_designer.editor_genesis import _GenesisMixin
+    from entity_designer.genesis_panel import GenesisPanel
+    from entity_designer.script_model import VEHICLE
+
+    class Host(_GenesisMixin):
+        def __init__(self):
+            self.project = SimpleNamespace(target_category=VEHICLE)
+            self._active_model_reference = None
+            self._normal_state_owner = self._current_owner = "normal"
+            self.objects = {
+                name: SimpleNamespace(owner_path=name, display_name=name,
+                                      skeleton=_skeleton(count, 40))
+                for name, count in (("normal", 33), ("wait", 42), ("fire", 57))
+            }
+            self.family = SimpleNamespace(
+                base_path="Set.BAS", all_objects=lambda: self.objects.values())
+            self._fx_base_unit = SimpleNamespace(main_visuals=(
+                None,
+                SimpleNamespace(vp=7, mesh3ds="", base_path=""),
+                SimpleNamespace(vp=6, mesh3ds="", base_path=""),
+            ))
+
+        def _owner_for_vp(self, vp):
+            return {6: "wait", 7: "fire"}.get(vp)
+
+        def _resource_set_bas_path(self):
+            return None
+
+        def genesis_export_path(self):
+            return None
+
+    host = Host()
+    panel = host.genesis_panel = GenesisPanel(host)
+    panel.preview = MagicMock()
+
+    def prepare(family, obj, _setbas):
+        return SimpleNamespace(family=family, obj=obj, close=Mock())
+
+    with patch("model_editor.genesis_export.prepare_genesis", side_effect=prepare):
+        panel.activate()
+        for index, (state, count) in enumerate(
+                (("normal", "33"), ("wait", "42"), ("fire", "57"))):
+            panel.state_combo.setCurrentIndex(index)
+            assert panel.draft.obj is host.objects[state]
+            assert panel.new_card._values[0].text() == count
+            assert panel.export_button.isEnabled()

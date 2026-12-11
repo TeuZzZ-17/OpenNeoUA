@@ -4331,7 +4331,7 @@ class CollisionEditorTests(unittest.TestCase):
         preview = build_editable_overwrite_preview(
             "new_vehicle", 1, window.project, window._changed_script_tabs())
         self.assertIn(
-            "collision_shape_normal = Data/Collisions/WeaselFF.collision",
+            "collision_shape_default = Data/Collisions/WeaselFF.collision",
             preview)
 
     def test_139b_overwrite_blocks_generated_shape_until_it_is_exported(self):
@@ -4634,6 +4634,104 @@ class CollisionEditorTests(unittest.TestCase):
         self.assertEqual(
             window._collision_shape_root_owner(), window._owner_for_vp(0))
 
+    def test_genesis_keeps_selected_state_when_switching_vehicle(self):
+        text = (
+            "new_vehicle 1\n name = Falcon\n vp_normal = 0\n vp_wait = 1\n vp_fire = 0\nend\n"
+            "new_vehicle 2\n name = Scout\n vp_normal = 1\n vp_wait = 0\n vp_fire = 1\nend\n")
+        window, script = self._script_unit_window(
+            object_id=1, object_kind="new_vehicle", script_text=text)
+        panel = window.genesis_panel
+        with patch.object(panel, "_show"), patch(
+                "model_editor.genesis_export.prepare_genesis") as generate:
+            generate.side_effect = lambda family, obj, _set: MagicMock(obj=obj)
+            window.properties_tabs.setCurrentIndex(window.genesis_tab_index)
+            for state, falcon_vp, scout_vp in ((0, 0, 1), (1, 1, 0), (2, 0, 1)):
+                self.assertTrue(window.open_vehicle_script(
+                    script, object_id=1, object_kind="new_vehicle"))
+                panel.state_combo.setCurrentIndex(state)
+                self.assertEqual(panel.draft.obj.owner_path, window._owner_for_vp(falcon_vp))
+                self.assertTrue(window.open_vehicle_script(
+                    script, object_id=2, object_kind="new_vehicle"))
+                self.assertEqual(panel.state_combo.currentIndex(), state)
+                self.assertEqual(panel.draft.obj.owner_path, window._owner_for_vp(scout_vp))
+
+    def test_genesis_camera_presets_and_state_switch_use_visible_viewport(self):
+        from copy import copy
+        text = ("new_vehicle 1\n name = Falcon\n vp_normal = 0\n"
+                " vp_wait = 1\n vp_fire = 0\nend\n")
+        window, _script = self._script_unit_window(
+            object_id=1, object_kind="new_vehicle", script_text=text)
+        panel = window.genesis_panel
+        window.toolbar_view_preset_combo.setCurrentText("Front")
+        main_camera = window.viewport._camera_state()
+        with patch("model_editor.genesis_export.prepare_genesis") as generate:
+            generate.side_effect = lambda family, obj, _set: MagicMock(
+                obj=obj, family=copy(family))
+            window.properties_tabs.setCurrentIndex(window.genesis_tab_index)
+            self.assertEqual(window.toolbar_view_preset_combo.currentText(), "Current View")
+            self.assertFalse(window.toolbar_model_state_combo.isEnabled())
+            self.assertTrue(panel.state_combo.isEnabled())
+            for preset, expected_yaw in (("Front", 0), ("Left", 90), ("Right", -90)):
+                window.toolbar_view_preset_combo.setCurrentText(preset)
+                self.assertEqual(panel.preview._yaw, expected_yaw)
+            self.assertEqual(window.viewport._camera_state(), main_camera)
+            panel.preview._pan = QPointF(37, -19)
+            panel.preview._zoom = 1.7
+            selected_camera = panel.preview._camera_state()
+            for state in (1, 2, 0):
+                panel.state_combo.setCurrentIndex(state)
+                self.assertEqual(panel.preview._camera_state(), selected_camera)
+            window.properties_tabs.setCurrentIndex(window.fire_points_tab_index)
+            self.assertTrue(window.toolbar_model_state_combo.isEnabled())
+
+    def test_ground_alignment_uses_wait_after_unit_reload(self):
+        text = (
+            "new_vehicle 1\n name = Serp\n vp_normal = 0\n vp_wait = 1\nend\n")
+        window, script = self._script_unit_window(
+            object_id=1, object_kind="new_vehicle", script_text=text)
+        normal_owner = window._current_owner
+        wait_owner = window._owner_for_vp(1)
+        window.properties_tabs.setCurrentIndex(window.ground_tab_index)
+        self.assertTrue(window.open_vehicle_script(
+            script, object_id=1, object_kind="new_vehicle"))
+        self.assertEqual(window.viewport.visible_owners(), {wait_owner})
+        self.assertEqual(window._current_owner, normal_owner)
+        self.assertFalse(window.toolbar_model_state_combo.isEnabled())
+        self.assertEqual(window.ground_profile.bounds,
+                         window.viewport.ground_contact_bounds(wait_owner)[0])
+        window.properties_tabs.setCurrentIndex(window.fire_points_tab_index)
+        self.assertEqual(window.viewport.visible_owners(), {normal_owner})
+        self.assertTrue(window.toolbar_model_state_combo.isEnabled())
+        self.assertFalse(window._modified)
+
+    def test_ground_alignment_prefers_external_wait_model(self):
+        text = (
+            "new_vehicle 1\n name = Serp\n vp_normal = 0\n vp_wait = 1\n"
+            " base_wait = Wait.BASE\nend\n")
+        window, _script = self._script_unit_window(
+            object_id=1, object_kind="new_vehicle", script_text=text)
+        normal_family = window.family
+        wait_family = _family()
+        with patch.object(window, "_load_fx_external_model",
+                          return_value=wait_family) as load:
+            window.properties_tabs.setCurrentIndex(window.ground_tab_index)
+        load.assert_called_once_with("Wait.BASE")
+        self.assertIs(window.viewport._family_ref, wait_family)
+        self.assertIs(window.family, normal_family)
+        self.assertIsNotNone(window.ground_profile.bounds)
+        window.properties_tabs.setCurrentIndex(window.fire_points_tab_index)
+        self.assertIs(window.viewport._family_ref, normal_family)
+
+    def test_ground_alignment_hides_model_when_wait_is_unavailable(self):
+        window, _script = self._script_unit_window(
+            object_id=1, object_kind="new_vehicle",
+            script_text="new_vehicle 1\n name = Serp\n vp_normal = 0\nend\n")
+        window.properties_tabs.setCurrentIndex(window.ground_tab_index)
+        self.assertFalse(window.viewport._faces)
+        self.assertIsNone(window.ground_profile.bounds)
+        self.assertFalse(window.suggest_overeof_button.isEnabled())
+        self.assertFalse(window.ground_alignment_notice.isHidden())
+
     def test_model_state_menu_is_disabled_without_extra_states(self):
         window, _script = self._script_unit_window(
             object_id=2, object_kind="new_vehicle")
@@ -4759,6 +4857,40 @@ class CollisionEditorTests(unittest.TestCase):
             Qt.ScrollPhase.NoScrollPhase, False)
         QApplication.sendEvent(window.model_tree.viewport(), wheel)
         self.assertGreater(bar.value(), start)
+
+    def test_effect_catalog_with_rising_particles_keeps_unit_switch_clean(self):
+        from studio.assets.catalog import GameObject
+
+        text = (
+            "new_vehicle 1\n name = Wasp\n vp_normal = 0\n radius = 10\nend\n"
+            "new_weapon 2\n name = Rocket\n vp_normal = 1\n"
+            " begin_fx\n trigger = launch\n mode = visual\n vp_model = 1\n"
+            " duration = 1000\n end\nend\n")
+        window, script = self._script_unit_window(
+            object_id=1, object_kind="new_vehicle", script_text=text)
+        window.game_object_browser.objects = [
+            GameObject("weapon", 3, script, bodies=[
+                " particle_fx_mode = rise\n particle_fx_vp = 1\n"
+                " particle_fx_random_max_offset = 80%\n"
+                " particle_fx_rise_speed = 35\n"]),
+        ]
+        window.properties_tabs.setCurrentIndex(window.fx_tab_index)
+        vehicle = window.model_tree.topLevelItem(0)
+        weapon = window.model_tree.topLevelItem(1)
+        with patch.object(QMessageBox, "question",
+                          return_value=QMessageBox.StandardButton.No) as prompt:
+            window.model_tree.setCurrentItem(weapon)
+            QApplication.processEvents()
+            self.assertEqual(window.project.name, "Rocket")
+            self.assertEqual(len(window.fx_panel.document.items), 1)
+            self.assertGreater(window.fx_panel.effects_list.count(), 0)
+            smoke, _offset = window.fx_panel.weapons[3].unit.particle_rise
+            self.assertEqual((smoke.spread, smoke.rise_speed), (80.0, 35.0))
+            self.assertFalse(window._modified)
+            window.model_tree.setCurrentItem(vehicle)
+            QApplication.processEvents()
+            self.assertEqual(window.project.name, "Wasp")
+            prompt.assert_not_called()
 
     def test_146_script_unit_click_loads_another_unit_after_unsaved_guard(self):
         window, _script = self._script_unit_window(

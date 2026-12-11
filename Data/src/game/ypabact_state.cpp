@@ -28,9 +28,8 @@ size_t NC_STACK_ypabact::SetStateInternal(setState_msg *arg)
         _energy = -10000;
         SFXEngine::SFXe.StopCarrier(&_mimic_soundcarrier);
 
-        SetVP(_vp_dead);
-
         _vp_active = 2;
+        SetVP(_vp_dead);
 
         if ( _soundFlags & 2 )
         {
@@ -82,9 +81,8 @@ size_t NC_STACK_ypabact::SetStateInternal(setState_msg *arg)
 
     if ( arg->newStatus == BACT_STATUS_NORMAL && 1 != _vp_active && !keepTimedVehicleFireVP )
     {
-        SetVP(_vp_normal);
-
         _vp_active = 1;
+        SetVP(_vp_normal);
 
         if ( _soundFlags & 8 )
         {
@@ -149,8 +147,8 @@ size_t NC_STACK_ypabact::SetStateInternal(setState_msg *arg)
 
     if ( arg->newStatus == BACT_STATUS_IDLE && _vp_active != 6 && !keepTimedVehicleFireVP )
     {
-        SetVP(_vp_wait);
         _vp_active = 6;
+        SetVP(_vp_wait);
 
         if ( _soundFlags & 1 )
         {
@@ -237,8 +235,8 @@ size_t NC_STACK_ypabact::SetStateInternal(setState_msg *arg)
             _world->ypaworld_func180(&v45);
         }
 
-        SetVP(_vp_normal);
         _vp_active = 1;
+        SetVP(_vp_normal);
 
         SFXEngine::SFXe.sub_424000(&_soundcarrier, 1);
 
@@ -292,8 +290,8 @@ size_t NC_STACK_ypabact::SetStateInternal(setState_msg *arg)
 
         if ( _vp_active != 3 )
         {
-            SetVP(_vp_megadeth);
             _vp_active = 3;
+            SetVP(_vp_megadeth);
 
             if ( _soundFlags & 2 )
             {
@@ -560,27 +558,13 @@ void NC_STACK_ypabact::setBACT_yourLastSeconds(int ls)
     _yls_time = ls;
 }
 
-void NC_STACK_ypabact::SyncActiveCollisionShape(NC_STACK_base *targetVP)
+void NC_STACK_ypabact::SyncActiveCollisionShape()
 {
-    std::shared_ptr<Collision::Shape> selected = _collisionShapeNormal;
-    if ( _collisionShapeWait &&
-         ((targetVP && targetVP == _vp_wait && _vp_wait != _vp_normal) ||
-          _vp_active == 6 ||
-          (_status_flg & BACT_STFLAG_LAND)) )
-    {
-        selected = _collisionShapeWait;
-    }
-    else if ( _collisionShapeFire &&
-              ((targetVP && targetVP == _vp_fire && _vp_fire != _vp_normal) ||
-               _vp_active == 7) )
-    {
-        selected = _collisionShapeFire;
-    }
-
-    if ( !selected )
-        selected = _collisionShapeNormal;
-
-    _collisionShape = std::move(selected);
+    _collisionShape = _collisionShapeNormal;
+    if ( _vp_active == 6 && _collisionShapeWait )
+        _collisionShape = _collisionShapeWait;
+    else if ( _vp_active == 7 && _collisionShapeFire )
+        _collisionShape = _collisionShapeFire;
 }
 
 void NC_STACK_ypabact::SetVP(NC_STACK_base *vp)
@@ -588,7 +572,7 @@ void NC_STACK_ypabact::SetVP(NC_STACK_base *vp)
     Common::DeleteAndNull(&_current_vp);
     if (vp)
         _current_vp = vp->GenRenderInstance();
-    SyncActiveCollisionShape(vp);
+    SyncActiveCollisionShape();
 }
 
 void NC_STACK_ypabact::setBACT_aggression(int aggr)

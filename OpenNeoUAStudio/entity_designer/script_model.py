@@ -946,6 +946,8 @@ def script_model_references(text: str) -> list[VehicleModelReference]:
         for _line, key, raw, _indent in _generic_parameter_rows(lines, block):
             if key == "gun_type" and block.kind == "new_vehicle":
                 gun_role = raw.casefold()
+            elif block.kind == "new_vehicle" and key in {"collision_shape_default", "collision_shape_normal"}:
+                visual_paths["collision_shape"] = raw
             elif key in visual_paths:
                 visual_paths[key] = raw
             elif key in tuples:
@@ -1140,7 +1142,7 @@ def import_collision_shape_reference(
     """Read the final active collision_shape path from one script block."""
 
     target_keys = (
-        {"collision_shape", "collision_shape_normal"}
+        {"collision_shape_default", "collision_shape", "collision_shape_normal"}
         if state == "normal"
         else {f"collision_shape_{state}"}
     )
@@ -1513,7 +1515,7 @@ _SCRIPT_TAB_KEYS = {
     _SCRIPT_TAB_BRIEFING: {"briefing_size", "briefing_xyz"},
     _SCRIPT_TAB_COLLISION: {
         "radius", "overeof", "coll_num", "coll_act", "collision_shape",
-        "collision_shape_normal", "collision_shape_wait",
+        "collision_shape_default", "collision_shape_normal", "collision_shape_wait",
         "collision_shape_fire", "coll_xyz", "coll_radius",
     },
     _SCRIPT_TAB_FIRE: {"fire_x", "fire_y", "fire_z", "num_weapons"},
@@ -1550,7 +1552,7 @@ _MANAGED_SCRIPT_FAMILIES = (
         "OpenNeoUA collision",
         frozenset({
             "coll_num", "coll_act", "coll_xyz",
-            "coll_radius", "collision_shape", "collision_shape_normal",
+            "coll_radius", "collision_shape", "collision_shape_default", "collision_shape_normal",
             "collision_shape_wait", "collision_shape_fire",
         }),
         frozenset({"compound collisions", "openneoua collision"})),
@@ -2095,8 +2097,11 @@ def _collision_tab_data_lines(project: CollisionProject) -> list[str]:
                 f"coll_radius = {_number(sphere.radius)}",
             ])
     if project.target_category == VEHICLE:
+        if ((project.collision_shape_wait_path or project.collision_shape_fire_path)
+                and not project.collision_shape_path.strip()):
+            raise CollisionScriptError("Wait and Fire collision shapes require a Default shape.")
         shape_entries = [
-            ("collision_shape_normal", project.collision_shape_path),
+            ("collision_shape_default", project.collision_shape_path),
             ("collision_shape_wait", project.collision_shape_wait_path),
             ("collision_shape_fire", project.collision_shape_fire_path),
         ]
@@ -2716,7 +2721,7 @@ def plan_script_update(
     shape_rows = [
         row for row in rows
         if row[1] in {
-            "collision_shape", "collision_shape_normal",
+            "collision_shape", "collision_shape_default", "collision_shape_normal",
             "collision_shape_wait", "collision_shape_fire",
         }
     ]
