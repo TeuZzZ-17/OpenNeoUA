@@ -140,7 +140,7 @@ double Connection(const TWeapProto &w, VehicleCombatClass c)
     return air ? .55 : .8;
 }
 
-void AddEffect(SR::Weapon &weapon, const TWeaponDebuffConfig &effect)
+void AddEffect(SR::Weapon &weapon, const TWeaponDebuffConfig &effect, double hitShare = 1, bool blast = false)
 {
     if (!effect.valid || effect.duration <= 0) return;
     SR::Status e;
@@ -159,7 +159,11 @@ void AddEffect(SR::Weapon &weapon, const TWeaponDebuffConfig &effect)
     if (effect.stun && effect.stun_unit_fire && effect.stun_motion_level <= 0) e.severity = 1.0;
     e.stacks = std::max(1, effect.stack_max);
     e.hostAllowed = effect.allow_on_host_station;
-    if (e.severity > 0 || e.damage > 0) weapon.effects.push_back(e);
+    e.deathSpawn.assign(effect.death_spawn.vehicles.begin(), effect.death_spawn.vehicles.end());
+    e.deathCount = effect.death_spawn.count;
+    e.hitShare = hitShare;
+    e.blast = blast;
+    if (e.severity > 0 || e.damage > 0 || !e.deathSpawn.empty()) weapon.effects.push_back(e);
 }
 
 SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
@@ -189,6 +193,7 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
             // Direct victim is excluded from the blast pass. Splash is only
             // expected damage to nearby other units; never double-count it.
             out.direct[i] = (w.energy > 0 ? w.energy : blast ? w.blast_energy : 0) * factor;
+            out.laserClassMultiplier[i] = factor;
             out.splash[i] = blast ? .35 * Fraction(w.blast_radius / 300.0) * w.blast_energy * factor : 0;
             out.reach[i] = Connection(w, TargetClasses[i]);
         }
@@ -208,7 +213,7 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
         if (out.artillery)
         {
             out.interval = w.artillery_shell_barrage_shots > 0 && w.artillery_shell_max_range > 0 ?
-                Seconds((Positive(w.artillery_shell_barrage_cooldown) +
+                Seconds(((w.artillery_shell_barrage_cooldown > 0 ? w.artillery_shell_barrage_cooldown : 10000) +
                     (w.artillery_shell_barrage_shots - 1.0) * Positive(w.artillery_shell_barrage_shot_time)) /
                     w.artillery_shell_barrage_shots) : 0;
             out.burstShots = 0;
@@ -221,6 +226,9 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
             w.cluster.GetCountRange(lo, hi);
             out.cluster = w.cluster.weapon_id;
             out.clusterCount = Average(lo, hi);
+            out.clusterGenerations = w.cluster.generations;
+            out.clusterRetargets = w.cluster.target_radius > 0 &&
+                (weapons[w.cluster.weapon_id]._weaponFlags & TWeapProto::WEAPON_FLAG_TARGETED);
             // Timed splits replace the parent. Impact-triggered splits can occur
             // after the initial impact and retain a direct hit contribution.
             out.clusterReplacesParent = w.cluster.trigger_time > 0;
@@ -229,9 +237,12 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
         out.jumpRadius = out.laser ? w.laser_chain_radius : w.chain.radius;
         out.jumpMultiplier = out.laser ? w.laser_chain_energy_mult : w.chain.energy_mult;
         out.penetration = w.armor_penetration_targets;
-        out.energyCost = w.weapon_energy_cost_defined ? Positive(w.weapon_energy_cost) / 100.0 : 0;
+        out.energyCost = !out.laser && !out.artillery && w.weapon_energy_cost_defined ? Positive(w.weapon_energy_cost) / 100.0 : 0;
         AddEffect(out, w.debuff);
-        if (blast) AddEffect(out, w.blast_debuff);
+        // A zero-damage area weapon can still apply an area debuff. When no
+        // direct debuff is authored the primary victim can receive it too.
+        if (!out.laser && w.blast_radius > 0)
+            AddEffect(out, w.blast_debuff, w.debuff.valid ? .35 * Fraction(w.blast_radius / 300.0) : 1.0, true);
         if (w.delay_time > 0) AddEffect(out, w.delay_time_debuff);
     }
     for (size_t id = 1; id < vehicles.size(); ++id)
@@ -255,6 +266,13 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
         out.host = v.model_id == BACT_TYPES_ROBO;
         out.hp = Positive(v.energy);
         out.shield = v.shield;
+        // Approximate time spent damaged by the fraction of hull below the
+        // runtime threshold. The actual damage history is encounter-dependent.
+        if (v.damaged_fx.threshold.defined && out.hp > 0)
+            out.damagedFraction = Fraction(v.damaged_fx.threshold.percent ? v.damaged_fx.threshold.value / 100.0 :
+                                           v.damaged_fx.threshold.value / out.hp);
+        out.damagedPrimary = v.damaged_shot_time_malus;
+        out.damagedMgun = v.damaged_mgun_shot_time_malus;
         out.force = v.force; out.mass = v.mass; out.drag = v.airconst; out.turn = v.maxrot;
         out.radar = static_cast<uint8_t>(v.radar); // same type as runtime _radar
         out.disposable = v.kill_after_shot != 0;
@@ -264,6 +282,12 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
         for (const auto &buff : v.buffs)
             if (buff.valid && buff.deflect_charges > 0)
             {
+                // Runtime takes the first deflect profile's return configuration.
+                if (out.deflectCharges <= 0)
+                {
+                    out.deflectReturns = buff.deflect_to_enemy;
+                    out.deflectWeapon = buff.deflect_weapon;
+                }
                 out.deflectCharges += buff.deflect_charges;
                 out.deflectThreshold = std::max(out.deflectThreshold, Positive(buff.deflect_max_energy));
                 const double recharge = Seconds(buff.stacks_recharge_time);
@@ -297,13 +321,14 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
             out.mgunInterval = Seconds(std::max(20, cadence));
             out.mgunEnergyCost = v.mgun_fire_energy_cost_defined ? Positive(v.mgun_fire_energy_cost) / 100.0 : 0;
         }
-        if (v.radial_shot_enable && v.radial_shot_weapon > 0 && v.radial_shot_shots > 0)
+        if (v.radial_shot_enable && v.radial_shot_weapon > 0 && v.radial_shot_shots > 0 &&
+            (v.radial_shot_mode == 1 || v.radial_shot_trigger_radius > 0))
         {
             out.radialWeapon = v.radial_shot_weapon;
             out.radialAtDeath = v.radial_shot_mode == 1;
             out.radialCount = v.radial_shot_shots;
             out.radialInterval = Seconds((v.radial_shot_interval > 0 ? v.radial_shot_interval : 1000) +
-                (v.radial_shot_fire_mode == 1 ? (v.radial_shot_shots - 1.0) * Positive(v.radial_shot_sequence_delay) : 0));
+                (v.radial_shot_fire_mode == 1 ? (v.radial_shot_shots - 1.0) * (v.radial_shot_sequence_delay > 0 ? v.radial_shot_sequence_delay : 100) : 0));
         }
         if (v.orbiter_weapon > 0 && Valid(v.orbiter_weapon, weapons.size()) && weapons[v.orbiter_weapon].IsOrbiter())
         {
@@ -311,6 +336,10 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
             out.orbiterWeapon = v.orbiter_weapon;
             out.orbiterCount = Average(o.count_min, o.count_max);
             out.orbiterStrikes = Average(o.strike_count_min, o.strike_count_max);
+            out.orbiterStrikeMin = o.strike_count_min;
+            out.orbiterStrikeMax = o.strike_count_max;
+            if (o.strike_mode == TWeaponOrbiterConfig::STRIKE_ONE_BY_ONE)
+                out.orbiterLaunchInterval = Seconds(std::max(1, weapons[v.orbiter_weapon].shot_time));
             out.orbiterMultiplier = o.strike_energy_mult;
             out.orbiterInterval = Seconds(Average(o.respawn_time_min, o.respawn_time_max) + Positive(o.fade_in) +
                 Average(o.strike_first_delay_min, o.strike_first_delay_max) +

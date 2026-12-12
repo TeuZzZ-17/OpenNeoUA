@@ -22,6 +22,10 @@ struct Status
     double duration = 0, tick = 1, damage = 0, severity = 0; // seconds, energy per tick, fractional impairment
     int stacks = 1;
     bool hostAllowed = true;
+    std::vector<int> deathSpawn{};
+    double deathCount = 0;
+    double hitShare = 1;
+    bool blast = false;
 };
 struct Weapon
 {
@@ -30,8 +34,10 @@ struct Weapon
     double interval = 0, rampInterval = 0, rampTime = 0, burstDelay = 0;
     int burstShots = 0;
     double baseDamage = 0, laserIncrement = 0, laserCap = 0;
-    int cluster = -1;
+    Damage laserClassMultiplier{{1,1,1,1,1,1,1,1,1,1}};
+    int cluster = -1, clusterGenerations = 0;
     double clusterCount = 0;
+    bool clusterRetargets = false;
     bool clusterReplacesParent = false;
     int jumps = 0;
     double jumpMultiplier = 1, jumpRadius = 0, penetration = 0;
@@ -45,6 +51,7 @@ struct Unit
     bool valid = false, mobile = false, invulnerable = false, invisible = false;
     bool disposable = false, smart = false, host = false;
     double hp = 0, shield = 0, force = 0, mass = 0, drag = 0, turn = 0;
+    double damagedFraction = 0, damagedPrimary = 0, damagedMgun = 0;
     int radar = 0, power = 0;
     double powerCoverage = 0; // effective area factor; zero for no operational generator
     double deflectCharges = 0, deflectRecharge = 0, deflectThreshold = 0;
@@ -54,6 +61,10 @@ struct Unit
     bool radialAtDeath = false;
     double radialCount = 0, radialInterval = 0, orbiterCount = 0, orbiterStrikes = 0;
     double orbiterInterval = 0, orbiterMultiplier = 1;
+    int orbiterStrikeMin = 0, orbiterStrikeMax = 0;
+    double orbiterLaunchInterval = 0;
+    bool deflectReturns = false;
+    int deflectWeapon = -1;
     std::vector<Mount> mounts;
     std::vector<int> spawn, deathSpawn;
     double spawnCount = 0, spawnCap = 0, spawnInterval = 0, deathCount = 0;

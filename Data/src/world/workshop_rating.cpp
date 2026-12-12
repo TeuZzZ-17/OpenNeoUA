@@ -9,7 +9,8 @@ namespace {
 constexpr double Window = 20.0;
 constexpr double StrikeWindow = 8.0; // a single-use payload is not a repeating one-second DPS source
 constexpr double ReferenceHP = 40000.0;
-constexpr int MaxDepth = 8;
+constexpr int MaxDepth = 8; // unit graph (mounts and summons)
+constexpr int MaxClusterGenerations = 64; // analytical guard, independent of unit recursion
 constexpr double Weights[TargetCount] = {0.15, 0.20, 0.05, 0.10, 0.05, 0.05, 0.05, 0.05, 0.20, 0.10};
 
 double Pos(double x) { return std::isfinite(x) ? std::max(0.0, std::min(x, 1e15)) : 0.0; }
@@ -37,7 +38,8 @@ template <class T> bool Valid(const std::vector<T> &all, int id)
 {
     return id > 0 && static_cast<size_t>(id) < all.size() && all[id].valid;
 }
-struct Effect { Damage load{}; double severity = 0, dot = 0; int stacks = 1; };
+struct Effect { Damage load{}; double severity = 0, dot = 0; int stacks = 1;
+    std::vector<int> deathSpawn; double deathCount = 0; };
 struct Attack
 {
     Damage damage{};
@@ -47,6 +49,7 @@ struct Attack
 };
 void Merge(Attack &out, const Attack &in, double factor = 1)
 {
+    if (factor <= 0) return;
     Add(out.damage, in.damage, factor);
     out.cost = Pos(out.cost + in.cost * factor);
     out.upgradeable = out.upgradeable || (factor > 0 && in.upgradeable);
@@ -57,6 +60,11 @@ void Merge(Attack &out, const Attack &in, double factor = 1)
         e.severity = std::max(e.severity, entry.second.severity);
         e.dot = std::max(e.dot, entry.second.dot);
         e.stacks = std::max(e.stacks, entry.second.stacks);
+        if (entry.second.deathCount > e.deathCount)
+        {
+            e.deathCount = entry.second.deathCount;
+            e.deathSpawn = entry.second.deathSpawn;
+        }
     }
 }
 void Finish(Attack &attack, Raw &raw)
@@ -103,7 +111,7 @@ public:
     Raw Vehicle(int id, const Workshop::VehicleLevels &levels)
     {
         auto result = Evaluate(id, levels, 0);
-        Finish(result.attack, result.raw);
+        FinishWithOffspring(result.attack, result.raw);
         return result.raw;
     }
     Raw Building(int id, const Workshop::BuildingLevels &levels)
@@ -127,7 +135,7 @@ public:
             raw.radarUpgradeable = raw.radarUpgradeable || gun.radarUpgradeable;
             raw.powerUpgradeable = raw.powerUpgradeable || gun.powerUpgradeable;
         }
-        Finish(attack, raw);
+        FinishWithOffspring(attack, raw);
         return raw;
     }
 private:
@@ -135,8 +143,49 @@ private:
     const std::map<int, Workshop::VehicleLevels> *gunLevels;
     size_t attackSamples = 0;
     std::vector<double> deflectableHits;
-    std::vector<int> unitPath, weaponPath;
+    std::vector<int> unitPath;
     int remainingNodes = 4096;
+
+    void FinishWithOffspring(Attack &attack, Raw &raw)
+    {
+        Finish(attack, raw);
+        // Infection can create a fresh allied unit on the death of a victim.
+        // Credit a single subsequent generation only. Recursive epidemics
+        // depend on the actual battle, not the strength of the original unit.
+        // The newest death-spawn debuff wins at runtime: don't add multiple
+        // profiles as if all could spawn from the same victim.
+        double best = -1, bestControl = 0;
+        Damage bestDamage{};
+        for (const auto &entry : attack.effects)
+        {
+            const auto &e = entry.second;
+            if (e.deathSpawn.empty() || e.deathCount <= 0) continue;
+            Damage chance{};
+            for (size_t t = 0; t < TargetCount; ++t)
+                chance[t] = UnitFraction(e.load[t]) *
+                    (.25 + .75 * UnitFraction(raw.damage[t] * Window / ReferenceHP));
+            // Fixed reference: at most one affected victim per encounter and
+            // 35% of an encounter for the newly spawned ally to participate.
+            const double weight = Threat(chance) * .35 * Clip(e.deathCount, 8);
+            size_t valid = 0;
+            for (int child : e.deathSpawn) if (Valid(model.units, child)) ++valid;
+            if (!valid || weight <= 0) continue;
+            Damage contribution{};
+            double control = 0;
+            for (int child : e.deathSpawn)
+            {
+                if (!Valid(model.units, child)) continue;
+                auto offspring = Evaluate(child, {}, 0);
+                Finish(offspring.attack, offspring.raw); // deliberately no further infection descendants
+                Add(contribution, offspring.raw.damage, weight / valid);
+                control += offspring.raw.control * weight / valid;
+            }
+            const double value = Threat(contribution) / ReferenceHP + control;
+            if (value > best) { best = value; bestDamage = contribution; bestControl = control; }
+        }
+        Add(raw.damage, bestDamage);
+        raw.control = 1.0 - (1.0 - raw.control) * (1.0 - UnitFraction(bestControl));
+    }
 
     double Cadence(const Weapon &w, double speed) const
     {
@@ -152,13 +201,20 @@ private:
         // Laser damage ticks use their own runtime cadence, not normal weapon reload.
         return std::max(w.laser ? .001 : .02, interval / (w.laser ? 1.0 : speed));
     }
-    Attack Payload(int id, double hits, double events, double damageMult, int depth)
+    Attack Payload(int id, double hits, double events, double damageMult, int generation,
+                   bool childLocked = false, double laserMean = -1, double blastShare = 1)
     {
         Attack out;
-        if (--remainingNodes < 0 || depth >= MaxDepth || !Valid(model.weapons, id) || hits <= 0 ||
-            std::find(weaponPath.begin(), weaponPath.end(), id) != weaponPath.end()) return out;
-        weaponPath.push_back(id);
+        if (--remainingNodes < 0 || !Valid(model.weapons, id) || hits <= 0) return out;
         const auto &w = model.weapons[id];
+        // TryClusterSplit uses the CURRENT weapon's generation limit. A root
+        // may always split once (even generations=0); its children are then
+        // locked if that limit was zero. Repeated IDs are legal.
+        const bool splits = !childLocked && generation < MaxClusterGenerations &&
+            (generation == 0 || (w.clusterGenerations > 0 && generation < w.clusterGenerations)) &&
+            Valid(model.weapons, w.cluster) && w.clusterCount > 0;
+        const bool replaces = splits && w.clusterReplacesParent;
+        Damage connection{};
         const double area = .35 * UnitFraction(w.jumpRadius / 300.0);
         double chain = 0, power = 1;
         for (int j = 0; j < std::min(16, w.jumps); ++j)
@@ -169,12 +225,13 @@ private:
         for (size_t i = 0; i < TargetCount; ++i)
         {
             const double chance = UnitFraction(w.reach[i]);
-            const double direct = Pos(w.direct[i]);
-            const double base = w.clusterReplacesParent ? 0.0 : direct * (1.0 + chain + .35 * Clip(w.penetration, 8)) + Pos(w.splash[i]);
+            connection[i] = chance;
+            const double direct = laserMean >= 0 ? Pos(laserMean * w.laserClassMultiplier[i]) : Pos(w.direct[i]);
+            const double base = replaces ? 0.0 : direct * (1.0 + chain + .35 * Clip(w.penetration, 8)) + Pos(w.splash[i]) * blastShare;
             out.damage[i] = Pos(base * chance * hits * damageMult);
         }
         out.cost = Pos(w.energyCost * events);
-        if (!w.clusterReplacesParent)
+        if (!replaces)
             for (size_t i = 0; i < w.effects.size(); ++i)
             {
                 const auto &status = w.effects[i];
@@ -183,20 +240,29 @@ private:
                 auto &e = out.effects[key];
                 for (size_t target = 0; target < TargetCount; ++target)
                     if (target != Host || status.hostAllowed)
-                        e.load[target] = Pos(e.load[target] + hits * UnitFraction(w.reach[target]) * Pos(status.duration));
+                        e.load[target] = Pos(e.load[target] + hits * connection[target] * Pos(status.duration) * UnitFraction(status.hitShare) * (status.blast ? blastShare : 1.0));
                 e.severity = std::max(e.severity, UnitFraction(status.severity));
                 e.dot = std::max(e.dot, Pos(status.damage) / std::max(.02, Pos(status.tick)));
                 e.stacks = std::max(e.stacks, std::min(16, status.stacks));
+                if (status.deathCount > e.deathCount)
+                {
+                    e.deathSpawn = status.deathSpawn;
+                    e.deathCount = status.deathCount;
+                }
             }
-        if (w.cluster > 0 && w.clusterCount > 0)
+        if (splits)
         {
-            // Children spread out; first child counts fully, further children contribute a fixed share.
-            const double count = 1.0 + .5 * std::max(0.0, Clip(w.clusterCount, 255) - 1.0);
-            Attack child = Payload(w.cluster, hits * count, 0, damageMult, depth + 1);
+            // A timed split can happen without the parent hitting anything.
+            // A detonation split also occurs on terrain, so do not require a
+            // direct parent hit; children use their own target-class reach.
+            // Independently seeking children have a higher useful share.
+            const double count = 1.0 + (w.clusterRetargets ? .75 : .5) *
+                std::max(0.0, Clip(w.clusterCount, 64) - 1.0);
+            Attack child = Payload(w.cluster, Pos(hits * count), 0, damageMult,
+                                   generation + 1, w.clusterGenerations <= 0);
             Merge(out, child);
         }
         out.upgradeable = Threat(out.damage) > 0 || !out.effects.empty();
-        weaponPath.pop_back();
         return out;
     }
     Attack Primary(const Unit &u, double mult)
@@ -213,21 +279,23 @@ private:
             if (w.orbiter) continue;
             const double interval = Cadence(w, mult);
             if (interval <= 0) continue;
-            const double rate = u.disposable ? 1.0 / StrikeWindow : 1.0 / interval;
-            double damageMult = mult;
-            if (w.laser && (w.laserIncrement != 0 || w.laserCap > 0) && !u.disposable)
+            const double rate = u.disposable ? 1.0 / StrikeWindow :
+                (1.0 - (w.laser ? 0.0 : UnitFraction(u.damagedFraction) * UnitFraction(u.damagedPrimary))) / interval;
+            double laserMean = -1;
+            if (w.laser && (w.laserIncrement > 0 || w.laserCap > 0))
             {
-                // Average progressive beam damage over the reference connection window (up to 5s).
-                const double ticks = std::max(1.0, std::floor(5.0 / interval));
-                const double representative = w.baseDamage;
-                if (representative > 0)
-                {
-                    double mean = Pos(representative + w.laserIncrement * (ticks - 1.0) * .5);
-                    if (w.laserCap > 0) mean = std::min(mean, w.laserCap);
-                    damageMult *= mean / representative;
-                }
+                // Average every tick of a capped arithmetic progression, not
+                // min(cap, average): after reaching the cap the beam stays there.
+                const double ticks = u.disposable ? 1.0 : std::max(1.0, std::floor(5.0 / interval));
+                const double base = Pos(w.baseDamage), increment = Pos(w.laserIncrement);
+                double uncapped = ticks;
+                if (w.laserCap > 0)
+                    uncapped = base >= w.laserCap ? 0 : increment > 0 ?
+                        std::min(ticks, std::ceil((w.laserCap - base) / increment)) : ticks;
+                laserMean = Pos((uncapped * base + increment * uncapped * (uncapped - 1) * .5 +
+                    (ticks - uncapped) * Pos(w.laserCap)) / ticks);
             }
-            options.push_back(Payload(slot.weapon, rate * Clip(slot.count, 255), rate, damageMult, 0));
+            options.push_back(Payload(slot.weapon, rate * Clip(slot.count, 255), rate, mult, 0, false, laserMean));
         }
         Attack out;
         if (options.empty()) return out;
@@ -273,6 +341,7 @@ private:
         // only avoids a physical, non-penetrating hit within the authored threshold.
         // Beams and other attacks still hurt the hull. This is a conservative
         // expected bonus, capped at 25% of hull effective HP (not invulnerability).
+        double returnedRate = 0, returnedDamage = 0;
         if (u.deflectCharges > 0 && attackSamples > 0 && !deflectableHits.empty())
         {
             const double charges = Clip(u.deflectCharges, 32) +
@@ -285,7 +354,10 @@ private:
                 const double hit = deflectableHits[(count - 1) / 2];
                 const double eligibleFraction = static_cast<double>(count) / attackSamples;
                 const double benefit = charges * hit * eligibleFraction;
-                raw.durability = Pos(raw.durability + std::min(raw.durability * .25, benefit));
+                const double mitigated = std::min(raw.durability * .25, benefit);
+                raw.durability = Pos(raw.durability + mitigated);
+                returnedRate = mitigated / std::max(1.0, hit) / Window;
+                returnedDamage = hit;
             }
         }
         raw.mobile = u.mobile && u.force > 0 && u.mass > 0 && u.drag > 0;
@@ -312,7 +384,8 @@ private:
             return Valid(model.weapons, s.weapon) && model.weapons[s.weapon].suicide;
         });
         const double activeFraction = (u.disposable || suicide) ? .35 : 1.0;
-        const double mgunRate = u.mgunInterval > 0 ? attackMult / std::max(.02, u.mgunInterval) : 0;
+        const double mgunRate = u.mgunInterval > 0 ? attackMult *
+            (1.0 - UnitFraction(u.damagedFraction) * UnitFraction(u.damagedMgun)) / std::max(.02, u.mgunInterval) : 0;
         const double mgun = (u.mgunDamage > 0 ? Pos(u.mgunDamage) * mgunRate : Pos(u.mgunDps)) * attackMult * activeFraction;
         for (auto &value : attack.damage) value = Pos(value + mgun);
         attack.cost += Pos(u.mgunEnergyCost) * mgunRate * activeFraction;
@@ -326,25 +399,53 @@ private:
         }
         if (u.orbiterWeapon > 0 && u.orbiterInterval > 0)
         {
-            double cascade = 0, multiplier = 1;
-            for (int n = 0; n < std::min(64, static_cast<int>(std::ceil(Clip(u.orbiterStrikes, 64)))); ++n)
+            // Runtime: one strike is a conventional impact; multi-strike
+            // siege passes hit both on entry and exit. Average integer range
+            // endpoints rather than rounding up an average strike count.
+            const int lo = std::max(1, std::min(64, u.orbiterStrikeMin > 0 ? u.orbiterStrikeMin : static_cast<int>(std::lround(Clip(u.orbiterStrikes, 64)))));
+            const int hi = std::max(lo, std::min(64, u.orbiterStrikeMax > 0 ? u.orbiterStrikeMax : lo));
+            double hits = 0, cascade = 0;
+            for (int n = lo; n <= hi; ++n)
             {
-                cascade = Pos(cascade + multiplier);
-                multiplier = Pos(multiplier * Pos(u.orbiterMultiplier));
+                double sum = 0, multiplier = 1;
+                for (int strike = 0; strike < n; ++strike)
+                {
+                    sum = Pos(sum + multiplier);
+                    multiplier = Pos(multiplier * Pos(u.orbiterMultiplier));
+                }
+                const double passes = n == 1 ? 1.0 : 2.0;
+                hits += passes * n / (hi - lo + 1);
+                cascade = Pos(cascade + passes * sum / (hi - lo + 1));
             }
-            const double events = Clip(u.orbiterCount, 255) / std::max(.02, u.orbiterInterval);
-            // Cascade damage does not multiply debuff applications. Actual strike count controls status uptime.
-            Merge(attack, Payload(u.orbiterWeapon, events * Clip(u.orbiterStrikes, 64), 0,
-                                  attackMult * cascade / std::max(1.0, Clip(u.orbiterStrikes, 64)), 0), activeFraction);
+            double events = Clip(u.orbiterCount, 255) / std::max(.02, u.orbiterInterval);
+            if (u.orbiterLaunchInterval > 0) events = std::min(events, 1.0 / u.orbiterLaunchInterval);
+            Merge(attack, Payload(u.orbiterWeapon, events * hits, 0,
+                                  attackMult * cascade / std::max(1.0, hits), 0, false, -1,
+                                  1.0 / std::max(1.0, hits)), activeFraction);
         }
         // A unit cannot sustain more authored firing expenditure than its HP reservoir over the reference window.
         // No fictitious penalty is assigned to absent cost overrides.
-        const double expense = attack.cost * Window * std::max(0.0, 1.0 - shield / 100.0);
+        const double expense = attack.cost * Window; // authored firing cost bypasses the shield
         if (expense > 1.0)
         {
             Attack limited;
             Merge(limited, attack, 1.0 / expense);
             attack = std::move(limited);
+        }
+        // Returned shots are conditional on incoming eligible fire, not a
+        // permanent extra weapon. Do not apply a parent Attack multiplier.
+        if (returnedRate > 0 && (u.deflectReturns || u.deflectWeapon > 0))
+        {
+            const bool canUpgrade = attack.upgradeable;
+            if (Valid(model.weapons, u.deflectWeapon))
+            {
+                const auto &w = model.weapons[u.deflectWeapon];
+                if (!w.laser && !w.suicide && !w.orbiter && !w.artillery)
+                    Merge(attack, Payload(u.deflectWeapon, returnedRate, 0, 1, 0));
+            }
+            else if (u.deflectReturns)
+                for (auto &value : attack.damage) value = Pos(value + .5 * returnedRate * returnedDamage);
+            attack.upgradeable = canUpgrade;
         }
         if (u.deathDamage > 0 && u.deathRadius > 0)
             for (auto &value : attack.damage) value = Pos(value + u.deathDamage * UnitFraction(u.deathRadius / 300.0) / Window);
@@ -372,9 +473,13 @@ private:
         auto summoned = [&](const std::vector<int> &ids, double count, double fraction) {
             if (ids.empty() || count <= 0) return;
             // Children are separate vehicles. Parent upgrades do not magically raise their attack/HP.
-            const double weight = Clip(count, 64) * fraction / ids.size();
+            size_t candidates = 0;
+            for (int child : ids) if (Valid(model.units, child)) ++candidates;
+            if (!candidates) return;
+            const double weight = Clip(count, 64) * fraction / candidates;
             for (const int childId : ids)
             {
+                if (!Valid(model.units, childId)) continue;
                 const Evaluation summoned = Evaluate(childId, {}, depth + 1);
                 const Raw &child = summoned.raw;
                 const bool canUpgrade = attack.upgradeable;
