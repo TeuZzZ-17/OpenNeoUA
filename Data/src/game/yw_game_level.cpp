@@ -40,11 +40,15 @@
 #include "world/collision_shape.h"
 #include "game/ypatank.h"
 
-int NC_STACK_ypaworld::LevelCommonLoader(TLevelDescription *mapp, int levelID, int a5)
+int NC_STACK_ypaworld::LevelCommonLoader(TLevelDescription *mapp, int levelID, int a5, bool playAsOtherFaction)
 {
     if ( !mapp || levelID < 0 ||
             (size_t)levelID >= _globalMapRegions.MapRegions.size() )
         return 0;
+
+    if ( playAsOtherFaction && !LoadAlternateMissionPrototypes() )
+        return 0;
+    _alternateFactionDebrief = false;
 
     StopAmbientLevelSound();
     ResetLocations();
@@ -467,7 +471,7 @@ bool NC_STACK_ypaworld::yw_createRobos(const std::vector<MapRobo> &Robos)
                 {
                     v12 = roboInf.Energy / 4;
 
-                    if ( v12 < _maxRoboEnergy )
+                    if ( !IsPlayingAsOtherFaction() && v12 < _maxRoboEnergy )
                     {
                         v12 = _maxRoboEnergy;
                         v20 = _maxReloadConst;
@@ -482,7 +486,7 @@ bool NC_STACK_ypaworld::yw_createRobos(const std::vector<MapRobo> &Robos)
                 ApplyWorkshopUpgrades(robo);
                 v12 = robo->_energy_max;
                 for ( World::TRoboGun &gun : robo->_roboGuns )
-                    ApplyWorkshopUpgrades(gun.gun_obj, robo->_owner);
+                    ApplyWorkshopMountedUpgrades(gun.gun_obj, *robo);
 
                 if ( !v20 )
                 {
@@ -692,7 +696,7 @@ void NC_STACK_ypaworld::yw_InitSquads(const std::vector<MapSquad> &squads)
 
 void NC_STACK_ypaworld::InitBuddies()
 {
-    if ( !_levelInfo.Buddies.empty() )
+    if ( !IsPlayingAsOtherFaction() && !_levelInfo.Buddies.empty() )
     {
         int squad_sn = 0;
 

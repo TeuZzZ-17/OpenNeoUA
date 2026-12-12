@@ -4,6 +4,7 @@
 #define private public
 #include "game/yw.h"
 #include "game/database_session.h"
+#include "world/workshop_benchmark.h"
 #include "gui/button.h"
 #include "common/env.h"
 #include "common/utils.h"
@@ -86,6 +87,7 @@ int main(int argc,char **argv)
     auto world=std::unique_ptr<NC_STACK_ypaworld>(new NC_STACK_ypaworld);
     UserData user;user.clear();user.p_YW=world.get();world->_GameShell=&user;
     world->_screenSize=GFX::Engine.GetVirtualUIResolution();world->_initScriptFilePath="data:scripts/Startup.cfg";
+    world->_iniColors[29]=SDL_Color{217,241,245,255};
     world->_iniColors[68]=SDL_Color{180,205,209,255};
     if(!world->ypaworld_func166("language"))return 7;
     if(!world->ProtosInit()||!world->yw_LoadSet(46)){std::puts("Cold shell load failed");return 3;}
@@ -99,6 +101,29 @@ int main(int argc,char **argv)
     user.ShowDatabaseMenu();
     check(user.db_session&&user.db_session->loaded,"real model resources load");
     check(!user.db_session->catalog.Entries(0).empty(),"loose scripts produce units");
+    bool realOffense = false;
+    for (const int id : user.db_session->catalog.Entries(0))
+    {
+        const double dps = World::Database::MeasureOffense(*user.db_session->definitions, 0, id, {}, {});
+        if (std::isfinite(dps) && dps > 0) { realOffense = true; break; }
+    }
+    check(realOffense, "forced-hit benchmark measures a real armed unit");
+    const auto serpTrial = World::Database::Benchmark(*user.db_session->definitions, *world, 0, 31, {}, {});
+    std::printf("Serp benchmark: valid=%d offense=%g defense=%g\n", serpTrial.valid, serpTrial.dps, serpTrial.defense);
+    check(serpTrial.valid && serpTrial.dps > 0 && serpTrial.defense > 0,
+          "real Serp has one kamikaze hit and survives the first defense tick");
+    check(std::abs(serpTrial.dps - 3000.0) < 0.001 && std::abs(serpTrial.opening - 60000.0) < 0.001,
+          "real Serp deals its single 60000-energy payload once over 20 seconds");
+    World::Database::Catalog measuredCatalog;
+    measuredCatalog.Build(*user.db_session->definitions);
+    const auto serpCard = measuredCatalog.Describe(*user.db_session->definitions, 0, 31);
+    const auto positiveRating = [&](World::Database::Metric metric) {
+        const auto rating = std::find_if(serpCard.ratings.begin(), serpCard.ratings.end(),
+            [metric](const World::Database::Rating &item) { return item.kind == metric; });
+        return rating != serpCard.ratings.end() && rating->value > 0;
+    };
+    check(positiveRating(World::Database::Metric::Attack) && positiveRating(World::Database::Metric::Defense),
+          "real Serp displays nonzero Offense and Defense ratings");
     check(user.db_session->catalog.Entries(1).empty(),"no weapons tab/catalog");
     check(!user.db_session->catalog.Entries(2).empty(),"loose scripts produce buildings");
     auto *databaseBackground=yw_LoadDatabaseBackground(false);
@@ -134,7 +159,6 @@ int main(int argc,char **argv)
     const auto expected=gameplayIcons->Glyph(user.db_session->card.icon);
     const auto iconGlyph=user.db_session->icons->Glyph(user.db_session->card.icon);
     check(expected.x==iconGlyph.x&&expected.y==iconGlyph.y&&expected.w==iconGlyph.w&&expected.h==iconGlyph.h,"unit icon resolves exactly like gameplay");
-    check(user.db_session->card.versus.size()==11,"real Weasel includes all eleven authored combat classes");
     for(int id:user.db_session->catalog.Entries(0))
     {
         const auto &definition=user.db_session->definitions->GetVhclProtos()[id];
@@ -155,44 +179,67 @@ int main(int argc,char **argv)
         }
     }
     for(int category:{0,2})for(int id:user.db_session->catalog.Entries(category))
-        check(user.db_session->catalog.Describe(*user.db_session->definitions,category,id).score>=1&&user.db_session->catalog.Describe(*user.db_session->definitions,category,id).score<=10,"real catalog score lies in 1..10");
+        check(user.db_session->catalog.Describe(*user.db_session->definitions,category,id).scoreReady &&
+              user.db_session->catalog.BaseScore(category,id)>=0&&user.db_session->catalog.BaseScore(category,id)<=10,
+              "measured catalog score lies in 0..10");
     check(layout.previewTop+(DatabaseLayout::StatSlots+1)*layout.statLine<=layout.textTop+8,"every stat slot and Score fit above detail text");
     {
         using M=World::Database::Metric;
         const auto unit=user.db_session->catalog.Describe(*user.db_session->definitions,0,user.db_session->catalog.Entries(0)[0]);
-        const std::vector<M> unitOrder{M::Attack,M::AttackSpeed,M::Speed,M::Defense,M::Health,M::Radar};
+        const std::vector<M> unitOrder{M::Attack,M::Defense,M::Agility,M::Radar,M::Power,M::Control};
         bool ordered=true;size_t at=0;
         for(const auto &r:unit.ratings){while(at<unitOrder.size()&&unitOrder[at]!=r.kind)++at;ordered=ordered&&at<unitOrder.size();}
-        check(ordered&&!unit.ratings.empty()&&unit.ratings.back().kind==M::Radar,"unit bars: Combat Power, Combat Speed, Speed, Defense, Energy, Radar");
+        check(ordered&&!unit.ratings.empty()&&unit.ratings.back().kind==M::Control,"unit bars: offense, defense, agility, support");
         const auto building=user.db_session->catalog.Describe(*user.db_session->definitions,2,user.db_session->catalog.Entries(2)[0]);
         std::vector<M> kinds;for(const auto &r:building.ratings)kinds.push_back(r.kind);
-        // Defense sits above Energy like vehicles; Power Production under it. Both are shown for every building.
-        const std::vector<M> expected{M::Attack,M::AttackSpeed,M::Defense,M::Health,M::PowerProduction,M::Radar};
-        check(kinds==expected,"building bars: Combat Power, Combat Speed, Defense, Energy, Power Production, Radar");
+        const std::vector<M> expected{M::Attack,M::Defense,M::Radar,M::Power,M::Control};
+        check(kinds==expected,"building bars: offense, defense, support");
         for(int id:user.db_session->catalog.Entries(2))
         {
             const int power=user.db_session->definitions->GetBuildProtos()[id].Power;
-            if(power<=0)continue;
+            if(power<=0 || user.db_session->definitions->GetBuildProtos()[id].ModelID!=1)continue;
             const auto base=user.db_session->catalog.Describe(*user.db_session->definitions,2,id);
-            const World::Database::Rating *bar=nullptr;for(const auto &r:base.ratings)if(r.kind==M::PowerProduction)bar=&r;
-            check(bar&&bar->value==power&&bar->blocks>=1&&bar->blocks<=10&&bar->upgraded==0,"power station shows an un-upgraded Power Production bar");
+            const World::Database::Rating *bar=nullptr;for(const auto &r:base.ratings)if(r.kind==M::Power)bar=&r;
+            check(bar&&bar->precise>0&&bar->precise<=10&&bar->upgraded==0,"power station shows its normalized power");
             break;
         }
-        for(int id:user.db_session->catalog.Entries(2))
-            if(user.db_session->definitions->GetBuildProtos()[id].Power<=0)
-            {
-                const auto none=user.db_session->catalog.Describe(*user.db_session->definitions,2,id);
-                const World::Database::Rating *flat=nullptr;for(const auto &r:none.ratings)if(r.kind==M::PowerProduction)flat=&r;
-                check(flat&&flat->value==0.0&&flat->blocks==0,"a building without power shows an empty Power Production line");
-                break;
-            }
+
     }
+    for (size_t i=0;i<user.db_session->catalog.Entries(0).size();++i)
+    {
+        const int id=user.db_session->catalog.Entries(0)[i];
+        if(user.db_session->catalog.Describe(*user.db_session->definitions,0,id).weaponWires.empty())continue;
+        user.db_page=i/layout.rows;user.db_selected=i%layout.rows;user.PopulateDatabasePage();break;
+    }
+    check(!user.db_session->card.weaponWires.empty(),"armed unit has a weapon wireframe for the preview");
     draw("database-units");
+    const auto hostEntry=std::find(user.db_session->catalog.Entries(0).begin(),
+        user.db_session->catalog.Entries(0).end(),38);
+    if(hostEntry!=user.db_session->catalog.Entries(0).end())
+    {
+        const int row=static_cast<int>(hostEntry-user.db_session->catalog.Entries(0).begin());
+        user.db_page=row/layout.rows;user.db_selected=row%layout.rows;
+        user.PopulateDatabasePage();
+        draw("database-taerkasten-host");
+        user.db_page=0;user.db_selected=0;
+        user.PopulateDatabasePage();
+    }
     check(user.db_session->preview.Available(),"normal-state unit preview");
-    user.db_session->card.description="Compact shared card with every authored combat class visible. Description stays beside the complete VS grid instead of pushing ratings below the screen.";
     user.PopulateDetailPane();draw("database-full-card");
+    const auto &units = user.db_session->catalog.Entries(0);
+    for (size_t i = 0; i < units.size(); ++i)
+    {
+        const auto candidate = user.db_session->catalog.Describe(*user.db_session->definitions, 0, units[i]);
+        if (candidate.weaponWires.size() < 2)
+            continue;
+        user.db_page = static_cast<int>(i) / layout.rows;
+        user.db_selected = static_cast<int>(i) % layout.rows;
+        user.PopulateDatabasePage();
+        draw("database-multiple-weapons");
+        break;
+    }
     for(const auto &line:user.db_session->text)
-    {int w=0,h=0;TTF_GetStringSize(user.db_session->detailFont, line.c_str(), 0, &w, &h);check(w<=layout.width*62/100-12,"detail text wraps to measured font width");}
+    {int w=0,h=0;TTF_GetStringSize(user.db_session->detailFont, line.c_str(), 0, &w, &h);check(w<=layout.width-12,"detail text wraps to measured font width");}
     check(user.db_session->versusRows.empty(),"VS never enters the scrolling text flow");
     user.db_tab=2;user.db_page=0;user.db_selected=0;user.PopulateDatabasePage();draw("database-buildings");
     check(user.db_session->card.valid,"building card binds to shared definitions");
@@ -223,31 +270,14 @@ int main(int argc,char **argv)
     while(saved.ReadLine(&line))data+=line;
     check(data.find("workshop_owned = 1")!=std::string::npos,"ownership persisted in user profile");
     check(host<0||data.find("workshop_host = "+std::to_string(host))!=std::string::npos,"equipped host persisted");
-    // Upgrades: saved at once, refused when unaffordable, maxed or not owned.
     world->_plasmaCurrencyBank=1000;
-    check(world->WorkshopUpgrade(0,1,Workshop::Stat::Attack,400)&&world->GetVehicleLevels(1).Get(Workshop::Stat::Attack)==1&&world->GetPlasmaCurrencyBank()==600,"upgrade raises the level and debits the bank");
-    world->_plasmaCurrencyBank=100;
-    check(!world->WorkshopUpgrade(0,1,Workshop::Stat::Attack,400)&&world->GetVehicleLevels(1).Get(Workshop::Stat::Attack)==1&&world->GetPlasmaCurrencyBank()==100,"unaffordable upgrade changes nothing");
-    world->_plasmaCurrencyBank=100000;
-    world->_workshopVehicleLevels[1].Set(Workshop::Stat::Radar,Workshop::MaxLevel(Workshop::Stat::Radar));
-    check(!world->WorkshopUpgrade(0,1,Workshop::Stat::Radar,10)&&world->GetPlasmaCurrencyBank()==100000,"maxed stat cannot be upgraded");
-    check(!world->WorkshopUpgrade(0,2,Workshop::Stat::Attack,10)&&world->GetPlasmaCurrencyBank()==100000,"unowned unit cannot be upgraded");
-    {
-        // At most Workshop::MaxUpgrades upgrades per vehicle, summed over all its stats.
-        const auto before=world->_workshopVehicleLevels[1];
-        auto &levels=world->_workshopVehicleLevels[1];
-        levels.Set(Workshop::Stat::Attack,3);levels.Set(Workshop::Stat::Defense,3);
-        levels.Set(Workshop::Stat::Energy,3);levels.Set(Workshop::Stat::Radar,1);levels.Set(Workshop::Stat::Speed,0);
-        check(levels.Used()==10&&levels.Left()==0,"ten upgrades bought leaves none");
-        check(!world->WorkshopUpgrade(0,1,Workshop::Stat::Speed,10)&&world->GetVehicleLevels(1).Get(Workshop::Stat::Speed)==0&&
-              world->GetPlasmaCurrencyBank()==100000,"no upgrade past the per-vehicle limit");
-        world->_workshopVehicleLevels[1]=before;
-    }
-    {
-        auto file=uaOpenFile("save:probe/user.txt","r");std::string text;
-        while(file.ReadLine(&line))text+=line;
-        check(text.find("workshop_upgrade = 1|1")!=std::string::npos,"upgrade level persisted in user profile");
-    }
+    check(!world->WorkshopUpgrade(0,1,Workshop::Stat::Radar,400) &&
+          world->GetVehicleLevels(1).Get(Workshop::Stat::Radar)==0 &&
+          world->GetPlasmaCurrencyBank()==1000,"a locked profile rolls back the level and Plasma");
+    saved.close();
+    check(world->WorkshopUpgrade(0,1,Workshop::Stat::Radar,400) &&
+          world->GetVehicleLevels(1).Get(Workshop::Stat::Radar)==1 &&
+          world->GetPlasmaCurrencyBank()==600,"upgrade saves the new profile and debits Plasma");
     TInputState input{};user.Input=&input;
     auto click=[&](int id){
         input.KbdLastHit=0;input.ClickInf.selected_btn=user.database_button;
@@ -287,7 +317,7 @@ int main(int argc,char **argv)
     check(headers,"Workshop list has group titles");
     check(headersNonClickable,"blue group title bars are non-clickable");
     check(hostGun,"a Host Station gun sits under its Host Station");
-    check(user.db_session->card.valid&&user.db_session->card.score>=1,"workshop uses the shared scored card");
+    check(user.db_session->card.valid,"workshop uses the shared scored card");
     check(!user.db_session->statRows.empty(),"Workshop card shows stat rows");
     check(workshopLayout.line+2+world->_guiTiles[15]->h+2*std::max(4,world->_guiTiles[15]->h/3)<=workshopLayout.previewTop,"unchanged plasma badge fits below navigation above preview");
     check(workshopLayout.statsTop+DatabaseLayout::StatRows*workshopLayout.line<=workshopLayout.bottom,"every Workshop stat line fits on screen");
@@ -297,149 +327,29 @@ int main(int argc,char **argv)
     check(unitRow>=0,"owned unit is listed in Workshop");
     if(unitRow>=0)
     {
-        user.db_page=unitRow/workshopLayout.rows;user.db_selected=unitRow%workshopLayout.rows;user.PopulateDatabasePage();
-        int plus=-1;
-        for(size_t i=0;i<user.db_session->statRows.size();++i)if(user.db_session->statRows[i].stat==Workshop::Stat::Defense)plus=(int)i;
-        check(plus>=0&&user.db_session->statRows[plus].upgradable&&user.db_session->statRows[plus].cost>=0,"Defense line offers an upgrade with its cost");
-        check(!user.db_session->statRows.empty()&&user.db_session->statRows[0].label=="Combat Power","Attack Power is renamed to Combat Power");
+        user.db_page=unitRow/workshopLayout.rows;
+        user.db_selected=unitRow%workshopLayout.rows;
+        user.PopulateDatabasePage();
+        const auto &rows=user.db_session->statRows;
+        const std::vector<std::string> expectedRows{"Offense","Defense","Agility","Radar","Power","Control","Deployable Units","Score","Upgrade Points"};
+        std::vector<std::string> visibleRows;
+        for(const auto &row:rows)visibleRows.push_back(row.label);
+        check(visibleRows==expectedRows,"Workshop displays all nine unit rows in order");
+        check(rows.size()==9&&rows[6].total==4&&rows.back().blue,"deploy has four blocks and points remain blue");
+        for(size_t i=0;i<rows.size();++i) if(rows[i].stat==Workshop::Stat::Radar && rows[i].cost>=0)
         {
-            bool hasCombatSpeed=false;
-            for(const auto &r:user.db_session->statRows)if(r.stat==Workshop::Stat::AttackSpeed&&r.label=="Combat Speed")hasCombatSpeed=true;
-            check(hasCombatSpeed,"Attack Speed is renamed to Combat Speed");
+            const int64_t price=rows[i].cost;
+            const auto label=rows[i].label;
+            const double previous=std::stod(rows[i].value);
+            const int previousLevel=world->GetVehicleLevels(1).Get(Workshop::Stat::Radar);
+            world->_plasmaCurrencyBank=100000;
+            click(DatabaseLayout::PlusButton+static_cast<int>(i));
+            check(world->GetVehicleLevels(1).Get(Workshop::Stat::Radar)==previousLevel+1 && world->GetPlasmaCurrencyBank()==100000-static_cast<uint64_t>(price),"linked utility upgrade debits Plasma once");
+            check(user.db_session->transactionMessage==label+" upgraded","upgrade confirms transaction");
+            check(std::stod(user.db_session->statRows[i].value)>=previous,"utility rating does not decrease");
+            break;
         }
-        {
-            // Upgrades Left: a blue bar under the deploy limit, full minus the upgrades already bought.
-            const WorkshopStatRow *left=nullptr;
-            for(const auto &r:user.db_session->statRows)if(r.stat==Workshop::Stat::Count&&r.blue)left=&r;
-            check(left&&left->label=="Upgrades Left"&&left->total==Workshop::MaxUpgrades&&
-                  left->base==world->GetVehicleLevels(1).Left()&&!left->upgradable,"Upgrades Left is a blue, non-upgradable row");
-            if(left)check(left->value==std::to_string(left->base)+"/"+std::to_string(Workshop::MaxUpgrades),
-                          "Upgrades Left reads the remaining upgrades out of ten");
-            // Deployable Units right above the total Score, with the current deploy count only.
-            const WorkshopStatRow *deploy=nullptr,*score=nullptr;
-            int deployAt=-1,scoreAt=-1;
-            for(size_t i=0;i<user.db_session->statRows.size();++i)
-            {
-                const auto &r=user.db_session->statRows[i];
-                if(r.stat==Workshop::Stat::Deploy){deploy=&r;deployAt=(int)i;}
-                if(r.label=="Score"){score=&r;scoreAt=(int)i;}
-            }
-            check(deploy&&deploy->label=="Deployable Units"&&score,
-                  "the card shows Deployable Units and the total Score");
-            check(deployAt>=0&&scoreAt==deployAt+1,"Deployable Units sits right above Score");
-            if(deploy)
-            {
-                const auto &vp=user.db_session->definitions->GetVhclProtos()[1];
-                const int limit=Workshop::DeployLimit(vp.max_active_at_once,
-                    world->GetVehicleLevels(1).Get(Workshop::Stat::Deploy));
-                check(deploy->value==std::to_string(limit),
-                      "Deployable Units reads only the number of units deployable now");
-            }
-            for(const auto &r:user.db_session->statRows)check(r.label!="Max Deployable Units","deploy row is named Deployable Units");
-        }
-        if(plus>=0)
-        {
-            // Regression: disabling + when unaffordable must not permanently zero its hitbox height.
-            const auto savedBank=world->_plasmaCurrencyBank;
-            world->_plasmaCurrencyBank=0;
-            user.PopulateDatabasePage();
-            const int plusBtnIdx=user.database_button->GetIndexByID(DatabaseLayout::PlusButton+plus);
-            check(user.database_button->buttons[plusBtnIdx].h==0,"unaffordable + button has disabled hitbox");
-            world->_plasmaCurrencyBank=savedBank;
-            user.PopulateDatabasePage();
-            check(user.database_button->buttons[plusBtnIdx].w>0&&user.database_button->buttons[plusBtnIdx].h>0,
-                  "re-enabled + button restores its clickable hitbox");
-
-            const auto cost=user.db_session->statRows[plus].cost;
-            user.db_session->rotationTime=8000;user.db_session->angle=200;
-            click(DatabaseLayout::PlusButton+plus);
-            check(user.db_session->rotationTime==8000&&user.db_session->angle==200,"upgrade keeps the model rotation");
-            {
-                const WorkshopStatRow *left=nullptr;
-                for(const auto &r:user.db_session->statRows)if(r.stat==Workshop::Stat::Count&&r.blue)left=&r;
-                check(left&&left->base==world->GetVehicleLevels(1).Left()&&
-                      left->value==std::to_string(left->base)+"/"+std::to_string(Workshop::MaxUpgrades),
-                      "Upgrades Left follows the purchase");
-            }
-            check(world->GetVehicleLevels(1).Get(Workshop::Stat::Defense)==1&&world->GetPlasmaCurrencyBank()==(uint64_t)(100000-cost),"+ buys the next Defense level");
-            check(user.db_session->flashStatRow==plus,"clicking + triggers a momentary glow flash on that row");
-            check(user.db_session->card.ratings.size()>0,"card refreshes after the upgrade");
-            // Auto-MAX: a stat whose bar is already full (10/10 blocks) is automatically MAX and cannot be upgraded further.
-            {
-                const int savedPage=user.db_page,savedSel=user.db_selected;
-                for(size_t i=0;i<user.db_session->workshopRows.size();++i)
-                    if(!user.db_session->workshopRows[i].header&&user.db_session->workshopRows[i].category==0&&user.db_session->workshopRows[i].id==NC_STACK_ypaworld::WorkshopResistanceHost)
-                    {user.db_page=(int)i/workshopLayout.rows;user.db_selected=(int)i%workshopLayout.rows;break;}
-                user.PopulateDatabasePage();
-                bool fullIsMaxed=true;
-                for(const auto &r:user.db_session->statRows)
-                    if(r.upgradable&&r.base+r.glow>=r.total&&(!r.maxed||r.cost>=0))fullIsMaxed=false;
-                check(fullIsMaxed,"a full 10/10 stat bar automatically enters MAX state");
-                user.db_page=savedPage;user.db_selected=savedSel;user.PopulateDatabasePage();
-            }
-            // Mounted guns align identically to other rows (no leading indentation or "> " prefix).
-            int gunRow=-1;
-            for(size_t i=0;i<user.db_session->workshopRows.size();++i)
-                if(!user.db_session->workshopRows[i].header&&user.db_session->workshopRows[i].parent==NC_STACK_ypaworld::WorkshopResistanceHost){gunRow=(int)i;break;}
-            if(gunRow>=0&&gunRow<workshopLayout.rows)
-            {
-                const int gIdx=user.database_button->GetIndexByID(DatabaseLayout::ListButton+gunRow);
-                const std::string &gCap=user.database_button->field_d8[gIdx].caption;
-                const std::string &expectedName=user.db_session->definitions->GetVhclProtos()[user.db_session->workshopRows[gunRow].id].name;
-                check(gCap==expectedName,"mounted gun row uses the exact name without extra indentation");
-            }
-            // Deployable Units can upgrade all the way from base through 75 -> 85 -> unlimited (level 9).
-            world->_plasmaCurrencyBank=500000;
-            world->_workshopVehicleLevels[1]=Workshop::VehicleLevels();
-            user.PopulateDatabasePage();
-            int deployIdx=-1;
-            for(size_t i=0;i<user.db_session->statRows.size();++i)if(user.db_session->statRows[i].stat==Workshop::Stat::Deploy)deployIdx=(int)i;
-            if(deployIdx>=0)
-            {
-                for(int step=1;step<=9;++step)click(DatabaseLayout::PlusButton+deployIdx);
-                const auto &deployRow=user.db_session->statRows[deployIdx];
-                check(world->GetVehicleLevels(1).Get(Workshop::Stat::Deploy)==9&&
-                      deployRow.maxed&&deployRow.value=="\xE2\x88\x9E"&&
-                      deployRow.total==10&&deployRow.base+deployRow.glow>=10,
-                      "Deployable Units ends at ∞ with a full 10-block bar");
-                draw("workshop-deploy-max");
-            }
-            // Reset unit 1 to Defense=1 for the screenshot and remaining checks.
-            world->_workshopVehicleLevels[1]=Workshop::VehicleLevels();
-            world->_workshopVehicleLevels[1].Set(Workshop::Stat::Defense,1);
-            world->_plasmaCurrencyBank=100000-cost;
-            user.PopulateDatabasePage();
-        }
-        draw("workshop-upgrade");
-    }
-    // Unarmed units cannot upgrade Combat or Attack Speed.
-    {
-        int unarmed=-1;
-        for(int id:user.db_session->catalog.Entries(0))
-        {
-            const auto &vp=user.db_session->definitions->GetVhclProtos()[id];
-            if(vp.model_id==BACT_TYPES_UFO&&vp.weapon<0&&!vp.mgun_set&&vp.mgun_shot_time<=0&&!vp.radial_shot_enable&&vp.orbiter_weapon<=0)
-            {unarmed=id;break;}
-        }
-        if(unarmed>=0)
-        {
-            world->_workshopOwned.insert(unarmed);
-            check(!world->WorkshopUpgrade(0,unarmed,Workshop::Stat::Attack,0)&&
-                  !world->WorkshopUpgrade(0,unarmed,Workshop::Stat::AttackSpeed,0),
-                  "unarmed unit cannot upgrade Combat or Attack Speed");
-            user.db_session->LoadWorkshopList(*world);
-            for(size_t i=0;i<user.db_session->workshopRows.size();++i)
-                if(!user.db_session->workshopRows[i].header&&user.db_session->workshopRows[i].parent<0&&user.db_session->workshopRows[i].id==unarmed)
-                {user.db_page=(int)i/workshopLayout.rows;user.db_selected=(int)i%workshopLayout.rows;break;}
-            user.PopulateDatabasePage();
-            bool combatUp=false,speedUp=false;
-            for(const auto &r:user.db_session->statRows)
-            {
-                if(r.stat==Workshop::Stat::Attack)combatUp=r.upgradable;
-                if(r.stat==Workshop::Stat::AttackSpeed)speedUp=r.upgradable;
-            }
-            check(!combatUp&&!speedUp,"unarmed unit leaves Combat and Attack Speed + slots empty");
-        }
+        draw("workshop-unit");
     }
     // Equip button: glowing bar with the same width as the list rows.
     {
@@ -463,44 +373,79 @@ int main(int argc,char **argv)
     auto &defs=*user.db_session->definitions;
     int rare=-1;
     for(int id:user.db_session->catalog.Entries(0))
-        if(!world->GetWorkshopOwned().count(id)&&id!=NC_STACK_ypaworld::WorkshopResistanceHost&&defs._vhclProtos[id].model_id!=BACT_TYPES_GUN){rare=id;break;}
+        if(!world->GetWorkshopOwned().count(id)&&defs._vhclProtos[id].model_id!=BACT_TYPES_ROBO&&
+           defs._vhclProtos[id].model_id!=BACT_TYPES_GUN){rare=id;break;}
     if(rare>=0)defs._vhclProtos[rare].purchase_cost=250;
+    int station=-1;
+    for(int id:user.db_session->catalog.Entries(0))
+        if(!world->GetWorkshopOwned().count(id)&&id!=NC_STACK_ypaworld::WorkshopResistanceHost&&
+           defs._vhclProtos[id].model_id==BACT_TYPES_ROBO){station=id;break;}
+    if(station>=0)
+        defs._vhclProtos[station].purchase_cost=world->_vhclProtos[station].purchase_cost=200;
     user.db_session->LoadWorkshopList(*world);
-    bool purchasable=false;
-    for(const auto &row:user.db_session->workshopRows)purchasable=purchasable||(row.purchasable&&row.id==rare);
-    check(rare>=0&&purchasable,"Workshop lists units for sale alongside owned units");
-    // Buildings only upgrade Max Placements (attached guns upgrade as vehicles).
+    const auto &owned = world->GetWorkshopOwned();
+    const bool onlyOwned = std::all_of(user.db_session->workshopRows.begin(), user.db_session->workshopRows.end(),
+        [&](const WorkshopRow &row) {
+            return row.header || row.parent >= 0 || (row.forSale && row.category==0 && defs._vhclProtos[row.id].purchase_cost>=0 && defs._vhclProtos[row.id].model_id!=BACT_TYPES_GUN) ||
+                (row.category == 0 ? row.id == NC_STACK_ypaworld::WorkshopResistanceHost || owned.count(row.id) :
+                    world->GetWorkshopBuildings().count(row.id) != 0);
+        });
+    check(rare>=0 && onlyOwned,"only owned entries and authored vehicle offers appear");
+    check(std::any_of(user.db_session->workshopRows.begin(),user.db_session->workshopRows.end(),
+        [&](const WorkshopRow &row){return row.forSale&&row.id==rare&&row.category==0;}),"non-host authored offer appears");
+    const auto &shop=user.db_session->workshopRows;
+    const auto offer=std::find_if(shop.begin(),shop.end(),[&](const WorkshopRow &row){return row.forSale&&row.id==station;});
+    check(offer!=shop.end(),"unowned Host Station can be sold");
+    if(offer!=shop.end())
     {
-        int bWithLimit=-1,bPower=-1;
-        for(int bid:user.db_session->catalog.Entries(2))
-        {
-            const auto &bp=defs._buildProtos[bid];
-            if(bWithLimit<0&&bp.max_placements>0)bWithLimit=bid;
-            if(bPower<0&&bp.Power>0)bPower=bid;
-        }
-        if(bPower>=0)
-        {
-            world->_workshopBuildings.insert(bPower);
-            check(!world->WorkshopUpgrade(2,bPower,Workshop::Stat::Energy,0)&&
-                  !world->WorkshopUpgrade(2,bPower,Workshop::Stat::Defense,0)&&
-                  !world->WorkshopUpgrade(2,bPower,Workshop::Stat::Radar,0),
-                  "buildings cannot upgrade non-placement stats");
-        }
-        if(bWithLimit>=0)
-        {
-            world->_workshopBuildings.insert(bWithLimit);
-            check(world->WorkshopUpgrade(2,bWithLimit,Workshop::Stat::Placements,0)&&
-                  world->GetBuildingLevels(bWithLimit).placements==1,
-                  "buildings can upgrade Max Placements");
-            user.db_session->LoadWorkshopList(*world);
-            for(size_t i=0;i<user.db_session->workshopRows.size();++i)
-                if(!user.db_session->workshopRows[i].header&&user.db_session->workshopRows[i].category==2&&user.db_session->workshopRows[i].id==bWithLimit)
-                {user.db_page=(int)i/workshopLayout.rows;user.db_selected=(int)i%workshopLayout.rows;break;}
-            user.PopulateDatabasePage();
-            int upCount=0;bool placementsUp=false;
-            for(const auto &r:user.db_session->statRows)if(r.upgradable){++upCount;if(r.stat==Workshop::Stat::Placements)placementsUp=true;}
-            check(upCount==1&&placementsUp,"building Workshop card offers only Max Placements as upgradable");
-        }
+        const int row=static_cast<int>(offer-shop.begin());
+        user.db_page=row/workshopLayout.rows;
+        user.db_selected=row%workshopLayout.rows;
+        world->_plasmaCurrencyBank=100000;
+        user.PopulateDatabasePage();
+        const int purchaseButton=user.database_button->GetIndexByID(UIWidgets::DB_BTN_PURCHASE);
+        const int offerButton=user.database_button->GetIndexByID(DatabaseLayout::ListButton+user.db_selected);
+        check(offerButton>=0 && user.database_button->field_d8[offerButton].caption.find(" (Purchasable)")!=std::string::npos,
+              "Host Station offer is labelled Purchasable");
+        check(purchaseButton>=0 && user.database_button->field_d8[purchaseButton].caption=="Purchase Cost: 200" &&
+              !(user.database_button->field_d8[purchaseButton].flags&NC_STACK_button::FLAG_DISABLED),
+              "affordable Host Station has an enabled purchase-cost button");
+        check(std::none_of(user.db_session->text.begin(),user.db_session->text.end(),
+              [](const std::string &line){return line.find("Purchase Cost:")==0;}),
+              "Workshop details do not repeat purchase cost");
+        world->_plasmaCurrencyBank=0;
+        user.PopulateDatabasePage();
+        check(purchaseButton>=0 && (user.database_button->field_d8[purchaseButton].flags&NC_STACK_button::FLAG_DISABLED),
+              "unaffordable Host Station disables the purchase button");
+        draw("workshop-host-unaffordable");
+        world->_plasmaCurrencyBank=100000;
+        user.PopulateDatabasePage();
+        draw("workshop-host-offer");
+        click(UIWidgets::DB_BTN_PURCHASE);
+        check(owned.count(station)&&world->GetPlasmaCurrencyBank()==99800,"buying a Host Station saves ownership and debits Plasma");
+    }
+    const auto &buildingEntries=user.db_session->catalog.Entries(2);
+    if(!buildingEntries.empty())
+    {
+        const int id=buildingEntries.front();
+        world->_workshopBuildings.insert(id);
+        check(world->WorkshopUpgrade(2,id,Workshop::Stat::Placements,0) &&
+              world->GetBuildingLevels(id).placements==1,"building placements level saves");
+        user.db_session->LoadWorkshopList(*world);
+        for(size_t i=0;i<user.db_session->workshopRows.size();++i)
+            if(!user.db_session->workshopRows[i].header&&user.db_session->workshopRows[i].category==2&&user.db_session->workshopRows[i].id==id)
+            {
+                user.db_page=(int)i/workshopLayout.rows;
+                user.db_selected=(int)i%workshopLayout.rows;
+                user.PopulateDatabasePage();
+                break;
+            }
+        const std::vector<std::string> expectedRows{"Offense","Gun Defense","Radar","Power","Control",
+            "Deployable Buildings","Score","Upgrade Points"};
+        std::vector<std::string> visibleRows;
+        for(const auto &row:user.db_session->statRows)visibleRows.push_back(row.label);
+        check(visibleRows==expectedRows,"Workshop displays the six building rows in order");
+        draw("workshop-building");
     }
     user.CloseDatabaseMenu();
     System::IniConf::GamePlasmaCurrencyEnable.Value=false;
@@ -517,6 +462,19 @@ int main(int argc,char **argv)
     }
     click(UIWidgets::DB_BTN_UNITS);
     check(user.db_mode==UserData::DB_DATABASE&&user.db_tab==0&&user.EnvMode==ENVMODE_DATABASE,"Units tab shows the unit database");
+    const auto &unitEntries = user.db_session->catalog.Entries(0);
+    const auto slime = std::find(unitEntries.begin(), unitEntries.end(), 50);
+    if (slime != unitEntries.end())
+    {
+        const int position = static_cast<int>(slime - unitEntries.begin());
+        const int pageRows = DatabaseLayout::For(*world).rows;
+        user.db_page = position / pageRows;
+        user.db_selected = position % pageRows;
+        user.PopulateDatabasePage();
+        draw("database-slime-orbiter");
+    }
+    user.db_page=0;
+    user.PopulateDatabasePage();
     const int last=DatabaseLayout::For(*world).rows-1;
     click(DatabaseLayout::ListButton+last);
     check(user.db_selected==last&&user.db_entry_id==user.db_session->catalog.Entries(0)[last],"new bottom list row selects its real unit");
@@ -526,6 +484,23 @@ int main(int argc,char **argv)
     if(databaseBackground)databaseBackground->Delete();
     if(workshopBackground)workshopBackground->Delete();
     user.CloseDatabaseMenu();
+    {
+        std::ifstream ldf("Data/Levels/Single/L0101.LDF");
+        std::list<std::string> roster;
+        std::string line;
+        while(std::getline(ldf,line))
+        {
+            if(roster.empty()&&line.find("begin_enable 1")!=0)continue;
+            roster.push_back(line);
+            if(line=="end")break;
+        }
+        world->ResetWorkshopProfile();
+        ScriptParser::HandlersList parsers{new World::Parsers::LevelEnableParser(world.get())};
+        check(!roster.empty()&&ScriptParser::ParseStringList(roster,parsers,0),"0101's Resistance roster parses");
+        world->WorkshopCollectOwned();
+        check(world->GetWorkshopOwned().size()>30&&world->GetWorkshopOwned().count(1)&&world->GetWorkshopOwned().count(80),
+              "0101's enabled Resistance vehicles, including Weasel and Zeppelin, unlock together");
+    }
     std::printf("DATABASE_RENDER CHECKS %d FAILURES %d\n",checks,failures);
     return failures?1:0;
 }

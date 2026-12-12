@@ -229,7 +229,7 @@ void NC_STACK_ypaworld::ypaworld_func64__sub7__sub6(TInputState *inpt)
             {
                 _hasSGMSave = UserData::IsHasSGM(_GameShell->UserName, 0);
 
-                if ( UserData::IsHasRestartForLevel(_GameShell->UserName, _levelInfo.LevelID) )
+                if ( uaFileExist(MissionRestartSavePath()) )
                     _hasRSTSave = true;
                 else
                     _hasRSTSave = false;

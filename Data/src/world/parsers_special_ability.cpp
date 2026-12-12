@@ -120,6 +120,8 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
         a.radius = NonNegativeFloat(parser, p2);
     else if ( !StriCmp(p1, "ai_cast") )
         a.ai_cast = StrGetBool(p2);
+    else if ( !StriCmp(p1, "spore_vortex") )
+        a.spore_vortex = StrGetBool(p2);
     else if ( !StriCmp(p1, "spawn_vehicle") )
     {
         // Repeating an id raises its odds; invalid entries are skipped.

@@ -413,6 +413,36 @@ void NC_STACK_ypaworld::ResolveDecalProfileLinks()
     }
 }
 
+void NC_STACK_ypaworld::SwapMissionPrototypes(MissionPrototypes &protos)
+{
+    _vhclProtos.swap(protos.Vehicles);
+    _weaponProtos.swap(protos.Weapons);
+    _buildProtos.swap(protos.Buildings);
+    _bruchProtos.swap(protos.Effects);
+    _buffProfiles.swap(protos.Buffs);
+    _debuffProfiles.swap(protos.Debuffs);
+    _decalProfiles.swap(protos.Decals);
+    _superItemDefs.swap(protos.SuperItems);
+    _specialAbilityDefs.swap(protos.SpecialAbilities);
+    _fieldProfiles.swap(protos.AtmosphericEffects);
+}
+
+bool NC_STACK_ypaworld::LoadAlternateMissionPrototypes()
+{
+    // Prototypes own wireframes, sounds and Host Station definitions.
+    // Parse a fresh set so those resources belong to only one mission.
+    auto definitions = std::make_unique<NC_STACK_ypaworld>();
+    definitions->_initScriptFilePath = _initScriptFilePath;
+    if ( !definitions->ProtosInit() )
+        return false;
+
+    auto prototypes = std::make_unique<MissionPrototypes>();
+    definitions->SwapMissionPrototypes(*prototypes);
+    SwapMissionPrototypes(*prototypes);
+    _campaignProtos = std::move(prototypes);
+    return true;
+}
+
 bool NC_STACK_ypaworld::ProtosInit()
 {
     _speechEventVariants.clear();

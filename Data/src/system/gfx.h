@@ -129,6 +129,8 @@ enum RFLAGS
     RFLAGS_NO_SHADOW_CAST = (1 << 14),
     // Hidden from the camera (e.g. first-person viewer body) yet still casts a sun shadow.
     RFLAGS_SHADOW_ONLY = (1 << 15),
+    RFLAGS_SMOOTH_COLOR = (1 << 16), // interpolated vertex colors, including additive meshes
+    RFLAGS_TWO_SIDED =      (1 << 17),
 };
 
 // OpenNeoUA extended projection limits.

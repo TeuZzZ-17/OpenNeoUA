@@ -9,8 +9,10 @@
 #include <memory>
 #include <map>
 #include "game/workshop_rules.h"
+#include "world/workshop_rating.h"
 
 class NC_STACK_ypaworld;
+class NC_STACK_skeleton;
 
 namespace World
 {
@@ -28,19 +30,20 @@ enum class Metric
 {
     Attack,
     Defense,
-    Health,
-    Speed,
-    AttackSpeed,
+    Agility,
     Radar,
-    PowerProduction // buildings that generate power (the building proto's Power)
+    Power,
+    Control
 };
 
 struct Rating
 {
     Metric kind;
-    double value;
+    int value;
     int blocks;
     int upgraded = 0; // Workshop blocks gained on top of the base blocks
+    double precise = -1; // current rating before display rounding
+    double basePrecise = -1;
 };
 
 // Workshop levels applied to a copy of the definitions (parent and mounted children).
@@ -64,12 +67,23 @@ struct Card
     int guardians = 0;
     int score = 0;
     int scoreUpgraded = 0; // Workshop score blocks gained on top of score
-    // Duel kill rate, duel survival time, mobility and active support.
-    std::array<double,4> quality{};
+    bool scoreReady = false;
+    bool hasOffense = false;
+    int scoreValue = 0;
+    double scoreExact = 0, scoreValueExact = 0;
+    bool attackUpgradeable = false, radarUpgradeable = false, powerUpgradeable = false;
+    // One purchase per runtime stat. True only when a further level improves an applicable rating.
+    std::array<bool, static_cast<size_t>(Workshop::Stat::Count)> canImprove{};
+    std::array<bool, StaticRating::AxisCount> canImproveAxis{};
     std::vector<std::pair<std::string, int>> versus;
     std::vector<Rating> ratings;
     std::vector<int> weapons;
+    std::vector<NC_STACK_skeleton *> weaponWires;
 };
+
+// Shared label and case-insensitive ordering, with ID tie-break.
+std::string EntryName(const NC_STACK_ypaworld &world, int category, int id);
+bool EntryNameLess(const NC_STACK_ypaworld &world, int category, int a, int b);
 
 class Catalog
 {
@@ -77,14 +91,11 @@ public:
     void Build(NC_STACK_ypaworld &world);
     const std::vector<int> &Entries(int category) const;
     Card Describe(const NC_STACK_ypaworld &world, int category, int id, const Overlay *overlay = nullptr) const;
-    int BaseScore(int category, int id) const;
+    double BaseScore(int category, int id) const;
 
 private:
-    // blocks: Attack, Energy, Speed, Attack Speed, Radar ranked within the page; -1 = not ranked.
-    struct Result { std::array<double,4> quality{}; int score = 1; std::array<int,5> blocks{{-1,-1,-1,-1,-1}}; };
-    struct Model; // duel population kept for upgraded cards
+    struct Model;
     std::vector<int> entries_[3];
-    std::map<int, Result> results_[3];
     std::shared_ptr<Model> model_;
 };
 }

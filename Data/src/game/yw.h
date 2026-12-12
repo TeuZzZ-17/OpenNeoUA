@@ -507,6 +507,7 @@ enum SOUND_ID
     SOUND_ID_MAP_MARKER = 23,
     SOUND_ID_WORKSHOP_UPGRADE = 24,
     SOUND_ID_WORKSHOP_EQUIP = 25,
+    SOUND_ID_WORKSHOP_PURCHASE = 26,
 
     SOUND_ID_MAX
 };
@@ -2403,7 +2404,11 @@ public:
                                       const World::TChainFXConfig &config = {});
     NC_STACK_ypabact *SpawnVehiclePrototype(ypaworld_arg146 *request, World::TVhclProto &prototype, bool bruch);
     int GetVehicleProductionLimitRemaining(int owner, int vehicleId);
-    void ApplyWorkshopUpgrades(NC_STACK_ypabact *unit, int owner = -1); // owner < 0 = the unit's own
+    void ApplyWorkshopUpgrades(NC_STACK_ypabact *unit, int owner = -1,
+                               const Workshop::VehicleLevels *inherited = nullptr);
+    void ApplyWorkshopMountedUpgrades(NC_STACK_ypabact *gun, const NC_STACK_ypabact &parent);
+    void ApplyWorkshopBuildingGunUpgrades(NC_STACK_ypabact *gun, int buildingId);
+    bool _workshopBenchmark = false;
     bool IsWorkshopPlayerOwner(int owner) const;
     bool IsBuildingPlacementLimitReached(int owner, int buildingId) const;
     void CountBuildingPlacement(int owner, int buildingId);
@@ -2581,7 +2586,8 @@ public:
     bool IsUfoSpyUiEnabled() const { return _ufoSpyUiEnabled; }
 
 protected:
-    int LevelCommonLoader(TLevelDescription *mapp, int levelID, int a5);
+    int LevelCommonLoader(TLevelDescription *mapp, int levelID, int a5, bool playAsOtherFaction = false);
+    bool BriefingUsesAlternateFaction(int levelID) const;
     void FFeedback_Init();
     void FFeedback_StopAll();
     void FFeedback_VehicleChanged();
@@ -2925,6 +2931,7 @@ public:
     bool CastSpecialAbility(int owner, int32_t id, const vec3d &target);
     void UpdateSpecialAbilities();
     void ClearSpecialAbilityRuntime();
+    void RenderSpecialAbilityVortices(baseRender_msg *arg);
     // HUD hooks.
     void UpdateSpecialAbilityTargeting(int &mousePointer, int &tooltip, int &doAction);
     void RenderSpecialAbilityMapPreview();
@@ -3146,6 +3153,7 @@ public:
     void PlayConfiguredMapMarkerSound();
     void PlayConfiguredWorkshopUpgradeSound();
     void PlayConfiguredWorkshopEquipSound();
+    void PlayConfiguredWorkshopPurchaseSound();
     void StartAmbientLevelSound(const TLevelDescription &mapp);
     void UpdateAmbientLevelSound();
     void StopAmbientLevelSound();
@@ -3173,6 +3181,8 @@ public:
     int8_t GetPlayerOwner() const { return _playerOwner; }
 
     bool IsPlasmaCurrencyEnabled() const;
+    bool IsPlayingAsOtherFaction() const { return bool(_campaignProtos); }
+    std::string MissionRestartSavePath() const;
     uint64_t GetPlasmaCurrency() const { return _plasmaCurrency; }
     uint64_t GetPlasmaCurrencyBank() const { return _plasmaCurrencyBank; }
     const std::set<int> &GetWorkshopOwned() const { return _workshopOwned; }
@@ -3186,6 +3196,7 @@ public:
     void WorkshopCollectOwned();
     std::vector<int> WorkshopOwnedVehicles() const;
     enum { WorkshopResistanceOwner = 1, WorkshopResistanceHost = 34 }; // Resistance_Host_Station in Vehicles.cfg
+    bool WorkshopOwnsHostGun(int id) const;
     bool WorkshopPurchase(int id, uint64_t cost, bool host);
     bool WorkshopEquip(int id);
     bool WorkshopDebugPlasma(uint64_t amount);
@@ -3367,6 +3378,24 @@ public:
     std::map<int, World::TVhclProto> _bruchProtos;
     std::vector<World::TWeapProto> _weaponProtos;
     std::vector<World::TBuildingProto> _buildProtos;
+
+    struct MissionPrototypes
+    {
+        std::vector<World::TVhclProto> Vehicles;
+        std::vector<World::TWeapProto> Weapons;
+        std::vector<World::TBuildingProto> Buildings;
+        std::map<int, World::TVhclProto> Effects;
+        std::map<int32_t, World::TVehicleBuffConfig> Buffs;
+        std::map<int32_t, World::TWeaponDebuffConfig> Debuffs;
+        std::map<int32_t, World::TGroundDecalProfile> Decals;
+        std::map<int32_t, World::TSuperItemProfile> SuperItems;
+        std::map<int32_t, World::TSpecialAbilityProfile> SpecialAbilities;
+        std::map<int32_t, World::TAtmosphericFXProfile> AtmosphericEffects;
+    };
+    void SwapMissionPrototypes(MissionPrototypes &protos);
+    bool LoadAlternateMissionPrototypes();
+    std::unique_ptr<MissionPrototypes> _campaignProtos;
+    bool _alternateFactionDebrief = false;
     std::vector<World::TRoboProto> _roboProtos;
     std::map<int32_t, World::TVehicleBuffConfig> _buffProfiles;
     std::map<int32_t, World::TWeaponDebuffConfig> _debuffProfiles;
@@ -3377,6 +3406,7 @@ public:
     struct TSpecialAbilityCast
     {
         enum Phase { PHASE_COUNTDOWN = 0, PHASE_OPEN, PHASE_CLOSING };
+        enum { CLOSING_TAIL = 6000 };
         int32_t abilityId = 0;
         uint8_t owner = 0;
         uint32_t serial = 0;
@@ -3384,10 +3414,14 @@ public:
         int phase = PHASE_COUNTDOWN;
         int32_t timer = 0;       // countdown left, then time open, then closing tail
         int32_t nextWave = 0;
+        int32_t lastSpawnWave = -1; // open phase time of the last successful release
+        int32_t vortexCloseFrom = -1; // open phase time at collapse, or -1 if unopened
         int spawned = 0;
         int lastSec = -1;
         int lastTenSec = -1;
         std::vector<int32_t> unitGids;
+        GFX::TMesh vortexCore;
+        GFX::TMesh vortexLight;
         std::unique_ptr<TSndCarrier> carrier; // slots: cast, open, loop, close
     };
     std::list<TSpecialAbilityCast> _specialAbilityCasts;
@@ -3718,6 +3752,7 @@ public:
     std::string _gemUnlockSoundAttemptedPath;
     std::string _workshopUpgradeSoundAttemptedPath;
     std::string _workshopEquipSoundAttemptedPath;
+    std::string _workshopPurchaseSoundAttemptedPath;
     std::string _mapMarkerSoundAttemptedPath;
 
     TMapRegionsNet _globalMapRegions; // level selector

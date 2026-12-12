@@ -357,7 +357,11 @@ void NC_STACK_ypaworld::ApplyBuildingHealthChange(cellArea *cell, int bldX, int 
             if ( _isNetGame )
                 sub_47C29C(this, cell, cell->PurposeIndex);
             else
+            {
                 yw_ActivateWunderstein(cell, cell->PurposeIndex);
+                if ( IsPlasmaCurrencyEnabled() && _userRobo->_owner == WorkshopResistanceOwner )
+                    WorkshopCollectOwned();
+            }
 
             HistoryEventAdd(World::History::Upgrade(cell->CellId.x, cell->CellId.y,
                                                     cell->owner, _techUpgrades[_upgradeId].Type,
@@ -597,6 +601,8 @@ Common::PlaneVector<cellArea> &NC_STACK_ypaworld::Sectors()
 int32_t NC_STACK_ypaworld::GetLegoBld(const cellArea *cell, int bldX, int bldY)
 {
     TSubSectorDesc *ssec = _secTypeArray[ cell->type_id ].SubSectors.At(bldX, bldY);
+    if (_workshopBenchmark && !ssec)
+        return 0;
     int32_t hlth = cell->buildings_health.Get(bldX, bldY);
     return ssec->HPModels[ _buildHealthModelId[ hlth ] ];
 }

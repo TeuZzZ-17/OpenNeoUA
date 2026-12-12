@@ -39,13 +39,16 @@ namespace Parsers
 class UserParser : public ScriptParser::DataHandler
 {
 public:
-    UserParser(NC_STACK_ypaworld *o) : _o(*o) {} ;
+    UserParser(NC_STACK_ypaworld *o, bool *hasWorkshopVersion = nullptr)
+        : _o(*o), _hasWorkshopVersion(hasWorkshopVersion) {}
     virtual int Handle(ScriptParser::Parser &parser, const std::string &p1, const std::string &p2) override;
     virtual bool IsScope(ScriptParser::Parser &parser, const std::string &word, const std::string &opt) override;
 protected:
     bool ReadUserNameFile(const std::string &filename);
 
     NC_STACK_ypaworld &_o;
+    bool *_hasWorkshopVersion;
+    std::map<std::pair<bool, int>, uint64_t> _legacyWorkshopRefunds;
 };
 
 class InputParser : public ScriptParser::DataHandler

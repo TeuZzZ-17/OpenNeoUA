@@ -12,8 +12,9 @@ struct WorkshopRow
     int category = 0;
     int id = -1;
     int parent = -1;
+    int parentCategory = -1;
     bool header = false;
-    bool purchasable = false;
+    bool forSale = false;
 };
 
 // One Workshop stat line: blocks lit (base), glowing blocks gained (glow) out
@@ -38,6 +39,8 @@ struct DatabaseSession
     bool LoadResources();
     void LoadDetailFont(int size);
     bool LoadDefinitions(const NC_STACK_ypaworld &source);
+    uint64_t definitionHash = 0;
+    bool definitionsComplete = true;
     void LoadWorkshopList(const NC_STACK_ypaworld &profile);
     void StopAudio();
     void SelectAudio(const World::TVhclSound *definition, bool loop);
@@ -69,6 +72,8 @@ struct DatabaseSession
     int angle = 0, rotationTime = 0;
     bool loaded = false;
 };
+
+int RunWorkshopBenchmark(NC_STACK_ypaworld &world, int argument);
 
 // One layout is used for controls, model fitting and the information panel.
 struct DatabaseLayout

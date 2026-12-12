@@ -19,7 +19,6 @@
 namespace
 {
 constexpr int ENERGY_UNIT = 100;        // Genesis list shows Host Station energy / 100
-constexpr int32_t CLOSING_TAIL = 6000;  // keeps the carrier alive for the close sound
 constexpr int AI_THINK_MIN = 4000;
 constexpr int AI_THINK_MAX = 7000;
 constexpr int AI_FIRST_CAST_DELAY = 60000;
@@ -163,6 +162,16 @@ bool NC_STACK_ypaworld::CastSpecialAbility(int owner, int32_t id, const vec3d &t
     const Common::Point cellId = World::PositionToSectorID(target);
     vec3d ground = target;
     ground.y = SectorAt(cellId).height;
+    if ( ability.spore_vortex )
+    {
+        // Keep the mouth above the actual surface on slopes and over tall buildings.
+        ypaworld_arg136 ray{};
+        ray.stPos = ground - vec3d::OY(4096);
+        ray.vect = vec3d::OY(8192);
+        ypaworld_func136(&ray);
+        if ( ray.isect )
+            ground.y = ray.isectPos.y;
+    }
 
     _specialAbilityCasts.emplace_back();
     TSpecialAbilityCast &cast = _specialAbilityCasts.back();
@@ -265,14 +274,27 @@ void SpawnWave(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
         count = std::min(count, ability.spawn_total - cast.spawned);
     if ( ability.spawn_max_active > 0 )
         count = std::min(count, ability.spawn_max_active - CountLive(yw, cast.unitGids));
+    if ( count <= 0 )
+        return;
 
     NC_STACK_ypabact *leader = nullptr;
     const int commandId = dword_5B1128;
+    const bool vortex = ability.spore_vortex && ability.spawn_instant;
+    const float waveAngle = vortex ? ((float)rand() / (float)RAND_MAX) * 2.0f * C_PI : 0.0f;
 
     for (int i = 0; i < count; i++)
     {
         vec3d pos = cast.pos + ability.spawn_offset;
-        if ( ability.spawn_random_pos > 0.0f )
+        const float angle = waveAngle + (2.0f * C_PI * i) / count;
+        if ( vortex )
+        {
+            // Stagger the slots so an entire wave can leave the throat at once.
+            const float ring = ability.spawn_random_pos * (i % 2 == 0 ? 1.0f : 0.62f);
+            pos.x += cosf(angle) * ring;
+            pos.z += sinf(angle) * ring;
+            pos.y += i % 2 == 0 ? -18.0f : 18.0f;
+        }
+        else if ( ability.spawn_random_pos > 0.0f )
         {
             const float angle = ((float)rand() / (float)RAND_MAX) * (2.0f * C_PI);
             const float dist = sqrtf((float)rand() / (float)RAND_MAX) * ability.spawn_random_pos;
@@ -299,6 +321,15 @@ void SpawnWave(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
         unit->setBACT_bactCollisions(robo->getBACT_bactCollisions());
         unit->setBACT_aggression(unit->_bact_type == BACT_TYPES_UFO ? 25 : 60);
         unit->_commandID = commandId;
+
+        if ( vortex && unit->_bact_type == BACT_TYPES_FLYER )
+        {
+            const float heading = angle + 0.32f;
+            const float pitch = -0.42f;
+            unit->_rotation = (mat3x3::RotateY(C_PI * 0.5f - heading) * mat3x3::RotateX(pitch)).Transpose();
+            unit->_fly_dir = unit->_rotation.AxisZ();
+            unit->_fly_dir_length = 32.0f;
+        }
 
         setTarget_msg order;
         order.tgt_type = BACT_TGT_TYPE_CELL;
@@ -338,7 +369,9 @@ void OpenCast(NC_STACK_ypaworld *yw, World::TSpecialAbilityProfile &ability,
 {
     cast.phase = NC_STACK_ypaworld::TSpecialAbilityCast::PHASE_OPEN;
     cast.timer = 0;
-    cast.nextWave = 0;
+    cast.nextWave = ability.spore_vortex ? World::SPORE_VORTEX_OPENING : 0;
+    if ( ability.spore_vortex )
+        yw->AddFlashLight(cast.pos + ability.spawn_offset, 880, 0.08f, 1.2f, 0.40f, 1450);
     TriggerFX(yw, ability, World::TChainFXConfig::TRIGGER_ABILITY_OPEN, cast.pos);
     PlayPhaseSound(*cast.carrier, SLOT_OPEN, ability.open_snd, false);
     PlayPhaseSound(*cast.carrier, SLOT_LOOP, ability.loop_snd, true);
@@ -349,8 +382,10 @@ void OpenCast(NC_STACK_ypaworld *yw, World::TSpecialAbilityProfile &ability,
 void CloseCast(NC_STACK_ypaworld *yw, World::TSpecialAbilityProfile &ability,
                NC_STACK_ypaworld::TSpecialAbilityCast &cast)
 {
+    if ( cast.phase == NC_STACK_ypaworld::TSpecialAbilityCast::PHASE_OPEN )
+        cast.vortexCloseFrom = cast.timer;
     cast.phase = NC_STACK_ypaworld::TSpecialAbilityCast::PHASE_CLOSING;
-    cast.timer = CLOSING_TAIL;
+    cast.timer = NC_STACK_ypaworld::TSpecialAbilityCast::CLOSING_TAIL;
     TriggerFX(yw, ability, World::TChainFXConfig::TRIGGER_ABILITY_CLOSE, cast.pos);
     SFXEngine::SFXe.sub_424000(cast.carrier.get(), SLOT_LOOP);
     PlayPhaseSound(*cast.carrier, SLOT_CLOSE, ability.close_snd, false);
@@ -530,8 +565,15 @@ void NC_STACK_ypaworld::UpdateSpecialAbilities()
             {
                 cast.nextWave += ability.spawn_interval > 0 ? ability.spawn_interval : ability.duration + 1;
                 TriggerFX(this, ability, World::TChainFXConfig::TRIGGER_ABILITY_PULSE, cast.pos);
+                const int spawnedBeforeWave = cast.spawned;
                 if ( ability.spawn_total <= 0 || cast.spawned < ability.spawn_total )
                     SpawnWave(this, robo, ability, cast);
+                if ( cast.spawned > spawnedBeforeWave )
+                {
+                    cast.lastSpawnWave = cast.timer;
+                    if ( ability.spore_vortex )
+                        AddFlashLight(cast.pos + ability.spawn_offset, 680, 0.12f, 0.95f, 0.45f, 460);
+                }
             }
             break;
 

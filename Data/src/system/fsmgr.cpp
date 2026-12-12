@@ -714,6 +714,22 @@ bool iDir::deleteFile(const std::string &path)
     return true;
 }
 
+bool iDir::replaceFile(iNode *source, iNode *destination)
+{
+    if (!source || !destination || source == destination ||
+        source->type != NTYPE_FILE || destination->type != NTYPE_FILE)
+        return false;
+#if defined(WIN32) && !defined(__WINE__)
+    if (!MoveFileExA(source->path.c_str(), destination->path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        return false;
+#else
+    if (std::rename(source->path.c_str(), destination->path.c_str()) != 0)
+        return false;
+#endif
+    delete source;
+    return true;
+}
+
 bool iDir::Detach(iNode *node)
 {
     for(std::list<iNode *>::iterator nod = nodes.begin(); nod != nodes.end(); nod++)
@@ -872,6 +888,15 @@ int FileHandle::seek(long int offset, int origin)
 void FileHandle::close()
 {
     hndl.reset();
+}
+
+bool FileHandle::FlushAndClose()
+{
+    FILE *file = hndl.release();
+    if (!file)
+        return false;
+    const bool flushed = std::fflush(file) == 0 && !std::ferror(file);
+    return std::fclose(file) == 0 && flushed;
 }
 
 char *FileHandle::gets(char *str, int num)

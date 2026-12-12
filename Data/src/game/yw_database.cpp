@@ -1,6 +1,7 @@
 #include "game/yw_shell_menus.h"
 #include "game/database_session.h"
 #include "game/yw_game_ui_internal.h"
+#include "common/env.h"
 #include "locale/locale.h"
 #include "system/gpu.h"
 #include "system/system.h"
@@ -87,18 +88,17 @@ std::vector<std::string> wrapCaption(DatabaseSession &session,const std::string 
     }
     return result;
 }
-std::string metricLabel(World::Database::Metric m)
+std::string metricLabel(World::Database::Metric m, bool building=false)
 {
     using M=World::Database::Metric;
     switch(m)
     {
-        case M::Attack:return "Combat Power";
-        case M::Defense:return "Defense";
-        case M::Health:return "Energy";
-        case M::Speed:return "Speed";
-        case M::AttackSpeed:return "Combat Speed";
+        case M::Attack:return "Offense";
+        case M::Defense:return building?"Gun Defense":"Defense";
+        case M::Agility:return "Agility";
         case M::Radar:return "Radar";
-        case M::PowerProduction:return "Power Production";
+        case M::Power:return "Power";
+        case M::Control:return "Control";
         default:return "";
     }
 }
@@ -118,26 +118,15 @@ void visible(NC_STACK_button *panel,int id,bool show,bool clickable=true)
     }
     else panel->field_d8[i].flags&=~NC_STACK_button::FLAG_NOPRESS;
 }
-bool VehicleHasOwnWeapon(const World::TVhclProto &v,size_t weaponCount)
-{
-    auto valid=[weaponCount](int wid){return wid>=0&&static_cast<size_t>(wid)<weaponCount;};
-    if(valid(v.weapon))return true;
-    for(int wid:v.extra_weapons)if(wid>0&&valid(wid))return true;
-    if(v.mgun_set?valid(v.mgun):(v.mgun_shot_time>0))return true;
-    if(v.radial_shot_enable&&valid(v.radial_shot_weapon))return true;
-    if(v.orbiter_weapon>0&&valid(v.orbiter_weapon))return true;
-    return false;
-}
 // Label of a Workshop list row (mounted guns align identically to all other elements).
 std::string workshopLabel(const NC_STACK_ypaworld &source,const WorkshopRow &r)
 {
     if(r.header)return r.id==0?"Host Stations:":r.id==1?"Units:":"Buildings:";
-    std::string label=r.category==0?source.GetVhclProtos()[r.id].name:source.GetBuildProtos()[r.id].Name;
-    if(r.purchasable)label+=" (Buy)";
-    return label;
+    const auto name=World::Database::EntryName(source,r.category,r.id);
+    return r.forSale?name+" (Purchasable)":name;
 }
 // Pulsing glow over a button bar already drawn: trimmed to the bar's real right edge, light rim around it.
-// strong = the brighter Equip variant; otherwise the softer one (Purchase, selected list row).
+// strong = the brighter Equip variant; otherwise the softer selected list row.
 void glowBar(SDL_Surface *s,int px,int py,int maxW,int ph,bool strong,int pulse)
 {
     int barR=std::min(px+maxW-1,s->w-1);
@@ -230,7 +219,7 @@ StatColumns statColumns(DatabaseSession &session,const DatabaseLayout &l)
     const int gap=4;StatColumns c;
     // Label and value columns are as wide as their widest possible text, so nothing floats in empty space.
     int labelText=0;
-    for(const char *name:{"Deployable Units","Power Production","Combat Speed","Max Placements","Upgrades Left"})
+    for(const char *name:{"Deployable Units","Offense","Defense","Deployable Buildings","Upgrade Points"})
         labelText=std::max(labelText,smallWidth(session,name));
     c.label=l.right+4;c.labelW=labelText+2*gap;c.valueW=smallWidth(session,"10/10")+gap;c.costW=l.width*16/100;
     c.plusW=std::max(l.line+4,l.width*6/100);
@@ -246,84 +235,85 @@ StatColumns statColumns(DatabaseSession &session,const DatabaseLayout &l)
 // offered only on owned elements in the Workshop, for stats with an in-game effect.
 void workshopStats(DatabaseSession &s,const NC_STACK_ypaworld &w,int mode,int category,int id,bool owned)
 {
-    using Workshop::Stat;using M=World::Database::Metric;
+    using Workshop::Stat;
+    using M = World::Database::Metric;
     s.statRows.clear();
-    if(mode==UserData::DB_DATABASE||id<0||!s.card.valid)return;
-    const bool vehicle=category==World::Database::Vehicle;
-    const auto *v=vehicle?&s.definitions->GetVhclProtos()[id]:nullptr;
-    const auto *b=vehicle?nullptr:&s.definitions->GetBuildProtos()[id];
-    const bool gun=vehicle&&v->model_id==BACT_TYPES_GUN;
-    const bool armed=vehicle&&VehicleHasOwnWeapon(*v,s.definitions->GetWeaponsProtos().size());
-    const auto vehicleLevels=w.GetVehicleLevels(id);const auto buildingLevels=w.GetBuildingLevels(id);
-    auto level=[&](Stat st){return vehicle?vehicleLevels.Get(st):buildingLevels.Get(st);};
-    // A vehicle takes at most Workshop::MaxUpgrades upgrades in total: no +, no cost once they are used up.
-    const int left=vehicle?vehicleLevels.Left():Workshop::MaxUpgrades;
-    const int64_t n=Workshop::UnitCost(vehicle?v->upgrade_cost:b->upgrade_cost,
-        vehicle?v->upgrade_cost_defined:b->upgrade_cost_defined,s.catalog.BaseScore(category,id));
-    auto add=[&](Stat st,const std::string &label,int base,int glow,int total,const std::string &value,bool sold){
-        WorkshopStatRow r;r.stat=st;r.label=label;r.base=base;r.glow=glow;r.total=total;r.value=value;
-        r.upgradable=mode==UserData::DB_WORKSHOP&&owned&&sold;
-        const bool fullBar=total>0&&base+glow>=total;
-        r.maxed=r.upgradable&&(level(st)>=Workshop::MaxLevel(st)||fullBar);
-        if(r.upgradable&&!r.maxed&&left>0)r.cost=Workshop::LevelCost(n,level(st)+1);
-        s.statRows.push_back(r);
+    if (mode == UserData::DB_DATABASE || id < 0 || !s.card.valid)
+        return;
+
+    const bool vehicle = category == World::Database::Vehicle;
+    const auto *v = vehicle ? &s.definitions->GetVhclProtos()[id] : nullptr;
+    const auto *b = vehicle ? nullptr : &s.definitions->GetBuildProtos()[id];
+    const auto vehicleLevels = w.GetVehicleLevels(id);
+    const auto buildingLevels = w.GetBuildingLevels(id);
+    const int left = vehicle ? vehicleLevels.Left() : buildingLevels.Left();
+    auto level = [&](Stat stat) { return vehicle ? vehicleLevels.Get(stat) : buildingLevels.Get(stat); };
+    const double baseCost = vehicle ? v->GetProductionCost() / 50.0 : b->GetProductionCost() / 100.0;
+    const double multiplier = Workshop::ParseCostMultiplier(
+        System::IniConf::GameWorkshopUpgradeCostMultiplier.Get<std::string>());
+    const int64_t price = Workshop::UpgradeCost(vehicle ? v->upgrade_cost : b->upgrade_cost,
+        vehicle ? v->upgrade_cost_defined : b->upgrade_cost_defined, baseCost, s.catalog.BaseScore(category,id), multiplier);
+    auto add = [&](Stat stat, const std::string &name, int base, int glow, int total,
+                   std::string value, bool eligible, bool full) {
+        WorkshopStatRow row;
+        row.stat = stat;
+        row.label = name;
+        row.base = std::max(0, base);
+        row.glow = glow;
+        row.total = total;
+        row.value = std::move(value);
+        row.nullBar = base <= 0 && glow == 0;
+        row.upgradable = owned && eligible && s.card.scoreReady;
+        row.maxed = row.upgradable && (full || level(stat) == Workshop::MaxLevel(stat));
+        if (row.upgradable && !row.maxed && left > 0)
+            row.cost = price;
+        s.statRows.push_back(std::move(row));
     };
-    for(const auto &rating:s.card.ratings)
+    namespace SR = World::Database::StaticRating;
+    const bool offenseButton = s.card.canImproveAxis[SR::Offense] ||
+        (!s.card.canImproveAxis[SR::Control] && s.card.hasOffense);
+    const bool powerButton = s.card.canImproveAxis[SR::Power] ||
+        (!s.card.canImproveAxis[SR::Radar] && s.card.powerUpgradeable);
+    for (const auto &rating : s.card.ratings)
     {
-        Stat st;
-        switch(rating.kind)
+        Stat stat = Stat::Count;
+        bool applicable = false;
+        switch (rating.kind)
         {
-            case M::Attack:st=Stat::Attack;break;
-            case M::Defense:st=Stat::Defense;break;
-            case M::Health:st=Stat::Energy;break;
-            case M::Speed:st=Stat::Speed;break;
-            case M::AttackSpeed:st=Stat::AttackSpeed;break;
-            case M::Radar:st=Stat::Radar;break;
-            default:continue;
+        case M::Attack: stat = Stat::Attack; applicable = s.card.attackUpgradeable && offenseButton; break;
+        case M::Control: stat = Stat::Attack; applicable = s.card.attackUpgradeable && !offenseButton && rating.value>0; break;
+        case M::Defense: stat = Stat::Defense; applicable = rating.value>=0; break;
+        case M::Agility: stat = Stat::Speed; applicable = rating.value>=0; break;
+        case M::Radar: stat = Stat::Radar; applicable = s.card.radarUpgradeable && !powerButton; break;
+        case M::Power: stat = Stat::Radar; applicable = powerButton; break;
         }
-        const bool sold=vehicle&&!(gun&&st==Stat::Speed)&&!((st==Stat::Attack||st==Stat::AttackSpeed)&&!armed);
-        add(st,metricLabel(rating.kind),std::max(0,rating.blocks),rating.upgraded,10,
-            rating.blocks<0?fmt::sprintf("%.0f",rating.value):"",sold);
-        s.statRows.back().nullBar=rating.value<=0.0&&rating.blocks<=0&&rating.upgraded<=0;
+        const bool improves = s.card.canImprove[static_cast<size_t>(stat)];
+        const bool full = rating.value >= 10 || !improves;
+        add(stat, metricLabel(rating.kind,!vehicle), rating.blocks, rating.upgraded, 10,
+            rating.value < 0 ? "-" : fmt::sprintf("%d/10", rating.value), applicable, full);
     }
-    if(!vehicle)
+
+    if (vehicle)
     {
-        // Buildings only show Power Production as an informational bar; only Max Placements (and mounted guns) can be upgraded.
-        for(const auto &rating:s.card.ratings)if(rating.kind==M::PowerProduction)
-        {
-            WorkshopStatRow r;
-            r.stat=Stat::Count;r.label=metricLabel(rating.kind);
-            r.base=std::max(0,rating.blocks);r.total=10;
-            r.value=rating.value>0.0?fmt::sprintf("%.0f",rating.value):"";
-            r.nullBar=rating.value<=0.0&&rating.blocks<=0;
-            size_t at=0;
-            for(size_t i=0;i<s.statRows.size();++i)if(s.statRows[i].stat==Stat::Energy)at=i+1;
-            s.statRows.insert(s.statRows.begin()+at,r);
-            break;
-        }
+        const bool applicable = v->model_id != BACT_TYPES_GUN && v->model_id != BACT_TYPES_ROBO;
+        const int deployBase = v->max_active_at_once;
+        const int limit = Workshop::DeployLimit(deployBase, level(Stat::Deploy));
+        const int steps = Workshop::MaxLevel(Stat::Deploy);
+        add(Stat::Deploy, "Deployable Units", !applicable ? -1 : deployBase > 0 ? 1 : steps + 1,
+            applicable && deployBase > 0 ? level(Stat::Deploy) : 0, steps + 1,
+            !applicable ? "-" : limit <= 0 ? "\xE2\x88\x9E" : std::to_string(limit), applicable && deployBase > 0, limit <= 0);
     }
-    if(vehicle&&!gun&&v->max_active_at_once>0)
+    else
     {
-        // The number is the current limit; level 9 removes it, so the value reads ∞.
-        const int l=level(Stat::Deploy),limit=Workshop::DeployLimit(v->max_active_at_once,l);
-        add(Stat::Deploy,"Deployable Units",1,l,10,
-            limit==0?"\xE2\x88\x9E":std::to_string(limit),true);
+        add(Stat::Placements, "Deployable Buildings", 1, level(Stat::Placements), 4,
+            std::to_string(Workshop::PlacementLimit(1, level(Stat::Placements))), true, false);
     }
-    add(Stat::Count,"Score",s.card.score,s.card.scoreUpgraded,10,"",false);
-    if(vehicle&&owned)
-    {
-        // Starts full and empties with every upgrade bought; drawn in deep blue.
-        add(Stat::Count,"Upgrades Left",left,0,Workshop::MaxUpgrades,
-            std::to_string(left)+"/"+std::to_string(Workshop::MaxUpgrades),false);
-        s.statRows.back().blue=true;
-    }
-    if(!vehicle&&b->max_placements>0)
-    {
-        const int l=level(Stat::Placements);
-        add(Stat::Placements,"Max Placements",1,l,Workshop::MaxLevel(Stat::Placements)+1,
-            std::to_string(Workshop::PlacementLimit(b->max_placements,l)),true);
-    }
-    if(s.statRows.size()>DatabaseLayout::StatRows)s.statRows.resize(DatabaseLayout::StatRows);
+    add(Stat::Count, "Score", s.card.scoreReady ? s.card.score : -1, s.card.scoreUpgraded, 10,
+        s.card.scoreReady ? fmt::sprintf("%d/10", s.card.scoreValue) : "-", false, false);
+    add(Stat::Count, "Upgrade Points", left, 0, Workshop::MaxUpgrades,
+        std::to_string(left) + "/" + std::to_string(Workshop::MaxUpgrades), false, false);
+    s.statRows.back().blue = true;
+
 }
 }
 
@@ -339,11 +329,12 @@ void NC_STACK_ypaworld::ResetWorkshopProfile()
 // Ownership only grows: every vehicle (not Host Station) and building enabled for the Resistance joins the profile.
 void NC_STACK_ypaworld::WorkshopCollectOwned()
 {
+    if (_isNetGame || IsPlayingAsOtherFaction()) return;
     const uint8_t bit=1<<WorkshopResistanceOwner;
     for(size_t id=0;id<_vhclProtos.size();++id)
     {
         const auto &p=_vhclProtos[id];
-        if(p.Index>=0&&(p.disable_enable_bitmask&bit)&&p.model_id!=BACT_TYPES_ROBO)_workshopOwned.insert((int)id);
+        if(p.Index>=0&&(p.disable_enable_bitmask&bit)&&p.model_id!=BACT_TYPES_ROBO&&p.model_id!=BACT_TYPES_GUN)_workshopOwned.insert((int)id);
     }
     for(size_t id=0;id<_buildProtos.size();++id)
         if(_buildProtos[id].Index>=0&&(_buildProtos[id].EnableMask&bit))_workshopBuildings.insert((int)id);
@@ -364,18 +355,32 @@ std::vector<int> NC_STACK_ypaworld::WorkshopOwnedVehicles() const
     return hosts;
 }
 
+bool NC_STACK_ypaworld::WorkshopOwnsHostGun(int id) const
+{
+    if (id <= 0 || id >= (int)_vhclProtos.size() || _vhclProtos[id].model_id != BACT_TYPES_GUN) return false;
+    for (int parent : WorkshopOwnedVehicles())
+    {
+        const auto &v = _vhclProtos[parent];
+        if (v.model_id != BACT_TYPES_ROBO) continue;
+        for (const auto &gun : v.unit_guns) if (gun.robo_gun_type == id) return true;
+        if (v.RoboProto) for (const auto &gun : v.RoboProto->guns) if (gun.robo_gun_type == id) return true;
+    }
+    return false;
+}
+
 bool NC_STACK_ypaworld::WorkshopPurchase(int id,uint64_t cost,bool host)
 {
     if(!IsPlasmaCurrencyEnabled()||!_GameShell||_GameShell->UserName.empty()||
        id<0||id>=(int)_vhclProtos.size()||_vhclProtos[id].Index<0||
        _vhclProtos[id].purchase_cost<0||(uint64_t)_vhclProtos[id].purchase_cost!=cost||
-       _workshopOwned.count(id)||cost>_plasmaCurrencyBank)return false;
+       id==WorkshopResistanceHost||_vhclProtos[id].model_id==BACT_TYPES_GUN||
+       host!=(_vhclProtos[id].model_id==BACT_TYPES_ROBO)||_workshopOwned.count(id)||cost>_plasmaCurrencyBank)return false;
     const auto oldBank=_plasmaCurrencyBank;
     _plasmaCurrencyBank-=cost;_workshopOwned.insert(id);
     if(!SaveSettings(_GameShell,fmt::sprintf("%s/user.txt",_GameShell->UserName),World::SDF_ALL))
     {_workshopOwned.erase(id);_plasmaCurrencyBank=oldBank;return false;}
-    if(!host&&_levelInfo.UserMask)
-        _vhclProtos[id].disable_enable_bitmask|=_levelInfo.UserMask;
+    if(!host)
+        _vhclProtos[id].disable_enable_bitmask|=(1 << WorkshopResistanceOwner);
     return true;
 }
 
@@ -399,35 +404,52 @@ bool NC_STACK_ypaworld::WorkshopEquip(int id)
     _workshopHost=previous;return false;
 }
 
-// One level more for an owned element; the caller prices it (LevelCost of UnitCost). Saved at once,
-// rolled back if the profile cannot be written. Guns are reached only through owned parents.
+// One level for an owned element. The balance and the level share one profile write.
 bool NC_STACK_ypaworld::WorkshopUpgrade(int category,int id,Workshop::Stat stat,int64_t cost)
 {
     using Workshop::Stat;
     if(!IsPlasmaCurrencyEnabled()||!_GameShell||_GameShell->UserName.empty()||cost<0||(uint64_t)cost>_plasmaCurrencyBank)return false;
+    auto saveProfile = [&] {
+        const auto name = fmt::sprintf("%s/user.txt", _GameShell->UserName);
+        const auto path = uaDataFirstResolvedWritePath("save:" + name);
+        auto *destination = FSMgr::iDir::findNode(path);
+        if (!destination)
+            return false;
+        const auto temporary = fmt::sprintf("%s/w%07x.tmp", _GameShell->UserName,
+            static_cast<unsigned>(SDL_GetPerformanceCounter() & 0x0fffffffu));
+        const auto temporaryPath = uaDataFirstResolvedWritePath("save:" + temporary);
+        const bool saved = SaveSettings(_GameShell, temporary, World::SDF_ALL);
+        auto *file = FSMgr::iDir::findNode(temporaryPath);
+        if (!file)
+            return false;
+        if (saved && FSMgr::iDir::replaceFile(file, destination))
+            return true;
+        FSMgr::iDir::deleteFile(temporaryPath);
+        return false;
+    };
     if(category==2)
     {
-        // Buildings only upgrade Max Placements (attached guns are upgraded as their own vehicle rows).
-        if(id<0||id>=(int)_buildProtos.size()||!_workshopBuildings.count(id)||
-           stat!=Stat::Placements||_buildProtos[id].max_placements<=0)return false;
+        if(id<=0||id>=(int)_buildProtos.size()||!_workshopBuildings.count(id)||
+           (stat!=Stat::Attack&&stat!=Stat::Defense&&stat!=Stat::Radar&&stat!=Stat::Placements))
+            return false;
         auto levels=GetBuildingLevels(id);const int level=levels.Get(stat);
-        if(level>=Workshop::MaxLevel(stat))return false;
+        if(level>=Workshop::MaxLevel(stat)||levels.Left()<=0)return false;
         const auto old=_workshopBuildingLevels;const auto oldBank=_plasmaCurrencyBank;
         levels.Set(stat,level+1);_workshopBuildingLevels[id]=levels;_plasmaCurrencyBank-=cost;
-        if(SaveSettings(_GameShell,fmt::sprintf("%s/user.txt",_GameShell->UserName),World::SDF_ALL))return true;
+        if(saveProfile())return true;
         _workshopBuildingLevels=old;_plasmaCurrencyBank=oldBank;return false;
     }
     if(category!=0||id<0||id>=(int)_vhclProtos.size()||_vhclProtos[id].Index<0||
-       stat==Stat::Placements||stat==Stat::Count)return false;
-    if((stat==Stat::Attack||stat==Stat::AttackSpeed)&&!VehicleHasOwnWeapon(_vhclProtos[id],_weaponProtos.size()))return false;
-    const bool owned=_workshopOwned.count(id)||id==WorkshopResistanceHost||_vhclProtos[id].model_id==BACT_TYPES_GUN;
+       (stat!=Stat::Attack&&stat!=Stat::Defense&&stat!=Stat::Speed&&stat!=Stat::Radar&&stat!=Stat::Deploy))return false;
+    const bool owned=_workshopOwned.count(id)||id==WorkshopResistanceHost||WorkshopOwnsHostGun(id);
+    if (_vhclProtos[id].model_id == BACT_TYPES_GUN && (stat == Stat::Speed || stat == Stat::Deploy)) return false;
     if(!owned)return false;
     auto levels=GetVehicleLevels(id);const int level=levels.Get(stat);
     // Max upgrades per vehicle, summed over all its stats.
     if(level>=Workshop::MaxLevel(stat)||levels.Left()<=0)return false;
     const auto old=_workshopVehicleLevels;const auto oldBank=_plasmaCurrencyBank;
     levels.Set(stat,level+1);_workshopVehicleLevels[id]=levels;_plasmaCurrencyBank-=cost;
-    if(SaveSettings(_GameShell,fmt::sprintf("%s/user.txt",_GameShell->UserName),World::SDF_ALL))return true;
+    if(saveProfile())return true;
     _workshopVehicleLevels=old;_plasmaCurrencyBank=oldBank;return false;
 }
 
@@ -435,7 +457,7 @@ void UserData::ShowDatabaseMenu()
 {
     if(!database_button)return;
     ReleaseDatabasePreview();db_session=std::make_shared<DatabaseSession>();
-    db_session->LoadResources();db_session->LoadDefinitions(*p_YW);
+    db_session->LoadResources();db_session->definitionsComplete=db_session->LoadDefinitions(*p_YW);
     db_mode=DB_DATABASE;db_tab=0;db_page=0;db_selected=0;db_text_scroll=0;
     titel_button->HideScreen();EnvMode=ENVMODE_DATABASE;
     PopulateDatabasePage();database_button->ShowScreen();
@@ -504,7 +526,7 @@ void UserData::PopulateDatabasePage()
     std::string pageLine=fmt::sprintf("%s  Page %d/%d  (%d Entries)",title,db_page+1,pages,total);
     if(smallWidth(*db_session,pageLine)>l.listWidth-8)pageLine=fmt::sprintf("%s  %d/%d  (%d Entries)",title,db_page+1,pages,total);
     database_button->SetText(UIWidgets::DB_LABEL_PAGE,pageLine);
-    auto name=[&](int category,int id){return category==0?source.GetVhclProtos()[id].name:source.GetBuildProtos()[id].Name;};
+    auto name=[&](int category,int id){return World::Database::EntryName(source,category,id);};
     for(int row=0;row<DatabaseLayout::MaxRows;++row)
     {
         const int index=db_page*pageRows+row;std::string label=" ";
@@ -520,18 +542,26 @@ void UserData::PopulateDatabasePage()
         visible(database_button,DatabaseLayout::ListButton+row,row<pageRows&&index<total,!isHeader);
     }
     const int selected=db_page*pageRows+db_selected;
-    int category=workshop?0:db_tab,id=-1;bool purchasable=false;
+    int category=workshop?0:db_tab,id=-1;bool mounted=false;
     if(total>0)
     {
         if(!workshop)id=entries[selected];
-        else if(!rows[selected].header){category=rows[selected].category;id=rows[selected].id;purchasable=rows[selected].purchasable;}
+        else if(!rows[selected].header){category=rows[selected].category;id=rows[selected].id;mounted=rows[selected].parent>=0;}
     }
     if(workshop)db_tab=category;
     // The Workshop card shows the profile's levels on the parent and its mounted guns.
     auto describe=[&]{
         World::Database::Overlay overlay;
         overlay.vehicles=p_YW->_workshopVehicleLevels;overlay.buildings=p_YW->_workshopBuildingLevels;
-        db_session->card=db_session->catalog.Describe(source,category,id,workshop?&overlay:nullptr);
+        if (workshop && mounted)
+        {
+            const auto &row=rows[selected];
+            overlay.vehicles[id]=row.parentCategory==World::Database::Building ?
+                p_YW->GetBuildingLevels(row.parent).GunLevels() :
+                source.GetVhclProtos()[row.parent].model_id==BACT_TYPES_ROBO ?
+                Workshop::CombineHostGunLevels(p_YW->GetVehicleLevels(row.parent), p_YW->GetVehicleLevels(id)) : p_YW->GetVehicleLevels(row.parent);
+        }
+        db_session->card=db_session->catalog.Describe(source,category,id,workshop&&!rows[selected].forSale?&overlay:nullptr);
     };
     if(db_entry_tab!=category||db_entry_id!=id)
     {
@@ -549,8 +579,17 @@ void UserData::PopulateDatabasePage()
         else db_session->card=World::Database::Card();
     }
     // Same element after an upgrade: only the card is refreshed, the model keeps turning.
-    else if(id>=0&&workshop)describe();
-    workshopStats(*db_session,*p_YW,db_mode,category,id,!purchasable);
+    else if(id>=0)describe();
+    const bool forSale=workshop&&id>=0&&rows[selected].forSale;
+    const bool ownHostGun=workshop && mounted && rows[selected].parentCategory==World::Database::Vehicle &&
+        source.GetVhclProtos()[rows[selected].parent].model_id==BACT_TYPES_ROBO && p_YW->WorkshopOwnsHostGun(id);
+    workshopStats(*db_session,*p_YW,db_mode,category,id,(!mounted||ownHostGun)&&!forSale);
+    if(mounted && !ownHostGun && !db_session->statRows.empty())
+    {
+        // Non-Host mounted guns still inherit the parent budget.
+        auto &points=db_session->statRows.back();
+        points.label="Upgrade Points"; points.value="Parent"; points.base=0; points.nullBar=true;
+    }
     const auto columns=statColumns(*db_session,l);
     const auto &stats=db_session->statRows;
     for(int i=0;i<DatabaseLayout::StatRows;++i)
@@ -566,22 +605,21 @@ void UserData::PopulateDatabasePage()
         if(stats[i].cost<0||(uint64_t)stats[i].cost>p_YW->GetPlasmaCurrencyBank())
         {NC_STACK_button::button_66arg b{DatabaseLayout::PlusButton+i,1};database_button->Disable(&b);}
     }
-    // The Workshop sells unowned units and Host Stations, and equips owned Host Stations.
-    std::string action;bool enabled=true;
-    if(workshop&&id>=0&&category==0&&rows[selected].parent<0)
+    const bool canEquip=workshop&&id>=0&&category==0&&!mounted&&
+        source.GetVhclProtos()[id].model_id==BACT_TYPES_ROBO&&p_YW->GetWorkshopHost()!=id;
+    visible(database_button,UIWidgets::DB_BTN_PURCHASE,canEquip||forSale);
+    if(forSale)
     {
-        const auto &p=source.GetVhclProtos()[id];
-        if(purchasable)
-        {action="Purchase "+std::to_string(p.purchase_cost);enabled=(uint64_t)p.purchase_cost<=p_YW->GetPlasmaCurrencyBank();}
-        else if(p.model_id==BACT_TYPES_ROBO&&p_YW->GetWorkshopHost()!=id)
-        {action="Equip";enabled=true;}
+        const auto cost=source.GetVhclProtos()[id].purchase_cost;
+        database_button->SetText(UIWidgets::DB_BTN_PURCHASE,"Purchase Cost: "+std::to_string(cost));
+        if(static_cast<uint64_t>(cost)>p_YW->GetPlasmaCurrencyBank())
+        {
+            NC_STACK_button::button_66arg button{UIWidgets::DB_BTN_PURCHASE,1};
+            database_button->Disable(&button);
+        }
     }
-    visible(database_button,UIWidgets::DB_BTN_PURCHASE,!action.empty());
-    if(!action.empty())
-    {
-        database_button->SetText(UIWidgets::DB_BTN_PURCHASE,action);
-        if(!enabled){NC_STACK_button::button_66arg b{UIWidgets::DB_BTN_PURCHASE,1};database_button->Disable(&b);}
-    }
+    else if(canEquip)
+        database_button->SetText(UIWidgets::DB_BTN_PURCHASE,"Equip");
     PopulateDetailPane();
 }
 void UserData::PopulateDetailPane()
@@ -594,11 +632,14 @@ void UserData::PopulateDetailPane()
     add(db_tab==0?"Vehicle":"Building",std::to_string(db_entry_id));
     if(!card.className.empty())add("Class",card.className);
     if(card.productionCost>=0)add("Production Cost",std::to_string(card.productionCost));
-    if(card.purchaseCost>=0&&db_mode==DB_DATABASE)add("Purchase Cost",std::to_string(card.purchaseCost));
     if(card.guns>0)add("Guns",std::to_string(card.guns));
-    if(card.healingPower>0)add("Healing Power",fmt::sprintf("%g",(double)card.healingPower));
-    if(card.guardians>0)add("Guardians",std::to_string(card.guardians));
+    if(card.healingPower>0)add("Power capacity",fmt::sprintf("%g",(double)card.healingPower));
+    if(card.guardians>0)add("Spawn cap",std::to_string(card.guardians));
 
+    if(db_mode!=DB_DATABASE)
+    {
+        add("Upgrade links","Offense / Control; Radar / Power");
+    }
     const auto l=DatabaseLayout::For(*p_YW,db_mode!=DB_DATABASE);
     if(!card.weapons.empty())
     {
@@ -610,6 +651,8 @@ void UserData::PopulateDetailPane()
         }
         add("Weapon",weapons);
     }
+    if(card.purchaseCost>=0&&db_mode==DB_DATABASE)
+        add("Purchase Cost",std::to_string(card.purchaseCost));
     db_session->text=wrapCaption(*db_session,body,l.width-12,1024);
     db_text_scroll=0;
 }
@@ -629,11 +672,6 @@ void UserData::HandleDatabaseInput()
         change=true;
     }
     auto header=[&](int index){return workshop&&index>=0&&index<(int)list.size()&&list[index].header;};
-    // After a purchase the element moves to its owned group: keep it selected.
-    auto reselect=[&](int category,int id){
-        for(size_t i=0;i<list.size();++i)
-            if(!list[i].header&&list[i].parent<0&&list[i].category==category&&list[i].id==id){db_page=i/rows;db_selected=i%rows;break;}
-    };
     if(result)
     {
         if(result.code==UIWidgets::DB_UP_UNITS||result.code==UIWidgets::DB_UP_BUILDINGS)
@@ -656,7 +694,7 @@ void UserData::HandleDatabaseInput()
             {
                 const auto row=db_session->statRows[i];
                 if((uint64_t)row.cost>p_YW->GetPlasmaCurrencyBank())db_session->Say("Insufficient Plasma",GlobalTime);
-                else if(p_YW->WorkshopUpgrade(db_entry_tab,db_entry_id,row.stat,row.cost))
+                else if (p_YW->WorkshopUpgrade(db_entry_tab,db_entry_id,row.stat,row.cost))
                 {
                     db_session->Say(row.label+" upgraded",GlobalTime);
                     db_session->flashStatRow=i;db_session->flashStatTime=GlobalTime;
@@ -668,26 +706,29 @@ void UserData::HandleDatabaseInput()
         }
         else if(workshop&&result.code==UIWidgets::DB_UP_PURCHASE&&db_entry_id>=0&&db_entry_tab==0)
         {
-            const int id=db_entry_id;const auto &p=db_session->definitions->GetVhclProtos()[id];
-            const bool host=p.model_id==BACT_TYPES_ROBO;
             const int index=db_page*rows+db_selected;
-            const bool forSale=index<(int)list.size()&&list[index].purchasable;
-            if(!forSale)
+            if(index>=0&&index<(int)list.size()&&list[index].forSale)
             {
-                if(p_YW->WorkshopEquip(id))
+                const int id=db_entry_id;
+                const auto cost=db_session->definitions->GetVhclProtos()[id].purchase_cost;
+                const bool host=db_session->definitions->GetVhclProtos()[id].model_id==BACT_TYPES_ROBO;
+                if(p_YW->WorkshopPurchase(id,cost,host))
                 {
-                    db_session->Say("Host Station equipped",GlobalTime);
-                    p_YW->PlayConfiguredWorkshopEquipSound();
+                    db_session->Say(host?"Host Station unlocked":"Unit unlocked",GlobalTime);
+                    p_YW->PlayConfiguredWorkshopPurchaseSound();
+                    db_session->LoadWorkshopList(*p_YW);
+                    for(size_t i=0;i<list.size();++i)
+                        if(!list[i].header&&list[i].parent<0&&list[i].category==0&&list[i].id==id)
+                        {db_page=i/rows;db_selected=i%rows;break;}
                 }
-                else db_session->Say("Could not save selection",GlobalTime);
+                else db_session->Say("Could not save purchase",GlobalTime);
             }
-            else if(p.purchase_cost<0||(uint64_t)p.purchase_cost>p_YW->GetPlasmaCurrencyBank())db_session->Say("Insufficient Plasma",GlobalTime);
-            else if(p_YW->WorkshopPurchase(id,p.purchase_cost,host))
+            else if(p_YW->WorkshopEquip(db_entry_id))
             {
-                db_session->Say(host?"Host Station unlocked":"Unit unlocked",GlobalTime);
-                db_session->LoadWorkshopList(*p_YW);reselect(0,id);db_entry_id=-1;
+                db_session->Say("Host Station equipped",GlobalTime);
+                p_YW->PlayConfiguredWorkshopEquipSound();
             }
-            else db_session->Say("Could not save purchase",GlobalTime);
+            else db_session->Say("Could not save selection",GlobalTime);
             change=true;
         }
     }
@@ -711,11 +752,7 @@ void UserData::RenderDatabaseEntryMedia()
     SDL_Rect oldClip;SDL_GetSurfaceClipRect(surface,&oldClip);SDL_SetSurfaceClipRect(surface,nullptr);
     const auto body=SDL_MapSurfaceRGB(surface,5,12,16),edge=SDL_MapSurfaceRGB(surface,48,91,103);
     const auto &card=db_session->card;
-    // The weapon strip appears only when at least one weapon has a wireframe.
-    std::vector<NC_STACK_skeleton *> wires;
-    for(int wid:card.weapons)
-        if(auto *wire=db_session->definitions->GetWeaponsProtos()[wid].wireframe)wires.push_back(wire);
-    const int modelHeight=l.previewHeight-(wires.empty()?0:2*l.detailLine);
+    const int modelHeight=l.previewHeight;
     // Opaque reading panels keep text legible over either authored background.
     const int panelTop=(workshop?2:1)*l.line;
     fill(surface,l.right-4,panelTop,l.width+4,l.bottom-panelTop,body);
@@ -760,16 +797,19 @@ void UserData::RenderDatabaseEntryMedia()
     if(!workshop&&card.valid)
     {
         // Same slots for units and buildings: the bars from the top, Score right below the last bar.
-        auto slot=[&](int i,const std::string &label,int count,double value){
+        auto slot=[&](int i,const std::string &label,int count,int value,int maximum=10){
             const int top=l.previewTop+i*l.statLine;
-            smallCaption(*db_session,label,l.statsLeft,top,l.statsWidth);
-            if(count>=0)blocks(surface,l.statsLeft,top+l.detailLine+1,l.statsWidth,l.detailLine,count,10,0,0,false,value<=0.0);
-            else smallCaption(*db_session,fmt::sprintf("%.0f",value),l.statsLeft,top+l.detailLine,l.statsWidth);
+            const std::string title = value < 0 ? label : label + " " + fmt::sprintf("%d/%d", value,maximum);
+            smallCaption(*db_session,title,l.statsLeft,top,l.statsWidth,true);
+            if(count>=0)blocks(surface,l.statsLeft,top+l.detailLine+1,l.statsWidth,l.detailLine,count,10,0,0,false,true);
+            else smallCaption(*db_session,"-",l.statsLeft,top+l.detailLine,l.statsWidth);
         };
         for(size_t i=0;i<card.ratings.size()&&i<DatabaseLayout::StatSlots;++i)
-            slot((int)i,metricLabel(card.ratings[i].kind),card.ratings[i].blocks,card.ratings[i].value);
-        slot((int)std::min<size_t>(card.ratings.size(),DatabaseLayout::StatSlots),"Score",card.score,0);
+            slot((int)i,metricLabel(card.ratings[i].kind,db_tab==World::Database::Building),card.ratings[i].blocks,card.ratings[i].value);
+        slot((int)std::min<size_t>(card.ratings.size(),DatabaseLayout::StatSlots),"Score",card.scoreReady?card.score:-1,card.scoreReady?card.scoreValue:-1);
     }
+    if(!db_session->definitionsComplete)
+        smallCaption(*db_session,"Some definitions could not be parsed",l.right+5,l.previewTop+3,l.previewWidth-10);
     int textTop=l.textTop;
     if(workshop)
     {
@@ -782,14 +822,7 @@ void UserData::RenderDatabaseEntryMedia()
             const auto &row=db_session->statRows[i];
             const int top=l.statsTop+(int)i*l.line,mid=top+(l.line-l.detailLine)/2;
             smallCaption(*db_session,row.label,c.label,mid,c.labelW-4,true);
-            // Value column: the count for Deployable Units, Max Placements and Upgrades Left,
-            // otherwise the lit blocks out of the total (gained ones included), e.g. 6/10.
-            const bool counted=row.stat==Workshop::Stat::Deploy||row.stat==Workshop::Stat::Placements||row.blue;
-            // A stat drawn as a flat line (value 0, no blocks) reads 0/0.
-            const bool flat=row.nullBar&&!row.blue&&row.base<=0&&row.glow<=0;
-            smallCaption(*db_session,counted?row.value:flat?std::string("0/0"):
-                         std::to_string(std::min(row.total,row.base+row.glow))+"/"+std::to_string(row.total),
-                         c.value,mid,c.valueW,true);
+            smallCaption(*db_session,row.value,c.value,mid,c.valueW,true);
             blocks(surface,c.bar,top+l.line/4,c.barW,l.line,row.base,row.total,row.glow,pulse,row.blue,row.nullBar);
             if(row.upgradable)
             {
@@ -823,13 +856,21 @@ void UserData::RenderDatabaseEntryMedia()
         }
         textTop=l.statsTop+(int)db_session->statRows.size()*l.line+6;
     }
-    fill(surface,l.right,textTop-3,l.width,1,edge);
-    // Facts and matchups span the full width; the description follows under
-    // its own rule, so a long text never squeezes the numbers.
+    fill(surface,l.right,textTop-4,l.width,1,edge);
+    // Reserve room for the authored matchups below the facts.
+    const bool host=card.valid&&db_entry_tab==0&&db_entry_id>=0&&
+        db_session->definitions->GetVhclProtos()[db_entry_id].model_id==BACT_TYPES_ROBO;
+    const bool showDescription=(!workshop||host)&&!card.description.empty();
+    const int vsColumns=4;
+    const int vsRows=!workshop||!host?(static_cast<int>(card.versus.size())+vsColumns-1)/vsColumns:0;
+    const int vsStep=l.detailLine+6;
+    const int sectionGap=std::max(4,l.detailLine/3);
+    const int vsHeight=vsRows ? vsRows*vsStep+2*sectionGap : 0;
+    const int detailReserve=showDescription?l.detailLine+2*sectionGap:0;
     int y=textTop;
     for(const auto &line:db_session->text)
     {
-        if(y+l.detailLine>l.bottom)break;
+        if(y+l.detailLine>l.bottom-vsHeight-detailReserve)break;
         smallCaption(*db_session,line,l.right+4,y,l.width-8);
         if(line.find("Purchase Cost:")==0||line.find("Production Cost:")==0)
         {
@@ -839,26 +880,15 @@ void UserData::RenderDatabaseEntryMedia()
         }
         y+=l.detailLine;
     }
-    if(!card.versus.empty())
+    auto separator=[&]{
+        y+=sectionGap;
+        fill(surface,l.right,y,l.width,1,edge);
+        y+=sectionGap;
+    };
+    if(vsRows)
     {
-        const int count=(int)card.versus.size();
-        y+=l.detailLine/2;
-        const int available=l.bottom-y;
-        // Widen the grid only when needed to keep every authored class, and only
-        // while a class label still reads; then compress the row step and finally
-        // the bar, so a small screen never drops a matchup.
-        int vsColumns=4;
-        while(vsColumns<count&&
-              (count+vsColumns-1)/vsColumns*(l.detailLine+10)>available&&
-              (l.width-8)/(vsColumns+1)>=l.detailLine*7)
-            ++vsColumns;
-        const int vsRows=(count+vsColumns-1)/vsColumns,width=(l.width-8)/vsColumns;
-        int vsStep=l.detailLine+10,barH=std::max(4,l.detailLine/2+1);
-        if(vsRows*vsStep>available)
-        {
-            vsStep=std::max(l.detailLine+1,available/vsRows);
-            barH=std::max(1,std::min(barH,vsStep-l.detailLine-1));
-        }
+        separator();
+        const int width=(l.width-8)/vsColumns;
         for(size_t i=0;i<card.versus.size();++i)
         {
             const int x=l.right+4+(int)(i%vsColumns)*width,top=y+(int)(i/vsColumns)*vsStep;
@@ -867,29 +897,73 @@ void UserData::RenderDatabaseEntryMedia()
             if(!name.empty())name[0]=static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
             const std::string label="VS "+name;
             smallCaption(*db_session,label,x,top,width-6,true);
-            blocks(surface,x,top+l.detailLine,width-10,barH,card.versus[i].second);
+            blocks(surface,x,top+l.detailLine,width-10,8,card.versus[i].second);
         }
         y+=vsRows*vsStep;
     }
-    if(!card.description.empty()&&y+3*l.detailLine<=l.bottom)
+    if(showDescription)
     {
-        y+=l.detailLine/2;
-        fill(surface,l.right,y-3,l.width,1,edge);
-        const auto lines=wrapCaption(*db_session,"Description\n"+card.description,l.width-8,(l.bottom-y)/l.detailLine);
-        for(size_t i=0;i<lines.size();++i)
-            smallCaption(*db_session,lines[i],l.right+4,y+(int)i*l.detailLine,l.width-8);
-    }
-    if(!wires.empty())
-    {
-        const int top=l.previewTop+modelHeight;
-        fill(surface,l.right+1,top,l.previewWidth-2,2*l.detailLine-1,body);
-        sklt_wis wire{};
-        const int width=l.previewWidth/wires.size();
-        for(size_t i=0;i<wires.size();++i)
+        separator();
+        for(const auto &line:wrapCaption(*db_session,card.description,l.width-8,(l.bottom-y)/l.detailLine))
         {
-            const float x=2.0f*(l.right+(i+0.5f)*width)/p_YW->_screenSize.x-1;
-            const float wy=2.0f*(top+l.detailLine)/p_YW->_screenSize.y-1;
-            yw_RenderInfoWeaponLikeWire(p_YW,&wire,wires[i],nullptr,x,wy);
+            smallCaption(*db_session,line,l.right+4,y,l.width-8);
+            y+=l.detailLine;
+        }
+    }
+    struct WeaponIcon { NC_STACK_skeleton *wire; bool compact; };
+    std::vector<WeaponIcon> weaponWires;
+    for(int id:card.weapons)
+    {
+        const auto &weapon=db_session->definitions->GetWeaponsProtos()[id];
+        if(!weapon.wireframe&&(weapon.IsOrbiter()||!(weapon._weaponFlags&World::TWeapProto::WEAPON_FLAG_PROJECTILE)))
+            continue;
+        weaponWires.push_back({weapon.wireframe,weapon.IsBombLike()||weapon.IsArcGrenade()});
+    }
+    for(auto *wire:card.weaponWires)
+        if(std::none_of(weaponWires.begin(),weaponWires.end(),[&](const WeaponIcon &icon){return icon.wire==wire;}))
+            weaponWires.push_back({wire,false});
+    if(!weaponWires.empty())
+    {
+        sklt_wis wire{};
+        const int iconSize=std::max(l.line,2*l.detailLine);
+        const int step=std::max(1,std::min(iconSize+3,(l.previewHeight-12)/static_cast<int>(weaponWires.size())));
+        const int slotWidth=std::min(l.previewWidth/3,2*iconSize);
+        float aspectX,aspectY;
+        GFX::Engine.getAspectCorrection(aspectX,aspectY,false);
+        const float unitX=0.0415f*aspectX*p_YW->_screenSize.x/2000;
+        const float unitY=0.05f*aspectY*p_YW->_screenSize.y/2000;
+        const int firstCenter=l.previewTop+6+std::min(step,iconSize)/2;
+        for(size_t i=0;i<weaponWires.size();++i)
+        {
+            auto *weaponWire=weaponWires[i].wire;
+            const auto *skeleton=weaponWire?weaponWire->GetSkelet():nullptr;
+            if(!skeleton||skeleton->POO.empty())
+            {
+                // A projectile without a dedicated wireframe still gets a compact ammo icon.
+                const int x=l.right+6+slotWidth/2,y=firstCenter+static_cast<int>(i)*step;
+                const int w=std::max(3,std::min(slotWidth/3,step/(weaponWires[i].compact?3:2)));
+                const int h=std::max(1,std::min(w/2,step/4));
+                const Common::Point outline[]={{x-w,y-h},{x+w/2,y-h},{x+w,y},
+                    {x+w/2,y+h},{x-w,y+h},{x-w,y-h}};
+                for(size_t p=1;p<sizeof(outline)/sizeof(outline[0]);++p)
+                    GFX::Engine.DrawLine(surface,Common::Line(outline[p-1],outline[p]),217,241,245);
+                continue;
+            }
+            double left=skeleton->POO.front().x,right=left,top=-skeleton->POO.front().z,bottom=top;
+            for(const auto &point:skeleton->POO)
+            {
+                left=std::min(left,static_cast<double>(point.x));
+                right=std::max(right,static_cast<double>(point.x));
+                top=std::min(top,-static_cast<double>(point.z));
+                bottom=std::max(bottom,-static_cast<double>(point.z));
+            }
+            const double scale=std::min({1.0,slotWidth/std::max(1.0,(right-left)*unitX),
+                std::max(1,step-3)/std::max(1.0,(bottom-top)*unitY)});
+            const double centerX=l.right+6+slotWidth/2.0-(left+right)*unitX*scale/2;
+            const double centerY=firstCenter+static_cast<int>(i)*step-(top+bottom)*unitY*scale/2;
+            const float x=2.0*centerX/p_YW->_screenSize.x-1;
+            const float y=2.0*centerY/p_YW->_screenSize.y-1;
+            yw_RenderInfoWeaponLikeWire(p_YW,&wire,weaponWire,nullptr,x,y,scale);
         }
     }
     auto *listFont=GFX::Engine.GetTileset(18);
@@ -941,34 +1015,27 @@ void UserData::RenderDatabaseEntryMedia()
             }
         }
         p_YW->RenderPlasmaCurrencyBank();
-        // Special glowing style for the active Equip / Purchase action button above the list.
+        // Special glowing style for the active Equip button above the list.
         const int pIdx=database_button?database_button->GetIndexByID(UIWidgets::DB_BTN_PURCHASE):-1;
         if(pIdx>=0&&(database_button->field_d8[pIdx].flags&NC_STACK_button::FLAG_DRAW))
         {
             const auto &pb=database_button->field_d8[pIdx];
-            const bool active=!(pb.flags&NC_STACK_button::FLAG_DISABLED);
-            const bool isEquip=pb.caption=="Equip";
-            const bool isPurchase=pb.caption.find("Purchase ")==0;
-            if((active&&isEquip)||isPurchase)
+            if(!(pb.flags&NC_STACK_button::FLAG_DISABLED))
+                glowBar(surface,pb.xpos,pb.ypos,pb.width,barHeight,true,glowPulse);
+            const int selected=db_page*l.rows+db_selected;
+            if(selected>=0&&selected<(int)list.size()&&list[selected].forSale)
             {
-                if(isPurchase)fill(surface,pb.xpos,pb.ypos,pb.width,barHeight,SDL_MapSurfaceRGB(surface,40,90,105));
-                glowBar(surface,pb.xpos,pb.ypos,pb.width,barHeight,isEquip,glowPulse);
-                if(isPurchase)
-                {
-                    const int size=std::max(1,std::min(barHeight-2,l.detailLine-2));
-                    const int textWidth=std::min(smallWidth(*db_session,pb.caption),pb.width-size-12);
-                    const int left=pb.xpos+std::max(2,(pb.width-textWidth-size-3)/2);
-                    fitCaption(*db_session,pb.caption,left,pb.ypos,textWidth,barHeight);
-                    if(auto *icon=StatusIconLoad(StatusIconPlasmaPath(p_YW),size,size))
-                        StatusIconRenderBitmap(p_YW,icon,left+textWidth+3,pb.ypos+(barHeight-size)/2,size);
-                }
+                const int size=std::max(1,std::min(barHeight-2,l.detailLine-2));
+                const int x=pb.xpos+pb.width-size-4;
+                if(auto *icon=StatusIconLoad(StatusIconPlasmaPath(p_YW),size,size))
+                    StatusIconRenderBitmap(p_YW,icon,x,pb.ypos+(barHeight-size)/2,size);
             }
         }
         const int equipped=p_YW->GetWorkshopHost();
         const auto &vehicles=db_session->definitions->GetVhclProtos();
         const std::string active=equipped>=0&&equipped<(int)vehicles.size()?vehicles[equipped].name:"Mission default";
         // Under the page label, centered and on a transparent background: the equipped Host Station,
-        // shown whenever the Equip/Purchase button is not occupying that spot.
+        // shown whenever the Equip button is not occupying that spot.
         const int actionIdx=database_button?database_button->GetIndexByID(UIWidgets::DB_BTN_PURCHASE):-1;
         const bool actionShown=actionIdx>=0&&(database_button->field_d8[actionIdx].flags&NC_STACK_button::FLAG_DRAW);
         if(!actionShown)

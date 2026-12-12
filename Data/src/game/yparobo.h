@@ -73,6 +73,7 @@ public:
     virtual size_t SetParameters(IDVList &stak) override;
     virtual void AI_layer1(update_msg *arg) override;
     virtual void AI_layer3(update_msg *arg) override;
+    void AI_doMove(update_msg *arg);
     virtual void User_layer(update_msg *arg) override;
     virtual void Move(move_msg *arg) override;
     void HandleShapeWorldCollision(const Collision::Contact &contact) override;
@@ -256,7 +257,6 @@ protected:
 
 
     void AI_doWish(update_msg *arg);
-    void AI_doMove(update_msg *arg);
     void AI_service(update_msg *arg);
     void AI_clearAttackerSlots();
     void AI_solveTrouble(update_msg *arg);

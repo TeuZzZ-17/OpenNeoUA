@@ -120,12 +120,14 @@ protected:
 class SaveLevelNumParser : public ScriptParser::DataHandler
 {
 public:
-    SaveLevelNumParser(NC_STACK_ypaworld *o, int *lvlnum) : _o(*o), _levelNum(*lvlnum) {} ;
+    SaveLevelNumParser(NC_STACK_ypaworld *o, int *lvlnum, bool *playAsOtherFaction = nullptr)
+        : _o(*o), _levelNum(*lvlnum), _playAsOtherFaction(playAsOtherFaction) {}
     virtual int Handle(ScriptParser::Parser &parser, const std::string &p1, const std::string &p2) override;
     virtual bool IsScope(ScriptParser::Parser &parser, const std::string &word, const std::string &opt) override { return !StriCmp(word, "begin_levelnum"); };
 protected:
     NC_STACK_ypaworld &_o;
     int &_levelNum;
+    bool *_playAsOtherFaction;
 };
 
 class SaveHistoryParser : public ScriptParser::DataHandler

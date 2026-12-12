@@ -8,6 +8,9 @@
 #include "system/fsmgr.h"
 #include "common/utils.h"
 #include "system/system.h"
+#include "game/database_session.h"
+#include "common/log.h"
+#include <cstdlib>
 #include "common/env.h"
 
 #include "common/includes.h"
@@ -158,13 +161,16 @@ int ProcessGameplayFrame()
     {
         CrashDiag::Breadcrumb("LEVEL", "leave level=%d state=%d", levelInfo.LevelID, levelInfo.State);
         CrashDiag::SetPhase("DeleteLevel");
-        const bool aborted = levelInfo.State == TLevelInfo::STATE_ABORTED;
+        const bool aborted = levelInfo.State == TLevelInfo::STATE_ABORTED &&
+                             !ypaworld->IsPlayingAsOtherFaction();
         ypaworld->DeleteLevel();
 
         if ( aborted )
             restoreSettingsOnExit = true;
         if ( !RestoreSavedSettings() )
             return 0;
+        if ( aborted && ypaworld->IsPlasmaCurrencyEnabled() )
+            userdata.SaveSettings();
 
         // A remote-mode session quits after its level instead of returning to the menu.
         const bool keepRunning = !userdata.remoteMode;
@@ -193,13 +199,13 @@ int ProcessGameplayFrame()
     case TLevelInfo::STATE_RESTART:
     {
         CrashDiag::Breadcrumb("LEVEL", "restart level=%d", levelInfo.LevelID);
-        const int levelId = levelInfo.LevelID;
+        const std::string restartSave = ypaworld->MissionRestartSavePath();
         const int tacticalMapZoom = ypaworld->GetTacticalMapZoomLevel();
 
         CrashDiag::SetPhase("RestartDeleteLevel");
         ypaworld->DeleteLevel();
 
-        if ( !ypaworld->LoadGame( fmt::sprintf("save:%s/%d.rst", userdata.UserName, levelId) ) )
+        if ( !ypaworld->LoadGame(restartSave) )
             ypa_log_out("Warning, load error\n");
         else
             ypaworld->SetTacticalMapZoomLevel(tacticalMapZoom); // Restart keeps the player's zoom.
@@ -851,6 +857,9 @@ int main(int argc, char *argv[])
     for ( int i = 0; i < argc; ++i )
         System::AddCmdLine( std::string(argv[i]) );
 
+    const int benchmarkArgument = System::FindCmdLineArg("--workshop-benchmark");
+    if (benchmarkArgument >= 0)
+        yw_SetLogFilesEnabled(false);
     ResolveStartupWorkingDir(argc, argv);
     System::IniConf::Init();
     FSMgr::iDir::setBaseDir("");
@@ -882,6 +891,18 @@ int main(int argc, char *argv[])
     CrashDiag::SetPhase("MovieInit");
     System::Movie.Init();
     Gui::UA::Init();
+
+    if (benchmarkArgument >= 0)
+    {
+        if (!InitEngines())
+            return 6;
+        auto *benchmarkWorld = Nucleus::CInit<NC_STACK_ypaworld>(
+            {{NC_STACK_ypaworld::YW_ATT_BUILD_DATE, std::string("Jul 09 1998  23:52:47")}});
+        const int result = benchmarkWorld ? RunWorkshopBenchmark(*benchmarkWorld, benchmarkArgument) : 7;
+        // The worker has closed its result file. The OS owns the hidden
+        // display now, so the game singleton destructors cannot tear it down twice.
+        std::_Exit(result);
+    }
 
     CrashDiag::SetPhase("GameInit");
     if ( !InitGame() )

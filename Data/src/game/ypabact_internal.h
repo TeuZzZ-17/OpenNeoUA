@@ -102,16 +102,6 @@ struct TAiAirConfig
 };
 
 
-struct ypabact_TEliteUnitConfig
-{
-    float maxStatBonusPercent = 0.0f;
-    uint8_t maxMedals = 4;
-    uint32_t killsPerMedal = 5;
-    float maxGlowIntensity = 0.0f;
-    World::TVisualTint glowTint;
-    float glowPulseSeconds = 0.0f;
-};
-
 struct TDamagedVisualRef
 {
     int16_t vp = 0;
@@ -168,7 +158,6 @@ float ypabact_GetPlasmaDeathDurationMultiplier();
 float ypabact_GetPlasmaDeathMagnetRadius();
 float ypabact_GetPlasmaDeathMagnetSpeed();
 float ypabact_ReadHandBrakeRecoilReduction();
-const ypabact_TEliteUnitConfig &ypabact_GetEliteUnitConfig();
 bool ypabact_IsDirectLocalPlayerHandBrakeActive(NC_STACK_ypabact *bact);
 float ypabact_GetHandBrakeRandomSpreadScale(NC_STACK_ypabact *bact);
 bool ypabact_ReadUnitCollisionDamage(Common::Ini::Key &key, World::TAbsoluteOrPercent *out);
@@ -292,7 +281,6 @@ bool ypabact_IsConfiguredAreaEffectTarget(const NC_STACK_ypabact *source, const 
 void ypabact_ApplyConfiguredDamage(NC_STACK_ypabact *source, NC_STACK_ypabact *target, int rawDamage);
 void ypabact_ApplyInlinePhysicalImpactDamage(NC_STACK_ypabact *fragment, NC_STACK_ypabact *directTarget);
 void ypabact_ApplyConfiguredAtDeathEffects(NC_STACK_ypabact *source);
-NC_STACK_ypabact *ypabact_ResolveSessionKillCreditedUnit(NC_STACK_ypabact *victim);
 bool ypabact_HasGroundDecalSupport(NC_STACK_ypabact *unit);
 bool ypabact_IsValidWeaponId(NC_STACK_ypabact *bact, int weaponId);
 bool ypabact_IsValidFireWeaponId(NC_STACK_ypabact *bact, int weaponId);

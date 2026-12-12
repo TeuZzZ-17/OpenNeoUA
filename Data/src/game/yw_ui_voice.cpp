@@ -79,7 +79,7 @@ std::string SpeechEventFindFile(std::map<std::string, World::Speech::Variants> &
 
 bool NC_STACK_ypaworld::VoiceMessagePlayResourceFile(const std::string &filename, NC_STACK_ypabact *unit, int priority, bool ignoreTimeScale)
 {
-    if ( IsSpectatorControlled() )
+    if ( !_userUnit || IsSpectatorControlled() )
         return false;
 
     std::string oldRsrc = Common::Env.SetPrefix("rsrc", "data:");
@@ -123,7 +123,7 @@ bool NC_STACK_ypaworld::VoiceMessagePlayResourceFile(const std::string &filename
 
 bool NC_STACK_ypaworld::VoiceMessagePlayFile(const std::string &flname, NC_STACK_ypabact *unit, int priority, bool ignoreTimeScale)
 {
-    if ( IsSpectatorControlled() )
+    if ( !_userUnit || IsSpectatorControlled() )
         return false;
 
     _voiceMessage.Reset();

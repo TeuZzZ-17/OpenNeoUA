@@ -527,7 +527,7 @@ void yw_RenderInfoLifebar(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, 
 void yw_RenderInfoShieldbar(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, NC_STACK_ypabact *bact, World::TVhclProto *vhcl, float xpos, float ypos);
 void yw_RenderInfoVehicleName(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, const std::string &name, float xpos, float ypos);
 void yw_RenderInfoWeaponName(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, const std::string &name, float xpos, float ypos);
-void yw_RenderInfoWeaponLikeWire(NC_STACK_ypaworld *yw, sklt_wis *wis, NC_STACK_skeleton *wireframe, const World::TVisualTint *wireframeTint, float xpos, float ypos);
+void yw_RenderInfoWeaponLikeWire(NC_STACK_ypaworld *yw, sklt_wis *wis, NC_STACK_skeleton *wireframe, const World::TVisualTint *wireframeTint, float xpos, float ypos, float scale = 1.0f);
 void yw_RenderInfoWeaponWire(NC_STACK_ypaworld *yw, sklt_wis *wis, World::TWeapProto *wpn, float xpos, float ypos, int owner);
 void yw_RenderInfoReloadbar(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, NC_STACK_ypabact *bact, World::TWeapProto *wpn, float xpos, float ypos);
 bool yw_HasInfoMagazineBar(const World::TWeapProto *wpn);
@@ -562,7 +562,6 @@ void yw_RenderUfoSpyWorldStatus(NC_STACK_ypaworld *yw, CmdStream *cur, NC_STACK_
 void yw_RenderUfoSpyWorldArrows( NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, const std::vector<NC_STACK_ypabact *> &damageHoverTargets);
 void yw_DrawWorldSelectionX(int centerX, int centerY, int halfArm, SDL_Color color);
 bool yw_GetWorldSelectionXAnchor(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, const Common::Point &point, int *centerXOut, int *centerYOut);
-void yw_DrawWorldKillMarks(int centerX, int tipY, uint8_t marks, SDL_Color color);
 bool yw_IsWorldBossMarkerUnit(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact);
 int yw_GetWorldSelectionXHalfArm(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact);
 void yw_RenderOverlayCursors( NC_STACK_ypaworld *yw, CmdStream *cur, const std::vector<NC_STACK_ypabact *> &damageHoverTargets);

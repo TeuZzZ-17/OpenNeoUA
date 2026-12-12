@@ -95,6 +95,7 @@ public:
     static FileHandle openFile(const std::string &path, const std::string &mode);
     static FileHandle openFile(iNode *nod, const std::string &mode);
     static bool deleteFile(const std::string &path);
+    static bool replaceFile(iNode *source, iNode *destination);
 
     bool Detach(iNode *node);
 
@@ -201,6 +202,7 @@ public:
     virtual int seek(long int offset, int origin) override;
 
     virtual void close() override;
+    bool FlushAndClose();
 
     virtual char *gets(char *str, int num);
     virtual int puts(const std::string &str);

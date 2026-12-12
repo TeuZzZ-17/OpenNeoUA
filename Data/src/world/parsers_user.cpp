@@ -57,6 +57,7 @@ bool UserParser::IsScope(ScriptParser::Parser &parser, const std::string &word, 
     // Profiles and older saves without this field start with an empty reserve.
     _o._plasmaCurrencyBank = 0;
     _o.ResetWorkshopProfile();
+    _legacyWorkshopRefunds.clear();
 
     if (!_o._GameShell->remoteMode)
     {
@@ -69,7 +70,14 @@ bool UserParser::IsScope(ScriptParser::Parser &parser, const std::string &word, 
 int UserParser::Handle(ScriptParser::Parser &parser, const std::string &p1, const std::string &p2)
 {
     if ( !StriCmp(p1, "end") )
+    {
+        for (const auto &refund : _legacyWorkshopRefunds)
+        {
+            const uint64_t room = std::numeric_limits<uint64_t>::max() - _o._plasmaCurrencyBank;
+            _o._plasmaCurrencyBank += std::min(room, refund.second);
+        }
         return ScriptParser::RESULT_SCOPE_END;
+    }
 
     if ( !StriCmp(p1, "username") )
     {
@@ -98,31 +106,90 @@ int UserParser::Handle(ScriptParser::Parser &parser, const std::string &p1, cons
             if(end==p2.size()&&id>=0&&id<(int)_o._buildProtos.size())_o._workshopBuildings.insert(id);
         } catch(const std::exception &) {}
     }
-    else if(!StriCmp(p1,"workshop_upgrade")||!StriCmp(p1,"workshop_building_upgrade"))
+    else if (!StriCmp(p1, "workshop_version"))
     {
-        // id|level|level...: missing fields are 0, levels are clamped, an invalid id drops the line.
-        const bool building=!StriCmp(p1,"workshop_building_upgrade");
-        const auto fields=Stok::Split(p2,"|");
-        try {
-            size_t end=0;const int id=fields.empty()?-1:std::stoi(fields[0],&end);
-            const int count=building?(int)_o._buildProtos.size():(int)_o._vhclProtos.size();
-            if(!fields.empty()&&end==fields[0].size()&&id>=0&&id<count)
-            {
-                static const Workshop::Stat vehicleOrder[]={Workshop::Stat::Attack,Workshop::Stat::Defense,Workshop::Stat::Energy,
-                    Workshop::Stat::Speed,Workshop::Stat::AttackSpeed,Workshop::Stat::Radar,Workshop::Stat::Deploy};
-                static const Workshop::Stat buildingOrder[]={Workshop::Stat::Energy,Workshop::Stat::Defense,Workshop::Stat::Radar,
-                    Workshop::Stat::Placements};
-                Workshop::VehicleLevels vehicle;Workshop::BuildingLevels levels;
-                const size_t n=building?4:7;
-                for(size_t i=0;i<n&&i+1<fields.size();++i)
+        // Versioned record names also let v1 and v2 be parsed independently of key order.
+        if (_hasWorkshopVersion)
+            *_hasWorkshopVersion = true;
+    }
+    else if (!StriCmp(p1, "workshop_upgrade") || !StriCmp(p1, "workshop_building_upgrade") ||
+             !StriCmp(p1, "workshop_unit_v2") || !StriCmp(p1, "workshop_building_v2"))
+    {
+        using Workshop::Stat;
+        const bool building = !StriCmp(p1, "workshop_building_upgrade") || !StriCmp(p1, "workshop_building_v2");
+        const bool legacy = !StriCmp(p1, "workshop_upgrade") || !StriCmp(p1, "workshop_building_upgrade");
+        const auto fields = Stok::Split(p2, "|");
+        auto field = [&](size_t i, int fallback = 0) {
+            if (i >= fields.size()) return fallback;
+            try {
+                size_t used = 0;
+                const int value = std::stoi(fields[i], &used);
+                return used == fields[i].size() && value >= 0 ? value : fallback;
+            } catch (const std::exception &) { return fallback; }
+        };
+        const int id = field(0, -1);
+        const size_t count = building ? _o._buildProtos.size() : _o._vhclProtos.size();
+        if (id > 0 && static_cast<size_t>(id) < count)
+        {
+            const auto key = std::make_pair(building, id);
+            uint64_t refund = 0;
+            const auto authoredCost = building ? _o._buildProtos[id].upgrade_cost : _o._vhclProtos[id].upgrade_cost;
+            const int64_t price = authoredCost >= 0 ? authoredCost : 625;
+            auto addRefund = [&](int from, int through) {
+                for (int level = from + 1; level <= through; ++level)
                 {
-                    int level=0;
-                    try {level=std::stoi(fields[i+1]);} catch(const std::exception &) {}
-                    if(building)levels.Set(buildingOrder[i],level);else vehicle.Set(vehicleOrder[i],level);
+                    const uint64_t cost = Workshop::LegacyLevelCost(price, level);
+                    refund += std::min(cost, std::numeric_limits<uint64_t>::max() - refund);
                 }
-                if(building)_o._workshopBuildingLevels[id]=levels;else _o._workshopVehicleLevels[id]=vehicle;
+            };
+            auto save = [&](auto &levels, Stat stat, int requested, int oldLimit) {
+                const int capped = std::min({requested, levels.Left(), Workshop::MaxLevel(stat)});
+                levels.Set(stat, capped);
+                if (legacy)
+                    addRefund(capped, std::min(oldLimit, requested));
+                return capped;
+            };
+            if (building)
+            {
+                Workshop::BuildingLevels levels;
+                const int defense = legacy ? std::max(field(1), field(2)) : field(2);
+                if (legacy) addRefund(0, std::min(3, std::min(field(1), field(2))));
+                save(levels, Stat::Attack, legacy ? 0 : field(1), 0);
+                save(levels, Stat::Defense, defense, 3);
+                const int support = legacy ? field(3) : std::max(field(3), field(4));
+                save(levels, Stat::Radar, support, 1);
+                save(levels, Stat::Placements, field(legacy ? 4 : 5), 5);
+                _o._workshopBuildingLevels[id] = levels;
             }
-        } catch(const std::exception &) {}
+            else
+            {
+                Workshop::VehicleLevels levels;
+                const int attack = legacy ? std::max(field(1), field(5)) : field(1);
+                const int defense = legacy ? std::max(field(2), field(3)) : field(2);
+                if (legacy)
+                {
+                    addRefund(0, std::min(3, std::min(field(1), field(5))));
+                    addRefund(0, std::min(3, std::min(field(2), field(3))));
+                }
+                const int oldDeploy = legacy ? std::min(9, field(7)) : 0;
+                if (oldDeploy == 9)
+                    save(levels, Stat::Deploy, Workshop::MaxLevel(Stat::Deploy), 0);
+                save(levels, Stat::Attack, attack, 3);
+                save(levels, Stat::Defense, defense, 3);
+                save(levels, Stat::Speed, field(legacy ? 4 : 3), 3);
+                save(levels, Stat::Radar, field(legacy ? 6 : 4), 1);
+                if (oldDeploy != 9)
+                {
+                    const int requested = legacy ? std::min(3, oldDeploy) : field(5);
+                    const int kept = save(levels, Stat::Deploy, requested, 0);
+                    if (legacy) addRefund(kept, oldDeploy);
+                }
+                else
+                    addRefund(Workshop::MaxLevel(Stat::Deploy), oldDeploy);
+                _o._workshopVehicleLevels[id] = levels;
+            }
+            _legacyWorkshopRefunds[key] = refund;
+        }
     }
     else if ( !StriCmp(p1, "maxroboenergy") )
     {

@@ -130,7 +130,7 @@ void ypaworld_func158__sub4__sub1__sub6__sub2(NC_STACK_ypaworld *yw, TInputState
     brf->TypMap = yw->_lvlPrimevalTypeMap;
 
     for (int i = 0; i < 8; i++)
-        brf->StatsGlobal[i] = yw->_playersStats[i];
+        brf->StatsGlobal[i] = yw->_alternateFactionDebrief ? World::TPlayerStatus() : yw->_playersStats[i];
 
     brf->StatsIngame.fill(World::TPlayerStatus());
     brf->PlasmaObtained = 0;

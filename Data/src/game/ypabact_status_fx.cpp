@@ -141,12 +141,6 @@ void ypabact_ApplyDamagedRuntime(NC_STACK_ypabact *bact, bool active)
         maxrotMult *= ypabact_DebuffMalusToMult(bact->_active_debuff.maxrot_malus);
     }
 
-    // Elite medal bonuses use the same non-compounding runtime multiplier chain
-    // as damaged/debuff effects. The immutable per-instance bases remain intact.
-    const float eliteStatMult = bact->GetEliteStatMultiplier();
-    forceMult *= eliteStatMult;
-    maxrotMult *= eliteStatMult;
-
     bact->_force = bact->_base_force * forceMult;
     bact->_maxrot = bact->_base_maxrot * maxrotMult;
 }

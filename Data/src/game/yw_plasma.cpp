@@ -37,7 +37,7 @@
 
 bool NC_STACK_ypaworld::IsPlasmaCurrencyEnabled() const
 {
-    return !_isNetGame && System::IniConf::GamePlasmaCurrencyEnable.Get<bool>();
+    return !_isNetGame && !IsPlayingAsOtherFaction() && System::IniConf::GamePlasmaCurrencyEnable.Get<bool>();
 }
 
 uint64_t NC_STACK_ypaworld::GetPlasmaCurrencyHudValue() const

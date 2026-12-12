@@ -527,7 +527,7 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
             arg->tint = GFX::TColorF(1.0, 1.0, 1.0, 1.0);
         arg->colorizeTint = applyTint && effectiveTint.ColorizesRGB();
 
-        // Shared render-only glow path used by both Buff and Elite presentation.
+        // Render-only Buff glow.
         // It brightens the existing model tint without adding world lights or
         // mutating authored materials. Zero intensity preserves the old path.
         auto applyGlow = [&](float intensity, const World::TVisualTint &tint,
@@ -562,10 +562,6 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
                     break;
                 }
             }
-
-            const ypabact_TEliteUnitConfig &eliteConfig = ypabact_GetEliteUnitConfig();
-            applyGlow(GetEliteGlowIntensity(), eliteConfig.glowTint,
-                      eliteConfig.glowPulseSeconds);
         }
 
         if ( missileMain )

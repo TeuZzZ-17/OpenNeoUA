@@ -954,7 +954,7 @@ void StatusIconRenderWorld(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, World:
         left = yw->_screenSize.x - iconBlockWidth - 4;
     if ( top < 4 )
         top = 4;
-    // The screen-edge clamp must not push icons into the bars or kill marks.
+    // The screen-edge clamp must not push icons into the bars.
     if ( top + STATUS_ICON_SIZE > barTop - bottomReserve )
         return;
 

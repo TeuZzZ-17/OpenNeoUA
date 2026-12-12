@@ -427,13 +427,14 @@ void NC_STACK_yparobo::ypabact_func65__sub0()
                 _position = _old_pos;
                 _roboYPos = _old_pos.y;
 
-                if ( !_world->SaveGame( fmt::sprintf("save:%s/%d.fin", _world->_GameShell->UserName, _world->_levelInfo.LevelID) ) )
+                if ( !_world->IsPlayingAsOtherFaction() &&
+                     !_world->SaveGame( fmt::sprintf("save:%s/%d.fin", _world->_GameShell->UserName, _world->_levelInfo.LevelID) ) )
                     ypa_log_out("Warning, final sgm save error\n");
 
                 _position = tt;
 
                 if ( _world->_GameShell )
-                    uaDeleteFile( fmt::sprintf("save:%s/%d.rst", _world->_GameShell->UserName, _world->_levelInfo.LevelID) );
+                    uaDeleteFile(_world->MissionRestartSavePath());
 
                 _status_flg |= BACT_STFLAG_CLEAN;
 
@@ -463,7 +464,8 @@ void NC_STACK_yparobo::ypabact_func65__sub0()
                 sub_unit->_status_flg |= BACT_STFLAG_CLEAN;
         }
 
-        _world->_levelInfo.Buddies.clear();
+        if ( !_world->IsPlayingAsOtherFaction() )
+            _world->_levelInfo.Buddies.clear();
 
         int v15 = 0;
 
@@ -550,7 +552,7 @@ void NC_STACK_yparobo::setROBO_proto(World::TRoboProto *proto)
             }
 
             gun_obj->_owner = _owner;
-            _world->ApplyWorkshopUpgrades(gun_obj);
+            _world->ApplyWorkshopMountedUpgrades(gun_obj, *this);
             gun_obj->_commandID = dword_5B1128;
             gun_obj->_host_station = this;
             gun_obj->InheritActiveStatusFromParent(this);

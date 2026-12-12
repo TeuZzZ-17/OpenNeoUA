@@ -34,6 +34,7 @@ int yw_write_callSign(NC_STACK_ypaworld *yw, const char *filename, const char *c
 void yw_write_workshop(NC_STACK_ypaworld *yw, FSMgr::FileHandle *fil)
 {
     using Workshop::Stat;
+    fil->puts("    workshop_version = 2\n");
     for(int id:yw->GetWorkshopOwned())
         fil->printf("    workshop_owned = %d\n",id);
     if(yw->GetWorkshopHost()>=0)
@@ -44,14 +45,14 @@ void yw_write_workshop(NC_STACK_ypaworld *yw, FSMgr::FileHandle *fil)
         if(e.second.Any())
         {
             const auto &l=e.second;
-            fil->printf("    workshop_upgrade = %d|%d|%d|%d|%d|%d|%d|%d\n",e.first,l.Get(Stat::Attack),l.Get(Stat::Defense),
-                        l.Get(Stat::Energy),l.Get(Stat::Speed),l.Get(Stat::AttackSpeed),l.Get(Stat::Radar),l.Get(Stat::Deploy));
+            fil->printf("    workshop_unit_v2 = %d|%d|%d|%d|%d|%d\n",e.first,l.Get(Stat::Attack),l.Get(Stat::Defense),
+                        l.Get(Stat::Speed),l.Get(Stat::Radar),l.Get(Stat::Deploy));
         }
     for(const auto &e:yw->_workshopBuildingLevels)
         if(e.second.Any())
         {
             const auto &l=e.second;
-            fil->printf("    workshop_building_upgrade = %d|%d|%d|%d|%d\n",e.first,l.energy,l.defense,l.radar,l.placements);
+            fil->printf("    workshop_building_v2 = %d|%d|%d|%d|%d|%d\n",e.first,l.attack,l.defense,l.power,l.radar,l.placements);
         }
 }
 
@@ -492,6 +493,8 @@ int yw_write_levelnum(NC_STACK_ypaworld *yw, FSMgr::FileHandle *fil)
 {
     fil->printf("\nbegin_levelnum\n");
     fil->printf("    levelnum = %d\n", yw->_levelInfo.LevelID);
+    if ( yw->IsPlayingAsOtherFaction() )
+        fil->printf("    play_as_other_faction = 1\n");
     fil->printf("end\n");
 
     return 1;
@@ -595,6 +598,8 @@ int yw_write_bact(NC_STACK_ypabact *bct, FSMgr::FileHandle *fil)
         fil->printf("    collision      = no\n");
 
     fil->printf("    energy         = %d\n", bct->_energy);
+    if (bct->_workshopBuildingId > 0)
+        fil->printf("    workshop_building_id = %d\n", bct->_workshopBuildingId);
     fil->printf("    speed          = %6.5f_%6.5f_%6.5f_%6.5f\n", bct->_fly_dir.x, bct->_fly_dir.y, bct->_fly_dir.z, bct->_fly_dir_length);
 
     fil->printf(

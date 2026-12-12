@@ -710,15 +710,6 @@ public:
     // Overload: the Deflect in use loses all its charges. all = true (laser) breaks every Deflect.
     void ClearBuffDeflectCharges(bool all = false);
     void SpawnBuffDeflectVisual(const vec3d &pos, const mat3x3 &rot);
-    // OpenNeoUA: transient single-player Elite medals. These helpers are the
-    // single gameplay/UI source of truth and never mutate shared prototypes.
-    bool CanUseSessionKillMarks() const;
-    uint8_t GetSessionKillMarks() const;
-    void AwardSessionKill(bool hostStation);
-    float GetEliteMedalProgress() const;
-    float GetEliteStatBonusPercent() const;
-    float GetEliteStatMultiplier() const;
-    float GetEliteGlowIntensity() const;
     int GetEffectiveShotTime(int baseShotTime, bool minigun = false) const;
     void RegisterProgressiveWeaponFireRequest(int weaponId);
     void UpdateProgressiveWeaponFireRate(update_msg *arg);
@@ -1161,8 +1152,10 @@ public:
     uint8_t _shield;
     uint8_t _radar; // num sectors view
     bool _workshopApplied = false;    // Workshop upgrades already applied at birth
+    int _workshopBuildingId = -1;
     float _upgradeAttack = 1.0f;      // Workshop damage factor of this unit (shared weapon protos stay intact)
     float _upgradeAttackSpeed = 1.0f; // Workshop fire-rate factor of this unit
+    int _upgradeSupportLevel = 0;
     uint8_t _owner;
     uint8_t _aggr;
     uint8_t _status;
@@ -1567,10 +1560,6 @@ public:
     float _heading_speed;
     NC_STACK_ypabact *_killer;
     int16_t _killer_owner;
-    // OpenNeoUA custom: transient single-player Elite medals. Runtime cap comes
-    // from game.elite_unit_max_medals; never serialized or network-synchronized.
-    uint8_t _sessionKillMarks = 0;
-    uint32_t _sessionKillsTowardMedal = 0;
     int16_t _reb_count;
     int _atk_ret;
     uint32_t _lastFrmStamp;

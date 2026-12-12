@@ -275,12 +275,6 @@ public:
     static Common::Ini::Key UiWireframeTintOwner5;
     static Common::Ini::Key UiWireframeTintOwner6;
     static Common::Ini::Key UiWireframeTintOwner7;
-    static Common::Ini::Key GameEliteUnitMaxStatBonus;
-    static Common::Ini::Key GameEliteUnitMaxMedals;
-    static Common::Ini::Key GameEliteUnitKillsPerMedal;
-    static Common::Ini::Key GameEliteUnitMaxGlowIntensity;
-    static Common::Ini::Key GameEliteUnitGlowTint;
-    static Common::Ini::Key GameEliteUnitGlowPulseSeconds;
     static Common::Ini::Key GameHandBrakeSound;
     static Common::Ini::Key GameAmbientSound;
     static Common::Ini::Key GameAmbientSoundVolume;
@@ -294,6 +288,7 @@ public:
     static Common::Ini::Key GamePlasmaDeathMagnetRadius;
     static Common::Ini::Key GamePlasmaDeathMagnetSpeed;
     static Common::Ini::Key GamePlasmaCurrencyEnable;
+    static Common::Ini::Key GameWorkshopUpgradeCostMultiplier;
     static Common::Ini::Key GamePlasmaCurrencyGain;
     static Common::Ini::Key GameAiPlasmaRecovery;
     static Common::Ini::Key GamePlasmaSndPickupSample;
@@ -393,6 +388,7 @@ public:
     static Common::Ini::Key UiRetroInterface; // OpenNeoUA: ui.retro_interface (default yes) - nearest vs smooth virtual UI scaling
     static Common::Ini::Key UiWeaponName; // OpenNeoUA: optional Weapon-name panel; default false preserves vanilla HUD
     static Common::Ini::Key UiWorkshopUpgradeSound; // OpenNeoUA: optional Data-relative WAV played after a successful Workshop upgrade; empty/unloadable = silent
+    static Common::Ini::Key UiWorkshopPurchaseSound; // Data-relative WAV after a successful purchase
     static Common::Ini::Key UiWorkshopEquipSound; // OpenNeoUA: optional Data-relative WAV played after equipping a Host Station; empty = the upgrade sound
     static Common::Ini::Key UiMapMarkerSound; // OpenNeoUA: optional Data-relative WAV played when a Map Marker is placed; empty/unloadable = silent
     static constexpr int UiGenesisListDefaultX = 0;

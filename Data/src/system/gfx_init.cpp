@@ -592,7 +592,8 @@ void GFXEngine::SetResolution(const Common::Point &res, bool windowed)
 
     GfxSelectedMode = picked;
 
-    FSMgr::FileHandle *fil = uaOpenFileAlloc("env/vid.def", "w");
+    FSMgr::FileHandle *fil = System::FindCmdLineArg("--workshop-benchmark") < 0 ?
+        uaOpenFileAlloc("env/vid.def", "w") : nullptr;
     if ( fil )
     {
         if (picked.windowed)

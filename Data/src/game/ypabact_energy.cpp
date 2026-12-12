@@ -157,13 +157,6 @@ int NC_STACK_ypabact::GetEffectiveShotTime(int baseShotTime, bool minigun) const
 
     float multiplier = 1.0f;
 
-    // The Elite bonus increases fire rate, therefore its linear stat multiplier
-    // divides the selected cooldown. This one helper is used after choosing the
-    // exact shot_time/user or shared mgun_shot_time field and never mutates a proto.
-    const float eliteStatMultiplier = GetEliteStatMultiplier();
-    if ( eliteStatMultiplier > 0.0f )
-        multiplier /= eliteStatMultiplier;
-
     // Workshop Attack Speed of a player unit (1.0 = vanilla).
     if ( _upgradeAttackSpeed > 0.0f )
         multiplier /= _upgradeAttackSpeed;
@@ -217,10 +210,10 @@ int NC_STACK_ypabact::GetEffectiveOutgoingEnergy(int baseDamage) const
     if ( baseDamage == 0 )
         return 0;
 
-    float multiplier = GetEliteStatMultiplier() * _upgradeAttack; // Workshop Combat Power (1.0 = vanilla)
+    float multiplier = _upgradeAttack; // Workshop Combat Power (1.0 = vanilla)
 
     // A Debuff with damage_malus lowers everything this unit deals, through the same single
-    // choke point as the Elite bonus (units, missiles, lasers, MGUN, blast, buildings).
+    // damage path (units, missiles, lasers, MGUN, blast, buildings).
     if ( _active_debuff.active )
         multiplier *= ypabact_DebuffMalusToMult(_active_debuff.damage_malus);
 
@@ -255,18 +248,7 @@ float NC_STACK_ypabact::GetEffectiveShieldWithAdditionalMalus(float additionalMa
     if ( mult < 0.0f )
         mult = 0.0f;
 
-    const float eliteBonusPercent = GetEliteStatBonusPercent();
-    const float baseEffectiveShield = shield * mult;
-    float effectiveShield = baseEffectiveShield * GetEliteStatMultiplier();
-
-    // Shield 100 is complete immunity in the existing damage formula. An Elite
-    // bonus may improve defense but must not turn a previously vulnerable unit
-    // invulnerable. Units already at 100+ before the medal remain unchanged.
-    if ( eliteBonusPercent > 0.0f && baseEffectiveShield < 100.0f &&
-         effectiveShield >= 100.0f )
-        effectiveShield = 99.0f;
-
-    return effectiveShield;
+    return shield * mult;
 }
 
 float NC_STACK_ypabact::GetEffectiveShield() const
@@ -387,7 +369,7 @@ bool NC_STACK_ypabact::IsInvulnerableToDamage() const
 void NC_STACK_ypabact::ModifyEnergy(bact_arg84 *arg)
 {
     // OpenNeoUA attacker modifiers share this single final-damage choke point.
-    // Clone malus and the per-instance kill-mark bonus are folded into one value,
+    // Clone malus and the per-instance Workshop bonus are folded into one value,
     // applied exactly once to direct weapons, missiles, lasers, MGUN and blast.
     // Healing, environmental bypasses and shared weapon prototypes stay untouched.
     if ( arg->energy < 0 && !arg->bypassAttackerDamageModifiers && arg->unit )

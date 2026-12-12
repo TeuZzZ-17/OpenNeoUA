@@ -42,6 +42,8 @@ NC_STACK_base *NC_STACK_ypaworld::ResolveVisualModel(int32_t modelId,
                                                      const std::string &external3dsPath,
                                                      const std::string &externalBasePath)
 {
+    if (_workshopBenchmark)
+        return nullptr;
     if ( !external3dsPath.empty() )
     {
         if ( NC_STACK_base *external = GetSharedExternalMesh(external3dsPath) )

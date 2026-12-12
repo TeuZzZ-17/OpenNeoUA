@@ -1,4 +1,4 @@
-// Energy and damage, death, plasma currency, elite medals, progressive fire rate and stun phases.
+// Energy and damage, death, plasma currency, progressive fire rate and stun phases.
 // Split from this file:
 //   ypabact_energy.cpp - Progressive fire rate, energy changes and stun phases
 //   ypabact_damage_fx.cpp - Destruction FX, chain FX triggers and dead-time update
@@ -6,79 +6,6 @@
 #include "game/ypabact_internal.h"
 #include <algorithm>
 #include "game/ypabact_damage_parts.h"
-
-const ypabact_TEliteUnitConfig &ypabact_GetEliteUnitConfig()
-{
-    static const ypabact_TEliteUnitConfig config = []()
-    {
-        ypabact_TEliteUnitConfig result;
-
-        World::TAuthoredScalar statBonus;
-        if ( World::ParseAuthoredScalar(
-                 System::IniConf::GameEliteUnitMaxStatBonus.Get<std::string>(), statBonus) &&
-             statBonus.percent && std::isfinite(statBonus.value) && statBonus.value > 0.0f )
-        {
-            result.maxStatBonusPercent = std::min(statBonus.value, 100.0f);
-        }
-
-        const std::string medalsText =
-            System::IniConf::GameEliteUnitMaxMedals.Get<std::string>();
-        char *medalsTail = nullptr;
-        const long medals = std::strtol(medalsText.c_str(), &medalsTail, 10);
-        if ( medalsTail != medalsText.c_str() )
-        {
-            while ( *medalsTail == ' ' || *medalsTail == '\t' )
-                ++medalsTail;
-            if ( *medalsTail == '\0' && medals > 0 )
-                result.maxMedals = (uint8_t)std::min(medals, 255L);
-        }
-
-        const std::string killsText = System::IniConf::GameEliteUnitKillsPerMedal.Get<std::string>();
-        char *killsTail = nullptr;
-        const long kills = std::strtol(killsText.c_str(), &killsTail, 10);
-        if ( killsTail != killsText.c_str() )
-        {
-            while ( *killsTail == ' ' || *killsTail == '\t' ) ++killsTail;
-            if ( *killsTail == '\0' && kills > 0 )
-                result.killsPerMedal = (uint32_t)std::min(kills, 100000L);
-        }
-
-        char *glowTail = nullptr;
-        const std::string glowText =
-            System::IniConf::GameEliteUnitMaxGlowIntensity.Get<std::string>();
-        const float glow = std::strtof(glowText.c_str(), &glowTail);
-        if ( glowTail != glowText.c_str() && std::isfinite(glow) )
-        {
-            while ( *glowTail == ' ' || *glowTail == '\t' )
-                ++glowTail;
-            if ( *glowTail == '\0' )
-                result.maxGlowIntensity = std::max(0.0f, std::min(glow, 1.0f));
-        }
-
-        World::TVisualTint tint;
-        if ( World::ParseVisualTint(
-                 System::IniConf::GameEliteUnitGlowTint.Get<std::string>(), &tint) )
-        {
-            result.glowTint = tint;
-        }
-
-        char *pulseTail = nullptr;
-        const std::string pulseText =
-            System::IniConf::GameEliteUnitGlowPulseSeconds.Get<std::string>();
-        const float pulse = std::strtof(pulseText.c_str(), &pulseTail);
-        if ( pulseTail != pulseText.c_str() && std::isfinite(pulse) )
-        {
-            while ( *pulseTail == ' ' || *pulseTail == '\t' )
-                ++pulseTail;
-            if ( *pulseTail == '\0' && pulse > 0.0f )
-                result.glowPulseSeconds = std::min(pulse, 60.0f);
-        }
-
-        return result;
-    }();
-
-    return config;
-}
 
 float ypabact_SafeDamageMult(float mult)
 {
@@ -264,58 +191,6 @@ void ypabact_ApplyConfiguredAtDeathEffects(NC_STACK_ypabact *source)
     }
 }
 
-NC_STACK_ypabact *ypabact_ResolveSessionKillCreditedUnit(NC_STACK_ypabact *victim)
-{
-    if ( !victim )
-        return nullptr;
-
-    NC_STACK_ypabact *candidate = victim->_killer;
-    std::unordered_set<NC_STACK_ypabact *> visited;
-
-    // Normalize attached components and Host Station Robo-Guns, then follow a
-    // bounded chain through dying damage sources. This preserves the original
-    // attacker for simultaneous chain kills instead of awarding only the first
-    // directly destroyed unit.
-    while ( candidate && candidate != victim && visited.insert(candidate).second )
-    {
-        if ( (candidate->_isUnitGunChild || candidate->_isDummy) &&
-             candidate->_parent && candidate->_parent != candidate )
-        {
-            candidate = candidate->_parent;
-            continue;
-        }
-
-        // Robo-Guns are weapons of the Host Station, not independent Elite
-        // units. Normalize their kills to the owning Robo so Host Stations can
-        // never gain medals, glow or stat bonuses through attached turrets.
-        if ( candidate->_bact_type == BACT_TYPES_GUN )
-        {
-            NC_STACK_ypagun *gun = dynamic_cast<NC_STACK_ypagun *>(candidate);
-            if ( gun && gun->IsRoboGun() && candidate->_host_station &&
-                 candidate->_host_station != candidate )
-            {
-                candidate = candidate->_host_station;
-                continue;
-            }
-        }
-
-        const bool candidateIsDying =
-            candidate->_status == BACT_STATUS_DEAD ||
-            (candidate->_status_flg & (BACT_STFLAG_DEATH1 | BACT_STFLAG_DEATH2));
-
-        if ( candidateIsDying && candidate->_killer &&
-             candidate->_killer != candidate )
-        {
-            candidate = candidate->_killer;
-            continue;
-        }
-
-        return candidate;
-    }
-
-    return nullptr;
-}
-
 bool ypabact_HasGroundDecalSupport(NC_STACK_ypabact *unit)
 {
     if ( !unit || !unit->getBACT_pWorld() )
@@ -377,23 +252,6 @@ void NC_STACK_ypabact::Die()
                           _parent ? _parent->_gid : 0,
                           _host_station ? _host_station->_gid : 0,
                           _kidList.size());
-
-    // OpenNeoUA custom: lightweight single-player kill marks. Each victim death is
-    // credited independently, including simultaneous chain kills, while attached
-    // guns/dummies are normalized to their carrying unit. Friendly/self kills,
-    // components and missiles never award marks.
-    NC_STACK_ypabact *creditedKiller = ypabact_ResolveSessionKillCreditedUnit(this);
-    const uint8_t creditedOwner = creditedKiller ? creditedKiller->_owner : (uint8_t)World::OWNER_0;
-
-    if ( _world && !_world->_isNetGame && creditedKiller &&
-         _owner != World::OWNER_0 && creditedOwner != World::OWNER_0 &&
-         _owner != creditedOwner && creditedKiller != this &&
-         _bact_type != BACT_TYPES_MISSLE && !_isUnitGunChild && !_isDummy &&
-         creditedKiller->_bact_type != BACT_TYPES_MISSLE &&
-         creditedKiller->CanUseSessionKillMarks() )
-    {
-        creditedKiller->AwardSessionKill(_bact_type == BACT_TYPES_ROBO);
-    }
 
     if ( _isUnitGunChild )
         ypabact_SafeDetachControlFrom(this, _parent);
@@ -910,67 +768,6 @@ void NC_STACK_ypabact::EnergyInteract(update_msg *arg)
                 _energy = _energy_max;
         }
     }
-}
-
-bool NC_STACK_ypabact::CanUseSessionKillMarks() const
-{
-    // UFO and Host Station classes are explicitly outside the unit medal system.
-    // They may never acquire, display or benefit from session kill marks.
-    return _bact_type != BACT_TYPES_UFO &&
-           _bact_type != BACT_TYPES_ROBO;
-}
-
-uint8_t NC_STACK_ypabact::GetSessionKillMarks() const
-{
-    if ( !_world || _world->_isNetGame || !CanUseSessionKillMarks() )
-        return 0;
-
-    return std::min<uint8_t>(_sessionKillMarks, ypabact_GetEliteUnitConfig().maxMedals);
-}
-
-void NC_STACK_ypabact::AwardSessionKill(bool hostStation)
-{
-    if ( !_world || _world->_isNetGame || !CanUseSessionKillMarks() )
-        return;
-    const auto &config = ypabact_GetEliteUnitConfig();
-    if ( hostStation )
-    {
-        _sessionKillMarks = config.maxMedals;
-        _sessionKillsTowardMedal = 0;
-    }
-    else if ( _sessionKillMarks < config.maxMedals )
-    {
-        if ( ++_sessionKillsTowardMedal >= config.killsPerMedal )
-        {
-            ++_sessionKillMarks;
-            _sessionKillsTowardMedal = 0;
-        }
-    }
-}
-
-float NC_STACK_ypabact::GetEliteMedalProgress() const
-{
-    const ypabact_TEliteUnitConfig &config = ypabact_GetEliteUnitConfig();
-    const uint8_t medals = GetSessionKillMarks();
-    if ( medals == 0 || config.maxMedals == 0 )
-        return 0.0f;
-
-    return std::min(1.0f, (float)medals / (float)config.maxMedals);
-}
-
-float NC_STACK_ypabact::GetEliteStatBonusPercent() const
-{
-    return ypabact_GetEliteUnitConfig().maxStatBonusPercent * GetEliteMedalProgress();
-}
-
-float NC_STACK_ypabact::GetEliteStatMultiplier() const
-{
-    return 1.0f + GetEliteStatBonusPercent() / 100.0f;
-}
-
-float NC_STACK_ypabact::GetEliteGlowIntensity() const
-{
-    return ypabact_GetEliteUnitConfig().maxGlowIntensity * GetEliteMedalProgress();
 }
 
 int ypabact_GetProgressiveWeaponBaseShotTime(const NC_STACK_ypabact *bact,

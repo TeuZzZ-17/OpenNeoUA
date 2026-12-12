@@ -259,7 +259,7 @@ void yw_RenderInfoWeaponName(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cu
 void yw_RenderInfoWeaponLikeWire(NC_STACK_ypaworld *yw, sklt_wis *wis,
                                         NC_STACK_skeleton *wireframe,
                                         const World::TVisualTint *wireframeTint,
-                                        float xpos, float ypos)
+                                        float xpos, float ypos, float scale)
 {
     if ( !wireframe )
         return;
@@ -281,7 +281,7 @@ void yw_RenderInfoWeaponLikeWire(NC_STACK_ypaworld *yw, sklt_wis *wis,
     yw->_hud.cl2_g = v9.g;
 
     yw_RenderVector2D(yw, wairufureimu, xpos, ypos,
-                      1.0, 0.0, 0.0, 1.0, 0.0415, 0.05,
+                      1.0, 0.0, 0.0, 1.0, 0.0415 * scale, 0.05 * scale,
                       v10, nullptr, func, true, wireframeTint);
 }
 

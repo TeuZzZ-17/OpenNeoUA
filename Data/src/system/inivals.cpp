@@ -106,6 +106,7 @@ Common::Ini::Key IniConf::UiRetroInterface("ui.retro_interface", Common::Ini::KT
 Common::Ini::Key IniConf::UiWeaponName("ui.weapon_name", Common::Ini::KT_BOOL, false);
 Common::Ini::Key IniConf::UiMapMarkerSound("ui.map_marker_sound", Common::Ini::KT_STRING, std::string());
 Common::Ini::Key IniConf::UiWorkshopUpgradeSound("ui.workshop_upgrade_sound", Common::Ini::KT_STRING, std::string());
+Common::Ini::Key IniConf::UiWorkshopPurchaseSound("ui.workshop_purchase_sound", Common::Ini::KT_STRING, std::string());
 Common::Ini::Key IniConf::UiWorkshopEquipSound("ui.workshop_equip_sound", Common::Ini::KT_STRING, std::string());
 // OpenNeoUA Genesis/Creation list geometry defaults. Numeric parsing keeps invalid
 // authored values on the declared defaults automatically.
@@ -352,16 +353,6 @@ Common::Ini::Key IniConf::UiWireframeTintOwner5("ui.wireframe_tints_owner_5", Co
 Common::Ini::Key IniConf::UiWireframeTintOwner6("ui.wireframe_tints_owner_6", Common::Ini::KT_WORD, std::string("0"));
 Common::Ini::Key IniConf::UiWireframeTintOwner7("ui.wireframe_tints_owner_7", Common::Ini::KT_WORD, std::string("0"));
 
-// OpenNeoUA: session Elite progression. The maximum stat bonus is distributed
-// linearly across the configured medal count; glow uses the same progression.
-// Defaults preserve the existing four-medal presentation while keeping gameplay
-// and Elite glow disabled until explicitly configured.
-Common::Ini::Key IniConf::GameEliteUnitMaxStatBonus("game.elite_unit_max_stat_bonus", Common::Ini::KT_WORD, std::string("0"));
-Common::Ini::Key IniConf::GameEliteUnitMaxMedals("game.elite_unit_max_medals", Common::Ini::KT_WORD, std::string("4"));
-Common::Ini::Key IniConf::GameEliteUnitKillsPerMedal("game.elite_unit_kills_per_medal", Common::Ini::KT_WORD, std::string("5"));
-Common::Ini::Key IniConf::GameEliteUnitMaxGlowIntensity("game.elite_unit_max_glow_intensity", Common::Ini::KT_WORD, std::string("0"));
-Common::Ini::Key IniConf::GameEliteUnitGlowTint("game.elite_unit_glow_tint", Common::Ini::KT_WORD, std::string("255|255|255|255"));
-Common::Ini::Key IniConf::GameEliteUnitGlowPulseSeconds("game.elite_unit_glow_pulse_seconds", Common::Ini::KT_WORD, std::string("0"));
 Common::Ini::Key IniConf::GameHandBrakeSound("game.handbrake_sound", Common::Ini::KT_STRING, std::string("sounds/new/handbrake.wav"));
 // OpenNeoUA: optional global mission ambience. A level may override both the
 // sample/folder and its volume through begin_level. A directory selects one
@@ -391,6 +382,7 @@ Common::Ini::Key IniConf::GamePlasmaDeathMagnetSpeed("game.plasma_death_magnet_s
 // OpenNeoUA: single-player-only Plasma currency accounting. Missing, zero or
 // invalid values keep the feature disabled and preserve the vanilla pickup.
 Common::Ini::Key IniConf::GamePlasmaCurrencyEnable("game.plasma_currency_enable", Common::Ini::KT_BOOL, false);
+Common::Ini::Key IniConf::GameWorkshopUpgradeCostMultiplier("game.workshop_upgrade_cost_multiplier", Common::Ini::KT_WORD, std::string("1.0"));
 // Plasma currency gain: explicit % scales the residual value; a bare value grants
 // that fixed absolute currency amount. Default 100% preserves the existing scale.
 Common::Ini::Key IniConf::GamePlasmaCurrencyGain("game.plasma_currency_gain", Common::Ini::KT_WORD, std::string("100%"));
@@ -749,12 +741,6 @@ void IniConf::Init()
         , &UiWireframeTintOwner5
         , &UiWireframeTintOwner6
         , &UiWireframeTintOwner7
-        , &GameEliteUnitMaxStatBonus
-        , &GameEliteUnitMaxMedals
-        , &GameEliteUnitKillsPerMedal
-        , &GameEliteUnitMaxGlowIntensity
-        , &GameEliteUnitGlowTint
-        , &GameEliteUnitGlowPulseSeconds
         , &GameHandBrakeSound
         , &GameAmbientSound
         , &GameAmbientSoundVolume
@@ -768,6 +754,7 @@ void IniConf::Init()
         , &GamePlasmaDeathMagnetRadius
         , &GamePlasmaDeathMagnetSpeed
         , &GamePlasmaCurrencyEnable
+        , &GameWorkshopUpgradeCostMultiplier
         , &GamePlasmaCurrencyGain
         , &GameAiPlasmaRecovery
         , &GamePlasmaSndPickupSample
@@ -874,6 +861,7 @@ void IniConf::Init()
         , &UiMapMarkerSound
         , &UiWorkshopUpgradeSound
         , &UiWorkshopEquipSound
+        , &UiWorkshopPurchaseSound
         , &UiGenesisListX
         , &UiGenesisListWidth
         , &UiGenesisListHeight

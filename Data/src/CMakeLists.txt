@@ -159,6 +159,8 @@ set(SOURCES
     game/database_session.cpp
     game/workshop_rules.cpp
     world/database_catalog.cpp
+    world/workshop_rating.cpp
+    world/workshop_benchmark.cpp
     game/yw_options.cpp
     game/yw_input_config.cpp
     game/yw_game.cpp
@@ -169,6 +171,7 @@ set(SOURCES
     game/yw_spectator.cpp
     game/yw_superitem.cpp
     game/yw_special_ability.cpp
+    game/yw_spore_vortex.cpp
     game/yw_mobile_power.cpp
     game/yw_fx.cpp
     game/yw_external_sector.cpp

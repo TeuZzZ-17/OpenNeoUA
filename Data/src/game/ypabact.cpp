@@ -3,7 +3,7 @@
 //   AI and combat decisions ......... ypabact_ai.cpp
 //   player control .................. ypabact_user.cpp
 //   movement, collisions, crashes ... ypabact_physics.cpp
-//   damage, death, plasma, medals ... ypabact_damage.cpp
+//   damage, death, plasma ... ypabact_damage.cpp
 //   weapons (missiles, minigun) ..... ypabact_weapons.cpp
 //   laser / artillery / kamikaze / carrier / radial shot / fire trigger area / projectile / recoil / status FX / camera / control:
 //   ypabact_<feature>.cpp
@@ -552,8 +552,10 @@ NC_STACK_ypabact::NC_STACK_ypabact()
     _mgun_shot_time = 0;
     _mgun_shot_time_user = 0;
     _workshopApplied = false;
+    _workshopBuildingId = -1;
     _upgradeAttack = 1.0f;
     _upgradeAttackSpeed = 1.0f;
+    _upgradeSupportLevel = 0;
     _mgun_vp_dead = 0;
     _mgun_vp_megadeth = 0;
     _mgun_3ds_dead.clear();
@@ -615,8 +617,6 @@ NC_STACK_ypabact::NC_STACK_ypabact()
     _heading_speed = 0.0;
     _killer = nullptr;
     _killer_owner = 0;
-    _sessionKillMarks = 0;
-    _sessionKillsTowardMedal = 0;
     _reb_count = 0;
     _atk_ret = 0;
     _lastFrmStamp = 0;
@@ -1041,7 +1041,7 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
             NC_STACK_ypabact *gunObj = _world->ypaworld_func146(&gunReq);
             gun.gun_obj = gunObj;
             // Mounted unit guns take the carrier's owner for the Workshop check.
-            _world->ApplyWorkshopUpgrades(gunObj, _owner);
+            _world->ApplyWorkshopMountedUpgrades(gunObj, *this);
 
             if ( gunObj )
             {

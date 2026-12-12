@@ -1,4 +1,5 @@
 #include "game/database_session.h"
+#include "world/workshop_benchmark.h"
 #include "game/yw.h"
 #include "game/yw_internal.h"
 #include "common/env.h"
@@ -10,6 +11,9 @@
 #include <cctype>
 #include <cstdlib>
 #include <new>
+#include <cmath>
+#include <fstream>
+#include <iomanip>
 #include "system/system.h"
 #include "locale/locale.h"
 
@@ -25,6 +29,7 @@ bool CatalogID(const std::string &text,size_t count,long &id)
     char *end=nullptr;id=std::strtol(text.c_str(),&end,0);
     return !text.empty()&&end!=text.c_str()&&!*end&&id>=0&&(size_t)id<count;
 }
+
 }
 
 extern int vertMenuSpace;
@@ -126,6 +131,7 @@ bool DatabaseSession::LoadDefinitions(const NC_STACK_ypaworld &source)
     definitions->_roboProtos.resize(1);
     Engine::StringList lines;
     std::set<std::string> visited;
+    std::vector<std::string> geometryDefinitions;
     // Expand the manifest in authored order, then add loose scripts once.
     std::function<void(const std::string &)> read = [&](const std::string &path) {
         const auto *node=FSMgr::iDir::findNode(Common::Env.ApplyPrefix(path));
@@ -165,6 +171,9 @@ bool DatabaseSession::LoadDefinitions(const NC_STACK_ypaworld &source)
             {
                 const auto dot=path.find_last_of('.');
                 if(dot!=std::string::npos&&(!StriCmp(path.substr(dot),".scr")||!StriCmp(path.substr(dot),".cfg")))files.push_back(path);
+                else if(dot!=std::string::npos&&(!StriCmp(path.substr(dot),".collision")||
+                                                !StriCmp(path.substr(dot),".sector")))
+                    geometryDefinitions.push_back(path);
             }
         }
         std::sort(files.begin(),files.end());std::sort(dirs.begin(),dirs.end());
@@ -175,6 +184,33 @@ bool DatabaseSession::LoadDefinitions(const NC_STACK_ypaworld &source)
     // Active-manifest definitions win when other game modes reuse the same IDs.
     lines.splice(lines.end(),originalLines);
     lines.splice(lines.end(),manifestLines);
+    definitionHash = 14695981039346656037ull;
+    auto hash = [&](const std::string &value) {
+        for (const unsigned char ch : value)
+            definitionHash = (definitionHash ^ ch) * 1099511628211ull;
+        definitionHash = (definitionHash ^ 10) * 1099511628211ull;
+    };
+    // Bump when a change to the benchmark invalidates existing measurements.
+    hash("workshop-benchmark-v9-opening");
+    for (const auto &line : lines)
+        hash(line);
+    for (const auto *name : {"data:set1/scripts/set.sdf", "data:set2/scripts/set.sdf", "data:set3/scripts/set.sdf",
+                            "data:set4/scripts/set.sdf", "data:set5/scripts/set.sdf", "data:set6/scripts/set.sdf"})
+    {
+        auto file = uaOpenFile(name, "r");
+        std::string line;
+        while (file.OK() && file.ReadLine(&line))
+            hash(line);
+    }
+    std::sort(geometryDefinitions.begin(), geometryDefinitions.end());
+    for (const auto &name : geometryDefinitions)
+    {
+        hash(name);
+        auto file = uaOpenFile(name, "r");
+        std::string line;
+        while (file.OK() && file.ReadLine(&line))
+            hash(line);
+    }
     const auto previous=Common::Env.SetPrefix("rsrc","data:");
     // Named special prototypes use a forced ID in their gameplay loader.
     // The catalog accepts the numeric IDs of ordinary script definitions.
@@ -222,9 +258,110 @@ bool DatabaseSession::LoadDefinitions(const NC_STACK_ypaworld &source)
     return ok;
 }
 
+int RunWorkshopBenchmark(NC_STACK_ypaworld &world, int argument)
+{
+    const auto &arguments = System::GetCmdLineArray();
+    if (argument + 6 >= static_cast<int>(arguments.size()))
+        return 2;
+    const int requestedCategory = std::atoi(arguments[argument + 2].c_str());
+    const int requestedId = std::atoi(arguments[argument + 3].c_str());
+    if (requestedCategory != -1 && requestedCategory != 0 && requestedCategory != 2)
+        return 2;
+    DatabaseSession session;
+    session.LoadDefinitions(world);
+    if (session.catalog.Entries(0).empty() && session.catalog.Entries(2).empty())
+    {
+        std::ofstream diagnostic(arguments[argument + 1], std::ios::trunc);
+        diagnostic << "No catalogue entries. Manifest hash " << session.definitionHash
+                   << ", vehicle slots " << world.GetVhclProtos().size() << '\n';
+        if (world.GetVhclProtos().size() > 1)
+        {
+            const auto &active = world.GetVhclProtos()[1];
+            const auto &parsed = session.definitions->GetVhclProtos()[1];
+            diagnostic << "Active unit 1: " << active.Index << ' ' << active.type_icon << ' ' << active.type_icon_defined
+                       << ", parsed: " << parsed.Index << ' ' << parsed.type_icon << ' ' << parsed.type_icon_defined << '\n';
+        }
+        return 3;
+    }
+    const bool set1Loaded = requestedCategory == 0 || world.yw_LoadSet(1);
+    Workshop::VehicleLevels vehicle;
+    Workshop::BuildingLevels building;
+    using Workshop::Stat;
+    vehicle.Set(Stat::Attack, std::atoi(arguments[argument + 4].c_str()));
+    vehicle.Set(Stat::Defense, std::atoi(arguments[argument + 5].c_str()));
+    vehicle.Set(Stat::Speed, std::atoi(arguments[argument + 6].c_str()));
+    if (argument + 7 < static_cast<int>(arguments.size()))
+        vehicle.Set(Stat::Radar, std::atoi(arguments[argument + 7].c_str()));
+    building.Set(Stat::Attack, vehicle.Get(Stat::Attack));
+    building.Set(Stat::Defense, vehicle.Get(Stat::Defense));
+    building.Set(Stat::Radar, vehicle.Get(Stat::Radar));
+    std::ofstream output(arguments[argument + 1], std::ios::trunc);
+    output << session.definitionHash << '\n' << std::setprecision(17);
+    auto measure = [&](int category, int id) {
+        World::Database::TrialResult trial;
+        try
+        {
+            trial = World::Database::Benchmark(*session.definitions, world, category, id, vehicle, building);
+        }
+        catch (const std::exception &error)
+        {
+            std::fprintf(stderr, "Workshop trial %d/%d: %s\n", category, id, error.what());
+        }
+        output << category << ' ' << id << ' ' << trial.valid << ' ' << trial.dps << ' '
+               << trial.opening << ' ' << trial.defense << ' ' << trial.agility << ' ' << trial.recovery << '\n';
+        output.flush();
+    };
+    if (requestedCategory <= 0)
+        for (const int id : session.catalog.Entries(0))
+            if (requestedCategory < 0 || requestedId == id)
+                measure(0, id);
+
+    std::vector<int> buildings;
+    if (requestedCategory != 0)
+        for (const int id : session.catalog.Entries(2))
+            if (requestedCategory < 0 || requestedId == id)
+                buildings.push_back(id);
+    for (const int set : {1, 2, 3, 4, 5, 6})
+    {
+        if (buildings.empty())
+            break;
+        if (set == 1 ? !set1Loaded : !world.yw_LoadSet(set))
+            continue;
+        buildings.erase(std::remove_if(buildings.begin(), buildings.end(), [&](int id) {
+            auto &proto = session.definitions->GetBuildProtos()[id];
+            if (!proto.sector_file.empty())
+            {
+                const int slot = world.ResolveExternalSector(proto.sector_file);
+                if (slot < 0)
+                    return false;
+                proto.SecType = slot;
+            }
+            const auto *sector = world.GetSectorDescriptor(proto.SecType);
+            const int size = sector && sector->SectorType == 1 ? 1 : 3;
+            for (int y = 0; y < size; ++y)
+                for (int x = 0; x < size; ++x)
+                    if (!sector || !sector->SubSectors.Get(x, y))
+                        return false;
+            measure(2, id);
+            return true;
+        }), buildings.end());
+    }
+    for (const int id : buildings)
+        output << "2 " << id << " 0 0 0 0 -1 0\n";
+    output.close();
+    if (!output)
+        return 5;
+    if (requestedCategory < 0 && argument + 9 < static_cast<int>(arguments.size()) &&
+        arguments[argument + 8] == "--cache-workshop-benchmark")
+    {
+        if (!SDL_RenamePath(arguments[argument + 1].c_str(), arguments[argument + 9].c_str()))
+            return 5;
+    }
+    return 0;
+}
+
 // Workshop: Host Stations, Units and Buildings under their titles, each element
-// followed by its mounted guns (one row per gun type), plus unowned units and
-// Host Stations that have a purchase_cost.
+// followed by its mounted guns (one row per gun type), plus authored vehicle offers.
 void DatabaseSession::LoadWorkshopList(const NC_STACK_ypaworld &profile)
 {
     workshopRows.clear();
@@ -232,38 +369,52 @@ void DatabaseSession::LoadWorkshopList(const NC_STACK_ypaworld &profile)
     const auto &vehicles=definitions->GetVhclProtos();
     const auto &buildings=definitions->GetBuildProtos();
     auto valid=[&](int id){return id>0&&id<(int)vehicles.size()&&vehicles[id].Index>=0;};
-    auto element=[&](int category,int id,int parent,bool purchasable){
-        WorkshopRow row;row.category=category;row.id=id;row.parent=parent;row.purchasable=purchasable;
+    auto less=[&](int category,int a,int b){return World::Database::EntryNameLess(*definitions,category,a,b);};
+    auto element=[&](int category,int id,int parent,bool forSale=false,int parentCategory=-1){
+        WorkshopRow row;row.category=category;row.id=id;row.parent=parent;row.parentCategory=parentCategory;row.forSale=forSale;
         workshopRows.push_back(row);
     };
     auto guns=[&](int category,int parent){
         std::set<int> seen;
-        auto add=[&](int gun){if(valid(gun)&&seen.insert(gun).second)element(0,gun,parent,false);};
+        auto add=[&](int gun){if(valid(gun))seen.insert(gun);};
         if(category==World::Database::Vehicle)
         {
             for(const auto &gun:vehicles[parent].unit_guns)add(gun.robo_gun_type);
             if(vehicles[parent].RoboProto)for(const auto &gun:vehicles[parent].RoboProto->guns)add(gun.robo_gun_type);
         }
         else for(const auto &gun:buildings[parent].Guns){if(!gun.VhclID)break;add(gun.VhclID);}
+        std::vector<int> sorted(seen.begin(),seen.end());
+        std::sort(sorted.begin(),sorted.end(),[&](int a,int b){return less(0,a,b);});
+        for(int gun:sorted)element(0,gun,parent,false,category);
     };
     std::vector<int> groups[3];
-    std::set<int> owned;
-    for(int id:profile.WorkshopOwnedVehicles())
+    auto owned=profile.GetWorkshopOwned();
+    owned.insert(NC_STACK_ypaworld::WorkshopResistanceHost);
+    for(int id:owned)
         if(valid(id)&&vehicles[id].model_id!=BACT_TYPES_GUN)
-        {owned.insert(id);groups[vehicles[id].model_id==BACT_TYPES_ROBO?0:1].push_back(id);}
+            groups[vehicles[id].model_id==BACT_TYPES_ROBO?0:1].push_back(id);
     for(int id:profile.GetWorkshopBuildings())
-        if(id>=0&&id<(int)buildings.size()&&buildings[id].Index>=0)groups[2].push_back(id);
-    std::vector<int> sale[2];
+        if(id>0&&id<(int)buildings.size()&&buildings[id].Index>=0)groups[2].push_back(id);
+    std::vector<int> forSale[2];
     for(int id:catalog.Entries(World::Database::Vehicle))
-        if(valid(id)&&vehicles[id].purchase_cost>=0&&!owned.count(id)&&vehicles[id].model_id!=BACT_TYPES_GUN)
-            sale[vehicles[id].model_id==BACT_TYPES_ROBO?0:1].push_back(id);
+        if(valid(id)&&vehicles[id].model_id!=BACT_TYPES_GUN&&vehicles[id].purchase_cost>=0)
+        {
+            const int group=vehicles[id].model_id==BACT_TYPES_ROBO?0:1;
+            if(std::find(groups[group].begin(),groups[group].end(),id)==groups[group].end())forSale[group].push_back(id);
+        }
     for(int group=0;group<3;++group)
     {
         const int category=group==2?World::Database::Building:World::Database::Vehicle;
-        if(groups[group].empty()&&(group==2||sale[group].empty()))continue;
+        if(groups[group].empty()&&(group==2||forSale[group].empty()))continue;
         WorkshopRow title;title.category=category;title.id=group;title.header=true;workshopRows.push_back(title);
-        for(int id:groups[group]){element(category,id,-1,false);guns(category,id);}
-        if(group<2)for(int id:sale[group])element(category,id,-1,true);
+        auto ids=groups[group];
+        if(group<2)ids.insert(ids.end(),forSale[group].begin(),forSale[group].end());
+        std::sort(ids.begin(),ids.end(),[&](int a,int b){return less(category,a,b);});
+        for(int id:ids)
+        {
+            const bool sale=group<2&&std::find(forSale[group].begin(),forSale[group].end(),id)!=forSale[group].end();
+            element(category,id,-1,sale);if(!sale)guns(category,id);
+        }
     }
 }
 
@@ -274,7 +425,7 @@ DatabaseLayout DatabaseLayout::For(const NC_STACK_ypaworld &world, bool workshop
     r.line=std::max(12,world._fontH+vertMenuSpace);
     r.detailLine=std::max(12,world._fontH*3/4+2);
     r.bottom=h-world._fontH;
-    // Workshop: sopra la lista c'è il tasto Purchase/Equip (sotto l'etichetta pagina).
+    // Workshop: sopra la lista c'è il tasto Equip (sotto l'etichetta pagina).
     r.listTop=(workshop?4:2)*r.line;
     // La lista scende fino ai tasti di navigazione; i messaggi del Workshop stanno nel pannello destro.
     r.rows=std::max(1,std::min((int)MaxRows,(r.bottom-r.listTop)/r.line));

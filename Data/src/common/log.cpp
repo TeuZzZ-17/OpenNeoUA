@@ -6,11 +6,20 @@
 #include "common/utils.h"
 #include "common/crashdiag.h"
 
+static bool logFilesEnabled = true;
+
+void yw_SetLogFilesEnabled(bool enabled)
+{
+    logFilesEnabled = enabled;
+}
+
 // Every log line goes to the crash-diagnostics buffer (category) and is appended
 // to its text file under Data/env. A va_list is consumed once, hence the copy.
 static void AppendLog(const char *category, const char *file, const char *prefix,
                       const char *format, va_list args)
 {
+    if (!logFilesEnabled)
+        return;
     va_list fileArgs;
     va_copy(fileArgs, args);
     CrashDiag::LogMessage(category, format, args);
@@ -28,6 +37,8 @@ static void AppendLog(const char *category, const char *file, const char *prefix
 // Truncates a log file and writes its header (called once at startup).
 static void ResetLog(const char *file, const char *header)
 {
+    if (!logFilesEnabled)
+        return;
     FSMgr::FileHandle *f = FSMgr::iDir::openFileAlloc(uaDataFirstResolvedWritePath(file), "w");
     if ( f )
     {

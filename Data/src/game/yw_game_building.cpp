@@ -90,7 +90,9 @@ void NC_STACK_ypaworld::sb_0x456384(const Common::Point &cellId, int ownerid2, i
 
         if ( bld->ModelID == 1 )
         {
-            SetupPowerStationInfo(&cell, bld->Power, blg_id);
+            const int power = IsPlasmaCurrencyEnabled() && IsWorkshopPlayerOwner(ownerid2) ?
+                Workshop::PowerValue(bld->Power, GetBuildingLevels(blg_id).Get(Workshop::Stat::Radar)) : bld->Power;
+            SetupPowerStationInfo(&cell, power, blg_id);
         }
 
         CellSetOwner(&cell, ownerid2);
@@ -139,7 +141,7 @@ void NC_STACK_ypaworld::sb_0x456384(const Common::Point &cellId, int ownerid2, i
                     if ( gun_obj )
                     {
                         gun_obj->_owner = ownerid2;
-                        ApplyWorkshopUpgrades(gun_obj);
+                        ApplyWorkshopBuildingGunUpgrades(gun_obj, blg_id);
 
                         if (gunn)
                             gunn->ypagun_func128(GunProto.Dir, false);
@@ -559,6 +561,8 @@ bool NC_STACK_ypaworld::BuildingConstructBegin(cellArea *cell, uint8_t buildID, 
     if (it != _inBuildProcess.end())
         return false;
 
+    if ( IsBuildingPlacementLimitReached(owner, buildID) )
+        return false;
     CountBuildingPlacement(owner, buildID); // destroyed buildings still count
     TConstructInfo &bldProc = _inBuildProcess[cell->Id];
     bldProc.CellID = cell->CellId;

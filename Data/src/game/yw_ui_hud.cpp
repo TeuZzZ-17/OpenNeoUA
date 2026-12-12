@@ -640,30 +640,5 @@ void yw_RenderHUDVectorGFX(NC_STACK_ypaworld *yw, CmdStream *cur)
         StatusIconRenderCockpit(yw, wis, yw->_userUnit,
                                 cockpitProto, hudX, hudY);
 
-        const uint8_t killMarks = yw->_userUnit->GetSessionKillMarks();
-        if ( killMarks > 0 )
-        {
-            constexpr int markGap = 2;
-            constexpr int markHeight = 3;
-            const float weaponNameY = hudY - wis->field_92 * 12.0f;
-            const int weaponNameCenterX = (yw->_screenSize.x / 2) +
-                                          (yw->_screenSize.x / 2) * hudX;
-            const int weaponNameCenterY = (yw->_screenSize.y / 2) +
-                                          (yw->_screenSize.y / 2) * weaponNameY;
-            const int tipYScreen = weaponNameCenterY - yw->_fontH - markGap;
-            if ( tipYScreen - markHeight >= 4 )
-            {
-                const int killMarkCenterX = weaponNameCenterX -
-                                            yw->_screenSize.x / 2;
-                const int tipY = tipYScreen - yw->_screenSize.y / 2;
-                SDL_Color markerColor = yw->GetColor(yw->_userUnit->_owner);
-                SDL_Color shadowColor = yw_GetNeutralSelectionShadowColor();
-
-                yw_DrawWorldKillMarks(killMarkCenterX + 1, tipY + 1,
-                                      killMarks, shadowColor);
-                yw_DrawWorldKillMarks(killMarkCenterX, tipY,
-                                      killMarks, markerColor);
-            }
-        }
     }
 }

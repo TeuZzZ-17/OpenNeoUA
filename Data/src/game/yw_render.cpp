@@ -694,6 +694,7 @@ void NC_STACK_ypaworld::RenderGame(base_64arg *bs64, int a2)
     RenderFillers(&rndrs);
 
     RenderProceduralEnergyFX(&rndrs);
+    RenderSpecialAbilityVortices(&rndrs);
 
     RenderGroundDecals(&rndrs);
 

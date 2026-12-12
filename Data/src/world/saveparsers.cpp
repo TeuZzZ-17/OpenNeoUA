@@ -266,6 +266,10 @@ bool SaveBact::SaveBactParser(ScriptParser::Parser &parser, NC_STACK_ypabact *b,
     {
         b->_isGenesisProduced = StrGetBool(p2);
     }
+    else if (!StriCmp(p1, "workshop_building_id"))
+    {
+        b->_workshopBuildingId = parser.stoi(p2);
+    }
     else if ( !StriCmp(p1, "genesis_exit_pending") )
     {
         b->_genesisExitPending = StrGetBool(p2);
@@ -515,7 +519,7 @@ int SaveRoboParser::Handle(ScriptParser::Parser &parser, const std::string &p1, 
         _r->_energy = energy;
         _r->_energy_max = energyMax;
         for ( World::TRoboGun &gun : _r->_roboGuns )
-            _o.ApplyWorkshopUpgrades(gun.gun_obj, _r->_owner);
+            _o.ApplyWorkshopMountedUpgrades(gun.gun_obj, *_r);
 
         return ScriptParser::RESULT_SCOPE_END;
     }
@@ -599,7 +603,10 @@ int SaveSquadParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         if ( _lastRobo )
         {
             const int energy = _c->_energy;
-            _o.ApplyWorkshopUpgrades(_c, _lastRobo->_owner);
+            if (_c->_workshopBuildingId > 0)
+                _o.ApplyWorkshopBuildingGunUpgrades(_c, _c->_workshopBuildingId);
+            else
+                _o.ApplyWorkshopUpgrades(_c, _lastRobo->_owner);
             _c->_energy = std::min(energy, _c->_energy_max);
         }
         return ScriptParser::RESULT_SCOPE_END;
@@ -858,6 +865,11 @@ int SaveLevelNumParser::Handle(ScriptParser::Parser &parser, const std::string &
 
     if ( !StriCmp(p1, "levelnum") )
         _levelNum = parser.stoi(p2);
+    else if ( !StriCmp(p1, "play_as_other_faction") )
+    {
+        if ( _playAsOtherFaction )
+            *_playAsOtherFaction = parser.stoi(p2) != 0;
+    }
     else
         return ScriptParser::RESULT_UNKNOWN;
     return ScriptParser::RESULT_OK;

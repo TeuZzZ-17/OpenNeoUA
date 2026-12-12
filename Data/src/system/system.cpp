@@ -387,8 +387,9 @@ TTF_Font *LoadFont(const std::string &fontname, int height)
 static SDL_Window *CreateGameWindow()
 {
     // No API flag: the GPU device claims the window later (GPU::Init).
-    SDL_Window *wnd = SDL_CreateWindow("OpenNeoUA (Urban Assault)", winRes.W, winRes.H,
-                                       SDL_WINDOW_RESIZABLE);
+    const auto flags = SDL_WINDOW_RESIZABLE |
+        (System::FindCmdLineArg("--workshop-benchmark") >= 0 ? SDL_WINDOW_HIDDEN : 0);
+    SDL_Window *wnd = SDL_CreateWindow("OpenNeoUA (Urban Assault)", winRes.W, winRes.H, flags);
     if (wnd)
         SDL_SetWindowPosition(wnd, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     return wnd;

@@ -359,6 +359,9 @@ void GFXEngine::RenderingMesh(TRenderNode *nod)
     if (flags & RFLAGS_DISABLE_ZWRITE)
         _states.Zwrite = false;
 
+    if (flags & RFLAGS_SMOOTH_COLOR)
+        _states.Shaded = true;
+
     ApplyFogStates(flags, nod->FogStart, nod->FogLength);
 
     TColorF effectiveColorMul = nod->ColorMul;
@@ -415,6 +418,8 @@ void GFXEngine::RenderingMesh(TRenderNode *nod)
     }
 
     GPU::DrawState state = StdDrawState(layout);
+    if (flags & RFLAGS_TWO_SIDED)
+        state.cullBack = false;
     if (_shadowCasterPass)
     {
         // Depth and the ground height under the caster, both faces: the sun sees the

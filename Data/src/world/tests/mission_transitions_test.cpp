@@ -4,9 +4,13 @@
 #include "game/ypagun.h"
 #include "common/env.h"
 #include "system/fsmgr.h"
+#include "system/inivals.h"
+#include "world/saveparsers.h"
 #include <cstdio>
 #include <fstream>
 #undef main
+
+extern void sb_0x47f810(NC_STACK_ypaworld *world);
 
 namespace {
 int checks=0, failures=0;
@@ -15,6 +19,7 @@ void Check(bool ok, const char *name) {
     if (!ok) { ++failures; std::printf("FAIL %s\n",name); }
 }
 struct MissionWorld : NC_STACK_ypaworld {
+    using NC_STACK_ypaworld::BriefingUsesAlternateFaction;
     int freshLoads=0, finalLoads=0, restartSaves=0, settingsLoads=0, settingsSaves=0;
     bool settingsOK=true, saveOK=true;
     std::array<int,256> persisted{};
@@ -112,6 +117,71 @@ void RestartRouting() {
     Check(!world.RestartCompletedMission() && shell.envAction.action==EnvAction::ACTION_NONE,
           "failed settings rollback does not start a new mission");
 }
+void AlternateFactionRouting() {
+    UserData shell{}; shell.UserName = "probe";
+    MissionWorld world; world._GameShell = &shell;
+    world._levelInfo.LevelID = 7;
+    world._globalMapRegions.MapRegions[7].Status = TMapRegionInfo::STATUS_COMPLETED;
+    world._briefScreen.PlayAsLevelID = 7;
+    world._briefScreen.PlayAsOwners = {1, 3};
+    world._briefScreen.PlayAsSelectedIndex = 1;
+    System::IniConf::GamePlayAsOtherFactions.Value = true;
+
+    yw_arg161 visit{}; visit.lvlID = 7;
+    Check(world.ypaworld_func183(&visit) == 1 && world.freshLoads == 1 && world.finalLoads == 0,
+          "Play As loads fresh EDF data even when a campaign final save exists");
+    world._briefScreen.PlayAsOwners = {3, 1};
+    Check(world.BriefingUsesAlternateFaction(7),
+          "switching to Resistance on a non-Resistance map also isolates the Workshop");
+    world._briefScreen.PlayAsSelectedIndex = 0;
+    Check(!world.BriefingUsesAlternateFaction(7), "the authored default player keeps campaign mode");
+
+    int level = -1;
+    bool playAs = false;
+    ScriptParser::HandlersList parsers{new World::Parsers::SaveLevelNumParser(&world, &level, &playAs)};
+    Check(ScriptParser::ParseStringList(
+              {"begin_levelnum", "levelnum = 7", "play_as_other_faction = 1", "end"}, parsers, 0) &&
+          level == 7 && playAs, "a restarted or loaded alternate run retains its mode");
+    playAs = false;
+    Check(ScriptParser::ParseStringList({"begin_levelnum", "levelnum = 7", "end"}, parsers, 0) &&
+          !playAs, "legacy saves keep the campaign mode");
+    System::IniConf::GamePlayAsOtherFactions.Reset();
+}
+void NewCampaignPrototypes() {
+    Common::Env.SetPrefix("data", "Data");
+    Common::Env.SetPrefix("rsrc", "data:");
+    Common::Env.SetPrefix("scripts", "data:scripts");
+    auto world = std::make_unique<NC_STACK_ypaworld>();
+    world->_initScriptFilePath = "data:scripts/Startup.cfg";
+
+    const bool loaded = world->ProtosInit();
+    Check(loaded, "initial game prototypes load");
+    if (!loaded)
+        return;
+
+    // The New Game UI clears and reloads the same world instance.
+    sb_0x47f810(world.get());
+    const bool reloaded = world->ProtosInit();
+    Check(reloaded, "a new campaign reloads prototypes after clearing the previous ones");
+    if (!reloaded)
+        return;
+
+    const auto hostID = NC_STACK_ypaworld::WorkshopResistanceHost;
+    const auto *campaignHost = world->GetVhclProtos()[hostID].RoboProto;
+    Check(campaignHost != nullptr, "campaign host has a definition");
+    const bool alternate = world->LoadAlternateMissionPrototypes();
+    Check(alternate, "alternate mission loads independent game prototypes");
+    if (!alternate)
+        return;
+    const auto *alternateHost = world->GetVhclProtos()[hostID].RoboProto;
+    Check(alternateHost != nullptr && alternateHost != campaignHost,
+          "alternate and campaign hosts own separate definitions");
+
+    world->SwapMissionPrototypes(*world->_campaignProtos);
+    world->_campaignProtos.reset();
+    Check(world->GetVhclProtos()[hostID].RoboProto == campaignHost,
+          "discarding the alternate mission restores the original campaign definition");
+}
 void CompletedHostPlacement() {
     for (bool atGate : {false,true}) for (bool correctOwner : {false,true}) {
         MissionWorld world;
@@ -158,7 +228,9 @@ int main() {
     const std::string savePrefix=Common::Env.GetPrefix("save");
     Common::Env.SetPrefix("save","Data/Build/probes/mission-fixtures");
     RestartRouting();
+    AlternateFactionRouting();
     CompletedHostPlacement();
+    NewCampaignPrototypes();
     Common::Env.SetPrefix("save",savePrefix);
     std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
     return failures ? 1 : 0;

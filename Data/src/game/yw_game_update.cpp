@@ -865,7 +865,7 @@ void NC_STACK_ypaworld::ypaworld_func64__sub19()
 
 void NC_STACK_ypaworld::VoiceMessageCalcPositionToUnit()
 {
-    if ( _voiceMessage.Unit == _userRobo )
+    if ( !_voiceMessage.Unit || _voiceMessage.Unit == _userRobo )
     {
         _voiceMessage.Carrier.Position = _userUnit->_position;
     }
@@ -884,7 +884,7 @@ void NC_STACK_ypaworld::VoiceMessageCalcPositionToUnit()
 
 void NC_STACK_ypaworld::VoiceMessageUpdate()
 {
-    if ( IsSpectatorControlled() )
+    if ( !_userUnit || IsSpectatorControlled() )
     {
         _voiceMessage.Reset();
         return;
@@ -892,7 +892,7 @@ void NC_STACK_ypaworld::VoiceMessageUpdate()
 
     if ( _voiceMessage.Priority >= 0 )
     {
-        if ( _voiceMessage.Unit->_status != BACT_STATUS_DEAD )
+        if ( !_voiceMessage.Unit || _voiceMessage.Unit->_status != BACT_STATUS_DEAD )
         {
             VoiceMessageCalcPositionToUnit();
 

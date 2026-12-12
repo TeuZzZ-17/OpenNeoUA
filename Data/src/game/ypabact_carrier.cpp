@@ -117,7 +117,7 @@ int ypabact_CountCarrierSpawnedUnits(NC_STACK_ypabact *carrier)
 // OpenNeoUA: a dying gun_type=spawner takes every unit it spawned with it, no exceptions
 // (invulnerable, spawn-protected or still in Genesis). Die() is called directly, so damage
 // rules cannot save a child; its at-death spawn is cancelled so nothing survives it. No
-// killer is passed: wiping a brood must not award kill marks per child. Skipped during level
+// killer is passed. Skipped during level
 // teardown, which already owns the whole hierarchy.
 void ypabact_KillCarrierSpawnedUnits(NC_STACK_ypabact *carrier)
 {

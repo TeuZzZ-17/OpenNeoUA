@@ -222,29 +222,58 @@ bool NC_STACK_ypaworld::IsWorkshopPlayerOwner(int owner) const
 // Workshop upgrades, once, at the birth of a player unit (Plasma single-player only).
 // Values stored on the unit are scaled; shared weapon prototypes stay intact and are
 // read through the unit's own attack and attack speed factors.
-void NC_STACK_ypaworld::ApplyWorkshopUpgrades(NC_STACK_ypabact *unit, int owner)
+void Workshop::ApplyCombatLevels(NC_STACK_ypabact &unit, const VehicleLevels &levels)
 {
-    using Workshop::Stat;
-    if ( !unit || unit->_workshopApplied || !IsPlasmaCurrencyEnabled() || !IsWorkshopPlayerOwner(owner < 0 ? unit->_owner : owner) )
+    const int defense = levels.Get(Stat::Defense);
+    if ( defense )
+    {
+        const double multiplier = Multiplier(defense);
+        auto scale = [multiplier](int energy) {
+            return static_cast<int>(std::round(std::min<double>(INT32_MAX, energy * multiplier)));
+        };
+        unit._energy_max = scale(unit._energy_max);
+        unit._energy = scale(unit._energy);
+        unit._shield = static_cast<uint8_t>(ShieldValue(unit._shield, defense));
+    }
+    if ( levels.Get(Stat::Speed) )
+    {
+        const float multiplier = static_cast<float>(Multiplier(levels.Get(Stat::Speed)));
+        unit._base_force *= multiplier;
+        unit._base_maxrot *= multiplier;
+        unit._force *= multiplier;
+        unit._maxrot *= multiplier;
+    }
+    unit._upgradeSupportLevel = levels.Get(Stat::Radar);
+    unit._radar = std::min(255, unit._radar + unit._upgradeSupportLevel);
+    unit._upgradeAttack = static_cast<float>(Multiplier(levels.Get(Stat::Attack)));
+    unit._upgradeAttackSpeed = unit._upgradeAttack;
+}
+
+void NC_STACK_ypaworld::ApplyWorkshopUpgrades(NC_STACK_ypabact *unit, int owner,
+                                             const Workshop::VehicleLevels *inherited)
+{
+    if ( !unit || unit->_workshopApplied || (!_workshopBenchmark && !IsPlasmaCurrencyEnabled()) ||
+         !IsWorkshopPlayerOwner(owner < 0 ? unit->_owner : owner) )
         return;
     unit->_workshopApplied = true;
-    const auto levels = GetVehicleLevels(unit->_vehicleID);
-    if ( !levels.Any() )
+    Workshop::ApplyCombatLevels(*unit, inherited ? *inherited : GetVehicleLevels(unit->_vehicleID));
+}
+
+void NC_STACK_ypaworld::ApplyWorkshopMountedUpgrades(NC_STACK_ypabact *gun, const NC_STACK_ypabact &parent)
+{
+    auto levels = GetVehicleLevels(parent._vehicleID);
+    if (gun && parent._bact_type == BACT_TYPES_ROBO)
+        levels = Workshop::CombineHostGunLevels(levels, GetVehicleLevels(gun->_vehicleID));
+    ApplyWorkshopUpgrades(gun, parent._owner, &levels);
+}
+
+void NC_STACK_ypaworld::ApplyWorkshopBuildingGunUpgrades(NC_STACK_ypabact *gun, int buildingId)
+{
+    if (!gun || buildingId <= 0 || static_cast<size_t>(buildingId) >= _buildProtos.size())
         return;
-    if ( levels.Get(Stat::Energy) )
-    {
-        const double mult = Workshop::Multiplier(levels.Get(Stat::Energy));
-        unit->_energy_max = (int)std::lround(unit->_energy_max * mult);
-        unit->_energy = (int)std::lround(unit->_energy * mult);
-    }
-    if ( levels.Get(Stat::Defense) )
-        unit->_shield = (uint8_t)std::min(255, Workshop::ShieldValue(unit->_shield, levels.Get(Stat::Defense)));
-    if ( levels.Get(Stat::Speed) )
-        unit->_force *= (float)Workshop::Multiplier(levels.Get(Stat::Speed));
-    if ( levels.Get(Stat::Radar) && unit->_radar > 0 && unit->_radar < 255 )
-        unit->_radar++;
-    unit->_upgradeAttack = (float)Workshop::Multiplier(levels.Get(Stat::Attack));
-    unit->_upgradeAttackSpeed = (float)Workshop::Multiplier(levels.Get(Stat::AttackSpeed));
+    gun->_workshopBuildingId = buildingId;
+    const auto levels = GetBuildingLevels(buildingId).GunLevels();
+    ApplyWorkshopUpgrades(gun, -1, &levels);
 }
 
 // max_placements: player only, not in network games; the Workshop adds one per level.
@@ -252,10 +281,11 @@ bool NC_STACK_ypaworld::IsBuildingPlacementLimitReached(int owner, int buildingI
 {
     if ( _isNetGame || buildingId < 0 || buildingId >= (int)_buildProtos.size() || !IsWorkshopPlayerOwner(owner) )
         return false;
-    const int base = _buildProtos[buildingId].max_placements;
+    const bool workshop = IsPlasmaCurrencyEnabled() && _workshopBuildings.count(buildingId);
+    const int base = workshop ? 1 : _buildProtos[buildingId].max_placements;
     if ( base <= 0 )
         return false;
-    const int limit = Workshop::PlacementLimit(base, IsPlasmaCurrencyEnabled() ? GetBuildingLevels(buildingId).placements : 0);
+    const int limit = Workshop::PlacementLimit(base, workshop ? GetBuildingLevels(buildingId).placements : 0);
     const auto it = _buildingPlacements.find(buildingId);
     return it != _buildingPlacements.end() && it->second >= limit;
 }

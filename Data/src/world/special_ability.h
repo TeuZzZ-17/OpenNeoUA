@@ -28,6 +28,7 @@ struct TSpecialAbilityProfile
     float radius = 0.0f;        // area of influence, world units
 
     bool ai_cast = false;       // AI Host Stations may cast it
+    bool spore_vortex = false;  // native animated aperture at the spawn offset
 
     // Units released while open, same keys as a spawner vehicle. Every wave
     // (spawn_interval) releases spawn_count units picked at random from
@@ -77,6 +78,7 @@ struct TSpecialAbilityProfile
 };
 
 constexpr int SPECIAL_ABILITY_ID_MAX = 255;
+constexpr int SPORE_VORTEX_OPENING = 1250; // gameplay ticks before the first wave
 
 }
 

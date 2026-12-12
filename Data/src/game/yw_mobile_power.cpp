@@ -398,7 +398,7 @@ void yw_AddMobilePowerInfluenceFromGenerator(NC_STACK_ypaworld *yw,
                 ? World::ComputeSpatialFalloff(dist, 1.0f)
                 : 1.0f;
 
-            int addPower = (int)(proto.power * factor + 0.5f);
+            int addPower = (int)(Workshop::PowerValue(proto.power, generator->_upgradeSupportLevel) * factor + 0.5f);
             if ( addPower > 0 )
             {
                 float addEnergyPower = addPower;

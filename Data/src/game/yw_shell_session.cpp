@@ -47,7 +47,8 @@ size_t NC_STACK_ypaworld::ypaworld_func161(yw_arg161 *arg)
 
     _particles.Clear();
 
-    if ( LevelCommonLoader(&mapp, arg->lvlID, arg->field_4) )
+    const bool playAsOtherFaction = arg->field_4 == 0 && BriefingUsesAlternateFaction(arg->lvlID);
+    if ( LevelCommonLoader(&mapp, arg->lvlID, arg->field_4, playAsOtherFaction) )
     {
         if ( LoadTypeMap(mapp.TypStr) )
         {
@@ -84,7 +85,12 @@ size_t NC_STACK_ypaworld::ypaworld_func161(yw_arg161 *arg)
                             PrepareAllFillers();
 
                             if ( sb_0x451034(this) )
+                            {
                                 ok = 1;
+                                if ( _levelInfo.Mode == 0 && IsPlasmaCurrencyEnabled() &&
+                                     _levelInfo.UserMask == (1 << WorkshopResistanceOwner) )
+                                    WorkshopCollectOwned();
+                            }
                         }
                     }
                 }
@@ -684,10 +690,10 @@ size_t NC_STACK_ypaworld::ypaworld_func168(NC_STACK_ypabact *bact)
             {
                 _beamEnergyCurrent += (bact->_energy_max + 99) / 100;
 
-                if ( _beamEnergyCurrent <= _beamEnergyCapacity )
-                    _levelInfo.Buddies.push_back( TMapBuddy( bact->_commandID, bact->_vehicleID, bact->_energy ) );
-                else
+                if ( _beamEnergyCurrent > _beamEnergyCapacity )
                     return 0;
+                if ( !IsPlayingAsOtherFaction() )
+                    _levelInfo.Buddies.push_back( TMapBuddy( bact->_commandID, bact->_vehicleID, bact->_energy ) );
             }
         }
     }
@@ -824,17 +830,18 @@ size_t NC_STACK_ypaworld::LoadGame(const std::string &saveFile)
         return 0;
 
     int lvlnum = -1;
+    bool playAsOtherFaction = false;
 
     ScriptParser::HandlersList parsers
     {
-        new World::Parsers::SaveLevelNumParser(this, &lvlnum),
+        new World::Parsers::SaveLevelNumParser(this, &lvlnum, &playAsOtherFaction),
     };
 
     if ( !ScriptParser::ParseFile(saveFile, parsers, 0) ||
             lvlnum < 0 || (size_t)lvlnum >= _globalMapRegions.MapRegions.size() )
         return 0;
 
-    if ( saveFile.find(".sgm") != std::string::npos || saveFile.find(".SGM") != std::string::npos )
+    if ( !playAsOtherFaction && (saveFile.find(".sgm") != std::string::npos || saveFile.find(".SGM") != std::string::npos) )
     {
         _maxReloadConst = 0;
         _maxRoboEnergy = 0;
@@ -847,7 +854,7 @@ size_t NC_STACK_ypaworld::LoadGame(const std::string &saveFile)
 
     _particles.Clear();
 
-    if ( LevelCommonLoader(&mapp, lvlnum, 0) )
+    if ( LevelCommonLoader(&mapp, lvlnum, 0, playAsOtherFaction) )
     {
         if ( LoadTypeMap(mapp.TypStr) )
         {
@@ -879,10 +886,17 @@ size_t NC_STACK_ypaworld::LoadGame(const std::string &saveFile)
     _lvlPrimevalTypeMap = _lvlTypeMap;
     _lvlPrimevalOwnMap = _lvlOwnMap;
 
+    const auto ownedVehicles = _workshopOwned;
+    const auto ownedBuildings = _workshopBuildings;
     if ( !LoadingParseSaveFile(saveFile) )
     {
         DeleteLevel();
         return 0;
+    }
+    if ( !playAsOtherFaction )
+    {
+        _workshopOwned.insert(ownedVehicles.begin(), ownedVehicles.end());
+        _workshopBuildings.insert(ownedBuildings.begin(), ownedBuildings.end());
     }
 
     dword_5A7A80++;
@@ -918,14 +932,22 @@ size_t NC_STACK_ypaworld::LoadGame(const std::string &saveFile)
         return 0;
     }
 
+    if ( IsPlasmaCurrencyEnabled() && _userRobo && _userRobo->_owner == WorkshopResistanceOwner )
+        WorkshopCollectOwned();
     return 1;
+}
+
+std::string NC_STACK_ypaworld::MissionRestartSavePath() const
+{
+    return fmt::sprintf("save:%s/%d%s.rst", _GameShell->UserName, _levelInfo.LevelID,
+                        IsPlayingAsOtherFaction() ? ".play-as" : "");
 }
 
 size_t NC_STACK_ypaworld::SaveGame(const std::string &saveFile)
 {
     bool write_ok = true;
 
-    if ( saveFile.find(".sgm") != std::string::npos || saveFile.find(".SGM") != std::string::npos )
+    if ( !IsPlayingAsOtherFaction() && (saveFile.find(".sgm") != std::string::npos || saveFile.find(".SGM") != std::string::npos) )
         uaDeleteFile( fmt::sprintf("save:%s/sgisold.txt", _GameShell->UserName) );
 
     int write_modifers;
@@ -944,9 +966,9 @@ size_t NC_STACK_ypaworld::SaveGame(const std::string &saveFile)
     }
     else
     {
-        write_level_statuses = 1;
+        write_level_statuses = !IsPlayingAsOtherFaction();
         write_modifers = 1;
-        write_user = 1;
+        write_user = !IsPlayingAsOtherFaction();
     }
 
     // Force to write last frame timestamp into history
@@ -1112,15 +1134,17 @@ bool NC_STACK_ypaworld::SaveSettings(UserData *usr, const std::string &fileName,
         return false;
     }
 
+    const bool written = sfil->FlushAndClose();
     delete sfil;
-    return true;
+    return written;
 }
 
 int NC_STACK_ypaworld::ParseSettingsFile(const std::string &fname, uint32_t sdfMask)
 {
+    bool hasWorkshopVersion = false;
     ScriptParser::HandlersList parsers;
     if ( sdfMask & World::SDF_USER )
-        parsers += new World::Parsers::UserParser(this);
+        parsers += new World::Parsers::UserParser(this, &hasWorkshopVersion);
 
     if ( sdfMask & World::SDF_INPUT )
         parsers += new World::Parsers::InputParser(this);
@@ -1151,7 +1175,12 @@ int NC_STACK_ypaworld::ParseSettingsFile(const std::string &fname, uint32_t sdfM
 
     const bool parsed = ScriptParser::ParseFile(fname, parsers, 0);
     if ( parsed && (sdfMask & World::SDF_PROTO) )
+    {
         ResolveStatusProfileLinks();
+        // Profiles from before the Workshop: Resistance bits already saved become owned.
+        if ( (sdfMask & World::SDF_USER) && !hasWorkshopVersion && IsPlasmaCurrencyEnabled() )
+            WorkshopCollectOwned();
+    }
     return parsed;
 }
 
@@ -1177,15 +1206,15 @@ size_t NC_STACK_ypaworld::LoadSettings(const std::string &fileName, const std::s
 
     if ( sdfMask & World::SDF_BUDDY )
         _levelInfo.Buddies.clear();
+    const auto ownedVehicles = fileName == "settings.tmp" ? _workshopOwned : std::set<int>{};
+    const auto ownedBuildings = fileName == "settings.tmp" ? _workshopBuildings : std::set<int>{};
     if ( !ParseSettingsFile(fmt::sprintf("save:%s", fileName), sdfMask) )
     {
         ypa_log_out("Error while loading information from %s\n", fileName.c_str());
         return 0;
     }
-
-    // Profiles from before the Workshop: Resistance bits already saved become owned.
-    if ( (sdfMask & World::SDF_USER) && (sdfMask & World::SDF_PROTO) && IsPlasmaCurrencyEnabled() )
-        WorkshopCollectOwned();
+    _workshopOwned.insert(ownedVehicles.begin(), ownedVehicles.end());
+    _workshopBuildings.insert(ownedBuildings.begin(), ownedBuildings.end());
 
     if (playIntro && !_GameShell->remoteMode)
         SetGameShellVideoMode( _GameShell->IsWindowedFlag() );

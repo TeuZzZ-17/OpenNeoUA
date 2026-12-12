@@ -42,8 +42,9 @@ void NC_STACK_ypaworld::DeleteLevel()
     _collisionScene.reset();
     // Only victory banks this run, before the existing profile save and teardown.
     CommitPlasmaCurrency();
+    _alternateFactionDebrief = IsPlayingAsOtherFaction();
     _missionMapStatusSnapshotValid = false;
-    if ( _levelInfo.State == TLevelInfo::STATE_COMPLETED && !_isNetGame )
+    if ( _levelInfo.State == TLevelInfo::STATE_COMPLETED && !_isNetGame && !_alternateFactionDebrief )
     {
         for ( size_t i = 0; i < _globalMapRegions.MapRegions.size(); i++ )
             _missionMapStatusSnapshot[i] = _globalMapRegions.MapRegions[i].Status;
@@ -52,12 +53,13 @@ void NC_STACK_ypaworld::DeleteLevel()
         _missionMapStatusSnapshotValid = true;
     }
 
-    EnableLevelPasses();
+    if ( !_alternateFactionDebrief )
+        EnableLevelPasses();
 
     if ( _levelInfo.State == TLevelInfo::STATE_COMPLETED )
     {
         _prepareDebrief = true;
-        if ( _firstContactFaction )
+        if ( _firstContactFaction && !_alternateFactionDebrief )
             _levelInfo.JodieFoster[ _firstContactFaction ] = 1;
     }
     else
@@ -65,7 +67,7 @@ void NC_STACK_ypaworld::DeleteLevel()
         _prepareDebrief = false;
     }
 
-    if ( _levelInfo.State == TLevelInfo::STATE_COMPLETED )
+    if ( _levelInfo.State == TLevelInfo::STATE_COMPLETED && !_alternateFactionDebrief )
     {
         if ( _GameShell )
         {
@@ -194,6 +196,12 @@ void NC_STACK_ypaworld::DeleteLevel()
     if ( _gameWasNetGame )
     {
         LoadProtosScript(_initScriptFilePath);
+    }
+
+    if ( _campaignProtos )
+    {
+        SwapMissionPrototypes(*_campaignProtos);
+        _campaignProtos.reset();
     }
 
     EndLevelTeardown();
@@ -530,7 +538,7 @@ size_t NC_STACK_ypaworld::ypaworld_func183(yw_arg161 *arg)
 
     int v6;
 
-    if ( !arg->freshStart &&
+    if ( !arg->freshStart && !BriefingUsesAlternateFaction(arg->lvlID) &&
          _globalMapRegions.MapRegions[ arg->lvlID ].Status == TMapRegionInfo::STATUS_COMPLETED &&
          ypaworld_func183__sub0(arg->lvlID, _GameShell->UserName.c_str()) )
     {
@@ -560,7 +568,7 @@ size_t NC_STACK_ypaworld::ypaworld_func183(yw_arg161 *arg)
         // begins at the second-closest tactical-map zoom.
         SetFreshLevelTacticalMapZoom();
 
-        if ( !SaveGame(fmt::sprintf("save:%s/%d.rst", _GameShell->UserName, _levelInfo.LevelID)) )
+        if ( !SaveGame(MissionRestartSavePath()) )
             ypa_log_out("Warning: could not create restart file for level %d, user %s.\n", _levelInfo.LevelID, _GameShell->UserName.c_str());
     }
 

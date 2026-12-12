@@ -249,6 +249,18 @@ void NC_STACK_ypaworld::PlayConfiguredWorkshopEquipSound()
     SFXEngine::SFXe.startSound(&_GameShell->samples1_info, soundId);
 }
 
+void NC_STACK_ypaworld::PlayConfiguredWorkshopPurchaseSound()
+{
+    if (!_GameShell) return;
+    const size_t soundId = World::SOUND_ID_WORKSHOP_PURCHASE;
+    if (!LoadConfiguredSoundSample(_GameShell, soundId, System::IniConf::UiWorkshopPurchaseSound.Get<std::string>(),
+                                   _workshopPurchaseSoundAttemptedPath, "Workshop purchase")) return;
+    TSoundSource &source = _GameShell->samples1_info.Sounds[soundId];
+    source.PSample = _GameShell->samples1[soundId]->GetSampleData();
+    source.Volume = 100; source.Pitch = 0; source.IgnoreTimeScale = true;
+    SFXEngine::SFXe.startSound(&_GameShell->samples1_info, soundId);
+}
+
 void NC_STACK_ypaworld::PlayConfiguredMapMarkerSound()
 {
     if ( !_GameShell )

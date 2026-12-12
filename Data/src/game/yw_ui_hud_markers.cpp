@@ -448,34 +448,10 @@ void yw_RenderUnitLifeBar(NC_STACK_ypaworld *yw, CmdStream *cur, NC_STACK_ypabac
                             }
 
                             World::TVhclProto *runtimeProto = yw->FindVhclProto(bact->GetRuntimeVehicleID());
-                            const uint8_t killMarks = bact->GetSessionKillMarks();
-                            const bool showKillMarks = killMarks > 0;
-                            constexpr int markGap = 2;
-                            constexpr int markHeight = 3;
-                            const int killMarkReserve = showKillMarks ? markGap + markHeight + markGap : 0;
-                            int killMarkCenterX = v42 + v43 / 2 - yw->_screenSize.x / 2;
                             if ( runtimeProto )
                                 StatusIconRenderWorld(yw, bact, runtimeProto,
                                                       v42, statusAnchorTop, v43, barHeight,
-                                                      worldUiOpacity, killMarkReserve,
-                                                      &killMarkCenterX);
-
-                            if ( showKillMarks )
-                            {
-                                if ( statusAnchorTop - markGap - markHeight >= 0 )
-                                {
-                                    const int tipY = statusAnchorTop - markGap - yw->_screenSize.y / 2;
-                                    SDL_Color markerColor = yw->GetColor(bact->_owner);
-                                    markerColor.a = worldUiOpacity;
-                                    SDL_Color shadowColor = yw_GetNeutralSelectionShadowColor();
-                                    shadowColor.a = worldUiOpacity;
-
-                                    yw_DrawWorldKillMarks(killMarkCenterX + 1, tipY + 1,
-                                                          killMarks, shadowColor);
-                                    yw_DrawWorldKillMarks(killMarkCenterX, tipY,
-                                                          killMarks, markerColor);
-                                }
-                            }
+                                                      worldUiOpacity, 0, nullptr);
                             FontUA::set_opacity(cur, 255);
                         }
                     }
@@ -606,34 +582,6 @@ bool yw_GetWorldSelectionXAnchor(NC_STACK_ypaworld *yw,
     if ( centerYOut )
         *centerYOut = markerCenterY;
     return true;
-}
-
-void yw_DrawWorldKillMarks(int centerX, int tipY, uint8_t marks, SDL_Color color)
-{
-    if ( marks == 0 )
-        return;
-
-    constexpr int halfMarkWidth = 4;
-    constexpr int markHeight = 3;
-    constexpr int markSpacing = 2;
-    constexpr int opticalCenterOffsetX = -1;
-    const int markWidth = halfMarkWidth * 2;
-    const int totalWidth = marks * markWidth + (marks - 1) * markSpacing;
-    const int firstCenterX = centerX + opticalCenterOffsetX -
-                             totalWidth / 2 + halfMarkWidth;
-    const int baseY = tipY - markHeight;
-
-    GFX::Engine.raster_func217(color);
-    for (uint8_t i = 0; i < marks; i++)
-    {
-        const int markCenterX = firstCenterX + i * (markWidth + markSpacing);
-        GFX::Engine.raster_func201(Common::Line(markCenterX, tipY,
-                                                markCenterX - halfMarkWidth, baseY));
-        GFX::Engine.raster_func201(Common::Line(markCenterX - halfMarkWidth, baseY,
-                                                markCenterX + halfMarkWidth, baseY));
-        GFX::Engine.raster_func201(Common::Line(markCenterX + halfMarkWidth, baseY,
-                                                markCenterX, tipY));
-    }
 }
 
 bool yw_IsWorldBossMarkerUnit(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact)

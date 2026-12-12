@@ -97,7 +97,7 @@ void NC_STACK_ypamissile::AI_layer3(update_msg *arg)
         if ( (_mislFlags & FLAG_MISL_COUNTDELAY)  &&  _mislDelayTime <= 0 )
         {
             bool applySectorDamage = (!(_mislFlags & FLAG_MISL_IGNOREBUILDS) || _pSector->PurposeType == cellArea::PT_NONE) &&
-                                     (_world->_userRobo->_owner == _owner || !_world->_isNetGame);
+                                     (!_world->_isNetGame || (_world->_userRobo && _world->_userRobo->_owner == _owner));
             vec3d directDamagePos = _position + _fly_dir * 5.0;
 
             if ( applySectorDamage )
@@ -308,7 +308,7 @@ void NC_STACK_ypamissile::AI_layer3(update_msg *arg)
                 if ( !_mislDelayTime )
                 {
                     bool applySectorDamage = (!(_mislFlags & FLAG_MISL_IGNOREBUILDS) || _pSector->PurposeType == cellArea::PT_NONE) &&
-                                             (_world->_userRobo->_owner == _owner || !_world->_isNetGame);
+                                             (!_world->_isNetGame || (_world->_userRobo && _world->_userRobo->_owner == _owner));
                     vec3d directDamagePos = _position + _fly_dir * 5.0;
 
                     if ( applySectorDamage )

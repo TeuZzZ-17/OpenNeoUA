@@ -291,6 +291,14 @@ void NC_STACK_ypaworld::BriefingCyclePlayAsOwner()
     ypa_log_out("Play As: selected owner %d (%s)\n", owner, yw_OwnerFactionName(owner).c_str());
 }
 
+bool NC_STACK_ypaworld::BriefingUsesAlternateFaction(int levelID) const
+{
+    const int owner = BriefingSelectedPlayAsOwner();
+    return BriefingHasPlayAsChoices() && _briefScreen.PlayAsLevelID == levelID &&
+           yw_BriefingPlayAsOwnerValid(owner) &&
+           owner != _briefScreen.PlayAsOwners.front();
+}
+
 std::vector<MapRobo> NC_STACK_ypaworld::BriefingReorderRobosForPlayAs(const std::vector<MapRobo> &Robos) const
 {
     if ( !System::IniConf::GamePlayAsOtherFactions.Get<bool>() )
@@ -358,6 +366,7 @@ void NC_STACK_ypaworld::FreeDebrief()
 {
     _briefScreen.Clear();
     _briefScreen.Stage = TBriefengScreen::STAGE_NONE;
+    _alternateFactionDebrief = false;
 
     _levelInfo.State = TLevelInfo::STATE_MENU;
     _missionMapStatusSnapshotValid = false;
@@ -939,7 +948,7 @@ ON_ERR:
 
 void yw_calcPlayerScore(NC_STACK_ypaworld *yw)
 {
-    if ( !yw->_gameWasNetGame )
+    if ( !yw->_gameWasNetGame && !yw->_alternateFactionDebrief )
     {
         int last_time = 0;
 
@@ -1016,6 +1025,7 @@ void NC_STACK_ypaworld::ypaworld_func158__sub4__sub1()
                 else if ( _briefScreen.Stage == TBriefengScreen::STAGE_CANCEL )
                 {
                     FreeBriefing();
+                    _briefScreen.PlayAsOwners.clear();
                     _levelInfo.State = TLevelInfo::STATE_MENU;
                 }
                 else

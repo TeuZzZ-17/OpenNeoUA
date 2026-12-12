@@ -192,11 +192,9 @@ void CheckArtilleryRules()
 }
 }
 
-int main(int argc, char **argv) {
+int main() {
     System::IniConf::Init();
     CheckArtilleryRules();
-    const int perMedal = argc>1 ? std::max(1, std::atoi(argv[1])) : 5;
-    System::IniConf::GameEliteUnitKillsPerMedal.Value=std::to_string(perMedal);
     TestWorld world;
     Check(Parse(world, {"new_weapon 1", "model = rocket", "energy = 100", "Blast_radius = 1500",
         "Blast_energy = 200", "Blast_Push = 3", "Blast_falloff = 1", "end"}), "shared blast parser");
@@ -393,15 +391,6 @@ int main(int argc, char **argv) {
         for (int i=0; i<20; ++i) Check(ypabact_SelectSmartAIPrimaryWeaponSlot(&source,&enemy,&slot)==2,
             "Smart consistently chooses effective energy including class defaults");
     }
-    source._bact_type=BACT_TYPES_BACT;
-    for (int i=1; i<=perMedal*2; ++i) {
-        source.AwardSessionKill(false);
-        Check(source.GetSessionKillMarks()==i/perMedal, "medal requires configured additional kills");
-    }
-    source.AwardSessionKill(true);
-    Check(source.GetSessionKillMarks()==4, "Host Station kill awards maximum medals");
-    source._bact_type=BACT_TYPES_UFO;
-    Check(source.GetSessionKillMarks()==0, "excluded classes cannot use medals");
     System::IniConf::UiWireframeTintOwner1.Value=std::string("50|150|255|255");
     auto tint=World::GetOwnerWireframeTint(1);
     Check(tint.r==50/255.0f && tint.g==150/255.0f && tint.b==1, "owner wireframe tint");
