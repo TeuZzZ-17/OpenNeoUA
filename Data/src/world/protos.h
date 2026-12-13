@@ -1499,8 +1499,8 @@ struct TWeapProto
         return IsBombClass() || IsDownwardLaser();
     }
 
-    // Bomb-like weapons that can only drop: they send an AI aircraft above its target
-    // and switch the player to the downward view. A vertical_bomb also fires upward.
+    // Bomb-like weapons that can only drop: they send an AI aircraft above its target.
+    // A vertical_bomb also fires upward. The player's downward view uses IsBombLike().
     bool IsDownwardOnly() const
     {
         return _weaponFlags == WEAPON_FLAGS_BOMB || IsDownwardLaser();

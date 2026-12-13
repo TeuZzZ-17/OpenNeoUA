@@ -149,6 +149,42 @@ void TestStaticCatalog()
     Check(catalog.BaseScore(Vehicle,1)==base.scoreExact,"base cost score remains fixed");
 }
 
+// The diagnostic benchmark still uses real target lethality; the catalog must not.
+void TestClassNeutralCatalog()
+{
+    using namespace World::Database;
+    WorldProbe world;
+    auto &v = world._vhclProtos[1];
+    v.Index = 1; v.name = "Neutral probe"; v.weapon = 1; v.energy = 20000; v.shield = 50;
+    auto &w = world._weaponProtos[1];
+    w.energy = 5000; w.shot_time = 1000;
+    w.blast_radius = 150; w.blast_energy = 2000;
+    Overlay overlay; overlay.vehicles[1].Set(Workshop::Stat::Attack, 1);
+    for (auto flags : {World::TWeapProto::WEAPON_FLAGS_MISSILE, World::TWeapProto::WEAPON_FLAGS_LASER})
+    {
+        w._weaponFlags = flags;
+        w.laser_energy_tick_time = 1000; w.laser_energy_increment_rate = 100;
+        w.energy_heli = w.energy_tank = w.energy_flyer = w.energy_robo = 1;
+        w.energy_plane = 1; w.energy_plane_defined = true;
+        Catalog before; before.Build(world);
+        const auto base = before.Describe(world, Vehicle, 1);
+        const auto upgraded = before.Describe(world, Vehicle, 1, &overlay);
+        Check(base.hasOffense, "neutral weapon has measurable offense");
+        w.energy_heli = w.energy_tank = w.energy_flyer = w.energy_robo = 0;
+        w.energy_plane = 100; // explicit class override must also be ignored
+        Catalog after; after.Build(world);
+        const auto changed = after.Describe(world, Vehicle, 1);
+        const auto changedUpgrade = after.Describe(world, Vehicle, 1, &overlay);
+        Check(FindRating(base, Metric::Attack)->value == FindRating(changed, Metric::Attack)->value,
+              "base offense ignores class energy modifiers");
+        Check(FindRating(upgraded, Metric::Attack)->value == FindRating(changedUpgrade, Metric::Attack)->value,
+              "workshop offense ignores class energy modifiers");
+        Check(before.BaseScore(Vehicle, 1) == after.BaseScore(Vehicle, 1) &&
+              upgraded.scoreValue == changedUpgrade.scoreValue,
+              "base price score and upgraded score ignore class energy modifiers");
+    }
+}
+
 void TestForcedHitOffense()
 {
     using namespace World::Database;
@@ -222,6 +258,7 @@ void TestForcedHitOffense()
 
 int main() {
     TestForcedHitOffense();
+    TestClassNeutralCatalog();
     TestStaticCatalog();
     TestDisplayEnergy();
     TestClusterDisplayEnergy();

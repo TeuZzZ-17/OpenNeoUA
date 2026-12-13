@@ -1715,7 +1715,7 @@ Palette balance rules for the events explode, airexplode, goingdown, launch, hit
 - One colour per faction, for vehicle and weapon events alike: Resistance slot 11 (light blue), Ghorkov slot 1 (red), Taerkasten slot 8 (yellow), Mykonians slot 2 (blue), Sulgogar slot 16 (green), Black Sect flak vehicles slot 5. Classic inverse slots (4, 5, 6, 7) are not used for faction units, except the Black Sect one.
 - Vehicle explode / airexplode peak (`mag0`) grows with the vehicle's `energy`: up to 6500 = 1.0, 10000 = 1.5, 15000 = 2.0, 22000 = 2.5, 30000 = 3.0, 45000 = 3.5, more = 4.0. A `vwr_radius` of 60 or more adds 0.5 (maximum 4.5). Host stations explode at 5.0. `mag1` is 0. `time` = 300 + (peak - 1) x 100 ms; airexplode lasts 50 ms more (maximum 700).
 - Vehicle goingdown: 0 (off) for explosion peaks up to 2.0, 0.5 up to 3.5, 1.0 above; it ends at 0 and lasts as long as the explode event.
-- Weapon hit peak: score s = sqrt(energy / 2000) x min(1, shot_time / 600)^0.7, then `mag0` = 0.55 x s rounded down to 0.5 (maximum 5.0; under 0.5 it becomes 0). Weapons with `shot_time` of 300 ms or less have no hit flash (0). `mag1` is 0. `time` = 250 + (peak - 0.5) x 100 ms (250 when the peak is 0). Weapons 12, 17, 36, 38 and 39 (kamikaze and very large weapons) use the maximum 5.0.
+- Weapon hit peak: score s = sqrt(energy / 2000) x min(1, shot_time / 600)^0.7, then `mag0` = 0.55 x s rounded down to 0.5 (maximum 5.0; under 0.5 it becomes 0). Weapons with `shot_time` of 300 ms or less have no hit flash (0). `mag1` is 0. `time` = 250 + (peak - 0.5) x 100 ms (250 when the peak is 0). Weapons 17, 36, 38 and 39 (kamikaze and very large weapons) use the maximum 5.0.
 - Weapon launch follows the hit peak: 0 (off) under 2.0, 0.5 from 2.0, 1.0 from 3.5, 1.5 at 5.0; it ends at 0 and lasts 250 ms (300 ms from 1.0). Weapon normal (glow in flight) is 0 under 1.5, 0.5 from 1.5, 1.0 from 4.0, so only strong projectiles tint the screen, lightly. Host station normal effects (Mykonian ramp) are kept.
 
 ## World.ini
@@ -1874,7 +1874,7 @@ Palette balance rules for the events explode, airexplode, goingdown, launch, hit
 - 🔵 `input.button[4] = $rshift` — Map: set waypoints.
 - 🟢 `input.button[5] = $grave` — Missile camera (OpenNeoUA).
 - 🟢 `input.button[6] = $tab` — Cycle target (OpenNeoUA).
-- 🟢 `input.button[7] = $f` — Alternative view (OpenNeoUA).
+- 🟢 `input.button[7] = $f` — Alternative view (OpenNeoUA): looks straight down while the selected weapon is a bomb, vertical_bomb or downward laser, otherwise looks back.
 - 🔵 `input.hotkey[0] = o` — Give orders to units.
 - 🔵 `input.hotkey[1] = space` — Jump into gun turrets.
 - 🔵 `input.hotkey[2] = c` — Create a vehicle or building.

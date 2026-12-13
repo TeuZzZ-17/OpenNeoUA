@@ -30,11 +30,11 @@ struct Status
 struct Weapon
 {
     bool valid = false, suicide = false, laser = false, orbiter = false, artillery = false;
-    Damage direct{}, splash{}, reach{}; // per-hit damage; reach is the expected fraction connecting
+    double direct = 0, splash = 0; // intrinsic per-hit damage, never scaled by target class
+    Damage reach{}; // expected fraction connecting in each reference scenario
     double interval = 0, rampInterval = 0, rampTime = 0, burstDelay = 0;
     int burstShots = 0;
     double baseDamage = 0, laserIncrement = 0, laserCap = 0;
-    Damage laserClassMultiplier{{1,1,1,1,1,1,1,1,1,1}};
     int cluster = -1, clusterGenerations = 0;
     double clusterCount = 0;
     bool clusterRetargets = false;

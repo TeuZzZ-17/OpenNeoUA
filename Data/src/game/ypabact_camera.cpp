@@ -136,7 +136,7 @@ bool NC_STACK_ypabact::UsesDownwardAlternativeView()
         return false;
 
     const World::TWeapProto *wproto = _world->FindWeaponProto(GetCurrentWeaponId());
-    return wproto && wproto->IsDownwardOnly();
+    return wproto && wproto->IsBombLike();
 }
 
 vec3d NC_STACK_ypabact::GetAlternativeViewAimDirection() const
@@ -160,7 +160,8 @@ mat3x3 NC_STACK_ypabact::GetAlternativeViewRotation()
 
     const vec3d down = GetAlternativeViewAimDirection();
 
-    // Bomb-like current weapons (incl. Vertical Laser) keep the straight-down bomber view.
+    // Bomb-like current weapons (incl. vertical_bomb and Vertical Laser) keep the
+    // straight-down bomber view.
     // Keep the vehicle's local right axis horizontal so its nose remains at the
     // top of the screen. The physical _rotation is never touched.
     vec3d right = _rotation.AxisX().X0Z();

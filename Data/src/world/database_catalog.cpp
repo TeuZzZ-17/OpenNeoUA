@@ -105,21 +105,6 @@ const VehicleCombatClass TargetClasses[SR::TargetCount] = {
     VEHICLE_COMBAT_CLASS_GUN
 };
 
-double ClassMultiplier(const TWeapProto &w, VehicleCombatClass c)
-{
-    float specific = 1;
-    if (TryGetSpecificWeaponEnergy(w, c, &specific)) return Positive(specific);
-    // The parsed legacy group defaults are 1.0 and are passed to SetPower* even
-    // when the script did not explicitly author a multiplier.
-    switch (c)
-    {
-    case VEHICLE_COMBAT_CLASS_HELI: return Positive(w.energy_heli);
-    case VEHICLE_COMBAT_CLASS_TANK: case VEHICLE_COMBAT_CLASS_CAR: return Positive(w.energy_tank);
-    case VEHICLE_COMBAT_CLASS_ROBO: return Positive(w.energy_robo);
-    case VEHICLE_COMBAT_CLASS_GUN: return 1.0;
-    default: return Positive(w.energy_flyer);
-    }
-}
 bool Air(VehicleCombatClass c)
 {
     return c == VEHICLE_COMBAT_CLASS_HELI || c == VEHICLE_COMBAT_CLASS_PLANE ||
@@ -187,16 +172,12 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
         out.artillery = w.IsArtilleryShell();
         out.baseDamage = Positive(w.energy);
         const bool blast = !out.laser && w.blast_radius > 0 && w.blast_energy > 0;
+        // Catalog power is intrinsic: per-class energy modifiers belong to combat only.
+        // Direct victim is excluded from the blast pass; splash counts nearby units.
+        out.direct = w.energy > 0 ? w.energy : blast ? w.blast_energy : 0;
+        out.splash = blast ? .35 * Fraction(w.blast_radius / 300.0) * w.blast_energy : 0;
         for (size_t i = 0; i < SR::TargetCount; ++i)
-        {
-            const double factor = ClassMultiplier(w, TargetClasses[i]);
-            // Direct victim is excluded from the blast pass. Splash is only
-            // expected damage to nearby other units; never double-count it.
-            out.direct[i] = (w.energy > 0 ? w.energy : blast ? w.blast_energy : 0) * factor;
-            out.laserClassMultiplier[i] = factor;
-            out.splash[i] = blast ? .35 * Fraction(w.blast_radius / 300.0) * w.blast_energy * factor : 0;
             out.reach[i] = Connection(w, TargetClasses[i]);
-        }
         out.interval = Seconds(std::max(1, w.shot_time));
         out.burstShots = w.salve_shots;
         out.burstDelay = Seconds(w.salve_delay);

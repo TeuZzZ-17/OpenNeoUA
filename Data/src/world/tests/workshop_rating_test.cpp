@@ -12,7 +12,7 @@ int main()
     auto near=[](double a,double b){return std::abs(a-b)<1e-6;};
     Model m; m.units.resize(12);m.weapons.resize(9);m.buildings.resize(5);
     for(auto &u:m.units){u.valid=true;u.hp=20000;u.shield=50;}
-    for(auto &w:m.weapons){w.valid=true;w.interval=1;w.reach.fill(1);w.direct.fill(5000);w.baseDamage=5000;}
+    for(auto &w:m.weapons){w.valid=true;w.interval=1;w.reach.fill(1);w.direct=5000;w.baseDamage=5000;}
     auto &u=m.units[1];u.primary={{1,1}};u.mobile=true;u.force=10000;u.mass=100;u.drag=100;u.turn=1;u.radar=3;
     auto base=m.Vehicle(1);auto ratings=Rate(base);
     check(near(base.damage[Tank],5000)&&near(ratings[Offense],5),"reference DPS maps to 5");
@@ -23,15 +23,15 @@ int main()
     for(auto a:{Offense,Defense,Mobility,Radar})check(up[a]>ratings[a],"real upgraded rating increases");
     check(Score(up)>Score(ratings),"score recomputed after upgrade");
     u.primary.push_back({2,1});check(near(m.Vehicle(1).damage[Tank],5000),"alternative slots are not simultaneous");
-    m.weapons[2].direct[Tank]=10000;u.smart=true;check(near(m.Vehicle(1).damage[Tank],10000),"smart weapon selection is target-specific");u.smart=false;u.primary.resize(1);
+    m.weapons[2].direct=10000;m.weapons[2].reach[Heli]=0;u.smart=true;check(near(m.Vehicle(1).damage[Tank],10000),"smart weapon selection uses intrinsic damage");check(near(m.Vehicle(1).damage[Heli],5000),"smart selection still respects physical reach");u.smart=false;u.primary.resize(1);
     m.units[2].primary={{1,1}};u.mounts={{2,false},{2,false}};
     check(near(m.Vehicle(1).damage[Tank],15000),"two independent mounts count twice");
     check(near(m.Vehicle(1).durability,40000),"ordinary mounts do not add carrier HP");
     u.mounts[0].protects=true;check(near(m.Vehicle(1).durability,80000),"protective mount adds durability");u.mounts.clear();
-    m.units[3].primary={{3,10}};m.weapons[3].suicide=true;m.weapons[3].direct.fill(80000);m.weapons[3].interval=.001;
+    m.units[3].primary={{3,10}};m.weapons[3].suicide=true;m.weapons[3].direct=80000;m.weapons[3].interval=.001;
     check(near(m.Vehicle(3).damage[Tank],10000),"kamikaze is one strike, not repeated magazine");
     m.weapons[3].interval=100;check(near(m.Vehicle(3).damage[Tank],10000),"kamikaze ignores recurring reload");
-    m.weapons[4].direct.fill(0);m.weapons[4].effects={{4,5,1,1000,1,1,false}};m.units[4].primary={{4,1}};
+    m.weapons[4].direct=0;m.weapons[4].effects={{4,5,1,1000,1,1,false}};m.units[4].primary={{4,1}};
     auto debuff=m.Vehicle(4);check(debuff.control>0&&debuff.control<1,"pure debuffer has control rating");
     check(near(debuff.damage[Tank],1000)&&debuff.damage[Host]==0,"DOT and Host immunity are respected");
     m.units[5].mounts={{4,false},{4,false}};auto duplicate=m.Vehicle(5);
@@ -61,9 +61,9 @@ int main()
     m.weapons[5].clusterRetargets=true;
     check(near(m.Vehicle(7).damage[Tank],12500),"independently targeting cluster children have higher expected useful share");
     m.weapons[5].clusterRetargets=false;m.weapons[5].cluster=5;m.weapons[5].clusterGenerations=1;
-    m.weapons[5].direct.fill(0);m.weapons[5].effects={{21,5,1,1000,1,1,false}};
+    m.weapons[5].direct=0;m.weapons[5].effects={{21,5,1,1000,1,1,false}};
     check(m.Vehicle(7).control>0&&m.Vehicle(7).damage[Tank]>0,"terminal cluster debuff not discarded");
-    m.weapons[5].direct.fill(5000);m.weapons[5].effects.clear();
+    m.weapons[5].direct=5000;m.weapons[5].effects.clear();
     m.weapons[5].clusterGenerations=1000000;
     check(std::isfinite(m.Vehicle(7).damage[Tank])&&m.Vehicle(7).damage[Tank]>0,"huge generation limit bounded without zeroing payload");
     m.weapons[5].clusterGenerations=1;
@@ -74,9 +74,9 @@ int main()
     check(near(m.Vehicle(9).damage[Tank],7000),"progressive laser damage averaged over ticks");
     m.weapons[7].laserCap=6000;
     check(near(m.Vehicle(9).damage[Tank],5800),"laser cap applied per tick before averaging");
-    m.weapons[7].baseDamage=0;m.weapons[7].direct.fill(0);m.weapons[7].laserCap=2000;m.weapons[7].laserClassMultiplier[Tank]=2;
-    check(near(m.Vehicle(9).damage[Tank],2800),"zero initial laser damage can ramp up with class multiplier");
-    m.weapons[7].baseDamage=5000;m.weapons[7].direct.fill(5000);m.weapons[7].laserCap=0;m.weapons[7].laserClassMultiplier.fill(1);
+    m.weapons[7].baseDamage=0;m.weapons[7].direct=0;m.weapons[7].laserCap=2000;
+    check(near(m.Vehicle(9).damage[Tank],1400),"zero initial laser damage can ramp up without class scaling");
+    m.weapons[7].baseDamage=5000;m.weapons[7].direct=5000;m.weapons[7].laserCap=0;
     m.units[10].orbiterWeapon=8;m.units[10].orbiterCount=2;m.units[10].orbiterStrikes=3;m.units[10].orbiterInterval=10;m.units[10].orbiterMultiplier=1;
     check(near(m.Vehicle(10).damage[Tank],6000),"multi-strike orbiters count entry and exit hits");
     m.units[10].orbiterStrikeMin=1;m.units[10].orbiterStrikeMax=2;
@@ -84,9 +84,9 @@ int main()
     m.units[10].orbiterLaunchInterval=10;
     check(near(m.Vehicle(10).damage[Tank],1250),"one-by-one launch cadence limits total sorties");
     m.units[10].orbiterLaunchInterval=0;m.units[10].orbiterStrikeMin=3;m.units[10].orbiterStrikeMax=3;
-    m.weapons[8].splash.fill(1000);
+    m.weapons[8].splash=1000;
     check(near(m.Vehicle(10).damage[Tank],6200),"orbiter blast counts once per sortie, not once per pass");
-    m.weapons[8].splash.fill(0);
+    m.weapons[8].splash=0;
     m.units[10].orbiterMultiplier=2;
     check(near(m.Vehicle(10).damage[Tank],14000),"orbiter cascade advances per pass, not per hit");
     m.units[10].orbiterMultiplier=1;
