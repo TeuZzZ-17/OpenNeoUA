@@ -451,6 +451,48 @@ bool StepAITank(AITank &tank, TestWorld &w, int frameTime=20,bool advanceWorld=t
     tank.ResolveShapeMovement(oldPosition,oldRotation,frameTime);
     return initialHeightPreserved && fabs(tank._position.y-supportHeight)<.01;
 }
+void TankSupportLossRegression() {
+    for (const char *name : {"Weasel","Speedy","Tiger"}) for (int mode : {0,1,2,3})
+    for (bool removeRoof : {false,true}) for (int dt : {16,50}) {
+        BuildingWorld w;
+        AITank t;
+        const auto shape=Collision::Load(std::string("Data/Collisions/")+name+".collision");
+        Check(bool(shape),"support loss profile loaded");
+        const vec3d start(3000,-193,-3000);
+        PrepareAITank(t,w,980,start,start+vec3d(0,0,500),shape);
+        t._energy=t._energy_max=1000000;
+        t._mass=300; t._airconst=t._airconst_static=120;
+        t._fly_dir_length=0;
+        t._primT.pcell=&w._cells(2,2);
+        t._primT.pcell->owner=t._owner;
+        if (mode==0) t._target_vec=vec3d();
+        if (mode==1) t._waitCol_time=1000;
+        if (mode==2) { t._status=BACT_STATUS_IDLE; t._primTtype=BACT_TGT_TYPE_NONE; }
+        StepAITank(t,w,dt);
+        Check((t._status_flg&BACT_STFLAG_LAND) && fabs(t._position.y-start.y)<.1,
+              "intact roof supports stationary tank");
+        if (mode==3) t._primTtype=BACT_TGT_TYPE_NONE;
+        if (removeRoof) w._cells(2,2).type_id=0;
+        else {
+            // Displaced past the edge while the building is still intact.
+            t._position.x+=250;
+            t._old_pos=t._position;
+        }
+        StepAITank(t,w,dt);
+        const bool released=!(t._status_flg&BACT_STFLAG_LAND);
+        const double initial=t._position.y;
+        StepAITank(t,w,dt);
+        const bool falling=t._position.y>initial;
+        for (int ms=2*dt;ms<6000 && !(t._status_flg&BACT_STFLAG_LAND);ms+=dt)
+            StepAITank(t,w,dt);
+        const bool landed=(t._status_flg&BACT_STFLAG_LAND) && t._position.y>-60 && t._position.y<=.1;
+        if (!released || !falling || !landed)
+            std::printf("ROOF %s removed=%d mode=%d dt=%d released=%d falling=%d landed=%d y=%.2f\n",
+                        name,removeRoof,mode,dt,released,falling,landed,t._position.y);
+        Check(released && falling && landed,"unsupported tank falls immediately and lands below");
+        w._collisionScene.reset();
+    }
+}
 void SpawnLandingRegression(std::shared_ptr<Collision::Shape> tiger) {
     GroundWorld w;
     std::vector<std::unique_ptr<AITank>> tanks;
@@ -504,7 +546,8 @@ void SpawnLandingRegression(std::shared_ptr<Collision::Shape> tiger) {
     }
     w._collisionScene.reset();
 }
-void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger) {
+enum class GroundScenario { Slope, Convoy, Urban, Assault };
+void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger, GroundScenario scenario = GroundScenario::Slope) {
     struct CraterSlopeWorld : GroundWorld {
         int mode = 0; // 0 = crater, 1 = 30-deg concave slope, 2 = 60-deg unclimbable cliff
         UAskeleton::Data dynSkel;
@@ -523,6 +566,23 @@ void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger) {
                     return -6.0 * (1.0 - u) * (1.0 - u);
                 }
                 return 0.0;
+            }
+            if (mode == 5) return 0;
+            if (mode >= 6) {
+                // A plateau with two 45 degree ramps, a cross slope and
+                // staggered craters across both approaches.
+                const double rise = std::min(250.0, std::max(0.0, 650.0 - fabs(z+3300)));
+                double y = -rise + 30.0 * sin(x/160.0);
+                if (mode == 7) {
+                    const double r = std::hypot(std::remainder(x-3000,160.0),std::remainder(z+3300,220.0));
+                    y += 22.0 * std::max(0.0,1.0-r/52.0);
+                }
+                return y;
+            }
+            if (mode == 3 || mode == 4) {
+                const double slope = mode == 3 ? 1.0 : -1.0;
+                const double pit = 5.0 * std::max(0.0, 1.0 - fabs(z + 2100.0) / 8.0);
+                return slope * std::min(300.0, std::max(0.0, z + 2200.0)) + pit;
             }
             if (mode == 2) {
                 // Unclimbable 60-deg cliff starting at z = -2200 (normal.y = 0.50 < 0.6)
@@ -564,6 +624,13 @@ void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger) {
                     const double hitT = prevT + (t - prevT) * frac;
                     const vec3d hitP = arg->stPos + arg->vect * hitT;
                     const vec3d n = NormalAt(hitP.x, hitP.z);
+                    if (mode == 3 || mode == 4)
+                        dynSkel.craterSourceNormals.assign(1, vec3d(0, 0.707107, mode == 3 ? -0.707107 : 0.707107));
+                    if (mode == 7) {
+                        mode = 6;
+                        dynSkel.craterSourceNormals.assign(1,NormalAt(hitP.x,hitP.z));
+                        mode = 7;
+                    }
                     dynSkel.polygons[0].A = n.x;
                     dynSkel.polygons[0].B = n.y;
                     dynSkel.polygons[0].C = n.z;
@@ -579,7 +646,250 @@ void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger) {
         }
     };
 
-    for (int mode : {0, 1}) for (int dt : {16, 50}) {
+    if (scenario != GroundScenario::Slope) {
+        const bool assault = scenario == GroundScenario::Assault;
+        const bool urban = assault || scenario == GroundScenario::Urban;
+        struct Profile { const char *name; float mass, force, drag, turn, height; };
+        const Profile profiles[] = {
+            {"Tiger",800,14000,1000,.6f,13}, {"Rhino",700,9000,300,.7f,35},
+            {"Tekh_Trak",400,4900,140,.6f,10}, {"Fox",300,6000,130,.8f,9},
+            {"Weasel",300,10000,120,1,10}, {"Speedy",300,9000,100,2,7}
+        };
+        System::IniConf::GameNewAI.Value = true;
+        // Layouts 8..11: single block, alley, staggered blocks, U-shaped court.
+        struct City : BuildingWorld {
+            struct Block { int x,z,hx,hz; };
+            std::vector<Block> blocks;
+            City(int layout) {
+                buildingData = floorData;
+                auto block = [&](int x,int z,int hx,int hz) {
+                    blocks.push_back({x,z,hx,hz});
+                    const auto box = Box(vec3d(x,-100,z),hx,100,hz);
+                    const int base = buildingData.POO.size();
+                    buildingData.POO.insert(buildingData.POO.end(),box.vertices.begin(),box.vertices.end());
+                    for (auto face : box.faces) {
+                        UAskeleton::Polygon f;
+                        f.num_vertices = 3;
+                        for (int i=0;i<3;++i) f.v[i]=base+face[2-i];
+                        const auto &a=buildingData.POO[f.v[0]];
+                        auto n=(buildingData.POO[f.v[1]]-a)*(buildingData.POO[f.v[2]]-a);
+                        n.normalise();
+                        f.A=n.x; f.B=n.y; f.C=n.z; f.D=-n.dot(a);
+                        buildingData.polygons.push_back(f);
+                    }
+                };
+                if (layout==8) block(0,0,180,145);
+                if (layout==9) {
+                    block(-315,0,180,420);
+                    block(315,0,180,420);
+                }
+                if (layout==10) {
+                    block(-170,-235,235,95);
+                    block(170,235,235,95);
+                }
+                if (layout==11) {
+                    block(0,110,260,90);
+                    block(-205,-125,55,145);
+                    block(205,-125,55,145);
+                }
+                _cells(2,1).SectorType=0;
+            }
+            void ypaworld_func149(ypaworld_arg136 *arg) override { NC_STACK_ypaworld::ypaworld_func149(arg); }
+        };
+        for (int order : {0,1}) for (int mode=urban?8:5;mode<=(urban?11:7);++mode) for (int dt : {16,20,50}) {
+
+            std::unique_ptr<GroundWorld> scene;
+            CraterSlopeWorld *grade=nullptr;
+            if (urban) scene.reset(new City(mode));
+            else {
+                grade=new CraterSlopeWorld;
+                grade->mode=mode;
+                scene.reset(grade);
+            }
+            auto &w=*scene;
+            w.world145 = 1;
+            w._frameTime = dt;
+            struct ConvoyTank : AITank {
+                void FightWithSect(bact_arg75 *arg) override { NC_STACK_ypabact::FightWithSect(arg); }
+            };
+            // Exercise the real AI, MGUN hit scan and ModifyEnergy. Intercept
+            // only the death side effects that require a running mission.
+            struct Objective : Actor<> {
+                bool killed=false;
+                void Die() override { killed=true; }
+            } target;
+            std::vector<std::unique_ptr<ConvoyTank>> team;
+            const vec3d goal(3000,0,-2000);
+            if (urban) {
+                ypaworld_arg136 sight;
+                sight.stPos=vec3d(3000,-15,-4000);
+                sight.vect=vec3d(0,0,2000);
+                sight.flags=0;
+                w.ypaworld_func149(&sight);
+                Check(bool(sight.isect)==(mode!=9),"city walls block direct fire except through alley");
+            }
+            if (assault) {
+                w._vhclProtos.resize(256);
+                w._weaponProtos.resize(256);
+                w.world145=0;
+                target.Bind(w,999,goal-vec3d::OY(25),Shape({Box(vec3d(),35,25,35)}));
+                target._energy=target._energy_max=4000;
+                target._owner=2;
+                target._bact_type=BACT_TYPES_TANK;
+                target._vehicleID=0;
+                target._cellId=World::PositionToSectorID(goal);
+                target._pSector=&w.SectorAt(target._cellId);
+                target._cellRef.Detach();
+                target._cellRef=target._pSector->unitsList.push_back(&target);
+                target._pSector->AddToViewMask(1);
+            }
+            bool arrived[12] = {};
+            int count = 0, elapsed = 0;
+            double maxStep = 0;
+            bool inside = false;
+            for (int i=0; i<12; ++i) {
+                const Profile &p = profiles[order ? 5-i%6 : i%6];
+                const auto shape = Collision::Load(std::string("Data/Collisions/")+p.name+".collision");
+                Check(bool(shape),"convoy hull loaded");
+                const double x=3000+(i%4-1.5)*155, z=-4400-(i/4)*205;
+                team.emplace_back(new ConvoyTank);
+                auto &t=*team.back();
+                PrepareAITank(t,w,800+i,vec3d(x,(grade ? grade->HeightAt(x,z) : 0)-p.height,z),goal,shape);
+                t._primT.pcell=&w.SectorAt(World::PositionToSectorID(goal));
+                t._primT.pcell->owner=t._owner;
+                if (assault) {
+                    t._primTtype=BACT_TGT_TYPE_UNIT;
+                    t._primT.pbact=&target;
+                    t._weapon=-1; t._vehicleID=0;
+                    t._aggr=100;
+                    t._mgun=-1; t._mgun_set=false;
+                    t._mgun_energy_set=true; t._mgun_energy=100; t._mgun_shot_time=100;
+                    t._mgun_spread_x=t._mgun_spread_y=0; t._mgun_decal_enable=false;
+                    t._energy=t._energy_max=100000;
+                    t._fire_pos=vec3d();
+                }
+                t._force=p.force; t._mass=p.mass; t._maxrot=p.turn; t._overeof=p.height;
+                t._airconst=t._airconst_static=p.drag; t._fly_dir_length=0;
+            }
+            for (; elapsed<120000 && count<12 && !target.killed; elapsed+=dt) {
+                if (elapsed==90000) std::printf("LATE %d/12 at 90s\n",count);
+                w._timeStamp+=dt;
+                for (int i=0; i<12; ++i) {
+                    if (target.killed) break;
+                    if (arrived[i]) continue;
+                    auto &t=*team[i];
+                    const vec3d old=t._position;
+                    t._cellId=World::PositionToSectorID(old);
+                    auto *cell=&w.SectorAt(t._cellId);
+                    if (cell!=t._pSector) {
+                        t._cellRef.Detach();
+                        t._pSector=cell;
+                        t._cellRef=cell->unitsList.push_back(&t);
+                    }
+                    t._target_vec=goal-old;
+                    StepAITank(t,w,dt,false);
+                    maxStep=std::max(maxStep,(t._position-old).XZ().length());
+                    if (urban) {
+                        const vec3d c=t._position-vec3d(3000,0,-3000);
+                        for (const auto &box : static_cast<City &>(w).blocks)
+                            inside |= fabs(c.x-box.x)<box.hx && fabs(c.z-box.z)<box.hz;
+                    }
+                    if (t._status==BACT_STATUS_IDLE && (t._position-goal).XZ().length()<=300) {
+                        arrived[i]=true;
+                        ++count;
+                        t._fly_dir_length=0;
+                    }
+                }
+            }
+            Check(!inside,"ground units never cross a building interior");
+            Check(maxStep <= .6*dt,"convoy stays within ground speed and separation bounds");
+            if (assault) {
+                std::printf("ASSAULT order=%d mode=%d dt=%d killed=%d energy=%d ms=%d\n",order,mode,dt,target.killed,target._energy,elapsed);
+                Check(target.killed && target._energy<=0 && target._killer_owner==1,"convoy destroys enemy through actual AI damage");
+                w._collisionScene.reset();
+                continue;
+            }
+            std::printf("CONVOY order=%d mode=%d dt=%d arrived=%d/12 ms=%d maxStep=%.1f\n",order,mode,dt,count,elapsed,maxStep);
+            for (int i=0; i<12; ++i) if (!arrived[i])
+                std::printf("STRANDED %s %d x=%.1f z=%.1f\n",profiles[order ? 5-i%6 : i%6].name,i,team[i]->_position.x,team[i]->_position.z);
+            Check(count==12,"all ground units reach the destination area");
+            w._collisionScene.reset();
+        }
+        return;
+    }
+    {
+        GroundWorld w;
+        struct TrappedTank : AITank {
+            bool died = false;
+            void Die() override { died = true; }
+            bool recovering() const { return _groundUnstuckPhase != GROUND_UNSTUCK_NONE; }
+        } tank;
+        const vec3d start(2400,-13,-2400);
+        PrepareAITank(tank,w,426,start,vec3d(2400,-13,-1700),tiger);
+        Check(w.ReadTerrainCrater("2400|0|-2400|100|40|0.2") && w.TerrainCraterDepthAt(2400,-2400) >= 25,
+              "deep crater fixture");
+        for (auto &point : w.floorData.POO) point.y = point.z;
+        w.floorData.polygons[0].B = 0.707107f;
+        w.floorData.polygons[0].C = -0.707107f;
+        TSectorCollision tile;
+        tile.sklt = &w.floor;
+        tile.CollisionType = 1;
+        tile.pos = vec3d(2400,0,-2400);
+        w.ApplyTerrainCraterCollision(tile);
+        const auto &mesh = *tile.sklt->GetSkelet();
+        bool steepRim = false, passable = true;
+        for (size_t i=0; i<mesh.polygons.size(); ++i) {
+            steepRim |= mesh.polygons[i].B < 0.6;
+            passable &= mesh.GroundNormal(i).y >= 0.6;
+        }
+        Check(steepRim && passable, "production crater keeps original slope support on steep facets");
+        bool recovered = false;
+        for (int i=0; i<1800; ++i) {
+            tank._position = start;
+            tank._fly_dir_length = 15;
+            StepAITank(tank,w,20);
+            recovered |= tank.recovering();
+        }
+        Check(!tank.died && recovered, "stalled tank tries to escape a deep crater and survives");
+        w._collisionScene.reset();
+    }
+    for (const char *name : {"Weasel", "Speedy"}) for (int mode : {3, 4}) for (bool reverse : {false,true}) {
+        CraterSlopeWorld w;
+        w.mode = mode;
+        AITank tank;
+        auto hull = Collision::Load(std::string("Data/Collisions/") + name + ".collision");
+        Check(bool(hull), "real ground hull loaded");
+        PrepareAITank(tank, w, 422, vec3d(2400, w.HeightAt(2400,-2150)-13, -2150),
+                      vec3d(2400, -13, -1700), hull);
+        tank._viewer_overeof = 13;
+        tank._viewer_radius = 25;
+        tank._oflags |= BACT_OFLAG_USERINPT | BACT_OFLAG_VIEWER;
+        tank._rotation = mat3x3::RotateX(mode == 3 ? -0.785398 : 0.785398);
+        if (reverse) tank._rotation = mat3x3::RotateY(3.14159265) * tank._rotation;
+        tank._fly_dir = tank._rotation.AxisZ();
+        tank._fly_dir_length = reverse ? -15 : 15;
+        for (int frame=0; frame<55; ++frame) {
+            const vec3d old = tank._position;
+            const auto rot = tank._rotation;
+            tank._thraction = reverse ? -tank._force : tank._force;
+            move_msg move; move.field_0 = .02f; move.flag = 0;
+            tank.Move(&move);
+            tank.AlignVehicleUser(.02f,rot.AxisZ());
+            tank.ResolveShapeMovement(old,rot,20);
+        }
+        const double handover = tank._position.z;
+        tank._oflags &= ~(BACT_OFLAG_USERINPT | BACT_OFLAG_VIEWER);
+        for (int frame=0; frame<650; ++frame) {
+            tank._target_vec = tank._primTpos - tank._position;
+            StepAITank(tank,w,20);
+            if (tank._position.z > -1850) break;
+        }
+        std::printf("HANDOVER %s mode=%d reverse=%d user=%.2f AI=%.2f\n", name,mode,reverse,handover,tank._position.z);
+        Check(handover > -2100 && tank._position.z > -1900, "player crosses rim and AI continues after switch");
+        w._collisionScene.reset();
+    }
+
+    for (int mode : {0, 1, 3, 4}) for (int dt : {16, 50}) {
         CraterSlopeWorld w;
         w.mode = mode;
         AITank tank;
@@ -591,7 +901,7 @@ void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger) {
         double maxStepY = 0.0;
         double maxVisualStepY = 0.0;
         double prevVisY = tank._position.y;
-        const int simMs = (mode == 1) ? 5000 : 4000;
+        const int simMs = mode >= 3 ? 6500 : (mode == 1) ? 5000 : 4000;
         for (int frame = 0; frame < simMs / dt; ++frame) {
             const double prevY = tank._position.y;
             const double prevZ = tank._position.z;
@@ -609,7 +919,7 @@ void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger) {
                     tank._rotation.AxisZ().y, tank.GetGroundVisualRotation().AxisZ().y,
                     maxStepY, maxVisualStepY, stayedLanded, monotonicForward);
         Check(stayedLanded && monotonicForward && tank._position.z > -1900.0 && maxStepY <= 18.0 && maxVisualStepY <= 18.0,
-              mode == 0 ? "Tiger traverses crater smoothly without popping airborne or teleporting"
+              mode >= 3 ? "cross crater on 45-degree grade" : mode == 0 ? "Tiger traverses crater smoothly without popping airborne or teleporting"
                         : "Tiger climbs concave 30-deg slope smoothly without popping airborne or teleporting");
         w._collisionScene.reset();
     }
@@ -863,6 +1173,103 @@ struct LandingWorld : GroundWorld {
         arg->skel=&floorData; arg->polyID=0;
     }
 };
+void TankVisualContactRegression() {
+    for (const char *name : {"Weasel", "Speedy", "Tiger"}) {
+        const auto shape=Collision::Load(std::string("Data/Collisions/")+name+".collision");
+        Check(bool(shape),"ground contact profile loaded");
+        if (!shape) continue;
+        const double height=std::string(name)=="Weasel" ? 10 : std::string(name)=="Speedy" ? 7 : 13;
+        // Preserve the authored level-ground clearance even when the
+        // collision hull ends slightly above the visible track bottom.
+        double flatGap=1e9;
+        for (const auto &part : shape->parts) for (const auto &v : part.vertices)
+            flatGap=std::min(flatGap,height-v.y);
+        double worstGap=0, deepest=0, still=0;
+        for (double slope : {0.,.5,1.}) for (double yaw : {0.,-.8,-1.57079632679})
+        for (int dt : {16,50}) for (int sign : {-1,1}) {
+            LandingWorld w(slope);
+            AITank t;
+            PrepareAITank(t,w,980,vec3d(3000,-height,-3000),vec3d(3400,0,-3000),shape);
+            t._overeof=height;
+            t._rotation=mat3x3::RotateY(yaw);
+            t.AlignVehicleAI(1,nullptr);
+            t.UpdateGroundVisualPose(0);
+            for (int frame=0;frame<=1000/dt;++frame) {
+                if (frame) t._position+=t._rotation.AxisZ()*(sign*dt*.3);
+                t.AlignVehicleAI(dt*.001,nullptr);
+                const auto before=t._position;
+                if (frame==5) {
+                    t._oflags |= BACT_OFLAG_VIEWER;
+                    t.UpdateGroundVisualPose(dt*.001f);
+                    Check(!t._groundVisualPoseActive && t._groundVisualOffsetY==0,
+                          "cockpit does not inherit the external suspension offset");
+                    t._oflags &= ~BACT_OFLAG_VIEWER;
+                    t.UpdateGroundVisualPose(0);
+                }
+                t.UpdateGroundVisualPose(dt*.001f);
+                const auto rot=t.GetGroundVisualRotation().Transpose();
+                double gap=1e9;
+                for (const auto &part : shape->parts) for (const auto &v : part.vertices) {
+                    const auto point=t._position+vec3d::OY(t._groundVisualOffsetY)+rot.Transform(v);
+                    gap=std::min(gap,(slope*(point.x-3000)-point.y)/std::hypot(1.,slope));
+                }
+                gap-=flatGap;
+                if (!frame) still=std::max(still,fabs(gap));
+                worstGap=std::max(worstGap,gap);
+                deepest=std::max(deepest,-gap);
+                Check(before==t._position,"visual support leaves physical position unchanged");
+            }
+        }
+        std::printf("CONTACT %s stationaryError=%.3f extraGap=%.3f extraPenetration=%.3f\n",name,still,worstGap,deepest);
+        Check(worstGap<.15 && deepest<.15,"ground hull stays on slope at rest and in motion");
+        for (int grade : {-1,1}) for (int sign : {-1,1}) {
+            struct Ramp : LandingWorld {
+                UAskeleton::Data flat;
+                Ramp(int grade) : LandingWorld(grade), flat(floorData) {
+                    flat.polygons[0].A=0;
+                    flat.polygons[0].B=1;
+                    for (auto &point : flat.POO) point.y=0;
+                }
+                void ypaworld_func136(ypaworld_arg136 *arg) override {
+                    if (arg->stPos.x < 3000) {
+                        GroundWorld::ypaworld_func136(arg);
+                        arg->skel=&flat;
+                    }
+                    else LandingWorld::ypaworld_func136(arg);
+                }
+            } w(grade);
+            AITank t;
+            const double x=sign>0 ? 2900 : 3200;
+            PrepareAITank(t,w,981,vec3d(x,grade*std::max(0.,x-3000)-height,-3000),vec3d(3400,0,-3000),shape);
+            t._overeof=height;
+            t._rotation=mat3x3::RotateY(-sign*1.57079632679);
+            t.AlignVehicleAI(1,nullptr);
+            t.UpdateGroundVisualPose(0);
+            double high=-1e9, low=1e9;
+            for (int frame=0;frame<60;++frame) {
+                t._position.x+=sign*5;
+                t._position.y=grade*std::max(0.,t._position.x-3000)-height;
+                t.AlignVehicleAI(.02,nullptr);
+                t.UpdateGroundVisualPose(.02f);
+                const auto rot=t.GetGroundVisualRotation().Transpose();
+                // On a crest, first contact may be on an edge, not a vertex.
+                double gap=1e9;
+                const vec3d origin=t._position+vec3d::OY(t._groundVisualOffsetY);
+                for (const auto &part : shape->parts) for (const auto &face : part.faces)
+                    for (int k=0;k<3;++k) {
+                        const vec3d a=origin+rot.Transform(part.vertices[face[k]]);
+                        const vec3d b=origin+rot.Transform(part.vertices[face[(k+1)%3]]);
+                        gap=std::min(gap,grade*std::max(0.,a.x-3000)-a.y);
+                        if ((a.x-3000)*(b.x-3000)<0)
+                            gap=std::min(gap,-a.y-(b.y-a.y)*(3000-a.x)/(b.x-a.x));
+                    }
+                high=std::max(high,gap); low=std::min(low,gap);
+            }
+            std::printf("RAMP %s grade=%d dir=%d gap=%.3f min=%.3f\n",name,grade,sign,high,low);
+            Check(high<1.5 && low> -1.5,"track contact stays close to the break in grade");
+        }
+    }
+}
 template<class Base> struct LandingActor : Actor<Base> {
     int rebounds=0;
     void Recoil(bact_arg88 *arg) override { ++rebounds; Base::Recoil(arg); }
@@ -3275,6 +3682,35 @@ int main(int argc,char **argv) {
         GenesisBomberOverlapRegression();
         std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
         return failures ? 1 : 0;
+    }
+    if(argc>1&&std::string(argv[1])=="--tank-assault") {
+        FSMgr::iDir::setBaseDir("");
+        TankCraterAndSlopeRegression(nullptr,GroundScenario::Assault);
+        return failures?1:0;
+    }
+    if(argc>1&&std::string(argv[1])=="--tank-urban") {
+        FSMgr::iDir::setBaseDir("");
+        TankCraterAndSlopeRegression(nullptr,GroundScenario::Urban);
+        return failures?1:0;
+    }
+    if(argc>1&&std::string(argv[1])=="--tank-convoy") {
+        FSMgr::iDir::setBaseDir("");
+        TankCraterAndSlopeRegression(nullptr,GroundScenario::Convoy);
+        return failures?1:0;
+    }
+    if(argc>1&&std::string(argv[1])=="--tank-contact") {
+        FSMgr::iDir::setBaseDir("");
+        TankVisualContactRegression();
+        return failures?1:0;
+    }
+    if(argc>1&&std::string(argv[1])=="--tank-slope") {
+        FSMgr::iDir::setBaseDir("");
+        TankCraterAndSlopeRegression(Collision::Load("Data/Collisions/Speedy.collision"));
+        return failures?1:0;
+    }
+    if(argc>1&&std::string(argv[1])=="--tank-support-loss") {
+        FSMgr::iDir::setBaseDir(""); TankSupportLossRegression();
+        std::printf("CHECKS=%d FAILED=%d\n",checks,failures);return failures?1:0;
     }
     if(argc>1&&std::string(argv[1])=="--tank-cliff") {
         FSMgr::iDir::setBaseDir("");TankCliffRegression();TankSlopingRoofRegression();TankVanillaFallRegression();

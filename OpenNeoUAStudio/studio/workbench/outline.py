@@ -45,6 +45,7 @@ from studio.workbench.outline_model import (
     _segment_intersects_rect as _segment_intersects_rect,
     _state_signature as _state_signature,
 )
+from studio.workbench.outline_geometry import snap_vertex
 from studio.workbench.outline_canvas import (
     OutlineCanvas as OutlineCanvas,
 )
@@ -480,7 +481,7 @@ class OutlineEditor(QWidget):
 
 
     def move_projected_points(
-        self, point_positions: object, commit_undo: bool = True
+        self, point_positions: object, commit_undo: bool = True, *, apply_auto_align: bool = True
     ) -> None:
         if self._mode not in ("otl2", "poo2") or not isinstance(point_positions, dict):
             return
@@ -506,10 +507,11 @@ class OutlineEditor(QWidget):
             self._drag_start_state = self._snapshot()
 
         self._selected_link = sorted(self._selected_edges)[0] if self._selected_edges else None
-        if self._mode == "poo2" and self.canvas.transform_mode == "move":
+        self._last_auto_align_message = ""
+        if apply_auto_align and self._mode == "poo2" and self.canvas.transform_mode == "move":
             valid_positions = self._snap_moved_group_center_to_origin(valid_positions)
 
-        use_single_vertex_snap = len(valid_positions) == 1 and self._mode == "poo2" and self.canvas.transform_mode == "move"
+        use_single_vertex_snap = apply_auto_align and len(valid_positions) == 1 and self._mode == "poo2" and self.canvas.transform_mode == "move"
         for index, (first_axis_value, second_axis_value) in valid_positions.items():
             if self._mode == "otl2":
                 new_point = (_clamp_byte(round(first_axis_value)), _clamp_byte(round(second_axis_value)))
@@ -520,8 +522,6 @@ class OutlineEditor(QWidget):
                     first_axis_value, second_axis_value = self._auto_align_projected_vertex(
                         index, first_axis_value, second_axis_value
                     )
-                else:
-                    self._last_auto_align_message = ""
                 coords = list(self._points_3d[index])
                 coords[HUD_PROJECTION_AXES[0]] = float(first_axis_value)
                 coords[HUD_PROJECTION_AXES[1]] = float(second_axis_value)
@@ -536,7 +536,7 @@ class OutlineEditor(QWidget):
             self._selected_indices = {self._selected_index}
         self._after_edit()
 
-        if self._mode == "poo2" and self.canvas.transform_mode == "move" and self.canvas._dragging_point:
+        if apply_auto_align and self._mode == "poo2" and self.canvas.transform_mode == "move" and self.canvas._dragging_point:
             projected = self._projected_points()
             self.canvas._update_snap_preview({i: projected[i] for i in valid_positions})
         if commit_undo:
@@ -555,9 +555,9 @@ class OutlineEditor(QWidget):
             return positions
         center_x = sum(point[0] for point in positions.values()) / len(positions)
         center_z = sum(point[1] for point in positions.values()) / len(positions)
-        scale = self.canvas.pixels_per_unit()
-        threshold = 12.0 / scale
-        if math.hypot(center_x, center_z) > threshold:
+        sx, sz = self.canvas.pixels_per_axis()
+        if math.hypot(center_x * sx, center_z * sz) > 12.0:
+            self._last_auto_align_message = ""
             return positions
         self._last_auto_align_message = "Auto Align: centered selection on origin"
         return {
@@ -866,147 +866,18 @@ class OutlineEditor(QWidget):
         return sorted(connected)
 
     def _auto_align_projected_vertex(
-        self, index: int, first_axis_value: float, second_axis_value: float
+        self, index: int, first_axis_value: float, second_axis_value: float, *, excluded=()
     ) -> tuple[float, float]:
-        """Magnetically snap a vertex without ever rewriting topology.
-
-        Point targets are strongest: when the cursor enters the screen-space
-        magnet radius of another vertex (or the grid origin), Auto Align tries
-        to snap both projected axes together.  Outside that radius each axis
-        may still snap independently to any stable vertex or aligned edge.
-
-        A connected endpoint is the one safety exception: Auto Align may align
-        both axes toward it, but the final zero-length guard releases one axis
-        if the result would collapse a live connection.  IDs and links are
-        never merged, deleted or remapped by snapping.
-        """
-        if (
-            self._mode != "poo2"
-            or not self.auto_align_check.isChecked()
-            or not (-1 <= index < len(self._points_3d))
-        ):
-            self._last_auto_align_message = ""
-            return first_axis_value, second_axis_value
-
-        projected = self._projected_points()
-        scale = self.canvas.pixels_per_unit()
-
-        # Keep the magnetic feel stable in screen space, independent of model
-        # dimensions or current zoom.  Point snapping is intentionally a touch
-        # stronger than line snapping.
-        point_snap_threshold = 14.0 / scale
-        axis_snap_threshold = 12.0 / scale
-        line_snap_threshold = 10.0 / scale
-
-        connected_vertices = set(self._connected_vertices(index))
-        point_candidates: list[tuple[float, float, float, str]] = []
-        x_candidates: list[tuple[float, float, str]] = []
-        z_candidates: list[tuple[float, float, str]] = []
-
-        # The visible grid origin is a real magnetic point, not a fake vertex.
-        origin_distance = math.hypot(first_axis_value, second_axis_value)
-        if origin_distance <= point_snap_threshold:
-            point_candidates.append((origin_distance, 0.0, 0.0, "origin"))
-        else:
-            if abs(first_axis_value) <= axis_snap_threshold:
-                x_candidates.append((abs(first_axis_value), 0.0, "origin"))
-            if abs(second_axis_value) <= axis_snap_threshold:
-                z_candidates.append((abs(second_axis_value), 0.0, "origin"))
-
-        # Every stable vertex can act as a magnet, not only already-connected
-        # endpoints.  Close 2D targets pull on both X and Z together; otherwise
-        # either axis can align independently.
-        for candidate, (x_value, z_value) in enumerate(projected):
-            if candidate == index:
-                continue
-            x_distance = abs(x_value - first_axis_value)
-            z_distance = abs(z_value - second_axis_value)
-            point_distance = math.hypot(x_distance, z_distance)
-            if point_distance <= point_snap_threshold:
-                point_candidates.append(
-                    (point_distance, x_value, z_value, f"v{candidate}")
-                )
-            else:
-                if x_distance <= axis_snap_threshold:
-                    x_candidates.append((x_distance, x_value, f"v{candidate}"))
-                if z_distance <= axis_snap_threshold:
-                    z_candidates.append((z_distance, z_value, f"v{candidate}"))
-
-        line_x_candidates, line_z_candidates = _axis_aligned_line_snap_candidates(
-            projected,
-            self._iter_edges(),
-            {index},
-            (first_axis_value, second_axis_value),
-            line_snap_threshold,
+        self._last_auto_align_message = ""
+        point = (first_axis_value, second_axis_value)
+        if (self._mode != "poo2" or not self.auto_align_check.isChecked()
+                or not (-1 <= index < len(self._points_3d))):
+            return point
+        result, self._last_auto_align_message = snap_vertex(
+            self._projected_points(), self._iter_edges(), index, point,
+            self.canvas.pixels_per_axis(), excluded,
         )
-        x_candidates.extend(
-            (distance, value, f"line v{edge[0]}-v{edge[1]}")
-            for distance, value, _target, edge in line_x_candidates
-            if distance <= line_snap_threshold
-        )
-        z_candidates.extend(
-            (distance, value, f"line v{edge[0]}-v{edge[1]}")
-            for distance, value, _target, edge in line_z_candidates
-            if distance <= line_snap_threshold
-        )
-
-        snapped_x = first_axis_value
-        snapped_z = second_axis_value
-        message_parts: list[str] = []
-
-        if point_candidates:
-            _distance, target_x, target_z, label = min(
-                point_candidates, key=lambda item: item[0]
-            )
-            snapped_x = target_x
-            snapped_z = target_z
-            message_parts.extend((f"X→{label}", f"Z→{label}"))
-        else:
-            if x_candidates:
-                _distance, value, label = min(x_candidates, key=lambda item: item[0])
-                snapped_x = value
-                message_parts.append(f"X→{label}")
-            if z_candidates:
-                _distance, value, label = min(z_candidates, key=lambda item: item[0])
-                snapped_z = value
-                message_parts.append(f"Z→{label}")
-
-        # Auto Align must never collapse a live connection to zero length.
-        # Preserve the strongest axis and release the other one when a magnetic
-        # two-axis snap lands exactly on a connected endpoint.
-        for candidate in connected_vertices:
-            target_x, target_z = projected[candidate]
-            if abs(snapped_x - target_x) > 1.0e-6 or abs(snapped_z - target_z) > 1.0e-6:
-                continue
-            x_was_snapped = abs(snapped_x - first_axis_value) > 1.0e-6
-            z_was_snapped = abs(snapped_z - second_axis_value) > 1.0e-6
-            if x_was_snapped and z_was_snapped:
-                # Keep the axis requiring the smaller correction: it feels like
-                # the stronger magnetic alignment while keeping the link visible.
-                x_delta = abs(target_x - first_axis_value)
-                z_delta = abs(target_z - second_axis_value)
-                if x_delta <= z_delta:
-                    snapped_z = second_axis_value
-                    message_parts = [
-                        part for part in message_parts if not part.startswith("Z→")
-                    ]
-                else:
-                    snapped_x = first_axis_value
-                    message_parts = [
-                        part for part in message_parts if not part.startswith("X→")
-                    ]
-            elif x_was_snapped:
-                snapped_x = first_axis_value
-                message_parts = [part for part in message_parts if not part.startswith("X→")]
-            elif z_was_snapped:
-                snapped_z = second_axis_value
-                message_parts = [part for part in message_parts if not part.startswith("Z→")]
-            break
-
-        self._last_auto_align_message = (
-            "Auto Align: " + ", ".join(message_parts) if message_parts else ""
-        )
-        return snapped_x, snapped_z
+        return result
 
     def delete_selected_link(self) -> None:
         if self._mode != "poo2" or not self._selected_edges:

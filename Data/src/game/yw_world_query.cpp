@@ -499,112 +499,122 @@ void NC_STACK_ypaworld::ypaworld_func149(ypaworld_arg136 *arg)
 void NC_STACK_ypaworld::ypaworld_func150(yw_arg150 *arg)
 {
     arg->field_24 = nullptr;
+    const double range = arg->field_18.length();
+    arg->field_28 = 0.0f;
+    if (!arg->pos.IsFinite() || !arg->field_18.IsFinite() ||
+        !std::isfinite(range) || range <= 0.0 || range > std::numeric_limits<float>::max())
+        return;
 
-    int v6 = arg->pos.x / 300.0 * 16384.0;
-    int v7 = arg->pos.z / 300.0 * 16384.0;
+    arg->field_28 = static_cast<float>(range);
+    const vec3d direction = arg->field_18 / range;
+    const vec3d end = arg->pos + arg->field_18;
+    if (!end.IsFinite()) return;
 
-    float v47 = fabs(arg->field_18.x);
-    float v46 = fabs(arg->field_18.z);
-
-    arg->field_28 = arg->field_18.length();
-
-    int v27, v28, v35;
-
-    if ( v47 != 0.0 || v46 != 0.0 )
+    // Finite ray/sphere entry, in double precision. Using the perpendicular
+    // vector avoids cancellation for small targets far from the camera.
+    const auto sphereHit = [&](const vec3d &center, double radius, float *distance)
     {
-        if ( v47 <= v46 )
+        if (!center.IsFinite() || !std::isfinite(radius) || radius <= 0.0)
+            return false;
+        const vec3d delta = center - arg->pos;
+        if (!delta.IsFinite()) return false;
+        const double radiusSq = radius * radius;
+        double entry = 0.0;
+        if (delta.square() > radiusSq)
         {
-            v27 = (v47 * 16384.0 / v46);
-
-            if ( arg->field_18.x < 0.0 )
-                v27 = -v27;
-
-            if ( arg->field_18.z >= 0.0 )
-                v28 = 16384;
-            else
-                v28 = -16384;
-
-            v35 = v46;
+            const double along = delta.dot(direction);
+            if (along < 0.0 || along - radius > range)
+                return false;
+            const double perpendicularSq = (delta - direction * along).square();
+            if (!std::isfinite(perpendicularSq) || perpendicularSq > radiusSq)
+                return false;
+            entry = std::max(0.0, along - std::sqrt(radiusSq - perpendicularSq));
+            if (!std::isfinite(entry) || entry > range)
+                return false;
         }
-        else
+        if (distance) *distance = static_cast<float>(entry);
+        return true;
+    };
+
+    std::vector<NC_STACK_ypabact::TCollisionSphereWorld> spheres;
+    const auto hitDistance = [&](NC_STACK_ypabact *actor, float &distance)
+    {
+        // Match the actual active hull (including wait/fire variants), not the
+        // legacy centre radius. Never accept its enclosing sphere as a hit.
+        if (_collisionScene && actor->HasCollisionShape() && !actor->CollisionsDisabled())
         {
-            if ( arg->field_18.x >= 0.0 )
-                v27 = 16384;
-            else
-                v27 = -16384;
-
-            v28 = (v46 * 16384.0 / v47);
-
-            if ( arg->field_18.z < 0.0 )
-                v28 = -v28;
-
-            v35 = v47;
+            const double radius = actor->_collisionShape->radius;
+            // A small outward allowance avoids floating-point edge rejection.
+            if (!sphereHit(actor->GetBodyPosition(), radius + 0.01, nullptr))
+                return false;
+            Collision::Contact hit;
+            if (!_collisionScene->Trace(actor, arg->pos, end, 0.0, &hit) ||
+                !std::isfinite(hit.fraction) || hit.fraction < 0.0 || hit.fraction > 1.0)
+                return false;
+            distance = static_cast<float>(hit.fraction * range);
+            return true;
         }
-    }
-    else
-    {
-        v28 = 0;
-        v35 = 0;
-        v27 = 0;
-    }
 
-    vec3d v41 = arg->field_18 / arg->field_28;
+        // Non-physical actors remain selectable, as in vanilla. A missing
+        // hull falls back to the authored compound spheres / legacy radius.
+        if (actor->CollisionsDisabled() || !actor->getBACT_collNodes())
+            return sphereHit(actor->_position, actor->_radius, &distance);
 
-    while ( v35 >= 0 )
-    {
-        int v12 = -v7 >> 16;
-        int v29 = v6 >> 16;
-
-        if ( IsSector( {v29, v12} ) )
+        // If a loaded hull has no scene, the compound broad radius is not
+        // available through GetCollisionBroadRadius (it returns the hull radius).
+        if (!actor->HasCollisionShape())
         {
-            for ( NC_STACK_ypabact* &sect_bacts : _cells(v29, v12).unitsList )
+            const double bound = std::max(actor->_radius, actor->GetCollisionBroadRadius());
+            if (!sphereHit(actor->_position, bound + 0.01, nullptr))
+                return false;
+        }
+        actor->GetCollisionSpheres(spheres, actor->_position, actor->_rotation, false);
+        bool found = false;
+        // Keep the legacy centre volume for Host Stations in addition to
+        // their native robo_coll_* volumes; other compounds follow their
+        // authored radius/compound rules.
+        if (spheres.empty() || actor->_bact_type == BACT_TYPES_ROBO)
+            found = sphereHit(actor->_position, actor->_radius, &distance);
+        for (const auto &sphere : spheres)
+        {
+            float entry;
+            if (sphereHit(sphere.center, sphere.radius, &entry) && (!found || entry < distance))
             {
-                // Projectiles are never selectable, so the mouse ray passes through them: a spore stuck
-                // to an enemy (delay_time) must not hide the target behind it.
-                if ( sect_bacts != arg->unit && sect_bacts->_status != BACT_STATUS_DEAD && !sect_bacts->_isDummy &&
-                     sect_bacts->_bact_type != BACT_TYPES_MISSLE )
-                {
-                    if ( !(arg->unit == _userUnit && _playerInHSGun) || sect_bacts != _userRobo )
-                    {
-                        vec3d v36 = sect_bacts->_position - arg->pos;
-                        vec3d v16 = v41 * v36;
-
-                        if ( v16.length() < sect_bacts->_radius )
-                        {
-                            float v30 = v36.length();
-
-                            if ( v41.dot(v36) / v30 > 0.0 )
-                            {
-                                // Nearest sphere surface wins (vanilla), except that a module hit
-                                // by the ray beats its own Host Station, whose sphere encloses it.
-                                NC_STACK_ypabact *best = arg->field_24;
-                                bool take = arg->field_28 > v30 - sect_bacts->_radius;
-                                if ( best && sect_bacts->IsRoboGunOf(best) )
-                                    take = true;
-                                else if ( best && best->IsRoboGunOf(sect_bacts) )
-                                    take = false;
-
-                                if ( take )
-                                {
-                                    arg->field_24 = sect_bacts;
-                                    arg->field_28 = v30 - sect_bacts->_radius;
-                                }
-                            }
-                        }
-                    }
-                }
+                distance = entry;
+                found = true;
             }
         }
+        return found;
+    };
 
-        if ( arg->field_24 )
-            break;
-
-        do
+    // Sector lists contain every active actor, including detached/preplaced
+    // units. A hull or offset sphere can extend into a neighbouring sector:
+    // looking only at sectors traversed by the ray loses those hits. The
+    // cheap sphere rejection above limits detailed tests to nearby candidates.
+    for (cellArea &cell : _cells)
+    {
+        for (NC_STACK_ypabact *actor : cell.unitsList)
         {
-            v6 += v27;
-            v7 += v28;
-            v35 -= 300;
+            if (!actor || actor == arg->unit || actor->_isDummy ||
+                actor->_status == BACT_STATUS_DEAD || actor->_status == BACT_STATUS_CREATE ||
+                actor->_status == BACT_STATUS_BEAM || actor->_bact_type == BACT_TYPES_MISSLE)
+                continue;
+            if (arg->unit == _userUnit && _playerInHSGun && actor == _userRobo)
+                continue;
+
+            float entry;
+            if (!hitDistance(actor, entry)) continue;
+
+            NC_STACK_ypabact *best = arg->field_24;
+            bool take = !best || entry < arg->field_28;
+            // Preserve the existing mounted-module selection priority.
+            if (best && actor->IsRoboGunOf(best)) take = true;
+            else if (best && best->IsRoboGunOf(actor)) take = false;
+            if (take)
+            {
+                arg->field_24 = actor;
+                arg->field_28 = entry;
+            }
         }
-        while ( (v6 >> 16) == v29 && (-v7 >> 16) == v12 && v35 >= 0 );
     }
 }

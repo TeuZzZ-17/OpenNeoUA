@@ -238,6 +238,9 @@ public:
 
     vec3d GetPos();
     vec3d GetScale();
+    // Farthest drawn point from the model origin (skeleton, meshes and kids).
+    // Used by frustum culling: a long barrel must not vanish with its base.
+    float GetVisualReach();
 
     virtual Instance *GenRenderInstance();
     static void CheckOpts(Instance **vpOpts, NC_STACK_base *bas);
@@ -284,6 +287,7 @@ public:
     BaseList _KIDS;
 //    base_node kid_node;
     int _visLimit = 0;
+    float _visualReach = -1.0f; // GetVisualReach() cache
     area_arg_65 _renderMsg;
     NC_STACK_nucleus *_embed = nullptr;
 

@@ -452,6 +452,10 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
                 float cullRadius = std::max(std::max(_radius, 1.0f) * maxScale * 1.6f, 120.0f);
                 if ( _bact_type == BACT_TYPES_ROBO )
                     cullRadius = std::max(cullRadius, 450.0f);
+                // The model itself can reach far beyond the collision radius.
+                auto *shown = (_spawn_visual.vp && HasSpawningChild()) ? _spawn_visual.vp : _current_vp;
+                if ( shown && shown->Bas )
+                    cullRadius = std::max(cullRadius, shown->Bas->GetVisualReach() * maxScale);
                 if ( !GFX::Engine.IsViewSphereVisible(viewPos, cullRadius) )
                 {
                     const float shadowDist = (float)System::IniConf::GfxShadowDistance.Get<int32_t>();

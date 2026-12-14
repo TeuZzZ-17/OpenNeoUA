@@ -63,6 +63,16 @@ struct Data
     std::vector<Vertex> SEN;
     std::vector<Polygon> polygons;
     std::vector<Vertex> tformedVertex;
+
+    // Crater collision copies only. A tiny steep facet on a drivable
+    // surface is still ground. Keep the actual hit height and ray plane.
+    std::vector<vec3d> craterSourceNormals;
+    vec3d GroundNormal(size_t i) const
+    {
+        if (i < craterSourceNormals.size() && craterSourceNormals[i].y >= 0.6 && polygons[i].B < 0.6)
+            return craterSourceNormals[i];
+        return polygons[i].Normal();
+    }
 };
 
 }

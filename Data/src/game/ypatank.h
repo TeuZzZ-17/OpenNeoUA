@@ -87,12 +87,14 @@ public:
         // Corner hits in order: FL, FR, RL, RR
         bool cornerValid[4] = { false, false, false, false };
         vec3d cornerPoint[4];
+        vec3d cornerNormal[4];
     };
     //Data
 public:
     static constexpr const char * __ClassName = "ypatank.class";
 
 protected:
+    bool TraceGroundSupport(float clearance, ypaworld_arg136 &hit);
     void BeginUnitCollisionAvoidance(float angle, bool right, bool mustPass);
     bool UpdateGroundSupportProfile();
     void GetGroundSupportFootprint(float *frontZ, float *rearZ, float *halfWidth, float *frontRise, float *rearRise);
@@ -130,8 +132,6 @@ protected:
     float   _tankCollisionWay;
     uint8_t _tankCollisionFlag;
     bool    _tankExpectTgt;
-    int32_t _tankCraterStuckTime = 0;
-    vec2d   _tankCraterAnchorPos = vec2d(0.0, 0.0);
 
     int     _groundUnstuckPhase = GROUND_UNSTUCK_NONE;
     bool    _groundUnstuckTimerOn = false;

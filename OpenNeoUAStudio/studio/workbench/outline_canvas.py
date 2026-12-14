@@ -170,11 +170,15 @@ class OutlineCanvas(AcceleratedWidget):
         scale_x, scale_y, offset_x, offset_y = self._placement
         return (point[0] * scale_x + offset_x, point[1] * scale_y + offset_y)
 
+    def pixels_per_axis(self, transform=None) -> tuple[float, float]:
+        """Actual screen scale of local X and Z, including assembled placement."""
+        transform = transform or self._make_transform()
+        scale_x, scale_y, _, _ = self._placement
+        return tuple(max(abs(transform[1] * scale), 1e-9) for scale in (scale_x, scale_y))
+
     def pixels_per_unit(self, transform=None) -> float:
         """Screen pixels per unit of the edited wireframe (the smaller axis)."""
-        transform = transform or self._make_transform()
-        scale_x, scale_y, _offset_x, _offset_y = self._placement
-        return max(abs(transform[1]) * min(abs(scale_x), abs(scale_y)), 1.0e-9)
+        return min(self.pixels_per_axis(transform))
 
     def _framing_points(self) -> list[ProjectedPoint]:
         """Points that an automatic framing must keep visible (placed)."""
@@ -976,12 +980,12 @@ class OutlineCanvas(AcceleratedWidget):
         painter.drawLine(center + QPointF(0.0, -7.0), center + QPointF(0.0, 7.0))
         painter.drawEllipse(center, 3.0, 3.0)
 
-    def _update_snap_preview(self, moved_positions: dict[int, ProjectedPoint]) -> None:
+    def _update_snap_preview(self, moved_positions: dict[int, ProjectedPoint], *, excluded=()) -> None:
         self._snap_preview_pairs.clear()
         if not self._auto_align_enabled or not moved_positions or not self._points:
             self.update()
             return
-        moved_indices = set(moved_positions)
+        moved_indices = set(moved_positions) | set(excluded)
         if len(moved_positions) > 1:
             center = _points_center(list(moved_positions.values()))
             if math.hypot(*center) < 1.0e-6:
@@ -989,9 +993,8 @@ class OutlineCanvas(AcceleratedWidget):
             self.update()
             return
         stable_indices = [index for index in range(len(self._points)) if index not in moved_indices]
-        scale = self.pixels_per_unit()
-        # Screen-space sensitivity stays stable when model extents change.
-        line_threshold = 10.0 / scale
+        sx, sz = self.pixels_per_axis()
+        pixel_points = [(x * sx, z * sz) for x, z in self._points]
         edges = self._iter_edges()
         preview_pairs: set[tuple[ProjectedPoint, ProjectedPoint]] = set()
         for index, point in moved_positions.items():
@@ -1005,12 +1008,14 @@ class OutlineCanvas(AcceleratedWidget):
                     target = min(aligned_targets, key=lambda p: math.hypot(p[0] - point[0], p[1] - point[1]))
                     preview_pairs.add((point, target))
             x_candidates, z_candidates = _axis_aligned_line_snap_candidates(
-                self._points, edges, moved_indices, point, line_threshold
+                pixel_points, edges, moved_indices, (point[0] * sx, point[1] * sz), 10.0
             )
             for axis, candidates in enumerate((x_candidates, z_candidates)):
-                aligned = [item for item in candidates if abs(point[axis] - item[1]) < 1.0e-6]
+                scale = (sx, sz)[axis]
+                aligned = [item for item in candidates if abs(point[axis] - item[1] / scale) < 1.0e-6]
                 if aligned:
-                    preview_pairs.add((point, min(aligned, key=lambda item: item[0])[2]))
+                    target = min(aligned, key=lambda item: item[0])[2]
+                    preview_pairs.add((point, (target[0] / sx, target[1] / sz)))
 
         self._snap_preview_pairs.extend(sorted(preview_pairs))
         self.update()

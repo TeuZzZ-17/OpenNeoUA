@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import math
 from pathlib import Path
+from studio.formats.script_numbers import parse_bounded_int
 import re
 
 from .building_defs import GUN_TYPES, DecorationVisual, GunMount, WHITE_TINT, gun_subtype, parse_building_time
@@ -171,7 +172,7 @@ def parse_vehicle_text(text: str, result=None):
                 elif key == 'energy':
                     active.energy = _script_int(value, active.energy)
                 elif key in ('enable', 'disable'):
-                    faction = _script_int(value, None)
+                    faction = parse_bounded_int(value, 0, 7)
                     if faction is None:
                         continue
                     if key == 'enable':

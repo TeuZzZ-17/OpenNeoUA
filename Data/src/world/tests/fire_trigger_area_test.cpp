@@ -3,6 +3,7 @@
 #include "game/yw_internal.h"
 #include "game/ypatank.h"
 #include "game/ypacar.h"
+#include "system/inivals.h"
 #include "../parsers.h"
 #include <cmath>
 #include <cstdio>
@@ -29,7 +30,12 @@ struct WorldProbe : NC_STACK_ypaworld {
         _buildProtos.resize(256); _roboProtos.resize(1);
     }
     void ypaworld_func180(yw_arg180 *) override {}
-    void ypaworld_func149(ypaworld_arg136 *arg) override { arg->isect = false; }
+    bool ridge = false;
+    void ypaworld_func149(ypaworld_arg136 *arg) override {
+        arg->isect = ridge;
+        arg->tVal = 0.5f;
+        arg->isectPos = arg->stPos + arg->vect * arg->tVal;
+    }
 };
 bool ParseWeapons(WorldProbe &w, Engine::StringList lines) {
     ScriptParser::HandlersList handlers{new World::Parsers::WeaponProtoParser(&w)};
@@ -92,6 +98,7 @@ struct MgunDamageProbe : Unit {
     void ChangeSectorEnergy(yw_arg129 *) override { ++buildingDamageCalls; }
 };
 struct TankProbe : NC_STACK_ypatank {
+    using NC_STACK_ypatank::_tankExpectTgt;
     void Bind(WorldProbe &w) {
         _world = &w; _vehicleID = 0; _owner = 1;
         _position = vec3d(2400, 0, -2400); _rotation = mat3x3::Ident();
@@ -230,6 +237,34 @@ void TestTankElevation() {
     const float userAngle = tank._gun_angle_user;
     TFireTriggerArea box;
     bact_arg101 fire{}; fire.unkn = 2; fire.radius = 10; fire.pos = enemy._position;
+    fire.weapon = 16;
+    fire.target = &enemy;
+    fire.launch_pos = tank._position;
+    fire.has_launch_pos = true;
+    w.ridge = true;
+    System::IniConf::GameNewAI.Value = true;
+    Check(!tank.CheckFireAI(&fire) && !tank._tankExpectTgt, "ridge blocks forward missile and releases movement");
+    Unit flyer;
+    auto sky = std::make_unique<WorldProbe>();
+    sky->_weaponProtos[16] = w._weaponProtos[16];
+    flyer.Bind(*sky,1,501,tank._position);
+    Unit airTarget;
+    airTarget.Bind(*sky,2,502,tank._position + vec3d(0,0,500));
+    bact_arg101 airFire = fire;
+    airFire.pos = airTarget._position;
+    airFire.target = &airTarget;
+    sky->ridge = true;
+    Check(!flyer.CheckFireAI(&airFire), "forward missile cannot bypass terrain on a mobile flyer");
+    sky->ridge = false;
+    w.ridge = false;
+    Check(flyer.CheckFireAI(&airFire), "mobile flyer can fire through clear air");
+    Check(tank.CheckFireAI(&fire) && tank._tankExpectTgt, "clear shot resumes after moving");
+    System::IniConf::GameNewAI.Value = false;
+    w.ridge = true;
+    Check(tank.CheckFireAI(&fire), "legacy trigger area unchanged");
+    w.ridge = false;
+    fire.target = nullptr;
+    fire.has_launch_pos = false;
     for (int weapon : {10, 11}) {
         fire.weapon = weapon;
         Check(tank.GetAIFireTriggerArea(w._weaponProtos[weapon], &box) && box.forward.y < -0.4f &&
@@ -2036,7 +2071,12 @@ void TestSpawnStateSound()
     Check(!spawnSnd.IsPFxEnabled() && !spawnSnd.IsShkEnabled(), "death stops the spawn effects");
 }
 
-int main() {
+int main(int argc, char **argv) {
+    if (argc > 1 && std::string(argv[1]) == "--tank-elevation") {
+        TestTankElevation();
+        std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
+        return failures ? 1 : 0;
+    }
     TestSpawnVisual();
     TestSpawnerCountdown();
     TestSpawnVehicleList();

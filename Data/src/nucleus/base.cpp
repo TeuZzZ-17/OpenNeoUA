@@ -853,6 +853,40 @@ vec3d NC_STACK_base::GetScale()
     return _transform.Scale;
 }
 
+float NC_STACK_base::GetVisualReach()
+{
+    if ( _visualReach >= 0.0f )
+        return _visualReach;
+
+    double reach = 0.0;
+    if ( _skeleton && _skeleton->GetSkelet() )
+        for (const UAskeleton::Vertex &point : _skeleton->GetSkelet()->POO)
+            reach = std::max(reach, point.length());
+
+    for (const GFX::TMesh &msh : Meshes)
+    {
+        if ( !msh.BoundBox.Inited )
+            continue;
+        const vec3d &lo = msh.BoundBox.Min;
+        const vec3d &hi = msh.BoundBox.Max;
+        reach = std::max(reach, vec3d(std::max(std::fabs(lo.x), std::fabs(hi.x)),
+                                      std::max(std::fabs(lo.y), std::fabs(hi.y)),
+                                      std::max(std::fabs(lo.z), std::fabs(hi.z))).length());
+    }
+
+    for (NC_STACK_base *kid : _KIDS)
+    {
+        const vec3d scale = kid->GetScale();
+        const double kidScale = std::max(std::fabs(scale.x), std::max(std::fabs(scale.y), std::fabs(scale.z)));
+        reach = std::max(reach, kid->GetPos().length() + kid->GetVisualReach() * kidScale);
+    }
+
+    // An object with nothing loaded yet is measured again next time.
+    if ( reach > 0.0 )
+        _visualReach = (float)reach;
+    return (float)reach;
+}
+
 AdeList *NC_STACK_base::GetAdeList()
 {
     return &_ADES;

@@ -1066,6 +1066,7 @@ void NC_STACK_ypaworld::ApplyTerrainCraterCollision(TSectorCollision &location)
                     for (int i = 0; i < polygon.num_vertices; ++i)
                         copy.v[i] = (int32_t)index.Find(points[i], add);
                     out.polygons.push_back(copy);
+                    out.craterSourceNormals.push_back(polygon.Normal());
                     continue;
                 }
 
@@ -1095,6 +1096,7 @@ void NC_STACK_ypaworld::ApplyTerrainCraterCollision(TSectorCollision &location)
                         triangle.C = normal.z;
                         triangle.D = -normal.dot(p0);
                         out.polygons.push_back(triangle);
+                        out.craterSourceNormals.push_back(polygon.Normal());
                     }
                 }
             }

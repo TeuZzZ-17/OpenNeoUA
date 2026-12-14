@@ -227,7 +227,23 @@ void NC_STACK_ypatank::HandleShapeUnitCollision(NC_STACK_ypabact *other, const v
     const bool mustPass = _rotation.AxisZ().dot(other->_rotation.AxisZ()) < 0 ||
                           other->_status == BACT_STATUS_IDLE || other->_waitCol_time > 0 ||
                           fabs(other->_fly_dir_length) < 0.1;
-    BeginUnitCollisionAvoidance(clp_acos(approach), toward.cross(forward) > 0, mustPass);
+    bool right = toward.cross(forward) > 0;
+    float angle = clp_acos(approach);
+    if (!reverse && other->_status == BACT_STATUS_IDLE && other->_owner == _owner &&
+        !_secndTtype && _primTtype == BACT_TGT_TYPE_CELL && _primT.pcell &&
+        _primT.pcell->owner == _owner && ypabact_IsNewAiEnabled())
+    {
+        // Keep passing around the goal in the same direction. Choosing a
+        // new side from each hull normal can bounce a convoy between flanks.
+        const double distance = (_primTpos - _position).XZ().length();
+        const bool passRight = (_gid & 1) != 0;
+        if (distance < World::CVSectorHalfLength && approach > .95 && passRight != right)
+        {
+            right = !right;
+            angle = -angle;
+        }
+    }
+    BeginUnitCollisionAvoidance(angle, right, mustPass);
 }
 
 size_t NC_STACK_ypatank::HandleShapeUnitContact(const Collision::Contact &contact, int frameTime)
@@ -670,7 +686,7 @@ void NC_STACK_ypatank::BeginWorldCollisionAvoidance(const vec3d &normal)
     vec3d v187;
 
     if ( arg136_2.isect )
-        v187 = normal * arg136_2.skel->polygons[ arg136_2.polyID ].Normal();
+        v187 = normal * arg136_2.skel->GroundNormal(arg136_2.polyID);
     else
         v187 = vec3d(-normal.z, 0.0, normal.x);
 
@@ -707,8 +723,8 @@ void NC_STACK_ypatank::BeginWorldCollisionAvoidance(const vec3d &normal)
     TraceWorldCollision(&arg136_1);
     TraceWorldCollision(&arg136_3);
 
-    bool v86 = arg136_1.isect && arg136_1.skel->polygons[ arg136_1.polyID ].B < 0.6;
-    bool v87 = arg136_3.isect && arg136_3.skel->polygons[ arg136_3.polyID ].B < 0.6;
+    bool v86 = arg136_1.isect && arg136_1.skel->GroundNormal(arg136_1.polyID).y < 0.6;
+    bool v87 = arg136_3.isect && arg136_3.skel->GroundNormal(arg136_3.polyID).y < 0.6;
 
     bool wallLeft = false;
 
@@ -813,7 +829,5 @@ void NC_STACK_ypatank::Renew()
     NC_STACK_ypabact::Renew();
 
     _tankWaitCount = 0;
-    _tankCraterStuckTime = 0;
-    _tankCraterAnchorPos = vec2d(0.0, 0.0);
     ResetGroundUnstuck();
 }

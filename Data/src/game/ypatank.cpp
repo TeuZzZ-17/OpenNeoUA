@@ -27,8 +27,6 @@ NC_STACK_ypatank::NC_STACK_ypatank()
     _tankCollisionWay = 0.;
     _tankCollisionFlag = 0;
     _tankExpectTgt = false;
-    _tankCraterStuckTime = 0;
-    _tankCraterAnchorPos = vec2d(0.0, 0.0);
     ResetGroundUnstuck();
 }
 
@@ -161,6 +159,82 @@ size_t NC_STACK_ypatank::SetParameters(IDVList &stak)
     return 1;
 }
 
+namespace {
+// Look for a clear heading before the hull reaches a wall. Stay on
+// the current side when both ends are open to avoid weaving.
+void SteerPastFacade(NC_STACK_ypatank &tank, vec3d &direction, double distance)
+{
+    vec2d forward = direction.XZ();
+    if (forward.normalise() < 1e-4) return;
+    const double radius = tank.GetCollisionBroadRadius();
+    const double reach = std::min(distance, double(World::CVSectorHalfLength));
+    const auto blocked = [&](const vec2d &dir, double offset) {
+        ypaworld_arg136 ray;
+        ray.stPos = tank._position + vec3d(-dir.y,0,dir.x) * offset;
+        ray.vect = vec3d(dir.x,0,dir.y) * reach;
+        ray.flags = 0;
+        tank.getBACT_pWorld()->ypaworld_func149(&ray);
+        return ray.isect && ray.skel && ray.polyID >= 0 &&
+            (size_t)ray.polyID < ray.skel->polygons.size() &&
+            fabs(ray.skel->GroundNormal(ray.polyID).y) < 0.6;
+    };
+    if (!blocked(forward,0)) return;
+    const vec2d side(-forward.y,forward.x);
+    const double turn = tank._rotation.AxisZ().XZ().dot(side);
+    const double sign = fabs(turn) > .1 ? (turn > 0 ? 1 : -1) : (tank._gid & 1 ? 1 : -1);
+    for (int step=1;step<=10;++step) {
+        const double angle = step * C_PI / 12;
+        for (double hand : {sign,-sign}) {
+            const vec2d path = forward * cos(angle) + side * (hand * sin(angle));
+            if (blocked(path,0) || blocked(path,-hand*radius)) continue;
+            direction = vec3d(path.x,0,path.y);
+            return;
+        }
+    }
+}
+
+// Units stop as soon as they enter a friendly destination. Follow the
+// outside of the parked line until there is room to turn in. Only steer
+// locally, leaving orders, waypoints and arrival checks untouched.
+void SteerPastParkedUnits(NC_STACK_ypatank &tank, vec3d &direction)
+{
+    vec2d forward = direction.XZ();
+    if (forward.normalise() < 1e-4) return;
+    const vec2d side(-forward.y, forward.x);
+    const double radius = tank.GetCollisionBroadRadius();
+    const double distance = (tank._primTpos - tank._position).XZ().length();
+    if (distance <= 300.0) return;
+    const auto centre = World::PositionToSectorID(tank._primTpos);
+    auto *world = tank.getBACT_pWorld();
+    double left = 0, right = 0, clearance = 0;
+    for (int z=-1; z<=1; ++z) for (int x=-1; x<=1; ++x)
+    {
+        const auto cell = centre + Common::Point(x,z);
+        if (!world->IsGamePlaySector(cell)) continue;
+        for (auto *other : world->SectorAt(cell).unitsList)
+        {
+            if (!other || other == &tank || other->_owner != tank._owner ||
+                other->_status != BACT_STATUS_IDLE || !other->IsGroundUnit()) continue;
+            const vec2d delta = other->_position.XZ() - tank._position.XZ();
+            const double ahead = delta.dot(forward);
+            const double width = .8 * (radius + other->GetCollisionBroadRadius());
+            if (ahead <= 0 || ahead > 4 * width || ahead > distance - 300 + width) continue;
+            const double offset = delta.dot(side);
+            if (fabs(offset) >= width) continue;
+            left = std::max(left, width + offset);
+            right = std::max(right, width - offset);
+            clearance = std::max(clearance, 1.25 * width / ahead);
+        }
+    }
+    if (clearance <= 0) return;
+    const double turn = tank._rotation.AxisZ().XZ().dot(side);
+    const bool positive = fabs(turn) > .35 ? turn > 0 : left < right;
+    vec2d steer = forward * std::max(0.0, 1.0 - clearance) + side * (positive ? clearance : -clearance);
+    steer.normalise();
+    direction = vec3d(steer.x, 0, steer.y);
+}
+}
+
 void NC_STACK_ypatank::AI_layer3(update_msg *arg)
 {
     float v244 = arg->frameTime / 1000.0;
@@ -186,40 +260,6 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
 
     bool v215 = !_secndTtype && v220 < World::CVSectorLength;
 
-    constexpr int32_t kTankCraterStuckTimeoutMs = 30000;
-    if ( _status == BACT_STATUS_NORMAL &&
-         (_primTtype || _secndTtype) &&
-         !((_status_flg & BACT_STFLAG_ATTACK) && _tankExpectTgt) &&
-         (_status_flg & BACT_STFLAG_LAND) &&
-         !getBACT_inputting() && !getBACT_viewer() &&
-         _world && _world->TerrainCraterCount() > 0 &&
-         _world->TerrainCraterDepthAt(_position.x, _position.z) >= 25.0f )
-    {
-        const vec2d posXZ = _position.XZ();
-        if ( _tankCraterStuckTime == 0 )
-        {
-            _tankCraterAnchorPos = posXZ;
-            _tankCraterStuckTime = std::max<int32_t>(1, arg->frameTime);
-        }
-        else if ( (posXZ - _tankCraterAnchorPos).length() >= 120.0 )
-        {
-            _tankCraterAnchorPos = posXZ;
-            _tankCraterStuckTime = 1;
-        }
-        else
-        {
-            _tankCraterStuckTime += arg->frameTime;
-            if ( _tankCraterStuckTime >= kTankCraterStuckTimeoutMs )
-            {
-                _tankCraterStuckTime = 0;
-                Die();
-                return;
-            }
-        }
-    }
-    else
-        _tankCraterStuckTime = 0;
-
     if ( _status != BACT_STATUS_NORMAL ||
          !(_status_flg & BACT_STFLAG_LAND) ||
          getBACT_inputting() || getBACT_viewer() ||
@@ -227,6 +267,11 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
     {
         ResetGroundUnstuck();
     }
+
+    // A movement order can pause for traffic, reach a zero-length target
+    // or change state while the supporting roof disappears underneath.
+    bool needsSupportCheck = (_status_flg & BACT_STFLAG_LAND) &&
+        (_status == BACT_STATUS_NORMAL || _status == BACT_STATUS_IDLE);
 
     switch ( _status )
     {
@@ -265,10 +310,25 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
             break;
         }
 
-        const bool activeCombatHold =
+        const bool approachingFriendlyCell = _primTtype == BACT_TGT_TYPE_CELL && !_secndTtype && _primT.pcell &&
+             _primT.pcell->owner == _owner && v220 < World::CVSectorLength &&
+             _primT.pcell->PurposeType != cellArea::PT_POWERSTATION && _primT.pcell->SectorType != 1 &&
+             !_tankCollisionFlag && !kamikazeRamming && !IsActiveDebuffStunning() &&
+             !(_status_flg & (BACT_STFLAG_ESCAPE | BACT_STFLAG_WAYPOINT)) && ypabact_IsNewAiEnabled();
+        if ( approachingFriendlyCell )
+            SteerPastParkedUnits(*this, _target_dir);
+
+        if ( !_tankCollisionFlag && !kamikazeRamming && !IsActiveDebuffStunning() &&
+             !(_status_flg & (BACT_STFLAG_ESCAPE | BACT_STFLAG_APPROACH)) &&
+             ((_secndTtype == BACT_TGT_TYPE_UNIT || (!_secndTtype && _primTtype == BACT_TGT_TYPE_UNIT)) ||
+              (!_secndTtype && _primTtype == BACT_TGT_TYPE_CELL && _primT.pcell && _primT.pcell->owner == _owner)) &&
+             ypabact_IsNewAiEnabled() )
+            SteerPastFacade(*this, _target_dir, _target_vec.XZ().length());
+
+        const bool activeCombatHold = (!ypabact_IsNewAiEnabled() || _tankExpectTgt) && (
             ((_status_flg & BACT_STFLAG_ATTACK) && _tankExpectTgt) ||
             (_status_flg & (BACT_STFLAG_FIGHT_P | BACT_STFLAG_FIGHT_S)) ||
-            _secndTtype == BACT_TGT_TYPE_UNIT;
+            _secndTtype == BACT_TGT_TYPE_UNIT);
         const bool nearDestination =
             !_secndTtype && v220 <= std::max(140.0f, _radius * 3.0f);
         const float aimAngle = std::fabs(clp_acos(std::max(-1.0f, std::min(1.0f,
@@ -277,8 +337,13 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
                       (_target_dir.XZ().length() * _rotation.AxisZ().XZ().length()))
             : 1.0f))));
         const bool turningInOpen = aimAngle > 0.85f && _tankCollisionFlag == 0;
+        // Tracks can spin in a crater even with nonzero reported speed.
+        // Let the normal XZ progress check decide whether to back out.
+        const bool deepCrater = !activeCombatHold && !nearDestination &&
+            _world->TerrainCraterCount() > 0 &&
+            _world->TerrainCraterDepthAt(_position.x, _position.z) >= 25.0f;
         const bool blockedOnObstacle =
-            _tankCollisionFlag != 0 ||
+            deepCrater || _tankCollisionFlag != 0 ||
             _waitCol_time > 0 ||
             (!turningInOpen && (_status_flg & BACT_STFLAG_MOVE) && std::fabs(_fly_dir_length) < 0.25f);
         const bool wantsUnstuckProgress =
@@ -289,6 +354,7 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
         if ( UpdateGroundUnstuck(arg->frameTime, wantsUnstuckProgress) )
         {
             StepGroundUnstuck(v244);
+            needsSupportCheck = false;
         }
         else if ( _waitCol_time > 0 )
         {
@@ -356,7 +422,7 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
 
                     TraceWorldCollision(&arg136);
 
-                    if ( !arg136.isect || arg136.skel->polygons[ arg136.polyID ].B > 0.6 )
+                    if ( !arg136.isect || arg136.skel->GroundNormal(arg136.polyID).y > 0.6 )
                         _tankCollisionFlag &= ~(COLL_HILL_L | COLL_HILL_R);
 
                     if ( !(_tankCollisionFlag & (COLL_HILL_L | COLL_HILL_R)) )
@@ -379,7 +445,7 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
 
                         TraceWorldCollision(&arg136);
 
-                        if ( !arg136.isect || arg136.skel->polygons[ arg136.polyID ].B > 0.6 )
+                        if ( !arg136.isect || arg136.skel->GroundNormal(arg136.polyID).y > 0.6 )
                             _tankCollisionFlag &= ~(COLL_WALL_L | COLL_WALL_R);
 
                         if ( !(_tankCollisionFlag & (COLL_WALL_L | COLL_WALL_R)) )
@@ -418,7 +484,11 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
             {
                 _status_flg |= BACT_STFLAG_MOVE;
 
-                if ( v240 > 1.1 && _tankCollisionWay <= 0.001 )
+                // At six world units per speed unit per second, fast vehicles
+                // can have a turning circle wider than the remaining approach.
+                const bool wideTurn = approachingFriendlyCell && v240 > 0.45 &&
+                    _fly_dir_length * 6.0 > _maxrot * std::max(2.0 * _radius, v220 - 300.0);
+                if ( (v240 > 1.1 || wideTurn) && _tankCollisionWay <= 0.001 )
                     _thraction *= 0.1 / (v244 + 0.1);
 
                 if ( _rotation.AxisZ().XZ().cross( _target_dir.XZ() ) < 0.0 )
@@ -549,7 +619,7 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
 
             if ( arg136.isect )
             {
-                vec3d v55 = arg136.skel->polygons[ arg136.polyID ].Normal();
+                vec3d v55 = arg136.skel->GroundNormal(arg136.polyID);
 
                 if ( v55.y < 0.6 && _tankCollisionAngle == 0.0)
                 {
@@ -581,6 +651,9 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
 
             vec3d alignNorm;
             int alignRes = AlignVehicleAI(v244, &alignNorm);
+            // A diagonal obstacle hit may roll us back, but does not prove
+            // there is still a floor under the restored position.
+            needsSupportCheck = alignRes != ALIGN_DONE;
             if ( alignRes != ALIGN_DONE )
             {
                 _fly_dir_length = 0;
@@ -607,7 +680,7 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
 
                 _position = _old_pos;
 
-                if ( (arg136.isect && arg136.skel->polygons[ arg136.polyID ].B < 0.6) || alignRes == ALIGN_NORMAL )
+                if ( (arg136.isect && arg136.skel->GroundNormal(arg136.polyID).y < 0.6) || alignRes == ALIGN_NORMAL )
                 {
                     _status_flg &= ~BACT_STFLAG_MOVE;
                     _tankCollisionFlag &= ~(COLL_WALL_L | COLL_WALL_R);
@@ -615,7 +688,7 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
                     vec3d v208(0.0, 0.0, 0.0);
 
                     if ( arg136.isect )
-                        v208 = -arg136.skel->polygons[ arg136.polyID ].Normal();
+                        v208 = -arg136.skel->GroundNormal(arg136.polyID);
 
                     ypaworld_arg136 arg136_4;
 
@@ -631,7 +704,7 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
                     vec3d v184;
 
                     if ( arg136_4.isect )
-                        v184 = v208 * arg136_4.skel->polygons[arg136_4.polyID].Normal();
+                        v184 = v208 * arg136_4.skel->GroundNormal(arg136_4.polyID);
                     else
                         v184 = vec3d(-v208.z, 0.0, v208.x);
 
@@ -849,6 +922,8 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
                     }
                 }
             }
+
+            needsSupportCheck = false;
             if ( AlignVehicleAI(v244, nullptr) == ALIGN_NONE )
                 _status_flg &= ~BACT_STFLAG_LAND;
         }
@@ -874,6 +949,19 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
     case BACT_STATUS_BEAM:
         BeamingTimeUpdate(arg);
         break;
+    }
+
+    // Pausing or rolling back must not apply a second steering/pose update.
+    if ( needsSupportCheck && (_status_flg & BACT_STFLAG_LAND) &&
+         (_status == BACT_STATUS_NORMAL || _status == BACT_STATUS_IDLE) &&
+         !CollisionsDisabled() )
+    {
+        ypaworld_arg136 hit;
+        if ( !TraceGroundSupport(getBACT_viewer() ? _viewer_overeof : _overeof, hit) )
+        {
+            _status_flg &= ~BACT_STFLAG_LAND;
+            _waitCol_time = 0;
+        }
     }
 }
 

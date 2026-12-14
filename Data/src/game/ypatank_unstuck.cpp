@@ -86,7 +86,7 @@ float NC_STACK_ypatank::ChooseGroundUnstuckSide() const
             if ( ray.isect && ray.skel && ray.polyID >= 0 &&
                  (size_t)ray.polyID < ray.skel->polygons.size() )
             {
-                const vec3d n = ray.skel->polygons[ray.polyID].Normal();
+                const vec3d n = ray.skel->GroundNormal(ray.polyID);
                 if ( n.y < 0.6 )
                     score *= ray.tVal;
             }

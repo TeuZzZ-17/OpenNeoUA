@@ -961,11 +961,12 @@ struct Scene::Impl
                 Body &body = *slot;
                 body.signature = signature;
                 body.mesh.reset(new btTriangleMesh);
-                for (const auto &f : s->polygons)
+                for (size_t face = 0; face < s->polygons.size(); ++face)
                 {
+                    const auto &f = s->polygons[face];
                     // Use the existing ground controller's walkable-face rule.
                     // It owns support height and tip; walls and steep faces stay solid.
-                    if (supported && f.B >= 0.6) continue;
+                    if (supported && s->GroundNormal(face).y >= 0.6) continue;
                     for (int i = 1; i + 1 < f.num_vertices; ++i)
                     {
                         const int ia = f.v[0], ib = f.v[i], ic = f.v[i + 1];
@@ -1658,7 +1659,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         if(ground.isect && ground.skel && ground.polyID>=0 &&
            (size_t)ground.polyID<ground.skel->polygons.size())
         {
-            const vec3d normal=ground.skel->polygons[ground.polyID].Normal();
+            const vec3d normal=ground.skel->GroundNormal(ground.polyID);
             if(normal.y>=.6)
             {
                 supportNormal=V(normal).normalized();
@@ -2010,6 +2011,22 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
                 body->terrain&&GroundDrive(a)?&supportHeights:nullptr,
                 (supportPoint-body->object.getWorldTransform().getOrigin()).dot(supportNormal)-tolerance);
             ContactPair(impl->detector, self.object, body->object, result);
+            // Interlocked hull parts can push the same pair back and forth.
+            // Use the existing body separation only for conflicting contacts
+            // within one pair, retaining the per-frame displacement budget.
+            if (GroundDrive(a) && GroundDrive(body->actor) && result.contacts.size() > 1)
+            {
+                const auto deepest = std::max_element(result.contacts.begin(), result.contacts.end(),
+                    [](const Contact &x, const Contact &y) { return x.depth < y.depth; });
+                if (std::any_of(result.contacts.begin(), result.contacts.end(), [&](const Contact &c) {
+                        return c.depth > tolerance && c.normal.dot(deepest->normal) < 0;
+                    }))
+                {
+                    ContactCollector outward(&self.object, true, true);
+                    ContactPair(impl->detector, self.object, body->object, outward);
+                    result.contacts.swap(outward.contacts);
+                }
+            }
             for (auto c : result.contacts)
             {
                 c.actor = impl->Actor(body);

@@ -11,6 +11,7 @@ import re
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
+from studio.formats.script_numbers import parse_bounded_int
 
 BUILDING_SUFFIXES = {".cfg", ".scr", ".ini"}
 
@@ -194,11 +195,12 @@ def parse_building_text(text: str, source: str = "", result=None) -> dict[int, B
                 comment = raw[semi + 1:]
                 raw = raw[:semi]
             cleaned = raw.strip()
-            values.setdefault(key, cleaned)
+            values[key] = cleaned
             last_values[key] = cleaned
             if "debug" in comment.casefold():
                 debug_note += comment.strip() + " "
         guns: dict[int, dict] = {}
+        slot = None
         for line in body.splitlines():
             code = line.split(";", 1)[0]
             if "=" not in code:
@@ -209,9 +211,12 @@ def parse_building_text(text: str, source: str = "", result=None) -> dict[int, B
                 continue
             # sbact_act selects the current gun slot.
             if key == "sbact_act":
-                values["_act"] = str(_number(raw))
+                slot = parse_bounded_int(raw, 0, 65535)
                 continue
-            slot = _number(values.get("_act", "0"))
+            if slot is None:
+                continue
+            if key == "sbact_vehicle" and parse_bounded_int(raw, 0, 255) is None:
+                continue
             entry = guns.setdefault(slot, {})
             entry[key[6:]] = raw
         mounts: list[GunMount] = []
@@ -219,7 +224,7 @@ def parse_building_text(text: str, source: str = "", result=None) -> dict[int, B
         for slot in range(max(max(guns, default=-1), len(inherited) - 1) + 1):
             entry = guns.get(slot, {})
             old = inherited[slot] if slot < len(inherited) else GunMount(0)
-            vehicle = _number(str(entry.get("vehicle", old.vehicle)))
+            vehicle = parse_bounded_int(str(entry.get("vehicle", old.vehicle)), 0, 255)
             if vehicle <= 0:
                 break
 
@@ -234,7 +239,6 @@ def parse_building_text(text: str, source: str = "", result=None) -> dict[int, B
             mounts.append(GunMount(
                 vehicle, triplet("pos", old.pos),
                 triplet("dir", old.direction)))
-        values.pop("_act", None)
         from .vehicle_defs import _positive_scale, _script_int, _script_tuple, parse_tint
 
         prev_dec = previous.decoration if previous is not None else DecorationVisual()
@@ -280,14 +284,21 @@ def parse_building_text(text: str, source: str = "", result=None) -> dict[int, B
                     setattr(definition, key, getattr(previous, key))
             if 'sec_type' not in values:    # one key sets both the sector number and the sector file
                 definition.sector_file = previous.sector_file
+            if "building_description" not in values and "description" not in values:
+                definition.description = previous.description
+            if "model" not in values:
+                definition.script_class = previous.script_class
             if not guns:
                 definition.guns = previous.guns
             definition.enabled_factions = set(previous.enabled_factions)
         for key, raw in _ASSIGN.findall(body):
+            faction = parse_bounded_int(raw, 0, 7)
+            if faction is None:
+                continue
             if key.casefold() == 'enable':
-                definition.enabled_factions.add(_number(raw))
+                definition.enabled_factions.add(faction)
             elif key.casefold() == 'disable':
-                definition.enabled_factions.discard(_number(raw))
+                definition.enabled_factions.discard(faction)
         result[bid] = definition
     return result
 
@@ -307,9 +318,10 @@ def load_building_files(scripts_dir: Path, extra: str = '', vehicles=None) -> di
             from .vehicle_defs import load_vehicle_files
             vehicles = load_vehicle_files(scripts_dir, extra)
         for definition in merged.values():
-            definition.gun_kinds = tuple(
-                (vehicles[mount.vehicle].gun_subtype if mount.vehicle in vehicles else "") or "flak"
-                for mount in definition.guns)
+            # Only actual GUN prototypes become mounted actors in the engine.
+            definition.guns = [mount for mount in definition.guns
+                               if mount.vehicle in vehicles and vehicles[mount.vehicle].gun_subtype]
+            definition.gun_kinds = tuple(vehicles[mount.vehicle].gun_subtype for mount in definition.guns)
     return merged
 
 

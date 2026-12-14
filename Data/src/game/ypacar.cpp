@@ -679,11 +679,11 @@ int NC_STACK_ypacar::AlignVehicleUser(float dtime, const vec3d &oldDir)
 
     if ( arg136.isect )
     {
-        UAskeleton::Polygon *v48 = &arg136.skel->polygons[ arg136.polyID ];
+        const vec3d v48 = arg136.skel->GroundNormal(arg136.polyID);
 
-        if ( fabs(v48->B) < 0.6 )
+        if ( fabs(v48.y) < 0.6 )
         {
-            float v176 = _rotation.AxisZ().dot( v48->Normal() ) * v167;
+            float v176 = _rotation.AxisZ().dot( v48 ) * v167;
 
             if ( v176 <= 0.0 )
             {
@@ -699,8 +699,8 @@ int NC_STACK_ypacar::AlignVehicleUser(float dtime, const vec3d &oldDir)
                 }
                 else
                 {
-                    _position.x = _old_pos.x - v48->A * 10.0;
-                    _position.z = _old_pos.z - v48->C * 10.0;
+                    _position.x = _old_pos.x - v48.x * 10.0;
+                    _position.z = _old_pos.z - v48.z * 10.0;
                 }
 
                 if ( _fly_dir_length > 2.333333333333334 )
@@ -737,11 +737,11 @@ int NC_STACK_ypacar::AlignVehicleUser(float dtime, const vec3d &oldDir)
 
     if ( arg136_1.isect )
     {
-        UAskeleton::Polygon *v54 = &arg136_1.skel->polygons[ arg136_1.polyID ];
+        const vec3d v54 = arg136_1.skel->GroundNormal(arg136_1.polyID);
 
-        if ( fabs(v54->B) < 0.6 )
+        if ( fabs(v54.y) < 0.6 )
         {
-            float v182 = _rotation.AxisZ().dot( v54->Normal() ) * v167;
+            float v182 = _rotation.AxisZ().dot( v54 ) * v167;
 
             if ( v182 <= 0.0 )
             {
@@ -757,8 +757,8 @@ int NC_STACK_ypacar::AlignVehicleUser(float dtime, const vec3d &oldDir)
                 }
                 else
                 {
-                    _position.x = _old_pos.x - v54->A * 10.0;
-                    _position.z = _old_pos.z - v54->C * 10.0;
+                    _position.x = _old_pos.x - v54.x * 10.0;
+                    _position.z = _old_pos.z - v54.z * 10.0;
                 }
 
                 if ( _fly_dir_length > 2.333333333333334 )
@@ -795,9 +795,9 @@ int NC_STACK_ypacar::AlignVehicleUser(float dtime, const vec3d &oldDir)
 
     if ( arg136_2.isect )
     {
-        UAskeleton::Polygon *v54 = &arg136_2.skel->polygons[ arg136_2.polyID ];
+        const vec3d v54 = arg136_2.skel->GroundNormal(arg136_2.polyID);
 
-        if ( fabs(v54->B) < 0.6 )
+        if ( fabs(v54.y) < 0.6 )
         {
             _position += _fly_dir * _fly_dir_length * dtime * 6.0;
 
@@ -843,7 +843,7 @@ int NC_STACK_ypacar::AlignVehicleUser(float dtime, const vec3d &oldDir)
 
             if ( arg136_3.isect )
             {
-                if ( arg136_3.skel->polygons[ arg136_3.polyID ].B < 0.6 )
+                if ( arg136_3.skel->GroundNormal(arg136_3.polyID).y < 0.6 )
                 {
                     if ( _fly_dir_length > 2.333333333333334 )
                     {
@@ -936,7 +936,7 @@ int NC_STACK_ypacar::AlignVehicleUser(float dtime, const vec3d &oldDir)
 
     TraceWorldCollision(&arg136_4);
 
-    if ( arg136_4.isect && (!arg136_4.isect || arg136_4.skel->polygons[ arg136_4.polyID ].B >= 0.6) )
+    if ( arg136_4.isect && (!arg136_4.isect || arg136_4.skel->GroundNormal(arg136_4.polyID).y >= 0.6) )
     {
         _position.y = arg136_4.isectPos.y - v5;
         return 0;

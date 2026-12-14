@@ -1,7 +1,22 @@
 """Compact decimal text for numeric script parameters and the engine's boolean words."""
 
 
+import re
 from decimal import Decimal, ROUND_HALF_UP, localcontext
+
+
+def parse_bounded_int(text: str, minimum: int, maximum: int) -> int | None:
+    """Strict base-0 integer (decimal, C octal or hex), matching engine IDs."""
+    word = text.strip()
+    if not re.fullmatch(r"[+-]?(?:0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)", word):
+        return None
+    unsigned = word.lstrip("+-")
+    base = 16 if unsigned.lower().startswith("0x") else 8 if unsigned.startswith("0") else 10
+    try:
+        value = int(word, base)
+    except ValueError:
+        return None
+    return value if minimum <= value <= maximum else None
 
 
 def parse_bool(text: str) -> bool | None:

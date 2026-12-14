@@ -124,7 +124,7 @@ This guide is a reference catalog, not a configuration to copy: add only the par
 
 - An omitted OpenNeoUA parameter uses the documented fallback or the vanilla behavior. Most extensions are opt-in.
 - `0`, absent or invalid usually means "off" or "vanilla"; each entry states its own fallback.
-- Invalid values are ignored and logged. A group with the wrong number of parts is ignored.
+- Invalid values are ignored and logged. A group with the wrong number of parts is ignored. Script `enable`/`disable` accept faction bits 0-7; invalid values are logged and ignored. `include` nesting is limited to 64 to stop cyclic manifests. Profile IDs must be complete valid integers; malformed IDs cannot overwrite profile 0.
 - Original Urban Assault parameters keep their name and syntax (`robo_gun_pos_x`, `sbact_pos_x`, `dest_fx`, ...).
 - New damage parameters use energy names (`energy`, `Blast_energy`, `impact_energy`, ...). Former damage names are not aliases. Existing `damaged_*` settings and vanilla save formats are unchanged.
 - Removed or renamed OpenNeoUA parameters have no fallback.
@@ -160,8 +160,8 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 
 ### Identity, class and production
 
-- 🔵 `new_vehicle = 21` — Opens the definition of a new Vehicle with the given numeric ID. If the ID already exists, the prototype is rebuilt from scratch, so every value must be written again.
-- 🔵 `modify_vehicle = 21` — Reopens an existing Vehicle so that only the listed values change. Typical use is inside level files and tech-upgrade (begin_gem / begin_action) blocks. Values not mentioned stay untouched.
+- 🔵 `new_vehicle = 21` — Opens a new Vehicle definition with numeric ID 0-255. Invalid IDs are rejected in strict script loading. If the ID already exists, the prototype is rebuilt from scratch, so every value must be written again.
+- 🔵 `modify_vehicle = 21` — Reopens an existing Vehicle so that only the listed values change. Typical use is inside level files and tech-upgrade (begin_gem / begin_action) blocks. Values not mentioned stay untouched. ID must be in 0-255.
 - 🔵 `end` — Closes the current new_vehicle / modify_vehicle block.
 - 🔵 `enable = 1` — Makes the Vehicle available to a faction (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghorkov, 7 neutral/tutorial). One line per faction; a level uses `begin_enable` instead.
 - 🔵 `disable = 1` — Removes the Vehicle from the given faction (same numbers as enable).
@@ -192,7 +192,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 - A missing file falls back to the vanilla voice (`vo_type`). A Mimic uses the voice pack of the vehicle it copies.
 - WAV files may be mono or stereo, 8 or 16 bit PCM; voice filters are not applied. Restart after changing scripts or audio.
 
-- 🟢 `max_active_at_once = 15` — Maximum number of active units of this type, not counting units placed by the level. GEM unlocks can raise it. 0 or absent = no limit (vanilla). The classic GEM popup shows a MAX row only when a limit is set (not in network games). With Plasma enabled, the Workshop Deployable Units upgrade raises the player's limit by 10 for each of the first three purchases. The fourth purchase removes the limit.
+- 🟢 `max_active_at_once = 15` — Maximum number of active units of this type, not counting units placed by the level. GEM unlocks can raise it. 0 or absent = no limit (vanilla). The classic GEM popup shows a MAX row only when a limit is set (not in network games). With Plasma enabled, the first two Workshop Deployable Units purchases each add 10; the third removes the limit.
 - 🟢 `add_max_active_at_once = 3` — GEM upgrade value used inside modify_vehicle to increase and persist max_active_at_once.
 - 🟢 `production_cost = 150` — Displayed Genesis price for this vehicle. Overrides the vanilla energy-derived price (energy x 2 / 100) without changing hit points. The Genesis list is sorted by this final price. 0 or absent = vanilla behavior.
 - 🟢 `building_time = 4.4` — Construction time in real seconds, 0-100, dot decimals; 0 = done on the first update; absent, negative, above 100 or invalid = vanilla timing. Vehicles: Genesis and production wait; the Genesis sound pitch follows it (4.4 = pitch of cost 440, 10 = cost 1000, above 10 only the duration grows). A vehicle's Genesis always grows from 10% to full size over the whole Genesis time. Buildings: time to emerge and become operational, no pitch. `disable_genesis = 1` and preplaced scripted buildings stay instant. Cost, hit points and death plasma unchanged.
@@ -216,7 +216,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 - 🔵 `vwr_radius = 20` — Collision radius used by the viewer / player camera while the unit is controlled or observed.
 - 🔵 `vwr_overeof = 30` — Vertical offset used by the viewer. In practice it sets the camera height when the player enters the unit.
 - 🔵 `max_pitch = 1.2` — Scales the engine sound pitch with speed. Despite the name it does not tilt the model; it is used by the movement-sound code.
-- 🔵 `radar = 2` — Radius, in sectors, of the area the unit reveals around itself on the map (fog of war). 0 means no radar. Absent = 1. A vehicle earns one Support point per radar sector using the highest radar on the vehicle or any mounted gun. Each mounted gun adds two points, except on Host Stations. Support caps at 10. Each Support upgrade adds one radar sector and increases generator Power by 8%.
+- 🔵 `radar = 2` — Radius, in sectors, of the area the unit reveals around itself on the map (fog of war). 0 means no radar. Absent = 1. Database Radar uses the greatest effective radar of the unit and its mounted guns; Power is rated separately. Each Radar/Power upgrade adds one radar sector (up to 255) and increases eligible generator power by 8% of its base per level (rounded, at least +1 per level, capped at 255).
 - 🔵 `unhide_radar = 1` — Radius, in sectors, in which the unit reveals enemy units that use hidden. Sectors uncovered this way make hidden enemies visible to this faction.
 - 🔵 `hidden = yes` — Makes the unit invisible to other factions. It is revealed only inside the area covered by another unit's unhide_radar.
 - 🔵 `add_energy = 200` — Upgrade-only (gem / script): adds the value to the current energy instead of replacing it.
@@ -248,6 +248,7 @@ Mobile Power turns a vehicle into an energy source for nearby allies. A unit and
 - 🟢 `collision_shape = Data/Collisions/Tiger_Set1.collision` — Model-derived collision made by OpenNeoUA Studio (heli, tank, car, flyer, UFO). A valid profile replaces the physical spheres for movement, vehicle contacts and direct projectile, MGUN and laser hits; AoE and proximity keep their own logic. AI flyers with a shape wider than `radius` also look further ahead for obstacles, so they dodge and climb before the hull hits a building. Empty, 0, absent or invalid = radius / `coll_*`. Limits: 64 convex hulls of 128 vertices. Must match the scale and rotation it was baked from; applies to every texture SET; excludes rotors and FX; turrets stay in their authored pose; regenerate it when the model changes.
 - 🟢 `collision_shape_<state> = Data/Collisions/Tiger_wait_Set1.collision` — Vehicle only: per-state profile for `normal` (alias of `collision_shape`), `wait` (idle/landed pose) and `fire` (firing pose), used while the unit is in that state; empty, 0, absent or invalid = `collision_shape`. Same rules as `collision_shape`.
   - Landed planes with an active hull descend gradually if their support disappears, stopping on contact with a lower surface.
+  - 3D mouse selection (including Jump into Vehicle) uses the active collision shape, else authored collision spheres or legacy radius. Collision-disabled units remain selectable by radius. The nearest hit surface wins, with Host Station module priority; terrain can still occlude units.
 - 🟢 `collision_shape = Data/Collisions/Rocket_Set1.collision` — Projectile body made by Studio. A valid profile replaces the weapon's spheres for direct hits on units, swept against the target's shape (or its spheres if it has none). Terrain, building and weapon-vs-weapon impacts unchanged. Fallback, limits and paths as for Vehicles. Ignored by `model = laser`: lasers use spheres and Studio greys out their Collision Shape tab.
 
 Up to 256 manually placed spheres replace the single legacy radius, which helps long, asymmetric or multi-part units.
@@ -376,7 +377,6 @@ Three-stage attack loop replacing the old sector/bact pairs: attack, retreat whe
 - 🔵 `gun_side_angle = 1570` — Turret: maximum turn to each side of the mount direction, in thousandths of a radian (1570 ≈ 90°). Above 3100 the turret turns freely all round. Absent = 0: it cannot turn.
 - 🔵 `gun_up_angle = 1500` — Turret: maximum elevation above the mount plane, in thousandths of a radian (1500 ≈ 86°). Absent = 0.
 - 🔵 `gun_down_angle = 0` — Turret: maximum depression below the mount plane, in thousandths of a radian. Absent = 0: it cannot aim below its mount. A hanging turret is a normal turret whose model is drawn upside down, with a small `gun_up_angle` and a large `gun_down_angle`.
-- 🔵 `gun_type = flak` — Vanilla flak behavior; no OpenNeoUA role change.
 - 🔵🟢 `gun_type = mg` — Restored cut-content behavior: the flak uses MGUN as its primary weapon. Effective range follows game.mgun_range.
 - 🟢 `gun_type = dummy` — Passive module. Attached Unit Guns and dummy guns configured as vehicle spawners do not aim or fire. A dummy spawner needs no radar or power role.
 - 🟢 `gun_type = radar` — Rotates continuously through 360 degrees around its mount without pitching; it does not search or attack. Speed is `maxrot` in radians per second (a turn takes about 6.283 / maxrot seconds); zero, negative or non-finite stops it. `gun_*_angle` limits do not restrict the scan. `radar` still sets the visibility range.
@@ -598,8 +598,8 @@ Radial Shot is an autonomous secondary Weapon system that fires projectiles in a
 
 ### Identity and class
 
-- 🔵 `new_weapon = 64` — Opens the definition of a new Weapon with the given numeric ID. If the ID already exists, the prototype is rebuilt from scratch.
-- 🔵 `modify_weapon = 64` — Reopens an existing Weapon so that only the listed values change. Typical use is level files and tech-upgrade blocks.
+- 🔵 `new_weapon = 64` — Opens a new Weapon definition with numeric ID 0-127. Invalid IDs are rejected in strict script loading. If the ID already exists, the prototype is rebuilt from scratch.
+- 🔵 `modify_weapon = 64` — Reopens an existing Weapon (ID 0-127) so that only the listed values change. Typical use is level files and tech-upgrade blocks.
 - 🔵 `end` — Closes the current new_weapon / modify_weapon block.
 - 🔵 `enable = 1` — Makes the Weapon available to the given faction (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghorkov, 7 neutral). One line per faction.
 - 🔵 `disable = 1` — Removes the Weapon from the given faction.
@@ -841,7 +841,7 @@ Weapon Ground Decal profiles paint a persistent or timed footprint on the world 
 
 **Craters and dents (Weapons only).** A real impact on the world deforms what it hits, visually and in collision.
 
-- **Ground:** on sector ground and on the seams between sectors (slopes up to about 50 degrees) it digs a crater: units drive into it and the lower parts of nearby buildings bend with the ground.
+- **Ground:** on sector ground and on the seams between sectors (slopes up to about 50 degrees) it digs a crater: ground vehicles follow its height and treat steep crater facets on drivable surfaces as ground. Stalled ground vehicles try to back out of deep craters. The lower parts of nearby buildings bend with the ground.
 - **Buildings:** on roofs, walls and steeper slopes it makes a dent of the same radius and depth, pushed into the surface. This works on every building type.
 - **Never deformed:** Host Stations and units. A direct hit on a ground unit marks nothing on it: the crater and the decal go on the ground under the hit point. AOE does not count.
 - **Stacking:** overlapping hits add up to at most 1.75 times the strongest.
@@ -976,8 +976,8 @@ Cluster Weapons split into child Weapons after a timer or on impact. Child count
 
 ### Identity and cost
 
-- 🔵🟢 `new_building = 10` — Opens the definition of a new Building with the given numeric ID, 0-255 (vanilla stops at 127; 0 cannot be placed on a map). IDs 128-255 work only in OpenNeoUA; an ID outside 0-255 is ignored. If the ID already exists, the prototype is rebuilt from scratch.
-- 🔵 `modify_building = 10` — Reopens an existing Building so that only the listed values change. Typical use is level files and tech-upgrade blocks.
+- 🔵🟢 `new_building = 10` — Opens the definition of a new Building with the given numeric ID, 0-255 (vanilla stops at 127; 0 cannot be placed on a map). IDs 128-255 work only in OpenNeoUA; invalid IDs are rejected in strict script loading. If the ID already exists, the prototype is rebuilt from scratch.
+- 🔵 `modify_building = 10` — Reopens an existing Building (ID 0-255) so that only the listed values change. Typical use is level files and tech-upgrade blocks.
 - 🔵 `end` — Closes the current new_building / modify_building block.
 - 🔵 `enable = 1` — Makes the Building available to the given faction (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghorkov, 7 neutral/tutorial). One line per faction.
 - 🔵 `disable = 1` — Removes the Building from the given faction.
@@ -1005,7 +1005,7 @@ Cluster Weapons split into child Weapons after a timer or on impact. Child count
 ### Stats
 
 - 🔵 `energy = 50000` — Hit points of the Building. In vanilla it is also its cost; production_cost overrides the price only.
-- 🔵🟢 `power = 100` — Energy produced or supplied by the Building, 0-255. Mainly used by power stations. Support uses the energy supplied to one ally in 10 seconds at a reference distance of 300 world units. Each Support upgrade adds 8% of base Power, within the engine cap.
+- 🔵🟢 `power = 100` — Energy produced or supplied by the Building, 0-255. Mainly used by power stations. Database rates Power separately from Radar. Each eligible Radar/Power upgrade adds 8% of base power per level (rounded, at least +1 per level, capped at 255).
 - 🔵 `shield = 20` — Armor as a percentage from 0 to 100, reducing incoming damage. Values outside the range are ignored.
 - 🔵 `radar = 2` — Radius in sectors the Building reveals around itself (radar). Negative values are clamped to 0.
 
@@ -1016,8 +1016,8 @@ Cluster Weapons split into child Weapons after a timer or on impact. Child count
 
 ### Flaks mounted on the building
 
-- 🔵 `sbact_act = 0` — Selects which attached flak slot is being configured, starting at 0. The `sbact_*` lines that follow apply to it. Repeat the block for each turret.
-- 🔵 `sbact_vehicle = 95` — ID of the Vehicle used as the turret. It should be a model = gun unit.
+- 🔵🟢 `sbact_act = 0` — Selects an attached gun slot, 0-65535. Repeat for each turret; an invalid slot rejects the script. Each definition starts with no selected slot. Multiplayer spawns at most eight valid mounts.
+- 🔵🟢 `sbact_vehicle = 95` — Vehicle ID 0-255. Only a defined `model = gun` or `module` is mounted; other types are skipped. Zero stops the mount list; an invalid ID is rejected.
 - 🔵 `sbact_pos_x = 0` — X position of the flak relative to the Building center.
 - 🔵 `sbact_pos_y = -80` — Y position of the flak. Negative values place it above the Building.
 - 🔵 `sbact_pos_z = 0` — Z position of the flak (forward / backward). It does not set where the flak looks.
@@ -1436,7 +1436,7 @@ end
 
 OpenNeoUA uses .cfg files as the modern script/Game Config layout while retaining the original .scr entrypoints only where vanilla levels or data reference them.
 
-- 🟢 `Data/Scripts/Startup.cfg` — Canonical OpenNeoUA script entrypoint, preferred by the engine; loads Buffs, Debuffs, Ground_Decals, Fields, SuperItems, Weapons, Buildings, Bruch and Vehicles. Absent = the real vanilla Data/Scripts/Startup.scr. The in-game Database also reads every other `.scr`/`.cfg` under Data, later definitions winning: other loose scripts, then a vanilla Startup.scr include chain if present, then Startup.cfg.
+- 🟢 `Data/Scripts/Startup.cfg` — Canonical OpenNeoUA script entrypoint, preferred by the engine; loads Buffs, Debuffs, Ground_Decals, Fields, SuperItems, SpecialAbilities, Weapons, Buildings, Bruch and Vehicles. Absent = the real vanilla Data/Scripts/Startup.scr. The in-game Database also reads every other `.scr`/`.cfg` under Data, later definitions winning: other loose scripts, then a vanilla Startup.scr include chain if present, then Startup.cfg.
 - 🟢 `Data/Scripts/Multiplayer.cfg` — Standard multiplayer Game Config. Loads Startup.cfg and directly contains the definitions/overrides formerly split across Net_bldg.scr, Net_robo.scr and Netrflak.scr.
 - 🟢 `Data/Scripts/Multiplayer_Internet.cfg` — Internet multiplayer Game Config. Loads Startup.cfg and directly contains the definitions/overrides formerly split across Net_bldg.scr, Inetrobo.scr and Netrflak.scr.
 - 🟢 `Data/Scripts/Startup.scr` — Vanilla compatibility entrypoint that forwards to Startup.cfg in the modern Data layout.
@@ -1472,7 +1472,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 
 ### AI
 
-- 🟢 `game.new_ai = yes` — Enables OpenNeoUA Host Station construction timing and tactical/strategic AI improvements (direct-LOS checks, unit tactical retreat and close-attacker switch, AI flyer unstuck, and Host Station strategic limits and scoring). Absent or no = vanilla AI behavior.
+- 🟢 `game.new_ai = yes` — Enables Host Station construction timing and strategy, direct-fire visibility checks including forward cones, tactical retreat, close-attacker switching and flyer recovery. Ground vehicles seek a clear shot, steer around walls and parked allies, and move farther into open friendly destinations when space permits. Absent or no keeps vanilla AI.
 - 🟢 `game.ai_robo_player_behavior = yes` — Enables manual movement behavior for the player's Host Station instead of teleport-style movement. Also enables the optional flux and twist parameters for the player's Host Station.
 - 🟢 `game.ai_target_acquisition_range = 2160` — Maximum automatic target-acquisition distance for AI. 0 = vanilla behavior. Positive values are also applied to the player-side acquisition path. Maximum: 2160.
 - 🟢 `game.ai_mgun_fire_alignment = 0.80` — Global forward-alignment requirement for AI MGUN fire. Lower values are more permissive. Default: 0.85.
@@ -1487,6 +1487,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 - 🟢 `game.recoil_return_time = 420` — Global time in milliseconds for recoil to return to neutral. Runtime default: 420. Range: 0-5000.
 - 🟢 `game.powerstation_energy_multiplier = 2.0` — Multiplies energy recharge and drain at Power Stations, Host Stations and mobile power sources. 1.0 = vanilla behavior. GUN actors (Host Station Robo-Guns, building turrets, flak and radar modules) never regenerate: no sector or mobile power heals them and they never show the Regen icon or particles; enemy drain still applies.
 - 🟢 `game.fall_energy = 2%` — Energy removed by real fall/crash damage. With %, uses a percentage of maximum HP; without %, uses a fixed amount. Shield reduces the energy loss. Absent = vanilla behavior.
+  - AI tanks and cars check for support even while waiting. If a roof disappears or the vehicle is pushed clear of its edge, normal falling physics resume.
 - 🟢 `game.push_at_death_mult = 2.0` — Multiplies push and Blast_Push only when the hit kills the target. Range: 0..10; final effective intensity remains capped at 10. Absent or 1.0 = no extra push. Does not increase damage.
 - 🟢 `game.gun_fall_tolerance = 5` — Building turrets (flaks, radars, other GUN actors on a building): length of the ray that looks for their support. 0..10, decimals allowed, 5 = vanilla (`height` alone); each step away from 5 adds or removes 60 world units (7 = `height` + 120, 3 = `height` - 120, 0 = -300, 10 = +300); out of range is clamped. Below 5 turrets lose their base more easily; with no length left they always fall. Above 5 later checks reach the measured support (at most `height`) plus the extra, so terrain or a low ruin under a destroyed platform never keeps them up. Absent or invalid = 5. Host Station Robo-Guns and levitating guns are never affected.
 - 🟢 `game.mgun_range = 1800` — Range of MGUN hit-scan fire in world units; also the range of `gun_type = mg` flaks. Default 1000; values above 6000 are capped.
@@ -1503,7 +1504,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 
 - 🟢 `game.sprint_energy_cost = 1%` — Continuous Sprint energy cost per second. With %, uses maximum energy; without %, uses a fixed cost. 0 or absent = no cost.
 - 🟢 `game.sprint_energy_drain_interval_ms = 1000` — Interval in milliseconds between continuous Sprint drain applications. 0 = continuous/accumulated application.
-- 🟢 `game.fixed_tick_tank_ground_pose_mult = 5.5` — Adjusts tank response to slopes using the always-active fixed timing path. Range: 2.0-30.0. Suggested value: 5.5.
+- 🟢 `game.fixed_tick_tank_ground_pose_mult = 5.5` — Controls how quickly ground vehicles tilt to follow slopes. Clamped to 2.0-30.0, default 5.5. External views follow the ground under the hull, accounting for crests and changes of grade. This visual height adjustment does not move the collision body or cockpit.
 - 🟢 `game.handbrake_power = 1.0` — Handbrake strength multiplier. Affects braking behavior and reduces recoil/spread while the handbrake system is engaged. Runtime default: 1.0.
 - 🟢 `game.handbrake_sound = sounds/new/handbrake.wav` — Sound played when the handbrake is activated.
 - 🟢 `game.player_tank_brake_time = 1500` — Time in milliseconds for a player tank to come to a natural stop after releasing acceleration. `<=` 0 or absent = vanilla behavior.
@@ -1846,7 +1847,7 @@ Palette balance rules for the events explode, airexplode, goingdown, launch, hit
 - 🟢 `workshop_host = 35` — ID of the Host Station selected in the Workshop. Absent or invalid ID = Resistance Host Station (34).
 - 🟢 `workshop_building = 32` — ID of a building owned in the Workshop. One line per building; it grows like `workshop_owned`. An invalid ID drops the line.
 - 🟢 `workshop_version = 2` — Current profile format. Legacy levels are combined where applicable and discarded purchases receive a conventional Plasma refund when imported.
-- 🟢 `workshop_unit_v2 = 12|3|1|2|0|4` — Unit levels in the order `id|offense|defense|agility|support|deploy`.
+- 🟢 `workshop_unit_v2 = 12|3|1|2|0|3` — Unit levels in the order `id|offense|defense|agility|support|deploy`.
 - 🟢 `workshop_building_v2 = 32|0|1|0|1|3` — Building levels in the order `id|offense|defense|legacy_power|support|max_per_match`. Earlier separate Power and Radar levels merge into the higher Support level.
 - 🔵 `maxroboenergy = 0` — Highest Host Station energy reached so far, kept as a record.
 - 🔵 `maxreloadconst = 0` — Highest reload constant reached so far, kept as a record.
@@ -1944,7 +1945,7 @@ These values are saved per user profile rather than used as global mod settings.
 
 ### Completed levels and buddies
 
-- 🔵 `begin_levelstatus = 1` — Opens the status of one level (the level number). Closed by end.
+- 🔵 `begin_levelstatus = 1` — Opens the status of one level (decimal ID 0-255). Invalid IDs skip the block without changing level progress. Closed by end.
 - 🔵 `status = 2` — Level status: 1 locked, 2 available, 3 completed.
 - 🔵 `begin_buddy` — Opens a saved buddy. Closed by end.
 - 🔵 `commandid = 1` — Command ID of the buddy.
@@ -2105,7 +2106,7 @@ Level-side settings override broader defaults where explicitly documented. This 
 
 ### Enables (begin_enable)
 
-- 🔵 `begin_enable = 1` — Opens a list of units and buildings enabled for a faction (the faction number). Closed by end.
+- 🔵 `begin_enable = 1` — Opens the list of enabled units, buildings and abilities for faction 1-7. Invalid faction values outside 0-7 skip the block without changing masks; legacy bit 0 is accepted for units and buildings. Closed by end.
 - 🔵 `vehicle = 6` — ID of a Vehicle to enable for the faction of the block.
 - 🔵 `building = 4` — ID of a Building to enable for the faction of the block.
 - 🟢 `ability = 1` — ID of a Special Ability (`new_ability`) given to the faction of the block. Unknown IDs are skipped with a warning; without it the faction has no ability in this level.

@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import sys
+import math
 
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QAction, QColor, QKeySequence, QPainter, QPen, QPixmap
@@ -59,6 +60,10 @@ from studio.formats.sklt import (
     save_sklt_with_poo2_points,
 )
 from studio.ui.sorting import SortableListWidget, add_list_sort
+from studio.workbench.outline_geometry import (
+    MirrorGuide, _match_mirror_vertices as _match_mirror_vertices,
+    _choose_mirror_axis, _apply_mirror_positions, _swap_axes, collapses_edge,
+)
 APP_TITLE = "OpenNeoUA Studio - Wireframe Editor"
 
 # Wireframe keys of a definition and their short names, in display order.
@@ -286,139 +291,6 @@ def _write_wireframe(model: SkltModel, state: EditorState, output_path: Path) ->
         return save_sklt_with_poo2_points(model, points, output_path)
     raise SkltParseError("No editable data is available to export.")
 
-
-MirrorGuide = tuple[tuple[float, float], tuple[float, float], bool]
-
-
-def _match_mirror_vertices(
-    points: list[tuple[float, float]], scale: float
-) -> tuple[dict[int, int], set[int]]:
-    """Match existing vertices around the X=0 mirror axis (left <-> right).
-
-    Points are (x, z). A vehicle is symmetric between its left and right side,
-    so the mirror of (x, z) is (-x, z).
-
-    Pairing is intentionally conservative: only vertices already reasonably
-    close to a mirrored counterpart are linked. This prevents Mirror Symmetry
-    from grabbing unrelated geometry in an asymmetric model.
-    """
-    safe_scale = max(abs(float(scale)), 1.0e-9)
-    axis_tolerance = 6.0 / safe_scale
-    pair_tolerance = 50.0 / safe_scale
-
-    center_indices = {
-        index for index, (x_value, _z_value) in enumerate(points)
-        if abs(x_value) <= axis_tolerance
-    }
-    left_indices = [
-        index for index, (x_value, _z_value) in enumerate(points)
-        if x_value < -axis_tolerance
-    ]
-    right_indices = [
-        index for index, (x_value, _z_value) in enumerate(points)
-        if x_value > axis_tolerance
-    ]
-
-    candidates: list[tuple[float, int, int]] = []
-    for left in left_indices:
-        left_x, left_z = points[left]
-        target_x = -left_x
-        for right in right_indices:
-            right_x, right_z = points[right]
-            distance = ((right_x - target_x) ** 2 + (right_z - left_z) ** 2) ** 0.5
-            if distance <= pair_tolerance:
-                candidates.append((distance, left, right))
-
-    pairs: dict[int, int] = {}
-    used_left: set[int] = set()
-    used_right: set[int] = set()
-    for _distance, left, right in sorted(candidates):
-        if left in used_left or right in used_right:
-            continue
-        used_left.add(left)
-        used_right.add(right)
-        pairs[left] = right
-        pairs[right] = left
-
-    return pairs, center_indices
-
-
-def _swap_axes(point: tuple[float, float]) -> tuple[float, float]:
-    """Swap (x, z) <-> (z, x): lets the X=0 mirror code also work on the Z=0 axis."""
-    return (point[1], point[0])
-
-
-def _choose_mirror_axis(
-    points: list[tuple[float, float]], scale: float
-) -> tuple[int, dict[int, int], set[int]]:
-    """Pick the mirror axis that matches the shape.
-
-    Axis 0 mirrors left <-> right (X=0, vehicles drawn nose up). Axis 1 mirrors
-    top <-> bottom (Z=0, shapes drawn lying sideways, e.g. missiles). The axis
-    with more mirrored vertex pairs wins; on a tie axis 0 is kept.
-    """
-    pairs_x, center_x = _match_mirror_vertices(points, scale)
-    swapped = [_swap_axes(point) for point in points]
-    pairs_z, center_z = _match_mirror_vertices(swapped, scale)
-    if len(pairs_z) > len(pairs_x):
-        return 1, pairs_z, center_z
-    return 0, pairs_x, center_x
-
-
-def _apply_mirror_positions(
-    source_positions: dict[int, tuple[float, float]],
-    pair_map: dict[int, int],
-    center_indices: set[int],
-    drag_start_points: dict[int, tuple[float, float]],
-) -> tuple[dict[int, tuple[float, float]], list[MirrorGuide]]:
-    """Return one symmetric move, including counterpart vertices and guides."""
-    positions = dict(source_positions)
-    guides: list[MirrorGuide] = []
-    source_indices = set(source_positions)
-    processed_pairs: set[tuple[int, int]] = set()
-
-    for index in sorted(source_indices):
-        point = source_positions[index]
-        # A vertex on the axis stays on it: it can only slide along Z.
-        if index in center_indices:
-            positions[index] = (0.0, point[1])
-            continue
-
-        partner = pair_map.get(index)
-        if partner is None:
-            mirror_target = (-point[0], point[1])
-            guides.append((positions[index], mirror_target, False))
-            continue
-
-        pair_key = (min(index, partner), max(index, partner))
-        if pair_key in processed_pairs:
-            continue
-        processed_pairs.add(pair_key)
-
-        if partner in source_indices:
-            # Both sides are being dragged: average them so the pair stays
-            # exactly mirrored. The side each vertex started on is preserved.
-            partner_point = source_positions[partner]
-            shared_z = (point[1] + partner_point[1]) * 0.5
-            half_width = (abs(point[0]) + abs(partner_point[0])) * 0.5
-            index_started_left = (
-                drag_start_points.get(index, point)[0]
-                <= drag_start_points.get(partner, partner_point)[0]
-            )
-            if index_started_left:
-                positions[index] = (-half_width, shared_z)
-                positions[partner] = (half_width, shared_z)
-            else:
-                positions[index] = (half_width, shared_z)
-                positions[partner] = (-half_width, shared_z)
-            guides.append((positions[index], positions[partner], True))
-            continue
-
-        mirror_target = (-positions[index][0], positions[index][1])
-        positions[partner] = mirror_target
-        guides.append((positions[index], mirror_target, True))
-
-    return positions, guides
 
 
 class MirrorGuideOverlay(QWidget):
@@ -912,7 +784,7 @@ class WireframeEditorWindow(QMainWindow):
         points = self.outline_editor._projected_points()
         scale = self.outline_editor.canvas.pixels_per_unit()
         self._mirror_axis, self._mirror_pair_map, self._mirror_center_indices = (
-            _choose_mirror_axis(points, scale)
+            _choose_mirror_axis(points, scale, self.outline_editor._iter_edges())
         )
         # Points are stored already swapped when mirroring around Z=0.
         self._mirror_drag_start_points = {
@@ -946,10 +818,17 @@ class WireframeEditorWindow(QMainWindow):
         for index, value in point_positions.items():
             if (
                 isinstance(index, int)
+                and 0 <= index < editor._point_count()
                 and isinstance(value, (tuple, list))
                 and len(value) == 2
             ):
-                source_positions[index] = (float(value[0]), float(value[1]))
+                try:
+                    coords = (float(value[0]), float(value[1]))
+                except (TypeError, ValueError, OverflowError):
+                    return
+                if not all(math.isfinite(v) and abs(v) <= 1.0e30 for v in coords):
+                    return
+                source_positions[index] = coords
         if not source_positions:
             return
 
@@ -959,12 +838,17 @@ class WireframeEditorWindow(QMainWindow):
         # Preserve the editor's existing Auto Align behavior before mirror
         # counterparts are added. Otherwise the extra mirrored vertices would
         # make a single-vertex drag look like a multi-selection to Auto Align.
+        raw_positions = dict(source_positions)
+        moving_indices = set(source_positions) | {
+            self._mirror_pair_map[i] for i in source_positions if i in self._mirror_pair_map
+        }
         auto_align_message = ""
+        editor._last_auto_align_message = ""
         if editor.auto_align_check.isChecked():
             if len(source_positions) == 1:
                 index, point = next(iter(source_positions.items()))
                 source_positions[index] = editor._auto_align_projected_vertex(
-                    index, point[0], point[1]
+                    index, point[0], point[1], excluded=moving_indices
                 )
             else:
                 source_positions = editor._snap_moved_group_center_to_origin(
@@ -972,36 +856,36 @@ class WireframeEditorWindow(QMainWindow):
                 )
             auto_align_message = editor._last_auto_align_message
 
-        mirrored_positions, guides = _apply_mirror_positions(
-            {i: self._to_mirror_space(p) for i, p in source_positions.items()},
-            self._mirror_pair_map,
-            self._mirror_center_indices,
-            self._mirror_drag_start_points,
-        )
-        mirrored_positions = {
-            i: self._to_mirror_space(p) for i, p in mirrored_positions.items()
-        }
-        guides = [
-            (self._to_mirror_space(a), self._to_mirror_space(b), linked)
-            for a, b, linked in guides
-        ]
+        def mirror(positions):
+            result, guides = _apply_mirror_positions(
+                {i: self._to_mirror_space(p) for i, p in positions.items()},
+                self._mirror_pair_map, self._mirror_center_indices,
+                self._mirror_drag_start_points,
+            )
+            return ({i: self._to_mirror_space(p) for i, p in result.items()},
+                    [(self._to_mirror_space(a), self._to_mirror_space(b), linked)
+                     for a, b, linked in guides])
 
-        # Auto Align was already applied to the user's side above. Temporarily
-        # leave Move mode so the normal move handler does not snap a second
-        # time after the mirrored counterparts have been appended.
-        transform_mode = editor.canvas.transform_mode
-        editor.canvas.transform_mode = "mirror_move"
-        try:
-            editor.move_projected_points(mirrored_positions, commit_undo)
-        finally:
-            editor.canvas.transform_mode = transform_mode
+        mirrored_positions, guides = mirror(source_positions)
+        points = editor._projected_points()
+        baseline = {i: self._to_mirror_space(p) for i, p in self._mirror_drag_start_points.items()}
+        edges = editor._iter_edges()
+        if collapses_edge(points, edges, mirrored_positions, baseline=baseline):
+            # A valid snap on one side may collapse a link on the other side.
+            mirrored_positions, guides = mirror(raw_positions)
+            auto_align_message = ""
+            if collapses_edge(points, edges, mirrored_positions, baseline=baseline):
+                # Preserve the last valid preview and still commit its undo entry.
+                mirrored_positions = {i: points[i] for i in mirrored_positions}
+                guides = []
+        editor.move_projected_points(mirrored_positions, commit_undo, apply_auto_align=False)
 
         if auto_align_message:
             editor._last_auto_align_message = auto_align_message
             editor._update_controls()
 
         if commit_undo:
-            self._mirror_guide_overlay.clear_guides()
+            self._finish_mirror_drag()
         else:
             # Keep the normal Auto Align preview alive while Mirror Symmetry
             # adds its own lighter overlay above the canvas.
@@ -1010,7 +894,7 @@ class WireframeEditorWindow(QMainWindow):
                 index: projected[index]
                 for index in source_positions
                 if 0 <= index < len(projected)
-            })
+            }, excluded=moving_indices)
             self._mirror_guide_overlay.set_guides(guides)
 
     def _component_dirty(self, index: int) -> bool:

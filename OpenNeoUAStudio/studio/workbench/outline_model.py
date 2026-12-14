@@ -6,6 +6,7 @@ import math
 from PySide6.QtCore import QPointF, QRectF
 from dataclasses import dataclass
 from studio.formats.sklt import OutlineGroup, SkltModel
+from studio.workbench.outline_geometry import _axis_aligned_line_snap_candidates as _axis_aligned_line_snap_candidates
 
 
 ProjectedPoint = tuple[float, float]
@@ -95,51 +96,6 @@ def _group_edges(groups, point_count: int) -> list[tuple[int, int]]:
         edges.extend(pairs)
     return edges
 
-
-def _axis_aligned_line_snap_candidates(
-    points: list[ProjectedPoint],
-    edges: list[tuple[int, int]],
-    moved_indices: set[int],
-    moving_point: ProjectedPoint,
-    threshold: float,
-) -> tuple[
-    list[tuple[float, float, ProjectedPoint, tuple[int, int]]],
-    list[tuple[float, float, ProjectedPoint, tuple[int, int]]],
-]:
-    """Return X/Z snap targets from stable near-vertical/horizontal edges."""
-    x_candidates: list[tuple[float, float, ProjectedPoint, tuple[int, int]]] = []
-    z_candidates: list[tuple[float, float, ProjectedPoint, tuple[int, int]]] = []
-    moving_x, moving_z = moving_point
-    orientation_tolerance = max(0.001, threshold * 0.25)
-
-    for first, second in edges:
-        if first in moved_indices or second in moved_indices:
-            continue
-        if not (0 <= first < len(points) and 0 <= second < len(points)):
-            continue
-        first_point = points[first]
-        second_point = points[second]
-        delta_x = abs(second_point[0] - first_point[0])
-        delta_z = abs(second_point[1] - first_point[1])
-        edge = _edge_key(first, second)
-
-        vertical_tolerance = min(orientation_tolerance, max(delta_z, 0.001) * 0.05)
-        if delta_z > 0.001 and delta_x <= vertical_tolerance:
-            line_x = (first_point[0] + second_point[0]) * 0.5
-            min_z, max_z = sorted((first_point[1], second_point[1]))
-            if min_z - threshold <= moving_z <= max_z + threshold:
-                target = (line_x, min(max(moving_z, min_z), max_z))
-                x_candidates.append((abs(line_x - moving_x), line_x, target, edge))
-
-        horizontal_tolerance = min(orientation_tolerance, max(delta_x, 0.001) * 0.05)
-        if delta_x > 0.001 and delta_z <= horizontal_tolerance:
-            line_z = (first_point[1] + second_point[1]) * 0.5
-            min_x, max_x = sorted((first_point[0], second_point[0]))
-            if min_x - threshold <= moving_x <= max_x + threshold:
-                target = (min(max(moving_x, min_x), max_x), line_z)
-                z_candidates.append((abs(line_z - moving_z), line_z, target, edge))
-
-    return x_candidates, z_candidates
 
 
 def _deleted_links_message(removed_links: int, removed_vertices: int) -> str:

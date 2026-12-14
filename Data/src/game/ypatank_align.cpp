@@ -89,7 +89,8 @@ size_t NC_STACK_ypatank::CheckFireAI(bact_arg101 *arg)
 
     ypaworld_arg136 arg149;
 
-    arg149.stPos = _position;
+    const bool checkUnitPath = arg->unkn == 2 && ypabact_IsNewAiEnabled();
+    arg149.stPos = checkUnitPath && arg->has_launch_pos ? arg->launch_pos : _position;
     arg149.vect = arg->pos - arg149.stPos;
     arg149.flags = 0;
 
@@ -175,7 +176,24 @@ size_t NC_STACK_ypatank::CheckFireAI(bact_arg101 *arg)
     // A fire trigger area replaces the downward bomb/vertical-laser test; its own
     // candidates already respect the primary weapon elevation window.
     size_t triggerAreaFire = 0;
-    if ( v22 && CheckAIFireTriggerArea(*v22, arg, &triggerAreaFire) )
+    // A forward cone can acquire through a ridge. Check the actual muzzle
+    // and selected unit before the trigger-area fast return.
+    const bool usesArea = v22 && CheckAIFireTriggerArea(*v22, arg, &triggerAreaFire);
+    if ( checkUnitPath && v22 &&
+         !v22->IsArcGrenade() && !v22->IsBombLike() )
+    {
+        if ( usesArea && arg->fire_trigger_area_target )
+        {
+            // The stepped world trace converts stPos to local tile space.
+            arg149.stPos = arg->has_launch_pos ? arg->launch_pos : _position;
+            arg149.vect = arg->fire_trigger_area_target->_position - arg149.stPos;
+            _world->ypaworld_func149(&arg149);
+        }
+        _tankExpectTgt = !arg149.isect;
+        if ( !_tankExpectTgt )
+            return 0;
+    }
+    if ( usesArea )
         return triggerAreaFire;
 
     // Only the primary Weapon uses this window. Keep the existing MGUN
@@ -410,6 +428,22 @@ bool NC_STACK_ypatank::UpdateGroundSupportProfile()
     _groundSupportHalfWidth = std::max(1.0f, 0.5f * (maxX - minX) * 0.75f);
     _groundSupportFrontRise = bottom - frontLow;
     _groundSupportRearRise = bottom - rearLow;
+    // Use the track contact span if both ends have identifiable treads.
+    // The hull overhang is not a wheelbase.
+    float nose = -1e30f, tail = 1e30f, noseRise = 0, tailRise = 0;
+    for (const vec3d &p : points)
+        if (p.y >= bottom - 1.0f)
+        {
+            if (p.z > nose) { nose = p.z; noseRise = bottom - p.y; }
+            if (p.z < tail) { tail = p.z; tailRise = bottom - p.y; }
+        }
+    if (nose - tail >= length * 0.5f)
+    {
+        _groundSupportFrontZ = nose;
+        _groundSupportRearZ = tail;
+        _groundSupportFrontRise = noseRise;
+        _groundSupportRearRise = tailRise;
+    }
     _groundSupportValid = true;
     return true;
 }
@@ -442,13 +476,7 @@ bool NC_STACK_ypatank::SampleGroundSupport(float overeof, GroundSupportSample *o
     float frontZ = 0.0f, rearZ = 0.0f, halfWidth = 0.0f, frontRise = 0.0f, rearRise = 0.0f;
     GetGroundSupportFootprint(&frontZ, &rearZ, &halfWidth, &frontRise, &rearRise);
 
-    vec3d fwdXZ(_rotation.AxisZ().x, 0.0, _rotation.AxisZ().z);
-    if ( fwdXZ.normalise() < 1e-4 )
-        fwdXZ = vec3d(0.0, 0.0, 1.0);
-
-    vec3d rightXZ(fwdXZ.z, 0.0, -fwdXZ.x);
-    if ( rightXZ.x * _rotation.AxisX().x + rightXZ.z * _rotation.AxisX().z < 0.0 )
-        rightXZ = -rightXZ;
+    const mat3x3 previous = GetGroundVisualRotation().Transpose();
 
     const float up = std::max(60.0f, overeof + 50.0f);
     const float down = std::max(140.0f, overeof + 110.0f);
@@ -466,7 +494,7 @@ bool NC_STACK_ypatank::SampleGroundSupport(float overeof, GroundSupportSample *o
     {
         out->centerHit = true;
         out->centerPoint = centerArg.isectPos;
-        centerNormal = centerArg.skel->polygons[centerArg.polyID].Normal();
+        centerNormal = centerArg.skel->GroundNormal(centerArg.polyID);
         if ( centerNormal.y < 0.0 )
             centerNormal = -centerNormal;
     }
@@ -481,7 +509,8 @@ bool NC_STACK_ypatank::SampleGroundSupport(float overeof, GroundSupportSample *o
 
     for (int i = 0; i < 4; ++i)
     {
-        const vec3d probeXZ = _position + rightXZ * cornerX[i] + fwdXZ * cornerZ[i];
+        const vec3d probeXZ = _position + previous.Transform(
+            vec3d(cornerX[i], overeof - (i < 2 ? frontRise : rearRise), cornerZ[i]));
         ypaworld_arg136 arg;
         arg.stPos = vec3d(probeXZ.x, _position.y + overeof - up, probeXZ.z);
         arg.vect = vec3d::OY(up + down);
@@ -493,7 +522,7 @@ bool NC_STACK_ypatank::SampleGroundSupport(float overeof, GroundSupportSample *o
              arg.polyID < 0 || (size_t)arg.polyID >= arg.skel->polygons.size() )
             continue;
 
-        vec3d polyNormal = arg.skel->polygons[arg.polyID].Normal();
+        vec3d polyNormal = arg.skel->GroundNormal(arg.polyID);
         if ( polyNormal.y < 0.45 )
             continue;
 
@@ -504,6 +533,7 @@ bool NC_STACK_ypatank::SampleGroundSupport(float overeof, GroundSupportSample *o
 
         out->cornerValid[i] = true;
         out->cornerPoint[i] = arg.isectPos;
+        out->cornerNormal[i] = polyNormal;
         out->cornerHits++;
         if ( i < 2 )
             out->hasFrontHit = true;
@@ -612,7 +642,10 @@ float NC_STACK_ypatank::ComputeGroundSupportTargetY(float overeof, const GroundS
     }
 
     const float baseChassisY = (float)(baseGroundY - overeof);
-    float targetY = baseChassisY;
+    // The authored ground clearance is measured along the hull's local Y.
+    // On a slope its vertical equivalent is larger than on level ground.
+    const mat3x3 toWorld = visualRot.Transpose();
+    float targetY = (float)(baseGroundY - overeof / std::max(0.6, visualRot.AxisY().y));
 
     float frontZ = _groundSupportFrontZ, rearZ = _groundSupportRearZ;
     float halfWidth = _groundSupportHalfWidth;
@@ -631,19 +664,47 @@ float NC_STACK_ypatank::ComputeGroundSupportTargetY(float overeof, const GroundS
     const float cornerZ[4] = { frontZ, frontZ, rearZ, rearZ };
     const float cornerRise[4] = { frontRise, frontRise, rearRise, rearRise };
 
+    vec3d contact[4];
+    auto heightAt = [&](int i, const vec3d &offset) {
+        const vec3d &n = sample.cornerNormal[i];
+        return _position.y + n.dot(sample.cornerPoint[i] - _position - offset) / n.y;
+    };
     for (int i = 0; i < 4; ++i)
     {
-        if ( !sample.cornerValid[i] )
-            continue;
+        if ( !sample.cornerValid[i] ) continue;
+        contact[i] = toWorld.Transform(vec3d(cornerX[i], overeof - cornerRise[i], cornerZ[i]));
+        targetY = std::min(targetY, (float)heightAt(i, contact[i]));
+    }
 
-        const double cornerOffsetY =
-            visualRot.AxisY().y * (overeof - cornerRise[i]) +
-            visualRot.AxisZ().y * cornerZ[i] +
-            visualRot.AxisX().y * cornerX[i];
-
-        const float reqChassisY = (float)(sample.cornerPoint[i].y - cornerOffsetY);
-        if ( std::isfinite(reqChassisY) )
-            targetY = std::min(targetY, reqChassisY);
+    // A track may rest on a crest between the front and rear probes.
+    // Intersect the two measured planes along the track, only when they
+    // also explain the measured centre height (no extrapolation over pits).
+    for (int i = 0; i < 2; ++i)
+    {
+        const int rear = i + 2;
+        if (!sample.centerHit || !sample.cornerValid[i] || !sample.cornerValid[rear]) continue;
+        const double a = heightAt(i,contact[i]), b = heightAt(rear,contact[rear]);
+        const double frontGap = a - heightAt(rear,contact[i]);
+        const double backGap = b - heightAt(i,contact[rear]);
+        // At the foot of a ramp the nose or tail can touch before the
+        // tracks do. Only test hull overhang on a confirmed concave fold.
+        if (frontGap < -0.5 && backGap < -0.5 && _collisionShape &&
+            fabs(std::min(heightAt(i,vec3d()),heightAt(rear,vec3d())) - baseGroundY) <= 0.5)
+        {
+            for (const auto &part : _collisionShape->parts)
+                for (const vec3d &vertex : part.vertices)
+                {
+                    if (vertex.y < 0) continue;
+                    const vec3d offset = toWorld.Transform(vertex);
+                    targetY = std::min(targetY, (float)std::min(heightAt(i,offset),heightAt(rear,offset)));
+                }
+            break;
+        }
+        if (frontGap <= 0.001 || backGap <= 0.001) continue;
+        const double centre = std::max(heightAt(i,vec3d()),heightAt(rear,vec3d()));
+        if (fabs(centre - baseGroundY) > 0.5) continue;
+        const double t = frontGap / (frontGap + backGap);
+        targetY = std::min(targetY, (float)(a + (b - backGap - a) * t));
     }
 
     const float maxLift = std::min(overeof + 22.0f, 32.0f);
@@ -683,6 +744,8 @@ void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
         _groundVisualPoseActive = false;
         _groundVisualOffsetY = 0.0f;
         _groundVisualUp = _rotation.AxisY();
+        _groundVisualLastPos = _position;
+        _groundVisualLastPhysY = _position.y;
         return;
     }
 
@@ -785,7 +848,15 @@ void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
     if ( haveSample && sample.valid )
         targetWorldY = std::min(targetWorldY, ComputeGroundSupportTargetY(v5, sample, visualRot));
 
+    // Carry the previous support height along the fitted plane. Damping
+    // absolute world Y would lift fast vehicles on descents and bury them
+    // on climbs. Only changes relative to the plane need suspension travel.
     double currentWorldY = _groundVisualLastPhysY + _groundVisualOffsetY;
+    if ( haveSample && sample.valid && sample.normal.y >= 0.6 )
+    {
+        const vec3d travel = (_position - _groundVisualLastPos).X0Z();
+        currentWorldY -= sample.normal.dot(travel) / sample.normal.y;
+    }
     if ( dt > 0.0f )
     {
         const float tauY = (targetWorldY < currentWorldY) ? 0.035f : 0.095f;
@@ -796,9 +867,21 @@ void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
         currentWorldY = targetWorldY;
     }
 
+    if (haveSample && sample.valid && sample.normal.y >= 0.6)
+        currentWorldY = std::max(targetWorldY - 0.5, std::min(targetWorldY + 0.5, currentWorldY));
     _groundVisualOffsetY = std::max(-35.0f, std::min(14.0f, (float)(currentWorldY - _position.y)));
     _groundVisualLastPhysY = _position.y;
     _groundVisualLastPos = _position;
+}
+
+bool NC_STACK_ypatank::TraceGroundSupport(float clearance, ypaworld_arg136 &hit)
+{
+    hit.stPos = vec3d(_position.x, _position.y + clearance - 50.0, _position.z);
+    hit.vect = vec3d::OY(_overeof + 110.0);
+    hit.flags = 0;
+    TraceWorldCollision(&hit);
+    return hit.isect && hit.skel && hit.polyID >= 0 &&
+           (size_t)hit.polyID < hit.skel->polygons.size();
 }
 
 int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
@@ -806,17 +889,10 @@ int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
     const float v5 = getBACT_viewer() ? _viewer_overeof : _overeof;
 
     ypaworld_arg136 arg136;
-    arg136.stPos = vec3d(_position.x, _position.y + v5 - 50.0, _position.z);
-    arg136.vect = vec3d::OY(_overeof + 110.0);
-    arg136.flags = 0;
-
-    TraceWorldCollision(&arg136);
-
-    if ( !arg136.isect || !arg136.skel ||
-         arg136.polyID < 0 || (size_t)arg136.polyID >= arg136.skel->polygons.size() )
+    if ( !TraceGroundSupport(v5, arg136) )
         return ALIGN_NONE;
 
-    vec3d normal = arg136.skel->polygons[arg136.polyID].Normal();
+    vec3d normal = arg136.skel->GroundNormal(arg136.polyID);
 
     if ( normal.y < 0.6 )
     {
@@ -952,7 +1028,7 @@ int NC_STACK_ypatank::AlignVehicleUser(float dtime, const vec3d &oldDir)
 
     if ( arg136.isect )
     {
-        vec3d v48 = arg136.skel->polygons[ arg136.polyID ].Normal();
+        vec3d v48 = arg136.skel->GroundNormal(arg136.polyID);
 
         if ( fabs(v48.y) < 0.6 )
         {
@@ -1015,7 +1091,7 @@ int NC_STACK_ypatank::AlignVehicleUser(float dtime, const vec3d &oldDir)
 
     if ( arg136_1.isect )
     {
-        vec3d v54 = arg136_1.skel->polygons[ arg136_1.polyID ].Normal();
+        vec3d v54 = arg136_1.skel->GroundNormal(arg136_1.polyID);
 
         if ( fabs(v54.y) < 0.6 )
         {
@@ -1076,7 +1152,7 @@ int NC_STACK_ypatank::AlignVehicleUser(float dtime, const vec3d &oldDir)
 
     if ( arg136_2.isect )
     {
-        if ( fabs(arg136_2.skel->polygons[arg136_2.polyID].B) < 0.6 )
+        if ( fabs(arg136_2.skel->GroundNormal(arg136_2.polyID).y) < 0.6 )
         {
             _thraction = 0;
 
@@ -1124,7 +1200,7 @@ int NC_STACK_ypatank::AlignVehicleUser(float dtime, const vec3d &oldDir)
 
             if ( arg136_3.isect )
             {
-                if ( arg136_3.skel->polygons[ arg136_3.polyID ].B < 0.6 )
+                if ( arg136_3.skel->GroundNormal(arg136_3.polyID).y < 0.6 )
                 {
                     if ( _fly_dir_length > 2.333333333333334 )
                     {
@@ -1227,7 +1303,7 @@ int NC_STACK_ypatank::AlignVehicleUser(float dtime, const vec3d &oldDir)
 
             TraceWorldCollision(&arg136_4);
 
-            if ( !arg136_4.isect || (arg136_4.isect && arg136_4.skel->polygons[ arg136_4.polyID ].B < 0.6) )
+            if ( !arg136_4.isect || (arg136_4.isect && arg136_4.skel->GroundNormal(arg136_4.polyID).y < 0.6) )
             {
                 vec3d tmp(0.0, 0.0, 0.0);
 

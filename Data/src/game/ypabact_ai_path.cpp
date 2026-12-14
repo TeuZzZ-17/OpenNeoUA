@@ -594,6 +594,40 @@ size_t NC_STACK_ypabact::TargetAssess(bact_arg110 *arg)
                                   (pCell->SectorType == 1 && cellEnergy > 0))
                                  ? 560.0f : 300.0f;
 
+        // Stopping the first arrivals on the perimeter creates a wall for
+        // their squad. Use the free space inside an ordinary friendly goal,
+        // never requiring a tank to push through a parked ally or a wall.
+        if (cellDistance < arriveDist && cellDistance > 100 && !isSecTgt &&
+            pCell->owner == _owner && pCell->SectorType != 1 && cellEnergy <= 0 &&
+            pCell->PurposeType != cellArea::PT_POWERSTATION && IsGroundUnit() &&
+            _status == BACT_STATUS_NORMAL && ypabact_IsNewAiEnabled())
+        {
+            vec2d forward = cellPos - _position.XZ();
+            forward.normalise();
+            bool clear = forward.dot(_rotation.AxisZ().XZ()) > 0.7;
+            const double radius = GetCollisionBroadRadius();
+            const double advance = cellDistance - 100.0;
+            for (auto *other : pCell->unitsList)
+            {
+                if (!clear) break;
+                if (!other || other == this || !other->IsGroundUnit() || other->IsDestroyed()) continue;
+                const vec2d delta = other->_position.XZ() - _position.XZ();
+                const double along = delta.dot(forward);
+                const double gap = radius + other->GetCollisionBroadRadius();
+                if (along > 0 && along < advance + gap && fabs(delta.cross(forward)) < gap)
+                    clear = false;
+            }
+            if (clear)
+            {
+                ypaworld_arg136 ray;
+                ray.stPos = _position;
+                ray.vect = vec3d(forward.x,0,forward.y) * (advance + radius);
+                ray.flags = 0;
+                _world->ypaworld_func149(&ray);
+                if (!ray.isect) return TA_MOVE;
+            }
+        }
+
         if ( _aggr >= 100 )
         {
             if ( cellEnergy <= 0 && pCell->owner == _owner )

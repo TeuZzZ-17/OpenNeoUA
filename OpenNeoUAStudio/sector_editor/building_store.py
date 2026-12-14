@@ -17,7 +17,7 @@ import re
 from map_editor.core.building_defs import GUN_TYPES, WHITE_TINT, gun_subtype, parse_building_time
 from map_editor.core.script_catalog import script_texts
 from studio.exchange.portable import find_existing_path
-from studio.formats.script_numbers import parse_bool
+from studio.formats.script_numbers import parse_bool, parse_bounded_int
 from studio.formats.sector_file import sector_reference
 
 BUILDING_MODELS = ("building", "kraftwerk", "radar", "defcenter")
@@ -230,14 +230,18 @@ def _apply_kv(record: BuildingRecord, key: str, value: str, gun_slot: list[int])
     elif low == "shk_genesis_fade_inout":
         record.shk_genesis_fade_inout = value.strip()
     elif low == "sbact_act":
-        idx = max(0, _int(value, 0))
-        gun_slot[0] = idx
+        idx = parse_bounded_int(value, 0, 65535)
+        gun_slot[0] = -1 if idx is None else idx
+        if idx is None:
+            return
         while len(record.guns) <= idx:
             record.guns.append(BuildingGun())
     elif low.startswith("sbact_") and 0 <= gun_slot[0] < len(record.guns):
         gun = record.guns[gun_slot[0]]
         if low == "sbact_vehicle":
-            gun.vehicle = _int(value, 0)
+            vid = parse_bounded_int(value, 0, 255)
+            if vid is not None:
+                gun.vehicle = vid
         elif low == "sbact_pos_x":
             gun.pos = (_float(value, gun.pos[0]), gun.pos[1], gun.pos[2])
         elif low == "sbact_pos_y":

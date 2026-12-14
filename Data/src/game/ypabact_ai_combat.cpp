@@ -790,7 +790,16 @@ size_t NC_STACK_ypabact::CheckFireAI(bact_arg101 *arg)
 
     size_t triggerAreaFire = 0;
     if ( v8 && CheckAIFireTriggerArea(*v8, arg, &triggerAreaFire) )
+    {
+        if ( triggerAreaFire && arg->unkn == 2 && !v8->IsBombLike() && !v8->IsArcGrenade() )
+        {
+            const vec3d origin = arg->has_launch_pos ? arg->launch_pos : _position;
+            const vec3d target = arg->fire_trigger_area_target ? arg->fire_trigger_area_target->_position : arg->pos;
+            if ( !HasDirectFireLineOfSight(origin, target) )
+                return 0;
+        }
         return triggerAreaFire;
+    }
 
     if ( v8 && v8->IsArcGrenade() )
     {
