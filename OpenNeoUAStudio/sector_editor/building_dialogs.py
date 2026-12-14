@@ -14,7 +14,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-    QApplication, QPushButton, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
+    QApplication, QPushButton, QSizePolicy, QSpinBox, QSplitter, QVBoxLayout, QWidget,
 )
 
 from entity_designer.script_model import GUN_FREE_SIDE_THRESHOLD, read_script_file
@@ -1127,7 +1127,17 @@ class BuildingBriefingDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"Briefing Preview & Framing — {record.display_name}")
-        self.resize(840, 560)
+        self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
+        screen = (parent.screen() if parent is not None and parent.screen() is not None
+                  else QApplication.primaryScreen())
+        if screen is not None:
+            avail = screen.availableGeometry()
+            w = min(max(1220, int(avail.width() * 0.84)), avail.width() - 48)
+            h = min(max(780, int(avail.height() * 0.84)), avail.height() - 64)
+            self.resize(w, h)
+        else:
+            self.resize(1280, 820)
+        self.setMinimumSize(980, 660)
 
         from entity_designer.briefing import BriefingControls, BriefingPreview
 
@@ -1202,11 +1212,19 @@ class BuildingBriefingDialog(QDialog):
         self._host.briefing_preview = self.briefing_preview
 
         root = QVBoxLayout(self)
-        body = QHBoxLayout()
-        self.briefing_tab.setMaximumWidth(280)
-        body.addWidget(self.briefing_tab)
-        body.addWidget(self.briefing_preview, 1)
-        root.addLayout(body, 1)
+        root.setContentsMargins(10, 10, 10, 10)
+        root.setSpacing(8)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setChildrenCollapsible(False)
+        self.briefing_tab.setMinimumWidth(295)
+        self.briefing_tab.setMaximumWidth(380)
+        self.briefing_tab.zoom_box.setChecked(True)
+        splitter.addWidget(self.briefing_tab)
+        splitter.addWidget(self.briefing_preview)
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([315, max(760, self.width() - 340)])
+        root.addWidget(splitter, 1)
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Apply | QDialogButtonBox.StandardButton.Cancel
@@ -1223,44 +1241,10 @@ class BuildingBriefingDialog(QDialog):
     def accept(self) -> None:  # noqa: N802
         shot = QPixmap()
         preview = self.briefing_preview
-        renderer = getattr(preview, "renderer", None)
-        if renderer is not None and getattr(renderer, "has_model", False):
-            try:
-                aspect = self.briefing_tab.aspect.currentData() or (4.0 / 3.0)
-                snap_w = 1920
-                snap_h = max(1, int(round(snap_w / aspect)))
-                renderer.set_cockpit_runtime_aspect(aspect)
-                fg = renderer.render_snapshot(QSize(snap_w, snap_h), None)
-                if not fg.isNull():
-                    canvas = QImage(snap_w, snap_h, QImage.Format.Format_ARGB32_Premultiplied)
-                    canvas.fill(QColor("#171c20"))
-                    painter = QPainter(canvas)
-                    left, top, right, bottom = getattr(
-                        preview, "rectangle", (-0.9875, 0.35, -0.0031, 0.854)
-                    )
-                    fx0 = min(left, right)
-                    fx1 = max(left, right)
-                    fy0 = min(top, bottom)
-                    fy1 = max(top, bottom)
-                    box = QRectF(
-                        (fx0 + 1.0) * 0.5 * snap_w,
-                        (fy0 + 1.0) * 0.5 * snap_h,
-                        max(16.0, (fx1 - fx0) * 0.5 * snap_w),
-                        max(16.0, (fy1 - fy0) * 0.5 * snap_h),
-                    )
-                    painter.fillRect(box, QColor("#11161b"))
-                    painter.drawImage(0, 0, fg)
-                    painter.setPen(QColor("#3d4c5c"))
-                    painter.drawRect(box)
-                    painter.end()
-                    pad = 30
-                    crop_x = max(0, int(box.left()) - pad)
-                    crop_y = max(0, int(box.top()) - pad)
-                    crop_w = min(snap_w - crop_x, int(box.width()) + pad * 2)
-                    crop_h = min(snap_h - crop_y, int(box.height()) + pad * 2)
-                    shot = QPixmap.fromImage(canvas.copy(crop_x, crop_y, crop_w, crop_h))
-            except Exception:
-                shot = QPixmap()
+        try:
+            shot = preview.render_briefing_snapshot(width=1120, crop_box=True)
+        except Exception:
+            shot = QPixmap()
         if shot.isNull():
             shot = preview.grab()
         self._captured_preview = shot

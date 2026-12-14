@@ -257,6 +257,15 @@ class _EditorSyncMixin:
         return f"The collision project has unexported changes.{detail} {action} anyway?"
 
     def undo(self):
+        if self._is_building_bridge_active():
+            self.building_bridge.flush_undo()
+            if not self._building_undo:
+                return
+            label, before, after = self._building_undo.pop()
+            self._building_redo.append((label, before, after))
+            self.building_bridge.apply_undo_state(before)
+            self._sync_building_undo_buttons()
+            return
         if not self._undo:
             return
         self._radius_spin_active = False
@@ -276,6 +285,15 @@ class _EditorSyncMixin:
         self._sync_all()
 
     def redo(self):
+        if self._is_building_bridge_active():
+            self.building_bridge.flush_undo()
+            if not self._building_redo:
+                return
+            label, before, after = self._building_redo.pop()
+            self._building_undo.append((label, before, after))
+            self.building_bridge.apply_undo_state(after)
+            self._sync_building_undo_buttons()
+            return
         if not self._redo:
             return
         self._radius_spin_active = False
@@ -318,6 +336,10 @@ class _EditorSyncMixin:
         return self.viewport
 
     def _on_view_preset_changed(self, preset: str):
+        if self._is_building_bridge_active():
+            if preset != "Current View":
+                self.building_bridge.apply_view_preset(preset)
+            return
         if preset != "Current View":
             viewport = self._toolbar_camera_viewport()
             viewport.apply_view_preset(preset, viewport.size(), 100)
@@ -325,6 +347,11 @@ class _EditorSyncMixin:
         self._update_reset_view_controls()
 
     def _reset_view(self):
+        if self._is_building_bridge_active():
+            self.building_bridge.reset_camera()
+            with QSignalBlocker(self.toolbar_view_preset_combo):
+                self.toolbar_view_preset_combo.setCurrentText("Current View")
+            return
         viewport = self._toolbar_camera_viewport()
         if not viewport.can_reset_camera:
             self._update_reset_view_controls()
@@ -338,10 +365,13 @@ class _EditorSyncMixin:
     def _update_reset_view_controls(self) -> None:
         """Mirror Model Editor Reset View enable/disable semantics."""
 
-        enabled = (
-            self._toolbar_camera_viewport().can_reset_camera
-            and not self._is_cockpit_tab_active()
-        )
+        if self._is_building_bridge_active():
+            enabled = True
+        else:
+            enabled = (
+                self._toolbar_camera_viewport().can_reset_camera
+                and not self._is_cockpit_tab_active()
+            )
         if hasattr(self, "reset_view_action"):
             self.reset_view_action.setEnabled(enabled)
         if hasattr(self, "toolbar_reset_view_button"):
@@ -574,13 +604,28 @@ class _EditorSyncMixin:
             elif hasattr(self, "gun_layout") and self.turret_limits_group.parentWidget() is not self.gun_points_box:
                 idx = self.gun_layout.indexOf(self.gun_point_tree)
                 self.gun_layout.insertWidget(max(0, idx), self.turret_limits_group)
-        if building_mode:
-            for index in (self.collision_tab_index, self.collision_shape_tab_index,
-                          self.fx_tab_index, self.wireframe_tab_index):
-                self.properties_tabs.setTabEnabled(index, False)
-            if not self.properties_tabs.isTabEnabled(self.properties_tabs.currentIndex()):
-                self.properties_tabs.setCurrentIndex(self.gun_points_tab_index if gun_mode else self.icon_tab_index)
+        if building_mode and hasattr(self, "buildings_tab_index"):
+            for index in range(self.properties_tabs.count()):
+                is_buildings = index == self.buildings_tab_index
+                self.properties_tabs.setTabVisible(index, is_buildings)
+                self.properties_tabs.setTabEnabled(index, is_buildings)
+            if self.properties_tabs.currentIndex() != self.buildings_tab_index:
+                self.properties_tabs.setCurrentIndex(self.buildings_tab_index)
+            self._properties_tab_changed(self.buildings_tab_index)
         else:
+            if hasattr(self, "buildings_tab_index"):
+                leaving_buildings = (
+                    self.properties_tabs.currentIndex() == self.buildings_tab_index
+                    or self.building_bridge.view.isVisible()
+                )
+                for index in range(self.properties_tabs.count()):
+                    if index != self.buildings_tab_index:
+                        self.properties_tabs.setTabVisible(index, True)
+                self.properties_tabs.setTabVisible(self.buildings_tab_index, False)
+                self.properties_tabs.setTabEnabled(self.buildings_tab_index, False)
+                if leaving_buildings:
+                    self.properties_tabs.setCurrentIndex(self.collision_tab_index)
+                    self._properties_tab_changed(self.collision_tab_index)
             for index in (self.collision_tab_index, self.collision_shape_tab_index,
                           self.fx_tab_index, self.wireframe_tab_index):
                 self.properties_tabs.setTabEnabled(index, True)
@@ -667,9 +712,10 @@ class _EditorSyncMixin:
         shape_tab_active = (
             self.properties_tabs.currentIndex()
             == self.collision_shape_tab_index)
-        # Briefing, Icon Selector and Genesis pages replace the viewport: nothing to move.
+        # Briefing, Icon Selector, Genesis and Buildings pages replace the viewport: nothing to move.
         briefing_active = self.properties_tabs.currentIndex() in (
-            self.briefing_tab_index, self.icon_tab_index, self.genesis_tab_index)
+            self.briefing_tab_index, self.icon_tab_index, self.genesis_tab_index,
+            getattr(self, "buildings_tab_index", -1))
         self.transform_box.setVisible(
             not shape_tab_active and not briefing_active
             and self.properties_tabs.currentIndex() != self.ground_tab_index
@@ -1136,10 +1182,20 @@ class _EditorSyncMixin:
             action.setEnabled(generation_enabled)
         self._sync_collision_generation_controls()
         self._sync_collision_shape_status()
-        self.undo_button.setEnabled(bool(self._undo))
-        self.redo_button.setEnabled(bool(self._redo))
-        self.toolbar_undo_button.setEnabled(bool(self._undo))
-        self.toolbar_redo_button.setEnabled(bool(self._redo))
+        if self._is_building_bridge_active():
+            can_undo = bool(self._building_undo)
+            can_redo = bool(self._building_redo)
+            self.undo_button.setEnabled(can_undo)
+            self.redo_button.setEnabled(can_redo)
+            self.toolbar_undo_button.setEnabled(can_undo)
+            self.toolbar_redo_button.setEnabled(can_redo)
+            self.save_loaded_script_action.setEnabled(
+                self.building_bridge.has_changes())
+        else:
+            self.undo_button.setEnabled(bool(self._undo))
+            self.redo_button.setEnabled(bool(self._redo))
+            self.toolbar_undo_button.setEnabled(bool(self._undo))
+            self.toolbar_redo_button.setEnabled(bool(self._redo))
         if hasattr(self, "reset_tab_button"):
             self.reset_tab_button.setEnabled(self._current_tab_has_changes())
         self._update_reset_view_controls()

@@ -133,12 +133,14 @@ class PaletteTabStrip(QWidget):
 
     leafActivated = Signal(object)
 
-    def __init__(self, root: QTabWidget, *, markers=None) -> None:
+    def __init__(self, root: QTabWidget, *, markers=None, colors=None) -> None:
         super().__init__()
         self.root = root
         self.container: QWidget | None = None
         # page widget -> QColor of its compatibility dot
         self._markers = dict(markers or {})
+        # page widget -> fixed RGB tuple overriding positional palette color
+        self._colors = dict(colors or {})
         self._buttons: list[_PaletteButton] = []
         self._leaves: list[tuple[QTabWidget, int, QTabWidget | None, int]] = []
         self._signature = None
@@ -158,17 +160,24 @@ class PaletteTabStrip(QWidget):
         self._dock()
 
     @classmethod
-    def install(cls, root: QTabWidget, *, markers=None) -> "PaletteTabStrip":
+    def install(cls, root: QTabWidget, *, markers=None, colors=None) -> "PaletteTabStrip":
         existing = getattr(root, "_palette_strip", None)
         if existing is not None:
             existing.set_markers(markers or {})
+            if colors is not None:
+                existing.set_colors(colors)
             return existing
-        strip = cls(root, markers=markers)
+        strip = cls(root, markers=markers, colors=colors)
         root._palette_strip = strip
         return strip
 
     def set_markers(self, markers) -> None:
         self._markers = dict(markers)
+        self._signature = None
+        self.refresh()
+
+    def set_colors(self, colors) -> None:
+        self._colors = dict(colors)
         self._signature = None
         self.refresh()
 
@@ -239,9 +248,13 @@ class PaletteTabStrip(QWidget):
             if marker is None and title.casefold() == "entity list":
                 from studio.ui.shell import PREVIEW, compat_color
                 marker = compat_color(PREVIEW)
-            button = _PaletteButton(
-                title, ENTITY_LIST_TAB_COLOR if title.casefold() == "entity list"
+            color = self._colors.get(
+                page,
+                ENTITY_LIST_TAB_COLOR if title.casefold() == "entity list"
                 else TAB_COLORS[position % len(TAB_COLORS)],
+            )
+            button = _PaletteButton(
+                title, color,
                 marker, self)
             button.setEnabled(self._leaf_enabled(leaf))
             button.clicked.connect(

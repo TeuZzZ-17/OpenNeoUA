@@ -342,6 +342,14 @@ void ypabact_AimArtilleryShellLauncherVisual(NC_STACK_ypabact *unit, const World
     unit->_target_vec = targetCenter - unit->_position;
     unit->_target_dir = vTgt;
 
+    // A gun with maxrot == 0 or zero movement limits (side/up/down all 0) is fixed:
+    // keep its authored mount orientation instead of rotating its mesh.
+    if ( unit->_maxrot <= 0.0f
+         || (gun->_gunMaxSide <= 0.0f
+             && gun->_gunMaxUp <= 0.0f
+             && gun->_gunMaxDown <= 0.0f) )
+        return;
+
     float maxRot = instant ? 0.0f : unit->_maxrot * ((float)frameTime / 1000.0f);
 
     float xzAngle = 0.0f;

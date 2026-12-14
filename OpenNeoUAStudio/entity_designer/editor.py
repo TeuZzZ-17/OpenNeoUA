@@ -124,6 +124,8 @@ class CollisionEditorWindow(_EditorLayoutMixin, _EditorSyncMixin,
         # Reset All returns Gun Points and their referenced turret limits to
         # the source state captured by the last explicit script load/import.
         self._building_had_mounts = False
+        self._building_undo: list[tuple[str, object, object]] = []
+        self._building_redo: list[tuple[str, object, object]] = []
         self._loaded_gun_points_enabled = False
         self._loaded_gun_points: list[GunPoint] = []
         self._loaded_unit_gun_default_icon = ""
@@ -467,6 +469,10 @@ class CollisionEditorWindow(_EditorLayoutMixin, _EditorSyncMixin,
                     10000)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        if self._is_building_bridge_active():
+            if not self.building_bridge.guard_unsaved(self, "Entity Designer will be closed."):
+                event.ignore()
+                return
         if not self.fx_panel.confirm_text_changes():
             event.ignore()
             return

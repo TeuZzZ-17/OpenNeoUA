@@ -53,16 +53,20 @@ class TileDelegate(QStyledItemDelegate):
         painter.setFont(title)
         painter.setPen(option.palette.color(option.palette.ColorRole.HighlightedText) if selected else color)
         line = QFontMetrics(title).height()
+        title_text = str(index.data() or "").splitlines()[0] if index.data() else ""
         painter.drawText(QRect(text.left(), text.top(), text.width(), line), Qt.AlignmentFlag.AlignHCenter,
-                         QFontMetrics(title).elidedText(str(index.data() or ""), Qt.TextElideMode.ElideRight, text.width()))
+                         QFontMetrics(title).elidedText(title_text, Qt.TextElideMode.ElideRight, text.width()))
         painter.setFont(view.font())
         painter.setPen(option.palette.color(option.palette.ColorRole.HighlightedText if selected
                                             else option.palette.ColorRole.Text))
         metrics = QFontMetrics(view.font())
         for row, detail in enumerate(str(index.data(DETAIL_ROLE) or "").splitlines()[:2]):
+            elide = (Qt.TextElideMode.ElideMiddle
+                     if ("/" in detail or "\\" in detail)
+                     else Qt.TextElideMode.ElideRight)
             painter.drawText(QRect(text.left(), text.top() + line + 2 + row * metrics.height(), text.width(), metrics.height()),
                              Qt.AlignmentFlag.AlignHCenter,
-                             metrics.elidedText(detail, Qt.TextElideMode.ElideRight, text.width()))
+                             metrics.elidedText(detail, elide, text.width()))
         painter.restore()
 
 

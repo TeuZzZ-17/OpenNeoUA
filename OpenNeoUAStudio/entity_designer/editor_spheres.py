@@ -1267,20 +1267,36 @@ class _SpheresMixin:
         # Changing workspace must never modify authored data. It only switches
         # the viewport presentation and which object the shared gizmo moves.
         QTimer.singleShot(0, self._fit_cockpit_tab_height)
-        briefing_active = self.properties_tabs.currentIndex() == self.briefing_tab_index
-        icon_active = self.properties_tabs.currentIndex() == self.icon_tab_index
-        genesis_active = self._genesis_tab_active()
+        building_active = (
+            hasattr(self, "buildings_tab_index")
+            and self.properties_tabs.currentIndex() == self.buildings_tab_index
+            and self._is_building_bridge_active()
+        )
+        briefing_active = (
+            not building_active
+            and self.properties_tabs.currentIndex() == self.briefing_tab_index
+        )
+        icon_active = (
+            not building_active
+            and self.properties_tabs.currentIndex() == self.icon_tab_index
+        )
+        genesis_active = not building_active and self._genesis_tab_active()
         if genesis_active != getattr(self, "_genesis_camera_toolbar_active", False):
             self._genesis_camera_toolbar_active = genesis_active
             with QSignalBlocker(self.toolbar_view_preset_combo):
                 self.toolbar_view_preset_combo.setCurrentText("Current View")
         self.renderer_badge.set_viewport(
-            self.briefing_preview if briefing_active
+            self.building_bridge.view if building_active
+            else self.briefing_preview if briefing_active
             else self.genesis_panel.preview if genesis_active else self.viewport)
+        if hasattr(self, "building_bridge"):
+            self.building_bridge.view.setVisible(building_active)
         self.briefing_preview.setVisible(briefing_active)
         self.icon_tab.view.setVisible(icon_active)
         self.genesis_panel.preview.setVisible(genesis_active)
-        self.viewport.setVisible(not briefing_active and not icon_active and not genesis_active)
+        self.viewport.setVisible(
+            not building_active and not briefing_active
+            and not icon_active and not genesis_active)
         if briefing_active:
             self.briefing_preview.refresh()
         if icon_active:
@@ -1321,7 +1337,8 @@ class _SpheresMixin:
         self._update_reset_view_controls()
         if hasattr(self, "transform_box"):
             self.transform_box.setVisible(
-                not shape_tab_active and not briefing_active and not icon_active
+                not building_active and not shape_tab_active
+                and not briefing_active and not icon_active
                 and not genesis_active
                 and self.properties_tabs.currentIndex() != self.ground_tab_index
                 and self.properties_tabs.currentIndex() != self.wireframe_tab_index

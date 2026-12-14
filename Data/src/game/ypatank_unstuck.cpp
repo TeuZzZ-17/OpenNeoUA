@@ -337,8 +337,9 @@ void NC_STACK_ypatank::StepGroundUnstuck(float dt)
     {
         _status_flg &= ~BACT_STFLAG_LAND;
     }
-    else if ( alignRes == ALIGN_NORMAL && _groundUnstuckPhase == GROUND_UNSTUCK_DRIVE )
+    else if ( alignRes == ALIGN_NORMAL )
     {
+        // Reverse and turning phases can also carry the hull over a roof edge.
         _position = _old_pos;
         _fly_dir_length = 0.0f;
         _thraction = 0.0f;

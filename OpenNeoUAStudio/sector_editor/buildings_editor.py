@@ -65,6 +65,7 @@ from .building_store import (
     suggest_free_building_id,
 )
 from map_editor.core.building_defs import power_energy_levels
+from map_editor.ui.preview_cards import DETAIL_ROLE
 from .interactions import SectorList
 
 
@@ -274,6 +275,14 @@ class BuildingBrowserWidget(QWidget):
                 if rec.sector_file:
                     label += "\n" + rec.sector_file   # an external sector shows its path under the name
                 item = QListWidgetItem(label)
+                if rec.sector_file:
+                    norm = rec.sector_file.replace("\\", "/")
+                    if "/" in norm:
+                        folder, filename = norm.rsplit("/", 1)
+                        detail = f"{folder}/\n{filename}"
+                    else:
+                        detail = norm
+                    item.setData(DETAIL_ROLE, detail)
                 item.setData(Qt.ItemDataRole.UserRole, bid)
                 item.setToolTip(
                     f"Building {bid} ({rec.model or 'building'})\n"

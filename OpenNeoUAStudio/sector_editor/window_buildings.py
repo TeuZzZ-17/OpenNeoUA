@@ -3,18 +3,26 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import replace
 
 from PySide6.QtCore import QObject, QTimer
 from PySide6.QtWidgets import QDialog, QMessageBox
 
 from map_editor import bootstrap
-from map_editor.core.building_defs import BuildingDef, DecorationVisual, GunMount
+from map_editor.core.building_defs import BuildingDef
 from studio.exchange.portable import find_existing_path
+from .building_bridge import (
+    BUILDING_UNDO_PAUSE_MS,
+    building_undo_label,
+    compute_flak_fall_warnings,
+    flak_limits_for_gun,
+    read_game_fall_tolerance,
+    record_to_building_def,
+    render_building_in_viewport,
+    save_building_with_dialog,
+)
 from .building_dialogs import (
     NewBuildingDialog,
     OverwriteBuildingDialog,
-    normalize_gun_subtype,
 )
 from .building_store import (
     MAX_BUILDING_ID,
@@ -25,33 +33,6 @@ from .building_store import (
     load_vehicle_catalog,
     suggest_free_building_id,
 )
-from map_editor.render.sector_mesh import SectorMesh
-from .turret_support import check_turret, fall_warning_text, read_fall_tolerance, sector_collision_cells
-from .viewport import PreviewLibrary
-
-
-def flak_limits_for_gun(catalog, library, gun):
-    """Turret limits for a single ``BuildingGun`` in engine units (1000 = 1 radian)."""
-    if gun is None:
-        return None
-    vinfo = catalog.get(gun.vehicle)
-    if vinfo is None:
-        return None
-    side, up, down = vinfo.gun_side_angle, vinfo.gun_up_angle, vinfo.gun_down_angle
-    if max(side, up, down) <= 0:
-        return None  # fixed turret: the facing line already shows where it aims
-    radius = 160.0
-    if library is not None:
-        try:
-            bounds = library.vehicle_mesh(gun.vehicle).bounds
-            radius = max(radius, 0.75 * max(bounds[3] - bounds[0], bounds[5] - bounds[2]))
-        except (OSError, ValueError, RuntimeError, IndexError):
-            pass
-    return (gun.pos, gun.direction, side, up, down, radius)
-
-
-# Edits closer together than this (a drag, a typed word) become one undo step.
-BUILDING_UNDO_PAUSE_MS = 400
 
 
 class _SectorBuildingsMixin:
@@ -136,26 +117,7 @@ class _SectorBuildingsMixin:
         self.building_editor.set_sector_choices(choices)
 
     def _record_to_building_def(self, rec: BuildingRecord) -> BuildingDef:
-        known = getattr(getattr(self, "library", None), "buildings", {}).get(rec.id)
-        return BuildingDef(
-            id=rec.id,
-            name=rec.display_name,
-            model=rec.model,
-            sec_type=rec.sec_type,
-            sector_file=rec.sector_file,
-            power=rec.power,
-            energy=rec.energy,
-            production_cost=rec.production_cost,
-            building_time=rec.building_time,
-            description=rec.building_description,
-            script_class=rec.model,
-            type_icon=rec.type_icon,
-            source=rec.source,
-            guns=[GunMount(vehicle=g.vehicle, pos=g.pos, direction=g.direction) for g in rec.guns],
-            enabled_factions=set(rec.enabled_factions),
-            tint=rec.tint,
-            decoration=known.decoration if known is not None else DecorationVisual(),
-        )
+        return record_to_building_def(rec, getattr(self, "library", None))
 
     def _sync_library_buildings(self) -> None:
         """Let the shared mesh library draw unsaved (new or duplicated) records too."""
@@ -267,15 +229,7 @@ class _SectorBuildingsMixin:
             self._preview_current_building()
 
     def _building_undo_label(self, before: BuildingRecord, after: BuildingRecord) -> str:
-        if before.id != after.id:
-            return f"Building {before.id} -> {after.id}"
-        if before.guns != after.guns:
-            if len(before.guns) != len(after.guns):
-                return f"Flaks of building {after.id} ({len(before.guns)} -> {len(after.guns)})"
-            return f"Flak edit on building {after.id}"
-        if before.particle_fx != after.particle_fx:
-            return f"Particle FX edit on building {after.id}"
-        return f"Edit building {after.id}"
+        return building_undo_label(before, after)
 
     def _commit_building_undo(self, label: str | None = None) -> None:
         """Write the editor changes since the last step as one undo step."""
@@ -385,121 +339,27 @@ class _SectorBuildingsMixin:
 
     def _show_building_preview(self, rec: BuildingRecord | None = None) -> None:
         """Draw the edited building with its mounted turret models and the flak markers."""
-        rec = rec or self.building_editor.collect_record()
-        if rec is None:
-            self._building_mesh_key = None
-            self.view.set_flak_mounts([], -1)
-            self.view.set_particle_fx((0.0, 0.0, 0.0), False)
-            return
-        full = rec
-        if not self.building_editor.show_flaks_action.isChecked():
-            rec = replace(rec, guns=[])  # Show Flaks off: no turret model, marker or gizmo
-        state_idx = self.state.currentIndex()
-        sel = self.building_editor.selected_flak_index()
-        # While Place is active the selected turret is a grey ghost following the pointer.
-        ghost = sel if self.view.flak_placement_mode and 0 <= sel < len(rec.guns) else -1
-        mesh_key = (
-            ghost,
-            rec.id,
-            state_idx,
-            rec.sec_type,
-            rec.sector_file,
-            rec.tint,
-            tuple(sorted(rec.particle_fx.items())),
-            tuple((g.vehicle, g.pos, g.direction) for g in rec.guns),
+        self._building_mesh_key = render_building_in_viewport(
+            self.building_editor,
+            self.view,
+            getattr(self, "library", None),
+            self._building_vehicle_catalog,
+            self.state.currentIndex(),
+            rec=rec,
+            previous_mesh_key=self._building_mesh_key,
+            warnings_fn=self._flak_fall_warnings,
         )
-        library = getattr(self, "library", None)
-        preview_lib = getattr(self.view.lib, "library", self.view.lib)
-        needs_mesh = (
-            mesh_key != self._building_mesh_key
-            or not isinstance(preview_lib, PreviewLibrary)
-            or preview_lib.mesh_override is None
-        )
-        if library is not None and needs_mesh:
-            self._building_mesh_key = mesh_key
-            definition = self._record_to_building_def(rec)
-            ghost_guns = [definition.guns.pop(ghost)] if ghost >= 0 else []
-            library.set_building_definition(definition)
-            ghost_faces = []
-            try:
-                mesh = library.building_preview(rec.id)
-                if ghost_guns:
-                    ghost_mesh = library.with_mounts(SectorMesh(-1), guns=ghost_guns)
-                    ghost_faces = [face for face, _ox, _oz in ghost_mesh.faces]
-                    mesh = library.with_mounts(mesh, ghost_mesh)
-            except (OSError, ValueError, RuntimeError, IndexError):
-                mesh = None
-            if ghost_guns or rec is not full:
-                # Keep the shared library's definition complete for every other consumer.
-                library.set_building_definition(self._record_to_building_def(full))
-            if mesh is not None and mesh.faces:
-                if not self.view.update_mesh_override(mesh, state=state_idx, ghost_faces=ghost_faces):
-                    preview = PreviewLibrary(library, state=state_idx, mesh_override=mesh)
-                    preview.mark_ghost(ghost_faces)
-                    self.view.set_library(preview)
-        sel_set = self.building_editor.selected_flak_indices() if hasattr(self.building_editor, "selected_flak_indices") else None
-        limits = self._flak_limits_for_selected(rec, sel)
-        kinds = [
-            normalize_gun_subtype(self._building_vehicle_catalog.get(g.vehicle), rec.model)
-            for g in rec.guns
-        ]
-        show_arc = self.building_editor.show_arc_check.isChecked()
-        self.view.set_flak_mounts(
-            rec.guns, sel, limits=limits, kinds=kinds, show_arc=show_arc, selected_set=sel_set
-        )
-        self.view.set_flak_warnings(self._flak_fall_warnings(rec))
-        pfx_enabled = bool(full.particle_fx)
-        pfx_pos = self.building_editor._parse_pfx_offset(full.particle_fx) if pfx_enabled else (0.0, 0.0, 0.0)
-        pfx_sel = self.building_editor.pfx_list.currentRow() >= 0 and pfx_enabled
-        self.view.set_particle_fx(pfx_pos, pfx_enabled, selected=pfx_sel, config=full.particle_fx)
-        self._sync_flak_gizmo_camera()
         self._update_preview_status()
 
     def _gun_fall_tolerance(self) -> float:
         """``game.gun_fall_tolerance`` reach of the installed OpenNeoUA.ini, re-read when it changes."""
-        try:
-            data_dir = bootstrap.game_data_dir()
-        except (OSError, RuntimeError):
-            return 0.0
-        ini = bootstrap.find_ci(data_dir, "OpenNeoUA.ini")
-        try:
-            stamp = (str(ini), ini.stat().st_mtime_ns) if ini is not None else (str(data_dir), None)
-        except OSError:
-            stamp = (str(ini), None)
-        cache = getattr(self, "_gun_fall_tolerance_cache", None)
-        if cache is None or cache[0] != stamp:
-            cache = (stamp, read_fall_tolerance(data_dir))
-            self._gun_fall_tolerance_cache = cache
-        return cache[1]
+        return read_game_fall_tolerance(self)
 
     def _flak_fall_warnings(self, rec: BuildingRecord) -> dict[int, str]:
         """``{turret index: tooltip}`` of the turrets that lose their base once spawned."""
-        library = getattr(self, "library", None)
-        guns = [(i, g) for i, g in enumerate(rec.guns) if g.vehicle]
-        if library is None or not guns:
-            return {}
-        key = (id(library), rec.sec_type, (rec.sector_file or "").casefold())
-        cache = getattr(self, "_flak_collision_cache", None)
-        if cache is None or cache[0] != key:
-            try:
-                collision = sector_collision_cells(library, rec.sec_type, rec.sector_file or "")
-            except (OSError, ValueError, RuntimeError, IndexError):
-                collision = None
-            cache = (key, collision)
-            self._flak_collision_cache = cache
-        collision = cache[1]
-        if collision is None:
-            return {}  # unknown collision: no guess
-        tolerance = self._gun_fall_tolerance()
-        warnings = {}
-        for index, gun in guns:
-            info = self._building_vehicle_catalog.get(gun.vehicle)
-            if info is None or not info.is_gun:
-                continue  # only GUN actors (gun, module) check their base
-            check = check_turret(collision, gun.pos, info.height, tolerance, info.gun_levitate)
-            if check.falls:
-                warnings[index] = fall_warning_text(index, check)
-        return warnings
+        return compute_flak_fall_warnings(
+            rec, self._building_vehicle_catalog, getattr(self, "library", None), cache_holder=self
+        )
 
     def _sync_flak_gizmo_camera(self) -> None:
         if self._is_buildings_tab_active():
@@ -650,29 +510,17 @@ class _SectorBuildingsMixin:
         """Overwrite Building: write the whole edited record; True once it is saved."""
         self._flush_building_undo()
         rec = self.building_editor.collect_record()
-        if rec is None:
-            return False
-        scripts = self._scripts_dir()
-        if scripts is None or not scripts.is_dir():
-            QMessageBox.warning(self, "Save building", "No Data/Scripts folder found in the active installation.")
-            return False
-        if not rec.source:
-            rec.source = self._building_default_source
-        if not rec.source:
-            QMessageBox.warning(
-                self, "Save building",
-                "No existing building script file was found in Data/Scripts."
-            )
-            return False
         parent = self if hasattr(self, "winId") else None
-        try:
-            dlg = OverwriteBuildingDialog(parent, scripts, rec, original_id=self._building_original_id)
-        except Exception as exc:
-            QMessageBox.warning(parent, "Save building", str(exc))
+        saved_path = save_building_with_dialog(
+            parent,
+            self._scripts_dir(),
+            rec,
+            original_id=self._building_original_id,
+            default_source=self._building_default_source,
+        )
+        if saved_path is None or rec is None:
             return False
-        if dlg.exec() != QDialog.DialogCode.Accepted or dlg.saved_path is None:
-            return False
-        self.statusBar().showMessage(f"Saved building {rec.id} to {dlg.saved_path.name}.", 5000)
+        self.statusBar().showMessage(f"Saved building {rec.id} to {saved_path.name}.", 5000)
         self._building_undo_lock = True
         try:
             self._reload_buildings_catalog(select_id=rec.id)

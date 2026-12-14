@@ -567,6 +567,7 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
                     _thraction = GetActiveDebuffStunTraction(_thraction, true);
 
                 bool allowRecoilRecoveryMove = !recoilRecovery || kamikazeRamming || _tankCollisionFlag;
+                const vec2d beforeDrive = _position.XZ();
 
                 if ( allowRecoilRecoveryMove &&
                      (IsActiveDebuffStunning() ||
@@ -587,9 +588,18 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
                     vec2d fwdXZ = _rotation.AxisZ().XZ();
                     if ( fwdXZ.normalise() > 1e-4 )
                     {
-                        const double forwardStep = (_position.XZ() - _old_pos.XZ()).dot(fwdXZ);
+                        const double forwardStep = (_position.XZ() - beforeDrive).dot(fwdXZ);
                         if ( forwardStep > 0.0 )
                             _tankCollisionWay -= forwardStep;
+                        // A blocked straight leg cannot count down. Let the next
+                        // tick recheck the wall or turn toward the tracked unit,
+                        // even if the tank has not fired its first shot yet.
+                        else if ( ypabact_IsNewAiEnabled() && _tankCollisionAngle <= 0.001 &&
+                                  !kamikazeRamming && !IsActiveDebuffStunning() &&
+                                  !(_status_flg & (BACT_STFLAG_ESCAPE | BACT_STFLAG_APPROACH)) &&
+                                  (_secndTtype == BACT_TGT_TYPE_UNIT ||
+                                   (!_secndTtype && _primTtype == BACT_TGT_TYPE_UNIT)) )
+                            _tankCollisionWay = 0;
                     }
 
                     if ( _tankCollisionWay <= 0.0 )
@@ -957,7 +967,7 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
          !CollisionsDisabled() )
     {
         ypaworld_arg136 hit;
-        if ( !TraceGroundSupport(getBACT_viewer() ? _viewer_overeof : _overeof, hit) )
+        if ( !TraceGroundSupport(_position, getBACT_viewer() ? _viewer_overeof : _overeof, hit) )
         {
             _status_flg &= ~BACT_STFLAG_LAND;
             _waitCol_time = 0;

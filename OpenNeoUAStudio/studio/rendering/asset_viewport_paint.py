@@ -10,6 +10,8 @@ from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import (
     QBrush,
     QColor,
+    QFont,
+    QFontMetricsF,
     QImage,
     QPainter,
     QPainterPath,
@@ -469,8 +471,15 @@ class _PaintingMixin:
 
         # Do not switch BASE/SKLT to the old camera-drag approximation.  The
         # fork-derived Retail BSP path is now the single geometry truth for all
-        # three public preview modes.
-        ordered = order_camera_polygons(triangles)
+        # three public preview modes, except when a live turntable preview
+        # explicitly requests fast depth sorting while rotating.
+        if getattr(self, "_fast_depth_sort", False):
+            ordered = sorted(
+                triangles,
+                key=lambda poly: sum(v[2] for v in poly.vertices) / len(poly.vertices),
+            )
+        else:
+            ordered = order_camera_polygons(triangles)
         # Flat TRACY is additive RGB in the engine (RFLAGS_LUMTRACY with
         # can_destblend: One/One on the HI/ALPHA FX textures), not the
         # software palette lookup, which turns dark texels into opaque pixels.
@@ -1588,10 +1597,11 @@ class _PaintingMixin:
     def _draw_axes(self, painter: QPainter, target: QRectF,
                    camera: dict) -> None:
         compact = target.width() < 220 or target.height() < 180
+        shared_center_y = target.top() + 45 if compact else target.bottom() - 46
         anchor = QPointF(
-            target.right() - (45 if compact else 62),
-            target.top() + 45 if compact else target.bottom() - 55)
-        length = 25.0 if compact else 34.0
+            target.right() - (45 if compact else 58),
+            shared_center_y)
+        length = 25.0 if compact else 30.0
         axes = [
             ((1, 0, 0), QColor(240, 100, 100), "X"),
             ((0, -1, 0), QColor(110, 230, 110), "-Y"),
@@ -1621,6 +1631,106 @@ class _PaintingMixin:
         painter.setPen(QPen(QColor(225, 228, 235), 1.0))
         painter.setBrush(QColor(65, 70, 82, 230))
         painter.drawEllipse(anchor, 4.0, 4.0)
+        if not compact and self._faces and not getattr(self, "_cockpit_preview_active", False):
+            self._draw_forward_orientation(painter, target, camera)
+
+    def _draw_forward_orientation(
+            self, painter: QPainter, target: QRectF, camera: dict) -> None:
+        """Draw a true 3D-projected bottom-left FRONT (+Z) compass aligned with the XYZ axes."""
+        origin = self._camera_vertex((0.0, 0.0, 0.0), camera)
+        forward = self._camera_vertex((0.0, 0.0, 1.0), camera)
+        right_pt = self._camera_vertex((1.0, 0.0, 0.0), camera)
+        fx, fy, fz = forward[0] - origin[0], -(forward[1] - origin[1]), forward[2] - origin[2]
+        rx, ry, rz = right_pt[0] - origin[0], -(right_pt[1] - origin[1]), right_pt[2] - origin[2]
+        f_len = math.hypot(fx, fy, fz)
+        r_len = math.hypot(rx, ry, rz)
+        if f_len <= 1e-9 or r_len <= 1e-9:
+            return
+        fx, fy, fz = fx / f_len, fy / f_len, fz / f_len
+        rx, ry, rz = rx / r_len, ry / r_len, rz / r_len
+        side = math.hypot(fx, fy)
+        depth_view = side < 0.14
+        caption = ("TOWARD VIEW" if fz > 0 else "AWAY FROM VIEW") if depth_view else ""
+        title_font = QFont(painter.font())
+        title_font.setBold(True)
+        title_font.setPointSizeF(9.0)
+        detail_font = QFont(title_font)
+        detail_font.setBold(False)
+        detail_font.setPointSizeF(8.0)
+        title_metrics = QFontMetricsF(title_font)
+        detail_metrics = QFontMetricsF(detail_font)
+        text_width = max(
+            title_metrics.horizontalAdvance("FRONT +Z"),
+            detail_metrics.horizontalAdvance(caption),
+        )
+        text_height = title_metrics.height() + (detail_metrics.height() if caption else 0.0)
+        radius = 18.0
+        box_height = max(44.0, text_height + 12.0)
+        center_y = target.bottom() - 46.0
+        box_top = min(target.bottom() - 10.0 - box_height, center_y - box_height / 2.0)
+        box = QRectF(
+            target.left() + 16.0,
+            box_top,
+            10.0 + radius * 2.0 + 10.0 + text_width + 10.0,
+            box_height,
+        )
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(QPen(QColor(83, 105, 120), 1.0))
+        painter.setBrush(QColor(20, 26, 34, 235))
+        painter.drawRoundedRect(box, 6, 6)
+        center = QPointF(box.left() + 10.0 + radius, box.center().y())
+
+        def project_xz(x_local: float, z_local: float) -> QPointF:
+            return QPointF(
+                center.x() + (rx * x_local + fx * z_local) * radius,
+                center.y() + (ry * x_local + fy * z_local) * radius,
+            )
+
+        # Subtle 3D ground-plane (XZ) compass ring so perspective/foreshortening reads immediately.
+        ring = QPolygonF([
+            project_xz(math.cos(a), math.sin(a))
+            for a in (i * (math.tau / 28.0) for i in range(28))
+        ])
+        painter.setPen(QPen(QColor(90, 110, 138, 130), 1.1))
+        painter.setBrush(QColor(36, 48, 66, 90))
+        painter.drawPolygon(ring)
+
+        # Brighter blue when pointing toward camera, softer when receding away.
+        color = QColor(125, 180, 255) if fz >= 0 else QColor(88, 135, 220)
+        if depth_view:
+            painter.setPen(QPen(color, 2.2))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(center, 11.0, 11.0)
+            if fz > 0:
+                painter.setBrush(color)
+                painter.drawEllipse(center, 3.5, 3.5)
+            else:
+                painter.drawLine(center + QPointF(-4.5, -4.5), center + QPointF(4.5, 4.5))
+                painter.drawLine(center + QPointF(-4.5, 4.5), center + QPointF(4.5, -4.5))
+        else:
+            arrow = QPolygonF([
+                project_xz(-0.20, -0.78),
+                project_xz(-0.20, 0.22),
+                project_xz(-0.52, 0.22),
+                project_xz(0.0, 0.96),
+                project_xz(0.52, 0.22),
+                project_xz(0.20, 0.22),
+                project_xz(0.20, -0.78),
+            ])
+            painter.setPen(QPen(QColor(18, 30, 55), 1.0))
+            painter.setBrush(color)
+            painter.drawPolygon(arrow)
+
+        text_x = box.left() + 10.0 + radius * 2.0 + 10.0
+        title_y = box.center().y() - text_height / 2.0 + title_metrics.ascent()
+        painter.setFont(title_font)
+        painter.setPen(QColor(215, 230, 255))
+        painter.drawText(QPointF(text_x, title_y), "FRONT +Z")
+        if caption:
+            painter.setFont(detail_font)
+            painter.drawText(QPointF(text_x, title_y + title_metrics.height()), caption)
+        painter.restore()
 
     def _draw_grid(self, painter: QPainter, target: QRectF,
                    camera: dict) -> None:

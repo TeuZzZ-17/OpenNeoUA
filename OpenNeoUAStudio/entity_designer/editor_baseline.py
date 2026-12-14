@@ -446,6 +446,8 @@ class _TabBaselineMixin:
         return ()
 
     def _current_tab_has_changes(self) -> bool:
+        if self._is_building_bridge_active():
+            return self.building_bridge.has_changes()
         if not hasattr(self, "properties_tabs"):
             return False
         tab_index = self.properties_tabs.currentIndex()
@@ -458,6 +460,17 @@ class _TabBaselineMixin:
     def _reset_current_tab(self) -> None:
         """Revert only the active authoring workspace after confirmation."""
 
+        if self._is_building_bridge_active():
+            if not self.building_bridge.has_changes():
+                return
+            answer = QMessageBox.question(
+                self, "Reset Buildings Tab",
+                "Discard all unsaved changes for this building?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No)
+            if answer == QMessageBox.StandardButton.Yes:
+                self.building_bridge.revert()
+            return
         if not hasattr(self, "properties_tabs"):
             return
         tab_index = self.properties_tabs.currentIndex()

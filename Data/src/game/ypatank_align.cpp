@@ -874,9 +874,9 @@ void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
     _groundVisualLastPos = _position;
 }
 
-bool NC_STACK_ypatank::TraceGroundSupport(float clearance, ypaworld_arg136 &hit)
+bool NC_STACK_ypatank::TraceGroundSupport(const vec3d &position, float clearance, ypaworld_arg136 &hit)
 {
-    hit.stPos = vec3d(_position.x, _position.y + clearance - 50.0, _position.z);
+    hit.stPos = position + vec3d::OY(clearance - 50.0);
     hit.vect = vec3d::OY(_overeof + 110.0);
     hit.flags = 0;
     TraceWorldCollision(&hit);
@@ -889,7 +889,41 @@ int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
     const float v5 = getBACT_viewer() ? _viewer_overeof : _overeof;
 
     ypaworld_arg136 arg136;
-    if ( !TraceGroundSupport(v5, arg136) )
+    const bool supported = TraceGroundSupport(_position, v5, arg136);
+
+    // Both AI driving paths request a blocking normal for their rollback.
+    // Only guard elevated LEGO surfaces, never ordinary terrain or player input.
+    const vec3d step = _position - _old_pos;
+    if ( pNormal && (_status_flg & BACT_STFLAG_LAND) && step.XZ().length() > 0.001 )
+    {
+        ypaworld_arg136 previous;
+        if ( !supported )
+            TraceGroundSupport(_old_pos, v5, previous);
+        const auto &floor = supported ? arg136 : previous;
+        if ( floor.isect && floor.hitCollisionType == 1 &&
+             floor.hitSkelPos.y - floor.isectPos.y > 50.0 )
+        {
+            float front, rear, width, frontRise, rearRise;
+            GetGroundSupportFootprint(&front, &rear, &width, &frontRise, &rearRise);
+            for (float z : {front, rear})
+            for (float x : {-width, width})
+            {
+                vec3d offset = _rotation.AxisX() * x + _rotation.AxisZ() * z;
+                offset.y = 0;
+                if ( offset.dot(step) <= 0.0 )
+                    continue;
+                ypaworld_arg136 track;
+                const bool onSurface = TraceGroundSupport(_position + offset, v5, track);
+                if ( !supported || !onSurface || track.isectPos.y - floor.isectPos.y > 50.0 )
+                {
+                    offset.normalise();
+                    *pNormal = offset;
+                    return ALIGN_NORMAL;
+                }
+            }
+        }
+    }
+    if ( !supported )
         return ALIGN_NONE;
 
     vec3d normal = arg136.skel->GroundNormal(arg136.polyID);

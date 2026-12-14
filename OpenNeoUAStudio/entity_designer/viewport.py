@@ -962,7 +962,9 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
             self._empty_hint_suppressed = True
             try:
                 self._paint_fx_viewport(painter)
-                self._draw_forward_arrow(painter)
+                if self._faces:
+                    self._draw_forward_orientation(
+                        painter, QRectF(self.rect()), self._camera_state())
             finally:
                 self._empty_hint_suppressed = suppressed
                 painter.restore()
@@ -1000,7 +1002,6 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
             )
 
         self._draw_ground_alignment_overlay(painter)
-        self._draw_forward_arrow(painter)
         if self._collision_shape_overlay_visible:
             self._draw_collision_shape_overlay(painter)
             self._draw_geometry_component_preview(painter)

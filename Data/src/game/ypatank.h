@@ -94,7 +94,7 @@ public:
     static constexpr const char * __ClassName = "ypatank.class";
 
 protected:
-    bool TraceGroundSupport(float clearance, ypaworld_arg136 &hit);
+    bool TraceGroundSupport(const vec3d &position, float clearance, ypaworld_arg136 &hit);
     void BeginUnitCollisionAvoidance(float angle, bool right, bool mustPass);
     bool UpdateGroundSupportProfile();
     void GetGroundSupportFootprint(float *frontZ, float *rearZ, float *halfWidth, float *frontRise, float *rearRise);

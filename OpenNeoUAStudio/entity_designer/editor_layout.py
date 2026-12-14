@@ -511,6 +511,34 @@ class _EditorLayoutMixin:
             self.genesis_panel, GENESIS_TAB_TITLE)
         self.renderer_badge.add_viewport(self.genesis_panel.preview)
         self.viewport_layout.addWidget(self.genesis_panel.preview, 0, 0)
+        # Bridged Sector Editor Buildings workspace: shown as the sole yellow
+        # "Buildings" tab whenever a Building entity is selected in Entity List.
+        from sector_editor.building_bridge import BUILDING_TAB_COLOR, BuildingWorkspaceBridge
+        self.building_bridge = BuildingWorkspaceBridge(self)
+        self.building_editor = self.building_bridge.editor
+        self.building_viewport = self.building_bridge.view
+        self.buildings_tab_index = self.properties_tabs.addTab(
+            self.building_bridge.page, "Buildings")
+        self.properties_tabs.setTabVisible(self.buildings_tab_index, False)
+        self.renderer_badge.add_viewport(self.building_bridge.view)
+        self.viewport_layout.addWidget(self.building_bridge.view, 0, 0)
+        self.building_bridge.view.hide()
+        self.building_bridge.set_view_presets_provider(
+            self._building_view_preset_choices)
+        self.building_bridge.dirtyChanged.connect(
+            self._on_building_bridge_dirty_changed)
+        self.building_bridge.undoStepCommitted.connect(
+            self._on_building_bridge_undo_step)
+        self.building_bridge.buildingSaved.connect(
+            self._on_building_bridge_saved)
+        self.building_bridge.statusMessage.connect(
+            self.statusBar().showMessage)
+        if hasattr(self, "audio_control"):
+            self.audio_control.audioChanged.connect(
+                self.building_bridge.sync_audio_control)
+            self.building_bridge.sync_audio_control(
+                self.audio_control.effective_gain(),
+                self.audio_control.is_muted())
         self.properties_tabs.currentChanged.connect(
             self._properties_tab_changed)
         self.properties_tabs.setMinimumHeight(0)
@@ -569,11 +597,17 @@ class _EditorLayoutMixin:
                 "in vanilla from any script; other symbols are written as "
                 "U+XXXX, which only OpenNeoUA reads. Weapons can browse the "
                 "page but get no icon."),
+            self.building_bridge.page: (
+                MIXED, "Bridged Sector Editor Buildings workspace: edits flaks, "
+                "sector, identity, stats, tint, Particle FX, briefing and sounds "
+                "directly on the building script."),
         }
         self.properties_tab_strip = PaletteTabStrip.install(
-            self.properties_tabs, markers={
+            self.properties_tabs,
+            markers={
                 page: compat_color(level)
-                for page, (level, _note) in self._tab_compatibility.items()})
+                for page, (level, _note) in self._tab_compatibility.items()},
+            colors={self.building_bridge.page: BUILDING_TAB_COLOR})
         right.addWidget(self.properties_tabs, 1)
 
         self.ground_alignment_box = QGroupBox("Ground Alignment")

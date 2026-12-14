@@ -10,8 +10,8 @@ from functools import lru_cache
 from .script_model import briefing_xyz_data_lines
 from studio.rendering.playback import DEFAULT_ANIMATION_SPEED
 
-from PySide6.QtCore import QRectF, QSize, Qt, QSignalBlocker, QTimer
-from PySide6.QtGui import QColor, QFontMetrics, QImage
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QSignalBlocker, QTimer
+from PySide6.QtGui import QColor, QFontMetrics, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QGridLayout, QGroupBox, QLabel, QPushButton,
     QSizePolicy, QSlider, QSpinBox, QDoubleSpinBox, QHBoxLayout, QVBoxLayout, QWidget,
@@ -160,8 +160,31 @@ class BriefingPreview(AcceleratedWidget):
                         -ry - (top + bottom) * .5 * distance - oy * position_scale,
                         4.0 - (rz + distance + oz * position_scale))
 
+            def _project(renderer, camera_point, target=None, camera=None):
+                point = super()._project(camera_point, target, camera)
+                rect = target or QRectF(renderer.rect())
+                u = (point.x() - rect.left()) / max(1e-9, rect.width())
+                v = (point.y() - rect.top()) / max(1e-9, rect.height())
+                crop = self._active_crop_uv
+                if crop is not None:
+                    u0, v0, u1, v1 = crop
+                    u = (u - u0) / max(1e-9, u1 - u0)
+                    v = (v - v0) / max(1e-9, v1 - v0)
+                dest = self._active_dest_rect if self._active_dest_rect is not None else rect
+                return QPointF(
+                    dest.left() + u * dest.width(),
+                    dest.top() + v * dest.height(),
+                )
+
             def _indexed_view_cache_signature(renderer, width, height, camera):
-                return super()._indexed_view_cache_signature(width, height, camera) + (self.angle, self.radius, self.rectangle, self.editor.project.briefing_xyz_enabled, self.editor.project.briefing_x, self.editor.project.briefing_y, self.editor.project.briefing_z)
+                return super()._indexed_view_cache_signature(width, height, camera) + (
+                    self.angle, self.radius, self.rectangle, self._active_crop_uv,
+                    (self._active_dest_rect.x(), self._active_dest_rect.y(),
+                     self._active_dest_rect.width(), self._active_dest_rect.height())
+                    if self._active_dest_rect is not None else None,
+                    self.editor.project.briefing_xyz_enabled,
+                    self.editor.project.briefing_x, self.editor.project.briefing_y, self.editor.project.briefing_z,
+                )
 
         self.renderer = PreviewRenderer(self)
         self.renderer.hide()
@@ -170,6 +193,9 @@ class BriefingPreview(AcceleratedWidget):
         self.angle = 0.0
         self.radius = self.base_radius = 25.0
         self.rectangle = (-0.98750001, 0.34999999, -0.003125, 0.85416669)
+        self._active_crop_uv: tuple[float, float, float, float] | None = None
+        self._active_dest_rect: QRectF | None = None
+        self._paused = False
         self.background = QImage()
         self._family_key = None
         self._background_key = None
@@ -177,13 +203,24 @@ class BriefingPreview(AcceleratedWidget):
         self.error = ""
         self._asked_modes = set()
         self.timer = QTimer(self)
-        self.timer.setInterval(33)
+        self.timer.setInterval(40)
         self.timer.timeout.connect(self._tick)
+
+    def set_paused(self, paused: bool) -> None:
+        self._paused = bool(paused)
+        if self._paused:
+            self.timer.stop()
+        else:
+            self._last_frame = time.monotonic()
+            if self.isVisible():
+                self.timer.start()
+        self.update()
 
     def showEvent(self, event):
         super().showEvent(event)
         self._last_frame = time.monotonic()
-        self.timer.start()
+        if not self._paused:
+            self.timer.start()
         self.refresh()
         QTimer.singleShot(0, self._request_missing_background)
 
@@ -247,25 +284,128 @@ class BriefingPreview(AcceleratedWidget):
             self.editor.briefing_tab.background_label.setText(str(path) if path else "Background missing — choose its file below.")
         self.update()
 
+    def _briefing_box_uv(self, *, pad_frac: float = 0.08) -> tuple[float, float, float, float]:
+        """Normalized ``(u0, v0, u1, v1)`` crop of the briefing model box inside ``[0, 1]``."""
+        left, top, right, bottom = self.rectangle
+        u0 = (min(left, right) + 1.0) * 0.5
+        u1 = (max(left, right) + 1.0) * 0.5
+        v0 = (min(top, bottom) + 1.0) * 0.5
+        v1 = (max(top, bottom) + 1.0) * 0.5
+        pu = max(0.01, (u1 - u0) * pad_frac)
+        pv = max(0.01, (v1 - v0) * pad_frac)
+        return (
+            max(0.0, u0 - pu),
+            max(0.0, v0 - pv),
+            min(1.0, u1 + pu),
+            min(1.0, v1 + pv),
+        )
+
+    def render_briefing_snapshot(self, width: int = 960, *, crop_box: bool = True) -> QPixmap:
+        """Capture a sharp, accurate snapshot of the briefing (optionally cropped to the model box)."""
+        aspect = self.editor.briefing_tab.aspect.currentData() or (4.0 / 3.0)
+        crop = self._briefing_box_uv(pad_frac=0.10) if crop_box else None
+        if crop is not None:
+            u0, v0, u1, v1 = crop
+            out_aspect = ((u1 - u0) / max(1e-6, v1 - v0)) * aspect
+        else:
+            out_aspect = aspect
+        snap_w = max(16, int(width))
+        snap_h = max(16, int(round(snap_w / max(1e-6, out_aspect))))
+        canvas = QImage(snap_w, snap_h, QImage.Format.Format_ARGB32_Premultiplied)
+        canvas.fill(QColor("#171c20"))
+        painter = QPainter(canvas)
+        target = QRectF(0.0, 0.0, float(snap_w), float(snap_h))
+        if not self.background.isNull():
+            if crop is not None:
+                bw, bh = self.background.width(), self.background.height()
+                bg_src = QRectF(u0 * bw, v0 * bh, (u1 - u0) * bw, (v1 - v0) * bh)
+                painter.drawImage(target, self.background, bg_src)
+            else:
+                painter.drawImage(target, self.background)
+        if self.renderer.has_model and self.editor.project.target_category != "weapon":
+            prev_crop = self._active_crop_uv
+            prev_dest = self._active_dest_rect
+            prev_fast = getattr(self.renderer, "_fast_depth_sort", False)
+            self._active_crop_uv = crop
+            self._active_dest_rect = None
+            self.renderer._fast_depth_sort = False
+            try:
+                self.renderer.set_cockpit_runtime_aspect(aspect)
+                image = self.renderer.render_snapshot(QSize(snap_w, snap_h), None)
+                if not image.isNull():
+                    painter.drawImage(target, image)
+                self.error = self.renderer.building_texture_warning
+            finally:
+                self._active_crop_uv = prev_crop
+                self._active_dest_rect = prev_dest
+                self.renderer._fast_depth_sort = prev_fast
+        painter.end()
+        return QPixmap.fromImage(canvas)
+
     def _paint_viewport(self, painter):
         self.error = ""
         painter.fillRect(self.rect(), QColor("#171c20"))
-        aspect = self.editor.briefing_tab.aspect.currentData()
-        width = min(self.width(), self.height() * aspect)
-        height = width / aspect
+        aspect = self.editor.briefing_tab.aspect.currentData() or (4.0 / 3.0)
+        zoom_box = bool(getattr(self.editor.briefing_tab, "zoom_box", None)
+                        and self.editor.briefing_tab.zoom_box.isChecked())
+        crop = self._briefing_box_uv(pad_frac=0.08) if zoom_box else None
+        if crop is not None:
+            u0, v0, u1, v1 = crop
+            view_aspect = ((u1 - u0) / max(1e-6, v1 - v0)) * aspect
+        else:
+            view_aspect = aspect
+        width = min(self.width(), self.height() * view_aspect)
+        height = width / max(1e-6, view_aspect)
         target = QRectF((self.width() - width) / 2, (self.height() - height) / 2, width, height)
         if not self.background.isNull():
-            painter.drawImage(target, self.background)
+            if crop is not None:
+                bw, bh = self.background.width(), self.background.height()
+                bg_src = QRectF(u0 * bw, v0 * bh, (u1 - u0) * bw, (v1 - v0) * bh)
+                painter.drawImage(target, self.background, bg_src)
+            else:
+                painter.drawImage(target, self.background)
         if self.renderer.has_model and self.editor.project.target_category != "weapon":
+            prev_crop = self._active_crop_uv
+            prev_dest = self._active_dest_rect
+            prev_fast = getattr(self.renderer, "_fast_depth_sort", False)
+            prev_gpu_canvas = getattr(self.renderer, "_gpu_canvas", None)
+            self._active_crop_uv = crop
+            self.renderer._fast_depth_sort = not self._paused
             try:
                 self.renderer.set_cockpit_runtime_aspect(aspect)
-                # Bound preview resolution; camera proportions still match the displayed screen.
-                size = QSize(max(1, int(min(width, 960))), max(1, int(min(width, 960) / aspect)))
-                image = self.renderer.render_snapshot(size, None)
-                painter.drawImage(target, image)
+                canvas = getattr(self, "_gpu_canvas", None)
+                if (canvas is not None and painter.device() is canvas
+                        and not getattr(self.renderer, "_gpu_indexed_unavailable", False)):
+                    # Render directly on BriefingPreview's OpenGL canvas at full native resolution.
+                    self._active_dest_rect = target
+                    self.renderer._gpu_canvas = canvas
+                    painter.save()
+                    painter.setClipRect(target)
+                    self.renderer._render_scene(
+                        painter,
+                        QRectF(canvas.rect()),
+                        background=None,
+                        clean=True,
+                        camera=self.renderer._camera_state(),
+                        allow_transparent_background=True,
+                        force_textured=True,
+                    )
+                    painter.restore()
+                else:
+                    self._active_dest_rect = None
+                    max_w = 1120 if self._paused else 640
+                    render_w = max(1, int(min(width, max_w)))
+                    size = QSize(render_w, max(1, int(round(render_w / max(1e-6, view_aspect)))))
+                    image = self.renderer.render_snapshot(size, None)
+                    painter.drawImage(target, image)
                 self.error = self.renderer.building_texture_warning
             except RuntimeError as exc:
                 self.error = str(exc)
+            finally:
+                self._active_crop_uv = prev_crop
+                self._active_dest_rect = prev_dest
+                self.renderer._fast_depth_sort = prev_fast
+                self.renderer._gpu_canvas = prev_gpu_canvas
         if self.background.isNull() or self.error:
             painter.setPen(QColor("#e6c587"))
             painter.drawText(self.rect().adjusted(15, 15, -15, -15), Qt.TextFlag.TextWordWrap,
@@ -376,6 +516,19 @@ class BriefingControls(QWidget):
         preview_row.addWidget(self.mode, 1)
         preview_row.addWidget(self.aspect, 1)
         preview_layout.addLayout(preview_row)
+        zoom_row = QHBoxLayout()
+        self.zoom_box = QCheckBox("Zoom on Model Box")
+        self.zoom_box.setToolTip(
+            "Zoom the preview onto the briefing model box so buildings and small "
+            "units are much larger and easier to frame.")
+        self.zoom_box.toggled.connect(lambda: editor.briefing_preview.update())
+        zoom_row.addWidget(self.zoom_box, 1)
+        self.pause_btn = QPushButton("Pause")
+        self.pause_btn.setCheckable(True)
+        self.pause_btn.setToolTip("Pause or resume the briefing turntable rotation.")
+        self.pause_btn.toggled.connect(self._toggle_pause)
+        zoom_row.addWidget(self.pause_btn)
+        preview_layout.addLayout(zoom_row)
         self.background_label = _OneLineLabel()
         preview_layout.addWidget(self.background_label)
         choose = QPushButton("Choose Background")
@@ -474,6 +627,10 @@ class BriefingControls(QWidget):
         self.editor.project.briefing_size = value
         self.editor._set_modified()
         self.editor._sync_all()
+
+    def _toggle_pause(self, paused: bool) -> None:
+        self.pause_btn.setText("Resume" if paused else "Pause")
+        self.editor.briefing_preview.set_paused(paused)
 
     def _mode(self):
         self.editor.briefing_preview.refresh()

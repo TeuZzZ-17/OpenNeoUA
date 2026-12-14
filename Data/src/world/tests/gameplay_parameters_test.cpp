@@ -291,6 +291,20 @@ int main() {
     weapon.ai_debuff_retarget_chance = 0;
     enemy.ApplyDebuff(weapon.debuff, &source);
     Check(ypabact_GetDebuffTargetLoad(&source, &enemy) < 0, "direct debuff waits at maximum stacks");
+    source._kill_after_shot = 0;
+    Check(ypabact_GetDebuffTargetLoad(&source, &enemy, &weapon, false) == 2,
+          "direct damage remains available at launch with a full debuff");
+    Check(source.GetSectorTarget(source._cellId) == &outside,
+          "an equally ranked fresh target still takes priority");
+    const int damage = weapon.energy;
+    weapon.energy = 0;
+    Check(ypabact_GetDebuffTargetLoad(&source, &enemy) < 0, "debuff alone waits for capacity");
+    weapon.energy = damage;
+    const float heli = weapon.energy_heli;
+    weapon.energy_heli = 0;
+    Check(ypabact_GetDebuffTargetLoad(&source, &enemy) < 0, "zero class damage cannot bypass saturation");
+    weapon.energy_heli = heli;
+    source._kill_after_shot = 1;
     weapon.delay_time_debuff = weapon.debuff;
     weapon.debuff.valid = false;
     Check(ypabact_GetDebuffTargetLoad(&source, &enemy) < 0, "delay debuff uses the same stack rule");

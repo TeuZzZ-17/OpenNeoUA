@@ -2924,18 +2924,18 @@ def validate_project(
     errors: list[str] = []
     warnings: list[str] = []
     if not project.name.strip():
-        errors.append("Il progetto non ha un Vehicle / Weapon Name.")
+        errors.append("The project does not have a Vehicle / Weapon Name.")
     if not project.source_model:
-        errors.append("Nessun modello è caricato.")
+        errors.append("No model is loaded.")
     if (project.target_category == VEHICLE and project.compound
             and not project.overeof_enabled):
         warnings.append(
-            "Overeof non incluso: le collisioni compound non sostituiscono "
-            "l'allineamento verticale al terreno. Mantieni o ripristina "
-            "l'overeof vanilla nello script del veicolo.")
+            "Overeof is not included: compound collisions do not replace "
+            "vertical ground alignment. Keep or restore the vanilla overeof "
+            "value in the vehicle script.")
     if (project.target_category == VEHICLE and project.overeof_enabled
             and not math.isfinite(project.overeof)):
-        errors.append("Overeof deve essere un numero finito.")
+        errors.append("Overeof must be a finite number.")
     if project.target_category == WEAPON:
         area_errors, area_warnings = fire_area_problems(project.fire_area)
         errors.extend(area_errors)
@@ -2945,45 +2945,45 @@ def validate_project(
                 project.cockpit_camera_offset_x,
                 project.cockpit_camera_offset_y,
                 project.cockpit_camera_offset_z)):
-            errors.append("Cockpit Camera X/Y/Z devono essere numeri finiti.")
+            errors.append("Cockpit Camera X/Y/Z must be finite numbers.")
     if project.target_category != WEAPON and project.briefing_size_enabled:
         if not math.isfinite(project.briefing_size) or not 1 <= project.briefing_size <= 10000:
-            errors.append("Briefing Model Size deve essere tra 1 e 10000.")
+            errors.append("Briefing Model Size must be between 1 and 10000.")
     if project.target_category != WEAPON and project.briefing_xyz_enabled:
         if not all(math.isfinite(value) and -100000 <= value <= 100000 for value in (project.briefing_x, project.briefing_y, project.briefing_z)):
-            errors.append("Briefing XYZ deve restare tra -100000 e 100000.")
+            errors.append("Briefing XYZ must stay between -100000 and 100000.")
     if project.target_category == VEHICLE and project.fire_points_enabled:
         if not all(math.isfinite(value) for value in (
                 project.fire_x, project.fire_y, project.fire_z)):
-            errors.append("Fire X/Y/Z devono essere numeri finiti.")
+            errors.append("Fire X/Y/Z must be finite numbers.")
         minimum, maximum = _project_num_weapons_range(project)
         if not ((minimum == 0 and maximum == 0) or
                 (1 <= minimum <= maximum <= 255)):
             errors.append(
-                "Num Weapons deve essere 0, un valore 1-255 o un range "
-                "min~max interamente compreso tra 1 e 255.")
+                "Num Weapons must be 0, a value between 1 and 255, or a "
+                "min~max range entirely between 1 and 255.")
     if project.target_category != WEAPON and project.gun_points_enabled:
         if project.target_category == VEHICLE and len(project.gun_points) > 40:
             errors.append(
-                "Gun Points oltre il limite combinato di 20 robo + 20 unit.")
+                "Gun Points exceed the combined limit of 20 robo + 20 unit.")
         family_counts = {"sbact": 0} if project.target_category == BUILDING else {"robo": 0, "unit": 0}
         for index, point in enumerate(project.gun_points):
             if point.scheme not in family_counts:
-                errors.append(f"Gun Point {index}: famiglia script non valida.")
+                errors.append(f"Gun Point {index}: invalid script family.")
                 continue
             family_counts[point.scheme] += 1
             if point.scheme != "sbact" and family_counts[point.scheme] > 20:
                 errors.append(
-                    f"Gun Point {index}: massimo 20 punti {point.scheme}.")
+                    f"Gun Point {index}: maximum 20 {point.scheme} points.")
             if not all(math.isfinite(value) for value in (
                     point.x, point.y, point.z,
                     point.dir_x, point.dir_y, point.dir_z)):
                 errors.append(
-                    f"Gun Point {index}: posizione/direzione non numerica.")
+                    f"Gun Point {index}: non-numeric position/direction.")
             minimum_id, maximum_id = (1, 255) if point.scheme == "sbact" else (0, 255)
             if not (minimum_id <= int(point.gun_type) <= maximum_id):
                 errors.append(
-                    f"Gun Point {index}: gun type deve essere {minimum_id}..{maximum_id}.")
+                    f"Gun Point {index}: gun type must be {minimum_id}..{maximum_id}.")
         for vehicle_id, limits in project.turret_limits.items():
             if not limits.enabled:
                 continue
@@ -2994,14 +2994,14 @@ def validate_project(
                 maximum = _gun_angle_max(field)
                 if not 0 <= int(value) <= maximum:
                     errors.append(
-                        f"Vehicle {vehicle_id}: Gun {label} Angle deve essere "
-                        f"compreso tra 0 e {maximum}.")
+                        f"Vehicle {vehicle_id}: Gun {label} Angle must be "
+                        f"between 0 and {maximum}.")
     for index, sphere in enumerate(project.spheres()):
         if not all(math.isfinite(value) for value in (
                 sphere.x, sphere.y, sphere.z, sphere.radius)):
-            errors.append(f"Sfera {index}: coordinate o raggio non numerici.")
+            errors.append(f"Sphere {index}: non-numeric coordinates or radius.")
         if sphere.radius <= 0:
-            errors.append(f"Sfera {index}: il raggio deve essere maggiore di 0.")
+            errors.append(f"Sphere {index}: radius must be greater than 0.")
     if model_bounds is not None:
         x0, y0, z0, x1, y1, z1 = model_bounds
         center = ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
@@ -3010,8 +3010,8 @@ def validate_project(
             distance = math.dist(center, sphere.center)
             if distance > extent * 4.0 + sphere.radius:
                 warnings.append(
-                    f"Sfera compound {index} molto distante dai bounds del "
-                    "modello.")
+                    f"Compound sphere {index} is very far from the model "
+                    "bounds.")
     return errors, warnings
 
 

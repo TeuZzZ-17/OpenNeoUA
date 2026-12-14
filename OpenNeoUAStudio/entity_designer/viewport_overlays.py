@@ -64,66 +64,8 @@ class _ViewportOverlaysMixin:
     def _draw_forward_arrow(self, painter: QPainter) -> None:
         if self._forward_arrow_points() is None:
             return
-        origin = self._camera_vertex((0.0, 0.0, 0.0))
-        forward = self._camera_vertex((0.0, 0.0, 1.0))
-        dx = forward[0] - origin[0]
-        dy = -(forward[1] - origin[1])
-        dz = forward[2] - origin[2]
-        side = math.hypot(dx, dy)
-        axis_length = math.hypot(side, dz)
-        depth_view = axis_length > 0 and side / axis_length < 0.12
-        caption = ("TOWARD VIEW" if dz > 0 else "AWAY FROM VIEW") if depth_view else ""
-        title_font = QFont(painter.font())
-        title_font.setBold(True)
-        title_font.setPointSizeF(9.0)
-        detail_font = QFont(title_font)
-        detail_font.setBold(False)
-        detail_font.setPointSizeF(8.0)
-        title_metrics = QFontMetricsF(title_font)
-        detail_metrics = QFontMetricsF(detail_font)
-        text_width = max(title_metrics.horizontalAdvance("FRONT +Z"),
-                         detail_metrics.horizontalAdvance(caption))
-        text_height = title_metrics.height() + (detail_metrics.height() if caption else 0)
-        box_height = max(32.0, text_height) + 8.0
-        box = QRectF(10.0, self.height() - 10.0 - box_height,
-                     8.0 + 32.0 + 7.0 + text_width + 8.0, box_height)
-        painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setPen(QPen(QColor(83, 105, 120), 1.0))
-        painter.setBrush(QColor(20, 26, 34, 235))
-        painter.drawRoundedRect(box, 6, 6)
-        center = QPointF(box.left() + 24.0, box.center().y())
-        color = QColor(FIRE_POINT_COLOR)
-        painter.setPen(QPen(color, 2.5))
-        painter.setBrush(color)
-        if depth_view:
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawEllipse(center, 12, 12)
-            if dz > 0:
-                painter.setBrush(color)
-                painter.drawEllipse(center, 3.5, 3.5)
-            else:
-                painter.drawLine(center + QPointF(-5, -5), center + QPointF(5, 5))
-                painter.drawLine(center + QPointF(-5, 5), center + QPointF(5, -5))
-        elif side > 0:
-            ux, uy = dx / side, dy / side
-            def point(along, across):
-                return QPointF(center.x() + (ux * along - uy * across) * 0.85,
-                               center.y() + (uy * along + ux * across) * 0.85)
-            painter.setPen(QPen(QColor(55, 15, 20), 1.0))
-            painter.drawPolygon(QPolygonF([
-                point(-17, -3), point(4, -3), point(4, -8),
-                point(18, 0), point(4, 8), point(4, 3), point(-17, 3),
-            ]))
-        text_x = box.left() + 8.0 + 32.0 + 7.0
-        title_y = box.center().y() - text_height / 2.0 + title_metrics.ascent()
-        painter.setFont(title_font)
-        painter.setPen(QColor(255, 215, 215))
-        painter.drawText(QPointF(text_x, title_y), "FRONT +Z")
-        if caption:
-            painter.setFont(detail_font)
-            painter.drawText(QPointF(text_x, title_y + title_metrics.height()), caption)
-        painter.restore()
+        self._draw_forward_orientation(
+            painter, QRectF(self.rect()), self._camera_state())
 
     def set_gun_points(
             self, points: list[tuple[float, float, float]],

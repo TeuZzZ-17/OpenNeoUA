@@ -410,7 +410,8 @@ struct AITank : Actor<NC_STACK_ypatank> {
     uint8_t CollisionFlags() const { return _tankCollisionFlag; }
     float CollisionAngle() const { return _tankCollisionAngle; }
 };
-void PrepareAITank(AITank &tank, TestWorld &w, int gid, const vec3d &position,
+template<class Vehicle>
+void PrepareAITank(Vehicle &tank, TestWorld &w, int gid, const vec3d &position,
                   const vec3d &target, const std::shared_ptr<Collision::Shape> &shape) {
     tank.Bind(w,gid,position,shape);
     tank._bact_type=BACT_TYPES_TANK;
@@ -436,7 +437,8 @@ void PrepareAITank(AITank &tank, TestWorld &w, int gid, const vec3d &position,
     tank._primT.pcell=nullptr;
     tank._target_vec=target-position;
 }
-bool StepAITank(AITank &tank, TestWorld &w, int frameTime=20,bool advanceWorld=true) {
+template<class Vehicle>
+bool StepAITank(Vehicle &tank, TestWorld &w, int frameTime=20,bool advanceWorld=true) {
     const vec3d oldPosition=tank._position;
     const mat3x3 oldRotation=tank._rotation;
     if(advanceWorld) w._timeStamp+=frameTime;
@@ -451,7 +453,207 @@ bool StepAITank(AITank &tank, TestWorld &w, int frameTime=20,bool advanceWorld=t
     tank.ResolveShapeMovement(oldPosition,oldRotation,frameTime);
     return initialHeightPreserved && fabs(tank._position.y-supportHeight)<.01;
 }
+template<class Vehicle>
+void RoofPatrol(const char *name, bool car) {
+    for (int dt : {16,50}) for (double angle : {0.0,0.7853981634}) {
+        BuildingWorld w;
+        Vehicle t;
+        const auto shape=car ? nullptr : Collision::Load(std::string("Data/Collisions/")+name+".collision");
+        Check(car || bool(shape),"roof patrol profile loaded");
+        if (!car && !shape) continue;
+        const vec3d center(3000,-190,-3000);
+        const auto rotation=mat3x3::RotateY(angle);
+        PrepareAITank(t,w,981,center,center+rotation.AxisZ()*900,shape);
+        if (car) {
+            t._bact_type=BACT_TYPES_CAR;
+            t._radius=35; // Exercise the radius fallback without a model or collision shape.
+        }
+        t._rotation=rotation; t._fly_dir=rotation.AxisZ();
+        t._overeof=10; t._mass=400; t._force=4900;
+        t._airconst=t._airconst_static=120;
+        t._energy=t._energy_max=1000000;
+        t._primT.pcell=&w._cells(2,2);
+        t._primT.pcell->owner=t._owner;
+        t._position.y-=100;
+        t._old_pos=t._position;
+        t._status_flg=0;
+        t._fly_dir=vec3d::OY(1);
+        t._fly_dir_length=10;
+        for (int ms=0;ms<4000 && !(t._status_flg&BACT_STFLAG_LAND);ms+=dt)
+            StepAITank(t,w,dt);
+        // CrashOrLand establishes contact, the next drive tick aligns the hull.
+        Check((t._status_flg&BACT_STFLAG_LAND) && t._position.y<=-180 && t._position.y>=-180-t._radius,
+              "airborne vehicle settles on the intact roof");
+        double reach=0;
+        bool supported=true;
+        for (int ms=0;ms<8000 && supported;ms+=dt) {
+            t._target_vec=t._primTpos-t._position;
+            StepAITank(t,w,dt);
+            const auto delta=t._position-center;
+            reach=std::max(reach,std::max(fabs(delta.x),fabs(delta.z)));
+            supported=(t._status_flg&BACT_STFLAG_LAND) && fabs(delta.y)<.1;
+        }
+        std::printf("PATROL %s dt=%d angle=%.2f radius=%.1f reach=%.1f supported=%d\n",
+                    name,dt,angle,t._radius,reach,supported);
+        Check(supported && reach>30 && reach<=140-t._radius*.3,
+              "AI patrol moves but keeps track support inside the intact roof");
+        w._collisionScene.reset();
+    }
+}
+
+template<class AirUnit> void SquadTrackingCase(int type) {
+    System::IniConf::GameNewAI.Value=true;
+    struct Member : AITank {
+        int calls=0;
+        size_t LaunchMissile(bact_arg79 *) override { ++calls; return 1; }
+        size_t FireMinigun(bact_arg105 *) override { ++calls; return 1; }
+        void EnergyInteract(update_msg *) override {}
+    };
+    GroundWorld w;
+    w._vhclProtos.resize(256); w._weaponProtos.resize(256);
+    w._frameTime=20;
+    auto &wp=w._weaponProtos[23];
+    wp._weaponFlags=World::TWeapProto::WEAPON_FLAGS_GRENADE;
+    wp.ai_fire_trigger_cone_forward=vec3d(9.2,9.2,1000); wp.ai_fire_trigger_dead_zone=150;
+    wp.energy_flyer=wp.energy_heli=.5f; wp.energy_ufo_defined=true; wp.energy_ufo=1; wp.energy=35000; wp.blast_energy=17500;
+    wp.debuff.valid=true; wp.debuff.profile_id=1; wp.debuff.duration=9000;
+    auto &proto=w._vhclProtos[22];
+    proto.job_fightufo_defined=true; proto.job_fightufo=1; proto.job_fighthelicopter=4;
+    for (auto &c:w._cells) { c.owner=1; c.AddToViewMask(1); }
+    auto place=[&](NC_STACK_ypabact &u) {
+        u._cellId=World::PositionToSectorID(u._position);
+        u._pSector=&w.SectorAt(u._cellId);
+        u._cellRef.Detach(); u._cellRef=u._pSector->unitsList.push_back(&u);
+    };
+    Robo host; host.Bind(w,700,vec3d(5000,-300,-5000));
+    host._bact_type=BACT_TYPES_ROBO;
+    Actor<AirUnit> scout;
+    scout.Bind(w,900,vec3d(3195,-50,-2650));
+    scout._bact_type=type; scout._vehicleID=type==BACT_TYPES_UFO ? 45 : 0; scout._owner=2;
+    scout._oflags=BACT_OFLAG_USERINPT|BACT_OFLAG_VIEWER;
+    place(scout);
+    Member team[4];
+    auto hull=Collision::Load("Data/Collisions/Tekh_Trak.collision");
+    Check(bool(hull),"Tekh_Trak collision profile loaded");
+    for(int i=0;i<4;i++) {
+        auto &t=team[i];
+        vec3d pos(3000+100*(i-2.0),-10,-3000);
+        PrepareAITank(t,w,800+i,pos,pos,hull); place(t);
+        t._primTtype=BACT_TGT_TYPE_NONE; t._primT.pbact=nullptr; t._status_flg|=BACT_STFLAG_UNUSE; t._status=BACT_STATUS_IDLE;
+        t._weapon=23; t._vehicleID=22; t._aggr=60;
+        t._mgun=-1; t._mgun_set=false; t._mgun_energy_set=true;
+        t._mgun_energy=1600; t._mgun_shot_time=100;
+        t._energy=t._energy_max=100000;
+        t._unifiedAICombatDistance=true;
+        t._ai_attack_range=400; t._ai_retreat_start_range=150; t._ai_retreat_stop_range=350;
+        t._mass=400; t._force=4900; t._airconst=t._airconst_static=140;
+        t._fire_pos=vec3d(0,-23,23); t._maxrot=.6; t._overeof=10; t._fly_dir_length=0;
+        if(i) team[0].AddSubject(&t); else host.AddSubject(&t);
+        t._host_station=&host;
+        w._collisionScene->UpdateActor(&t);
+    }
+    for(int phase=0;phase<2;++phase) {
+        if(phase) {
+            scout._position.x=2600; place(scout);
+            scout._clock=w._timeStamp;
+            scout.ApplyDebuff(wp.debuff,&team[0]);
+        }
+        for(int frame=0;frame<400;++frame) {
+            w._timeStamp+=20; scout._clock=w._timeStamp;
+            for(auto &t:team) {
+                place(t);
+                update_msg msg{}; msg.frameTime=20; msg.gTime=w._timeStamp;
+                t._clock+=20;
+                const auto old=t._position; const auto rot=t._rotation;
+                t.AI_layer1(&msg);
+                t.ResolveShapeMovement(old,rot,20);
+            }
+        }
+        for(auto &t:team) {
+            std::printf("phase=%d id=%d status=%d sec=%d aggr=%d calls=%d x=%.0f z=%.0f dir=%.2f flags=%d wait=%d\n",phase,t._gid,t._status,t._secndTtype,t._aggr,t.calls,t._position.x,t._position.z,t._rotation.AxisZ().x,t.CollisionFlags(),t._waitCol_time);
+            Check(t.calls>0,"squad member engages airborne enemy autonomously");
+            t.calls=0;
+        }
+    }
+    w._collisionScene.reset();
+}
+
+void SquadTrackingRegression() {
+    SquadTrackingCase<NC_STACK_ypaufo>(BACT_TYPES_UFO);
+    SquadTrackingCase<NC_STACK_ypabact>(BACT_TYPES_BACT);
+}
+
+void TankTrackingRegression() {
+    System::IniConf::GameNewAI.Value=true;
+    struct Tracker : AITank {
+        int shots=0;
+        size_t FireMinigun(bact_arg105 *) override { ++shots; return 1; }
+        void FinishTurn() {
+            // Let the real side trace finish avoidance on the next tick.
+            _tankCollisionFlag=COLL_WALL_L;
+            _tankCollisionAngle=_tankCollisionWay=0;
+            _tankCollisionVector=vec3d();
+        }
+    };
+    for (int dt : {16,50}) for (bool avoid : {false,true})
+    for (bool secondary : {false,true}) for (bool opening : {false,true}) {
+        GroundWorld w;
+        w._vhclProtos.resize(256); w._weaponProtos.resize(256);
+        w._frameTime=dt;
+        Actor<> enemy;
+        Tracker t;
+        const vec3d start(3000,-13,-3000);
+        enemy.Bind(w,999,start+vec3d(0,-15,300));
+        enemy._owner=2; enemy._vehicleID=0;
+        enemy._cellId=World::PositionToSectorID(enemy._position);
+        enemy._pSector=&w.SectorAt(enemy._cellId);
+        enemy._pSector->AddToViewMask(1);
+        PrepareAITank(t,w,980,start,enemy._position,Collision::Load("Data/Collisions/Tekh_Trak.collision"));
+        t._cellId=enemy._cellId; t._pSector=enemy._pSector;
+        t._weapon=-1; t._vehicleID=0; t._aggr=100;
+        t._mgun=-1; t._mgun_set=false; t._mgun_energy_set=true;
+        t._mgun_energy=100; t._mgun_shot_time=100;
+        t._energy=t._energy_max=100000;
+        t._unifiedAICombatDistance=true;
+        t._ai_attack_range=400; t._ai_retreat_start_range=150; t._ai_retreat_stop_range=350;
+        t._mass=400; t._force=4900; t._airconst=t._airconst_static=120;
+        t._fly_dir_length=0;
+        if (secondary) {
+            t._primTtype=BACT_TGT_TYPE_NONE;
+            t._secndTtype=BACT_TGT_TYPE_UNIT; t._secndT.pbact=&enemy;
+        } else {
+            t._primTtype=BACT_TGT_TYPE_UNIT; t._primT.pbact=&enemy;
+        }
+        if (opening) {
+            for (int ms=0;ms<800;ms+=dt) StepAITank(t,w,dt);
+            Check(t.shots>0,"tank engages helicopter ahead");
+        }
+        // End the forward leg at the map limit. Only turning is possible.
+        t._position.z=t._old_pos.z=-1210;
+        if (avoid) t.FinishTurn();
+        t.shots=0;
+        enemy._position=t._position+vec3d(300,-25,0);
+        t._cellId=enemy._cellId=World::PositionToSectorID(t._position);
+        t._pSector=enemy._pSector=&w.SectorAt(t._cellId);
+        t._pSector->AddToViewMask(1);
+        for (int ms=0;ms<4000;ms+=dt) {
+            t._target_vec=enemy._position-t._position;
+            StepAITank(t,w,dt);
+        }
+        std::printf("TRACK dt=%d avoid=%d secondary=%d opening=%d calls=%d facing=%.2f x=%.1f z=%.1f\n",
+                    dt,avoid,secondary,opening,t.shots,t._rotation.AxisZ().x,t._position.x,t._position.z);
+        Check(t.shots>0 && t._rotation.AxisZ().x>.95,"tank tracks and resumes fire after a crossing");
+        w._collisionScene.reset();
+    }
+}
+
 void TankSupportLossRegression() {
+    for (const char *name : {"Tekh_Trak","Weasel","Tiger"})
+        RoofPatrol<AITank>(name,false);
+    struct AICar : Actor<NC_STACK_ypacar> {
+        void FightWithSect(bact_arg75 *) override {}
+    };
+    RoofPatrol<AICar>("car",true);
     for (const char *name : {"Weasel","Speedy","Tiger"}) for (int mode : {0,1,2,3})
     for (bool removeRoof : {false,true}) for (int dt : {16,50}) {
         BuildingWorld w;
@@ -3680,6 +3882,18 @@ int main(int argc,char **argv) {
     if (argc>1 && std::string(argv[1])=="--genesis-bomber-overlap") {
         FSMgr::iDir::setBaseDir("");
         GenesisBomberOverlapRegression();
+        std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
+        return failures ? 1 : 0;
+    }
+    if(argc>1&&std::string(argv[1])=="--tank-squad") {
+        FSMgr::iDir::setBaseDir("");
+        SquadTrackingRegression();
+        std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
+        return failures ? 1 : 0;
+    }
+    if(argc>1&&std::string(argv[1])=="--tank-tracking") {
+        FSMgr::iDir::setBaseDir("");
+        TankTrackingRegression();
         std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
         return failures ? 1 : 0;
     }

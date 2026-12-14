@@ -95,9 +95,10 @@ void ypabact_EvaluateRecoilVisual(const NC_STACK_ypabact *bact,
 
     if ( bact->_bact_type == BACT_TYPES_GUN )
     {
-        // Gun envelope distances are local to the barrel, so turning during
-        // the return cannot leave the recoil pointing towards an old shot.
-        visualOffset = bact->_rotation.AxisZ() * visualOffset.z;
+        // Gun envelope offsets are stored in gun-local space, so turning during
+        // the return keeps recoil aligned with the gun's current orientation
+        // (including vertical recoil for upward-firing mortars).
+        visualOffset = bact->_rotation.Transpose().Transform(visualOffset);
         visualPitch = 0.0f;
     }
     if ( offset )
@@ -141,9 +142,9 @@ void ypabact_StartRecoilVisual(NC_STACK_ypabact *bact,
     ypabact_EvaluateRecoilVisual(bact, &currentOffset, &currentPitch);
 
     const bool gun = bact->_bact_type == BACT_TYPES_GUN;
-    vec3d peakOffset = gun
-        ? vec3d(0.0, 0.0, -currentOffset.length() - recoil * RECOIL_DISTANCE_PER_UNIT)
-        : currentOffset + recoilDir * (recoil * RECOIL_DISTANCE_PER_UNIT);
+    vec3d startOffset = gun ? bact->_rotation.Transform(currentOffset) : currentOffset;
+    vec3d stepDir = gun ? bact->_rotation.Transform(recoilDir) : recoilDir;
+    vec3d peakOffset = startOffset + stepDir * (recoil * RECOIL_DISTANCE_PER_UNIT);
     const float offsetLen = peakOffset.length();
     if ( std::isfinite(offsetLen) && offsetLen > RECOIL_VISUAL_MAX_DISTANCE )
         peakOffset *= RECOIL_VISUAL_MAX_DISTANCE / offsetLen;
@@ -156,7 +157,7 @@ void ypabact_StartRecoilVisual(NC_STACK_ypabact *bact,
     const int hold = ypabact_GetRecoilHoldTimeMs();
     const int ret = ypabact_GetRecoilReturnTimeMs();
 
-    bact->_recoilVisualStartOffset = gun ? vec3d(0.0, 0.0, -currentOffset.length()) : currentOffset;
+    bact->_recoilVisualStartOffset = startOffset;
     bact->_recoilVisualPeakOffset = peakOffset;
     bact->_recoilVisualStartPitch = currentPitch;
     bact->_recoilVisualPeakPitch = peakPitch;
@@ -309,10 +310,16 @@ bool ypabact_ResolveRecoilDirection(NC_STACK_ypabact *unit,
 
     if ( unit->_bact_type == BACT_TYPES_GUN )
     {
-        // A fixed gun recoils along its barrel, including elevation. Surface
-        // projection belongs to moving vehicles, not to this visual slide.
-        vec3d axis = -unit->_rotation.AxisZ();
-        const double length = axis.length();
+        // A gun recoils opposite its actual launch direction (e.g. straight down
+        // for a vertical mortar, or along the barrel for normal turrets), falling
+        // back to -AxisZ when no explicit direction was provided.
+        vec3d axis = requestedDir;
+        double length = axis.length();
+        if ( !std::isfinite(length) || length <= .001 )
+        {
+            axis = -unit->_rotation.AxisZ();
+            length = axis.length();
+        }
         if ( !std::isfinite(length) || length <= .001 ) return false;
         *resolvedDir = axis / length;
         return true;

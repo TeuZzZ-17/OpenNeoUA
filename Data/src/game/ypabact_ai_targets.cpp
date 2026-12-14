@@ -366,6 +366,8 @@ int ypabact_GetDebuffTargetLoad(const NC_STACK_ypabact *unit, const NC_STACK_ypa
         return 0;
 
     int bestLoad = -1;
+    int saturatedLoad = -1;
+    int saturatedStacks = 0;
     bool hasDebuff = false;
     for ( const auto *cfg : { &weapon->debuff, &weapon->delay_time_debuff, &weapon->blast_debuff } )
     {
@@ -378,6 +380,11 @@ int ypabact_GetDebuffTargetLoad(const NC_STACK_ypabact *unit, const NC_STACK_ypa
 
         int stacks = 0;
         const int load = ypabact_DebuffLoad(unit, enemy, cfg->profile_id, includeAssignments, &stacks);
+        if ( load >= std::max(1, cfg->stack_max) && (saturatedLoad < 0 || load < saturatedLoad) )
+        {
+            saturatedLoad = load;
+            saturatedStacks = stacks;
+        }
         if ( load < std::max(1, cfg->stack_max) && (bestLoad < 0 || load < bestLoad) )
         {
             bestLoad = load;
@@ -386,6 +393,21 @@ int ypabact_GetDebuffTargetLoad(const NC_STACK_ypabact *unit, const NC_STACK_ypa
         }
     }
 
+    // A reserved or full status slot does not consume direct hit damage.
+    // Keep a positive load so a fresh, equally ranked enemy still wins.
+    if ( bestLoad < 0 && saturatedLoad > 0 && weapon->energy > 0 &&
+         (weapon->_weaponFlags & World::TWeapProto::WEAPON_FLAG_PROJECTILE) &&
+         !weapon->IsKamikaze() && !ypabact_IsSuicideAttacker(unit) )
+    {
+        float multiplier = 0;
+        if ( ypabact_GetWeaponEnergyForTarget(*weapon, const_cast<NC_STACK_ypabact *>(enemy),
+                                              &multiplier, nullptr) && multiplier > 0 )
+        {
+            if ( activeStacks )
+                *activeStacks = saturatedStacks;
+            return saturatedLoad;
+        }
+    }
     return hasDebuff ? bestLoad : 0;
 }
 

@@ -158,6 +158,9 @@ class _ScriptFilesMixin:
         shape, Fire Points, Gun Points, cockpit data and undo/redo history too.
         """
 
+        if self._is_building_bridge_active():
+            if not self.building_bridge.guard_unsaved(self, "The current resource will be closed."):
+                return
         if not self.fx_panel.confirm_text_changes():
             return
         if not self._current_visual_resource_is_open():
@@ -316,6 +319,10 @@ class _ScriptFilesMixin:
         self._active_script_path = None
         self._fx_update_watcher()
         self._building_had_mounts = False
+        self._building_undo.clear()
+        self._building_redo.clear()
+        if hasattr(self, "building_bridge"):
+            self.building_bridge.set_active(False)
         self.viewport.set_building_structure(None, ())
         self._fx_set_cache = None
         if hasattr(self, "fx_panel"):
@@ -363,7 +370,63 @@ class _ScriptFilesMixin:
                 from studio.ui.shell import remember_set
                 remember_set(number)
 
+    def _is_building_bridge_active(self) -> bool:
+        return (
+            hasattr(self, "building_bridge")
+            and self.project.target_category == BUILDING
+        )
+
+    def _on_building_bridge_dirty_changed(self, dirty: bool) -> None:
+        if not self._is_building_bridge_active():
+            return
+        self._set_modified(dirty)
+        self.save_loaded_script_action.setEnabled(dirty)
+        if hasattr(self, "reset_tab_button"):
+            self.reset_tab_button.setEnabled(dirty)
+
+    def _on_building_bridge_undo_step(self, label: str, before, after) -> None:
+        if not self._is_building_bridge_active():
+            return
+        self._building_undo.append((label, before, after))
+        self._building_redo.clear()
+        self._sync_building_undo_buttons()
+
+    def _sync_building_undo_buttons(self) -> None:
+        if not self._is_building_bridge_active():
+            return
+        can_undo = bool(self._building_undo)
+        can_redo = bool(self._building_redo)
+        self.undo_button.setEnabled(can_undo)
+        self.redo_button.setEnabled(can_redo)
+        self.toolbar_undo_button.setEnabled(can_undo)
+        self.toolbar_redo_button.setEnabled(can_redo)
+
+    def _on_building_bridge_saved(self, building_id: int, _saved_path) -> None:
+        self._building_undo.clear()
+        self._building_redo.clear()
+        self._set_modified(False)
+        self.save_loaded_script_action.setEnabled(False)
+        self._sync_building_undo_buttons()
+        self._reload_game_objects_preserve_selection()
+
+    def _building_view_preset_choices(self):
+        combo = getattr(self, "toolbar_view_preset_combo", None)
+        if combo is None:
+            return [], "Current View", lambda _name: None
+        names = [combo.itemText(i) for i in range(combo.count())]
+
+        def pick(name: str) -> None:
+            idx = combo.findText(name)
+            if idx >= 0:
+                combo.setCurrentIndex(idx)
+                self._on_view_preset_changed(name)
+
+        return names, combo.currentText(), pick
+
     def _load_game_set(self, number):
+        if self._is_building_bridge_active():
+            self.building_bridge.set_active_set(number)
+            return True
         current = self.game_object_browser.tree.currentItem()
         if current is not None:
             from studio.ui.browsers import GAME_OBJECT_ROLE
@@ -373,7 +436,10 @@ class _ScriptFilesMixin:
         return True
 
     def _open_game_object(self, obj):
-        if self._modified and not self._confirm_script_unit_switch():
+        if self._is_building_bridge_active():
+            if not self.building_bridge.guard_unsaved(self, f"{obj.name} will be opened."):
+                return False
+        elif self._modified and not self._confirm_script_unit_switch():
             return False
         if (hasattr(self, "play_button")
                 and not (self._is_fx_tab_active() or self._is_fire_area_tab_active())):
@@ -431,15 +497,10 @@ class _ScriptFilesMixin:
         return library
 
     def _open_building(self, obj, assets) -> bool:
-        from studio.assets.catalog import visual_choices
+        from sector_editor.building_bridge import BUILDING_PREVIEW_STATES
 
         if not obj.body_sources:
             raise CollisionScriptError(f"Building {obj.object_id}: missing complete definition.")
-        text = obj.effective_text
-        block = find_script_blocks(text)[0]
-        has_mount_rows, mounts, _ = import_gun_points_block(text, block)
-        size_enabled, size = import_briefing_size_block(text, block)
-        xyz_enabled, x, y, z = import_briefing_xyz_block(text, block)
         path, start, _end = obj.body_sources[-1]
         source_text, _encoding, _bom = read_script_file(path)
         source = next((candidate for candidate in find_script_blocks(source_text)
@@ -448,49 +509,34 @@ class _ScriptFilesMixin:
                        and candidate.kind.endswith("_building")), None)
         if source is None:
             raise CollisionScriptError(f"Building {obj.object_id}: source definition changed.")
-        choices = visual_choices(obj, self.game_object_browser.set_number)
-        choice = next((item for item in choices if item.label.endswith(" — Intact")), None)
-        family = model = None
-        if choice is not None and choice.base_name:
-            model = assets.base_object(choice.base_name)
-            family = assets.family
-        elif choice is not None and choice.path.suffix.casefold() != ".3ds":
-            family = self._load_family(choice.path, setbas=assets.setbas_path)
-            model = family.root_object
         if not self.fx_panel.confirm_text_changes():
             return False
 
         self._clear_script_link()
-        self.family = family
+        self.family = None
         self._vp_embedded = None
         self._vp_table = None
         self._vp_table_source = ""
-        self._active_base_path = choice.path if choice is not None else None
+        self._active_base_path = None
         self._last_directory = path.parent
         self.project = CollisionProject(
-            name=obj.name, source_model=model.display_name if model is not None else obj.name,
-            source_base=choice.path.name if choice is not None else "",
-            target_category=BUILDING, gun_points_enabled=has_mount_rows,
-            gun_points=mounts, type_icon=import_type_icon_block(text, block),
-            briefing_size_enabled=size_enabled, briefing_size=size,
-            briefing_xyz_enabled=xyz_enabled, briefing_x=x, briefing_y=y, briefing_z=z,
+            name=obj.name,
+            source_model=obj.name,
+            source_base="",
+            target_category=BUILDING,
         )
         self._active_script_path = path
         self._fx_source_from_catalog = True
         self._active_script_kind = source.kind
         self._active_script_id = obj.object_id
         self._active_entity_audio_context = (
-            obj.kind, obj.object_id, dict(obj.values), (path, self._active_base_path))
-        self._new_gun_point_scheme = "sbact"
-        self._capture_loaded_gun_points()
-        self._building_had_mounts = bool(mounts)
-        from studio.formats.sector_file import sector_reference
-        sector_file, sector_type = sector_reference(obj.values.get("sec_type", "0"))
-        self._capture_tab_reset_baseline()
+            obj.kind, obj.object_id, dict(obj.values), (path, None))
         self._selected = self._selected_fire_point = self._selected_gun_point = -1
         self._selected_spheres.clear()
         self._undo.clear()
         self._redo.clear()
+        self._building_undo.clear()
+        self._building_redo.clear()
         self._vehicle_preview_active_edits.clear()
         self._model_info_by_vp = {}
         self._script_unit_references = []
@@ -498,40 +544,35 @@ class _ScriptFilesMixin:
         self._set_script_unit_mode(False)
         with QSignalBlocker(self.model_tree):
             self.model_tree.clear()
-            if model is not None:
-                item = SortableTreeItem([model.display_name, "—"])
-                item.setData(0, Qt.ItemDataRole.UserRole, model.owner_path)
-                item.setData(0, _MODEL_NAME_ROLE, model.display_name)
-                self.model_tree.addTopLevelItem(item)
-                self.model_tree.setCurrentItem(item)
-        if model is None:
-            self._current_owner = self._viewport_owner = None
-            self._normal_state_owner = self._current_owner_base_bounds = None
-            self.viewport.clear()
-            self.viewport.set_cockpit_preview_active(False)
-            self._fill_model_state_combo()
-            self._refresh_collision_geometry_widget()
-            self._sync_animation_controls()
-        else:
-            self._show_model_item(item)
+        self._current_owner = self._viewport_owner = None
+        self._normal_state_owner = self._current_owner_base_bounds = None
+        self.viewport.clear()
+        self.viewport.set_cockpit_preview_active(False)
         self._set_model_browser_enabled(False)
         self.game_object_browser.select_object(obj)
-        library = self._gun_mesh_library()
-        mesh = None
-        if library is not None:
-            mesh = library.sector_mesh(sector_file, sector_type)
-            self.viewport.set_building_structure(library, mesh.faces)
         self._sync_close_archive_action()
         self.game_object_browser.set_source(path)
+
+        # Populate toolbar State selector with Sector Editor's 4 damage states.
+        if hasattr(self, "toolbar_model_state_combo"):
+            with QSignalBlocker(self.toolbar_model_state_combo):
+                self.toolbar_model_state_combo.clear()
+                for label, idx in BUILDING_PREVIEW_STATES:
+                    self.toolbar_model_state_combo.addItem(label, idx)
+                self.toolbar_model_state_combo.setCurrentIndex(0)
+                self.toolbar_model_state_combo.setEnabled(True)
+
+        loaded = self.building_bridge.load_building(
+            obj.object_id,
+            self.game_object_browser.set_number,
+            reload_catalog=True,
+        )
+        self.building_bridge.set_state_index(0)
         self._set_modified(False)
         self._sync_all()
-        if mesh is not None and mesh.faces:
-            self.viewport._fit_view_to_model(self.viewport.size())
-            self.viewport.capture_reset_view()
-            self._sync_gizmo_camera()
-            self._update_reset_view_controls()
-        elif model is None:
-            self.statusBar().showMessage(f"{obj.name}: no intact model in this set.", 7000)
+        if not loaded:
+            self.statusBar().showMessage(
+                f"{obj.name}: building {obj.object_id} could not be loaded from Scripts.", 7000)
         return True
 
     def open_vehicle_script_dialog(self):
@@ -949,6 +990,9 @@ class _ScriptFilesMixin:
         return routes
 
     def overwrite_loaded_script(self):
+        if self._is_building_bridge_active():
+            self.building_bridge.save(self)
+            return
         if (self._active_script_path is None
                 or self._active_script_id is None
                 or not self._active_script_kind):

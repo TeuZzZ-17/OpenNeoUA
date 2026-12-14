@@ -522,6 +522,11 @@ class _ModelBrowserMixin:
     def _on_model_state_changed(self, _index) -> None:
         """Show another model state of the unit; the script stays untouched."""
 
+        if self._is_building_bridge_active():
+            data = self.toolbar_model_state_combo.currentData()
+            if isinstance(data, int):
+                self.building_bridge.set_state_index(data)
+            return
         state = self.toolbar_model_state_combo.currentData() or "normal"
         if state == self._model_state or self.family is None:
             return
