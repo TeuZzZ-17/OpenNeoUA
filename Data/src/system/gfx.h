@@ -340,6 +340,13 @@ struct TRenderNode
 
     static bool CompareSolid(TRenderNode *a, TRenderNode *b);
     static bool CompareTransparent(TRenderNode *a, TRenderNode *b);
+
+    // OpenNeoUA custom: a solid or cut-out material that the tint alpha makes translucent
+    // (the renderer blends it locally). It must not draw with the opaque world.
+    bool IsTintTranslucent() const;
+    // Moves the drawable tint-translucent nodes of `list` to the end of `out` and sorts `out`
+    // far to near. Shadow-only nodes stay in `list`: they are never drawn, only cast shadows.
+    static void ExtractTintTranslucent(std::vector<TRenderNode *> &list, std::vector<TRenderNode *> &out);
 };
 
 enum
@@ -987,6 +994,8 @@ public:
     std::vector<TRenderNode *> _renderSkyBoxList;
     std::vector<TRenderNode *> _renderZeroTracyList;
     std::vector<TRenderNode *> _renderLumaTracyList;
+    // Solid and cut-out nodes made translucent by the tint alpha: drawn after the opaque world.
+    std::vector<TRenderNode *> _renderTintBlendList;
     std::vector<TDecalDraw> _renderDecalList;
     std::vector<TVertex> _smokeBatchVerts;
 

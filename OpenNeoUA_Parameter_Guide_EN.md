@@ -1349,7 +1349,7 @@ After a cast every side gets a message, the countdown appears under the SuperIte
 - 🟢 `spawn_offset_xyz = 0|-320|0` — `x|y|z` offset of the spawn point from the target (negative y = up). Absent = target point.
 - 🟢 `spawn_instant = 0` — 1 = units appear without the Genesis build-up. 0 or absent = normal Genesis appearance.
 - 🟢 `voice_cast = 21111` / `voice_open` / `voice_close` — Speech clips played at the cast, opening and closing, one after the other when the Host Station voice is free; join several with `|`. A plain name is a clip of the installed speech language; a name with `/` is a data path. Missing clips are skipped.
-- Sounds, palette flashes and shakes use the common `snd_<event>_*`, `pal_<event>_*` and `shk_<event>_*` families with the events `cast`, `open`, `loop` (repeats while the effect is open), `strike` (each Laser Storm volley) and `close`, placed at the target.
+- Sounds, palette flashes and shakes use the common `snd_<event>_*`, `pal_<event>_*` and `shk_<event>_*` families with the events `cast`, `open`, `loop` (repeats while the effect is open), `strike` (each Laser Storm volley) and `close`, placed at the target. An event needs its `snd_<event>_sample` to play at all. A palette flash runs only with `pal_<event>_slot`; a shake runs only when `shk_<event>_mag0` or `shk_<event>_mag1` is non-zero (absent = no shake). A looping flash or shake holds `mag0` for as long as the effect is open (for example `pal_loop_slot` and `pal_loop_mag0` tint the whole duration).
 - 🟢 `begin_fx` — Visual effect block (`mode = visual` only) with the triggers `cast` (target marker during the countdown), `open`, `pulse` (every wave) and `close`. It accepts `count`, `offset_xyz`, the timed sizes, `duration`, `fade_inout`, `spin_xyz`, `tint` and VP/BASE/3DS models.
 
 ```
@@ -1566,7 +1566,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 
 > **Graphics chip.** The game draws through SDL_GPU on Vulkan: it needs a graphics driver with Vulkan support, otherwise it shows an error and closes. On a computer with two graphics chips it picks the dedicated card by itself, so no setting is needed. `Data/Env/ypa_log.txt` names the chip in use ("Graphics chip in use") and warns when it is a built-in one, which can cost most of the frame rate. On Windows the card can also be chosen for OpenNeoUA.exe in Settings `>` System `>` Display `>` Graphics; on Linux start the game with `prime-run` (NVIDIA) or `DRI_PRIME=1` (AMD or Intel).
 
-- 🟢 `game.black_sect_units_tint = 140|140|140|125` — Black Sect unit tint in `R|G|B|A` format. Each component ranges from 0 to 255.
+- 🟢 `game.black_sect_units_tint = 140|140|140|255` — Black Sect unit tint in `R|G|B|A` format. Each component ranges from 0 to 255. An alpha below 255 makes the units translucent; they are drawn after the opaque world. If missing or invalid, `140|140|140|255` is used.
 - 🟢 `gfx.blending = 1` — Graphics blending mode: 0 = default, 1 = additive, 2 = sharp.
 - 🟢 `gfx.vsync = 2` — Vertical synchronization: 0 = off (frames shown at once, tearing possible), 1 = on, 2 = low latency without tearing (mailbox) where the display allows it, otherwise 1. Missing or invalid = 1.
 - 🟢 `gfx.color_effects = 1` — Draws the 3D scene into its own image and finishes it with `res/clreff.ps` (palette flashes, visual filter). 0 = drawn straight to the window, no post-processing effects. If the shader cannot be built, 0 is used.

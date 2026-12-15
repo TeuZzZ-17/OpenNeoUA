@@ -107,6 +107,31 @@ bool TRenderNode::CompareTransparent(TRenderNode* a, TRenderNode* b)
     return a->Distance > b->Distance;
 }
 
+bool TRenderNode::IsTintTranslucent() const
+{
+    return Type == TYPE_MESH && Mesh
+        && !(Flags & (RFLAGS_SKY | RFLAGS_ALPHABLEND | RFLAGS_LUMTRACY))
+        && ColorMul.a < 1.0;
+}
+
+void TRenderNode::ExtractTintTranslucent(std::vector<TRenderNode *> &list, std::vector<TRenderNode *> &out)
+{
+    const size_t before = out.size();
+
+    list.erase(std::remove_if(list.begin(), list.end(),
+                              [&out](TRenderNode *node)
+                              {
+                                  if (!node || (node->Flags & RFLAGS_SHADOW_ONLY) || !node->IsTintTranslucent())
+                                      return false;
+                                  out.push_back(node);
+                                  return true;
+                              }),
+               list.end());
+
+    if (out.size() != before)
+        std::stable_sort(out.begin(), out.end(), CompareTransparent);
+}
+
 bool TRenderParams::operator==(const TRenderParams &b)
 {
     if (Flags != b.Flags)
@@ -687,6 +712,7 @@ void GFXEngine::EndScene()
     _renderSolidList.clear();
     _renderZeroTracyList.clear();
     _renderLumaTracyList.clear();
+    _renderTintBlendList.clear();
     _renderDecalList.clear();
     _frameLightCount = 0;
     _frameEffects = TFrameEffects();

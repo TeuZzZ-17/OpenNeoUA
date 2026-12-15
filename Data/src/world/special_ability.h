@@ -80,7 +80,7 @@ struct TSpecialAbilityProfile
             snd->volume = 120;
             snd->sndPrm.mag0 = 1.0;
             snd->sndPrm.time = 1000;
-            snd->sndPrm_shk.mag0 = 1.0;
+            // Shake stays off until the script gives a non-zero shk_<event>_mag0/mag1.
             snd->sndPrm_shk.time = 1000;
             snd->sndPrm_shk.mute = 0.02;
             snd->sndPrm_shk.pos.z = 1.0;

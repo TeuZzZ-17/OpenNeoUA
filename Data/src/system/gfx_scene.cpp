@@ -1402,6 +1402,16 @@ void GFXEngine::Rasterize(uint32_t RasterEtapes)
     if (shadows && skyMask)
         DrawSunShadowCasters();
 
+    // Tint alpha makes a unit translucent, but the opaque lists are ordered by texture and
+    // write depth: whatever they draw first would hide the world behind it. The sun shadows
+    // above already took their casters, so the translucent nodes leave the lists now and are
+    // drawn after the whole opaque world, far to near.
+    _renderTintBlendList.clear();
+    if (RasterEtapes & RASTER_SOLID)
+        TRenderNode::ExtractTintTranslucent(_renderSolidList, _renderTintBlendList);
+    if (RasterEtapes & RASTER_ZEROTR)
+        TRenderNode::ExtractTintTranslucent(_renderZeroTracyList, _renderTintBlendList);
+
     // With decals in the frame the world goes first, then the decals, then
     // everything else: the depth buffer they read holds world surfaces only.
     size_t receiverSolids = 0;
@@ -1456,6 +1466,11 @@ void GFXEngine::Rasterize(uint32_t RasterEtapes)
         }
         _renderZeroTracyList.clear();
     }
+
+    // Translucent-tint units over the finished opaque world.
+    for (TRenderNode *node : _renderTintBlendList)
+        RenderNode(node);
+    _renderTintBlendList.clear();
 
     // The opaque world with its units is complete: one depth copy for the effects
     // below (the decals read their own copy, taken before the units).
