@@ -438,7 +438,7 @@ def test_gizmo_rises_under_the_short_cockpit_tab(window):
     from studio.assets.catalog import load_game_objects
 
     vehicle = next(o for o in load_game_objects(bootstrap.installation())
-                   if o.kind == "vehicle" and o.object_id == 38)
+                   if o.kind == "vehicle" and o.object_id == 33)
     assert window._open_game_object(vehicle)
     # Tall window: any leftover space would show up as gaps in the column.
     window.resize(1500, 1500)

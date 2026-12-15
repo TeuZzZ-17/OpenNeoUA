@@ -829,6 +829,8 @@ void NC_STACK_ypatank::Renew()
     NC_STACK_ypabact::Renew();
 
     _groundHullAligned = false;
+    _settlingOffEdge = false;
+    _landingSpeed = _landingTravel = _landingVelocity = 0.0f;
     _tankWaitCount = 0;
     ResetGroundUnstuck();
 }

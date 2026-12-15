@@ -644,13 +644,15 @@ size_t NC_STACK_ypabact::CrashOrLand(bact_arg86 *arg)
         if ( !(arg->field_one & 1) )
             return;
 
-        // Missing/invalid configuration keeps the original per-contact
+        // A downhill hop continues the original impact. Other contacts
+        // with missing/invalid configuration keep the original per-contact
         // vanilla calculation. The percentage mode is stateful: a normal
         // ground correction is not a fall, and one airborne episode can
         // consume the configured damage only once.
         if ( !customFallDamage )
         {
-            ypabact_ApplyFallDamage(this);
+            if ( !_fallDamageConsumed )
+                ypabact_ApplyFallDamage(this);
             return;
         }
 
@@ -664,11 +666,45 @@ size_t NC_STACK_ypabact::CrashOrLand(bact_arg86 *arg)
 
     auto resetFallDamageContact = [&]()
     {
-        if ( customFallDamage )
+        if ( customFallDamage || _fallDamageConsumed )
         {
             _fallDamageAirborne = false;
             _fallDamageConsumed = false;
         }
+    };
+
+    // A falling ground vehicle can strike a ramp with one track first.
+    // Let gravity finish the arc before trying to fit the hull to the floor.
+    auto bounceOnGrade = [&](bact_arg88 &impact)
+    {
+        if ( !IsGroundUnit() || !_world || _world->_isNetGame ||
+             (_status != BACT_STATUS_NORMAL && _status != BACT_STATUS_IDLE) ||
+             _energy <= 0 || _reb_count >= 4 || impact.pos1.y < 0.6 ||
+             impact.pos1.y > 0.995 || _fly_dir.y * _fly_dir_length < 4.0 )
+            return false;
+        const double speed = _fly_dir_length;
+        vec3d downhill = -impact.pos1.X0Z();
+        downhill.normalise();
+        // Opposing banks already support both sides of the hull. A single
+        // contact normal there would send the vehicle back and forth.
+        ypaworld_arg136 bank;
+        bank.stPos = _position + downhill * _overeof;
+        bank.vect = vec3d::OY(_overeof + 50.0);
+        bank.flags = 0;
+        TraceWorldCollision(&bank);
+        if (bank.isect && bank.skel && bank.polyID >= 0 &&
+            size_t(bank.polyID) < bank.skel->polygons.size() &&
+            bank.skel->GroundNormal(bank.polyID).dot(downhill) > 0.1)
+            return false;
+        Recoil(&impact);
+        const vec3d reflected = _fly_dir * _fly_dir_length;
+        const double lift = std::min(10.0, speed * 0.65);
+        const double slide = std::min(24.0, std::max(reflected.dot(downhill), speed * 0.65));
+        _fly_dir = downhill * slide - vec3d::OY(lift);
+        _fly_dir_length = _fly_dir.normalise();
+        ++_reb_count;
+        _fallDamageConsumed = true;
+        return true;
     };
 
     if ( _status_flg & BACT_STFLAG_SEFFECT )
@@ -835,6 +871,7 @@ size_t NC_STACK_ypabact::CrashOrLand(bact_arg86 *arg)
 
                             if ( v98.y >= 0.6 && v24 )
                             {
+                                if ( bounceOnGrade(arg88) ) return 0;
                                 if (!HasCollisionShape()) _position.y = _old_pos.y;
 
                                 _status_flg |= BACT_STFLAG_LAND;
@@ -930,6 +967,7 @@ size_t NC_STACK_ypabact::CrashOrLand(bact_arg86 *arg)
                                 _world->ypaworld_func180(&arg180);
                             }
 
+                            if ( bounceOnGrade(arg88) ) return 0;
                             if ( arg136.skel->polygons[arg136.polyID].B < 0.6 )
                             {
                                 Recoil(&arg88);

@@ -94,13 +94,17 @@ public:
     static constexpr const char * __ClassName = "ypatank.class";
 
 protected:
+    void UpdateGroundSuspension(float dt);
+    float _landingSpeed = 0.0f;
+    float _landingTravel = 0.0f;
+    float _landingVelocity = 0.0f;
     bool TraceGroundSupport(const vec3d &position, float clearance, ypaworld_arg136 &hit);
     void BeginUnitCollisionAvoidance(float angle, bool right, bool mustPass);
     bool UpdateGroundSupportProfile();
     void GetGroundSupportFootprint(float *frontZ, float *rearZ, float *halfWidth, float *frontRise, float *rearRise);
     bool SampleGroundSupport(float overeof, GroundSupportSample *out,
                              const ypaworld_arg136 *support = nullptr);
-    float ComputeGroundSupportTargetY(float overeof, const GroundSupportSample &sample, const mat3x3 &visualRot) const;
+    float ComputeGroundSupportTargetY(float overeof, const GroundSupportSample &sample, const mat3x3 &visualRot);
 
     // Hull footprint used for ground support, actor-local (from the collision
     // profile or the visual model): z of each end, half-width and height above
@@ -108,6 +112,7 @@ protected:
     const void *_groundSupportSource = nullptr;
     bool  _groundSupportValid = false;
     bool  _groundHullAligned = false;
+    bool  _settlingOffEdge = false;
     float _groundSupportFrontZ = 0.0f;
     float _groundSupportRearZ = 0.0f;
     float _groundSupportHalfWidth = 0.0f;

@@ -629,7 +629,7 @@ bool NC_STACK_ypatank::SampleGroundSupport(float overeof, GroundSupportSample *o
     return true;
 }
 
-float NC_STACK_ypatank::ComputeGroundSupportTargetY(float overeof, const GroundSupportSample &sample, const mat3x3 &visualRot) const
+float NC_STACK_ypatank::ComputeGroundSupportTargetY(float overeof, const GroundSupportSample &sample, const mat3x3 &visualRot)
 {
     double baseGroundY = 0.0;
     if ( sample.centerHit )
@@ -701,13 +701,24 @@ float NC_STACK_ypatank::ComputeGroundSupportTargetY(float overeof, const GroundS
         if (frontGap < -0.5 && backGap < -0.5 && _collisionShape &&
             fabs(std::min(heightAt(i,vec3d()),heightAt(rear,vec3d())) - baseGroundY) <= 0.5)
         {
+            double predicted = targetY;
+            vec3d tip;
             for (const auto &part : _collisionShape->parts)
                 for (const vec3d &vertex : part.vertices)
                 {
                     if (vertex.y < 0) continue;
                     const vec3d offset = toWorld.Transform(vertex);
-                    targetY = std::min(targetY, (float)std::min(heightAt(i,offset),heightAt(rear,offset)));
+                    const double y = std::min(heightAt(i,offset),heightAt(rear,offset));
+                    if (y < predicted) { predicted = y; tip = offset; }
                 }
+            // A short crater facet does not extend to the far end of a
+            // long hull. Confirm the limiting vertex before lifting it.
+            if (predicted < targetY)
+            {
+                ypaworld_arg136 hit;
+                if (TraceGroundSupport(_position + tip.X0Z(), overeof, hit))
+                    targetY = std::min(targetY, float(std::max(predicted, hit.isectPos.y - tip.y)));
+            }
             break;
         }
         if (frontGap <= 0.001 || backGap <= 0.001) continue;
@@ -725,6 +736,53 @@ float NC_STACK_ypatank::ComputeGroundSupportTargetY(float overeof, const GroundS
 void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
 {
     const float dt = (dtime > 0.0f && std::isfinite(dtime)) ? std::min(dtime, 0.1f) : 0.0f;
+    // Keep impact travel out of the five-point suspension's feedback loop.
+    const double previousY = _groundVisualLastPos.y + _groundVisualOffsetY;
+    _groundVisualOffsetY -= _landingTravel;
+    UpdateGroundSuspension(dt);
+
+    if ( dt == 0 || (_status != BACT_STATUS_NORMAL && _status != BACT_STATUS_IDLE) ||
+         getBACT_viewer() || (_world && _world->_viewerBact && _world->_viewerBact->_parent == this) ||
+         CollisionsDisabled() )
+    {
+        _landingSpeed = _landingTravel = _landingVelocity = 0.0f;
+        return;
+    }
+    if ( !(_status_flg & BACT_STFLAG_LAND) )
+    {
+        _landingSpeed = std::max(0.0f, float(_fly_dir.y * _fly_dir_length * 6.0));
+        _landingTravel = _landingVelocity = 0.0f;
+        return;
+    }
+
+    // Carry a fraction of downward speed through the first contact. The
+    // critically damped return has one compression, even on a concave floor.
+    if ( _landingSpeed > 0.0f )
+    {
+        const float step = float(_position.y + _groundVisualOffsetY - previousY);
+        const float stroke = std::min(4.0f, _overeof * 0.12f);
+        if ( stroke > 0 && fabs(step) < 180.0f )
+        {
+            _landingTravel = -std::min(stroke, std::max(0.0f, step * 0.5f));
+            _landingVelocity = std::min(stroke * 15.0f, _landingSpeed * 0.35f);
+        }
+        _landingSpeed = 0.0f;
+    }
+    else if ( _landingTravel != 0 || _landingVelocity != 0 )
+    {
+        constexpr float rate = 24.0f;
+        const float decay = expf(-rate * dt);
+        const float change = (_landingVelocity + rate * _landingTravel) * dt;
+        _landingTravel = (_landingTravel + change) * decay;
+        _landingVelocity = (_landingVelocity - rate * change) * decay;
+        if ( fabs(_landingTravel) < 0.01f && fabs(_landingVelocity) < 0.2f )
+            _landingTravel = _landingVelocity = 0.0f;
+    }
+    _groundVisualOffsetY += _landingTravel;
+}
+
+void NC_STACK_ypatank::UpdateGroundSuspension(float dt)
+{
     auto slerpUnitVec = [](const vec3d &from, const vec3d &to, float t) -> vec3d
     {
         if ( t >= 1.0f )
@@ -754,8 +812,14 @@ void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
     if ( viewerOnThisOrChild || (_groundHullAligned && (_status_flg & BACT_STFLAG_LAND) &&
                                  !getBACT_inputting() && !CollisionsDisabled()) )
     {
-        _groundVisualPoseActive = false;
-        _groundVisualOffsetY = 0.0f;
+        // Keep the last fitted pose as the starting point when the next
+        // tick hands a partial footprint back to the visual suspension.
+        const double delta = _groundVisualLastPhysY + _groundVisualOffsetY - _position.y;
+        const double limit = std::max(105.0 * dt, (_position - _groundVisualLastPos).XZ().length());
+        const bool blend = !viewerOnThisOrChild && _groundVisualPoseActive && dt > 0 &&
+                           fabs(delta) < 35.0;
+        _groundVisualPoseActive = !viewerOnThisOrChild;
+        _groundVisualOffsetY = blend ? delta - std::max(-limit, std::min(limit, delta)) : 0;
         _groundVisualUp = _rotation.AxisY();
         _groundVisualLastPos = _position;
         _groundVisualLastPhysY = _position.y;
@@ -822,18 +886,10 @@ void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
 
     const float v5 = getBACT_viewer() ? _viewer_overeof : _overeof;
 
-    if ( !_groundVisualPoseActive )
-    {
-        _groundVisualPoseActive = true;
-        if ( (_position - _groundVisualLastPos).length() > 180.0 )
-        {
-            _groundVisualOffsetY = 0.0f;
-            _groundVisualLastPhysY = _position.y;
-            _groundVisualLastPos = _position;
-            _groundVisualUp = _rotation.AxisY();
-        }
-    }
-    else if ( (_position - _groundVisualLastPos).length() > 180.0 )
+    const bool teleported = (_position - _groundVisualLastPos).length() > 180.0;
+    const bool continuous = _groundVisualPoseActive && !teleported;
+    _groundVisualPoseActive = true;
+    if ( teleported )
     {
         _groundVisualOffsetY = 0.0f;
         _groundVisualLastPhysY = _position.y;
@@ -870,6 +926,7 @@ void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
         const vec3d travel = (_position - _groundVisualLastPos).X0Z();
         currentWorldY -= sample.normal.dot(travel) / sample.normal.y;
     }
+    const double planeY = currentWorldY;
     if ( dt > 0.0f )
     {
         const float tauY = (targetWorldY < currentWorldY) ? 0.035f : 0.095f;
@@ -881,7 +938,16 @@ void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
     }
 
     if (haveSample && sample.valid && sample.normal.y >= 0.6)
+    {
         currentWorldY = std::max(targetWorldY - 0.5, std::min(targetWorldY + 0.5, currentWorldY));
+        // A probe crossing a triangle seam can abruptly change the target.
+        // Limit only the correction relative to travel along the slope.
+        if (continuous && dt > 0)
+        {
+            const double stroke = std::max(75.0 * dt, (_position - _groundVisualLastPos).XZ().length());
+            currentWorldY = std::max(planeY - stroke, std::min(planeY + stroke, currentWorldY));
+        }
+    }
     _groundVisualOffsetY = std::max(-35.0f, std::min(14.0f, (float)(currentWorldY - _position.y)));
     _groundVisualLastPhysY = _position.y;
     _groundVisualLastPos = _position;
@@ -900,8 +966,10 @@ bool NC_STACK_ypatank::TraceGroundSupport(const vec3d &position, float clearance
 int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
 {
     constexpr double roofHeight = 50.0;
-    const bool settling = _groundHullAligned && (_status_flg & BACT_STFLAG_LAND) &&
-                          _rotation.AxisY().y < 0.99999;
+    const bool offEdge = _settlingOffEdge;
+    _settlingOffEdge = false;
+    const bool wasAligned = _groundHullAligned && (_status_flg & BACT_STFLAG_LAND);
+    const bool settling = wasAligned && _rotation.AxisY().y < 0.99999;
     _groundHullAligned = false;
     const float v5 = getBACT_viewer() ? _viewer_overeof : _overeof;
 
@@ -958,7 +1026,7 @@ int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
     const double rise = arg136.hitSkelPos.y - arg136.isectPos.y;
     const bool onStructure = !getBACT_inputting() && !_world->_isNetGame &&
         arg136.hitCollisionType == 1 && rise >= -0.1 && rise <= roofHeight &&
-        (rise > 0.1 || settling ||
+        (rise > 0.1 || wasAligned ||
          (_pSector && _pSector->type_id != 0));
     bool fitHull = onStructure && SampleGroundSupport(v5, &footprint, &arg136) &&
                    footprint.cornerHits == 4 && footprint.normal.y >= 0.6;
@@ -1000,17 +1068,39 @@ int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
     }
 
     // Update ONLY vertical Y so tilting never drifts X/Z into neighboring units.
-    if ( fitHull )
+    const double floorY = arg136.isectPos.y - v5;
+    if ( fitHull || (onStructure && wasAligned && !offEdge) )
     {
-        const double targetY = ComputeGroundSupportTargetY(v5, footprint, _rotation);
-        // A probe crossing a seam can lose a contact in one tick. Allow the
-        // chassis to settle without snapping down or delaying a real fall.
-        _position.y = dtime > 0 && (_status_flg & BACT_STFLAG_LAND)
-            ? std::min(targetY, _position.y + 60.0 * dtime) : targetY;
-        _groundHullAligned = true;
+        const double targetY = fitHull ? ComputeGroundSupportTargetY(v5, footprint, _rotation) : floorY;
+        // A corner can gain or lose an entire facet in a single tick.
+        // Keep both transitions continuous, including the last tick of support.
+        if (dtime > 0 && (_status_flg & BACT_STFLAG_LAND))
+        {
+            const double settle = 55.0 * dtime;
+            const double climb = std::max(settle, step.XZ().length());
+            const double startY = pNormal ? _old_pos.y : _position.y;
+            _position.y = startY + std::max(-climb, std::min(settle, targetY - startY));
+        }
+        else
+            _position.y = targetY;
+        _groundHullAligned = fitHull || fabs(_position.y - floorY) > 0.01;
     }
     else
-        _position.y = arg136.isectPos.y - v5;
+    {
+        // A track may land on the edge of a narrow structure while the
+        // centre ray already sees the floor. Descend in collision-sized
+        // steps so the side can slide clear instead of penetrating the wall.
+        if ( dtime > 0 && (_status_flg & BACT_STFLAG_LAND) && !_world->_isNetGame &&
+             !getBACT_inputting() && arg136.hitCollisionType == 1 &&
+             (offEdge || floorY - _position.y > roofHeight) )
+        {
+            _position.y = std::min(floorY, _position.y + 100.0 * dtime);
+            _settlingOffEdge = _position.y < floorY;
+            _groundHullAligned = true;
+        }
+        else
+            _position.y = floorY;
+    }
 
     return ALIGN_DONE;
 }

@@ -83,12 +83,18 @@ def theme_accent_color(fallback: str = "#f1c66d") -> QColor:
     return QColor(value or fallback)
 
 
+def _studio_settings():
+    if hasattr(QSettings, "defaultFormat"):
+        return QSettings(QSettings.defaultFormat(), QSettings.Scope.UserScope, "OpenNeoUA", "Studio")
+    return QSettings("OpenNeoUA", "Studio")
+
+
 def apply_studio_style(theme: str | None = None, *, persist: bool = False) -> None:
     """Apply one theme to every open editor without changing document state."""
     app = QApplication.instance()
     if theme is None and app.property("studioStyleLoaded"):
         return
-    settings = QSettings(QSettings.defaultFormat(), QSettings.Scope.UserScope, "OpenNeoUA", "Studio")
+    settings = _studio_settings()
     themes = load_themes()
     theme = theme or str(settings.value("ui/theme", DEFAULT_THEME))
     if theme not in themes:
@@ -150,9 +156,7 @@ def apply_studio_style(theme: str | None = None, *, persist: bool = False) -> No
 def load_backup_setting() -> bool:
     """Apply the saved Backup choice to the writers; disabled when nothing was saved."""
     from studio.exchange.portable import set_backup_enabled
-    enabled = QSettings(
-        QSettings.defaultFormat(), QSettings.Scope.UserScope, "OpenNeoUA", "Studio"
-    ).value("backup/enabled", False, type=bool)
+    enabled = _studio_settings().value("backup/enabled", False, type=bool)
     set_backup_enabled(enabled)
     return enabled
 
@@ -161,7 +165,7 @@ def set_backup_option(enabled: bool) -> None:
     """Enable or disable the ``.bak`` safety copy in every workspace and remember the choice."""
     from studio.exchange.portable import set_backup_enabled
     set_backup_enabled(enabled)
-    settings = QSettings(QSettings.defaultFormat(), QSettings.Scope.UserScope, "OpenNeoUA", "Studio")
+    settings = _studio_settings()
     settings.setValue("backup/enabled", enabled)
     settings.sync()
     for window in QApplication.topLevelWidgets():

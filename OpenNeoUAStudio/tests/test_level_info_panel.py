@@ -176,6 +176,8 @@ def test_briefing_previews_adapt_to_two_columns_and_keep_image_ratio(monkeypatch
             panel.layout().activate()
             app.processEvents()
             panel._layout_artwork()
+            panel.layout().activate()
+            app.processEvents()
             first, second = (panel.art_previews[key] for key in ("mbmap", "dbmap"))
             first_rect = QRect(first.mapTo(panel, QPoint(0, 0)), first.size())
             second_rect = QRect(second.mapTo(panel, QPoint(0, 0)), second.size())

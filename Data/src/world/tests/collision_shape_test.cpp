@@ -14,6 +14,7 @@
 #include "game/yparobo.h"
 #include "nucleus/base.h"
 #include "nucleus/skeleton.h"
+#include "nucleus/sklt.h"
 #include "../../system/fsmgr.h"
 #include "../../system/inivals.h"
 #include <chrono>
@@ -583,14 +584,97 @@ void SquadTrackingRegression() {
     SquadTrackingCase<NC_STACK_ypabact>(BACT_TYPES_BACT);
 }
 
-void TankPlinthRegression() {
-    // Low, bevelled platform. Drop onto its top, cross a short facet and
-    // settle on the surrounding floor using the real movement controller.
-    for (int dt : {16,50}) for (bool crossing : {false,true}) {
+void TankStationRegression() {
+    auto shape=Collision::Load("Data/Collisions/Rhino.collision");
+    Check(bool(shape),"Rhino profile loads");
+    if (!shape) return;
+    for (std::string name : {"skeleton/ST_FLAK1.sklt","skeleton/ST_FLAK2.sklt"}) {
+        auto *sk=Nucleus::CInit<NC_STACK_sklt>({{NC_STACK_rsrc::RSRC_ATT_NAME,name}});
+        Check(sk && sk->GetSkelet(),"station collision surface loads");
+        if (!sk || !sk->GetSkelet()) {
+            if (sk) sk->Delete();
+            continue;
+        }
         BuildingWorld w;
         w._collisionScene.reset();
-        for (auto &v:w.buildingData.POO) if (v.y<0) {
-            v.y=-32; v.x*=.65; v.z*=.65;
+        w.buildingData=*sk->GetSkelet();
+        sk->Delete();
+        w._collisionScene.reset(new Collision::Scene(w));
+        for (int dt : {16,50}) {
+            double peak=0, body=0, px=0, pz=0;
+            int samples=0;
+            for (double x : {210.,240.,280.,320.,360.}) for (double yaw : {0.,.5}) {
+                AITank t;
+                PrepareAITank(t,w,984,vec3d(3000+x,-41,-3420),vec3d(3000+x,0,-2500),shape);
+                t._pSector=&w._cells(2,2);
+                t._overeof=41; t._radius=10; t._maxrot=.5;
+                t._rotation=mat3x3::RotateY(yaw);
+                t.AlignVehicleAI(0,nullptr);
+                t.UpdateGroundVisualPose(0);
+                for (double z=-420;z<420;z+=dt*.06) {
+                    t._old_pos=t._position;
+                    double visible=t._position.y+t._groundVisualOffsetY;
+                    t._position.z=-3000+z;
+                    if(t.AlignVehicleAI(dt*.001f,nullptr)!=NC_STACK_ypatank::ALIGN_DONE) break;
+                    t.UpdateGroundVisualPose(dt*.001f);
+                    ++samples;
+                    double change=fabs(t._position.y+t._groundVisualOffsetY-visible);
+                    if(change>peak){peak=change; px=x; pz=z;}
+                    body=std::max(body,fabs(t._position.y-t._old_pos.y));
+                }
+            }
+            printf("STATION %s dt=%d samples=%d peak=%.2f body=%.2f x=%.1f z=%.1f\n",name.c_str(),dt,samples,peak,body,px,pz);
+            Check(samples>2000 && peak<dt*.14,"smooth station traversal");
+            for (double x : {210.,255.,300.}) {
+                AITank drop;
+                PrepareAITank(drop,w,985,vec3d(3000+x,-300,-3000),vec3d(3600,0,-3000),shape);
+                drop._pSector=&w._cells(2,2);
+                drop._overeof=41; drop._radius=10; drop._maxrot=.5;
+                drop._mass=700; drop._force=5000; drop._airconst=drop._airconst_static=300;
+                drop._energy=drop._energy_max=100000;
+                drop._status_flg=0; drop._fly_dir=vec3d::OY(1); drop._fly_dir_length=10;
+                int hops=0, energyAfterContact=0;
+                for(int ms=0; ms<8000 && !(drop._status_flg&BACT_STFLAG_LAND); ms+=dt) {
+                    const double vy=drop._fly_dir.y;
+                    StepAITank(drop,w,dt);
+                    if(vy>0 && drop._fly_dir.y<0 && ++hops==1)
+                        energyAfterContact=drop._energy;
+                }
+                printf("BOUNCE %s dt=%d x=%.0f hops=%d end=%.1f y=%.1f up=%.3f\n",name.c_str(),dt,x,hops,drop._position.x-3000,drop._position.y,drop._rotation.AxisY().y);
+                Check((drop._status_flg&BACT_STFLAG_LAND) && hops<=4,"station drop settles");
+                const bool ramp=name=="skeleton/ST_FLAK1.sklt" || x==210.;
+                Check(ramp ? (hops>0 && drop._position.x>3000+x+20) : hops==0,
+                      "bounce downhill on ramps only");
+                Check(drop._rotation.AxisY().y>.995,"station drop finds level support");
+                Check(!hops || drop._energy==energyAfterContact,"one damage event per downhill landing");
+            }
+        }
+        w._collisionScene.reset();
+    }
+}
+void TankPlinthRegression() {
+    System::IniConf::GameNewAI.Value = true;
+    // Low, bevelled platform. Drop onto its top, cross a short facet and
+    // settle on the surrounding floor using the real movement controller.
+    for (int dt : {16,50}) for (int crossing : {0,1,2,3,4,5}) {
+        BuildingWorld w;
+        w._collisionScene.reset();
+        const bool flak = crossing == 2 || crossing >= 4, hollow = crossing == 3;
+        const bool small = crossing == 5;
+        if (hollow) {
+            // Trough with a contact on each side before the centre touches.
+            w.buildingData=w.floorData;
+            for (auto &v:w.buildingData.POO) v.y=-180;
+            w.buildingData.POO.push_back(vec3d(0,0,-600));
+            w.buildingData.POO.push_back(vec3d(0,0,600));
+            w.buildingData.polygons.push_back(w.floorData.polygons[0]);
+            auto &left=w.buildingData.polygons[0], &right=w.buildingData.polygons[1];
+            left.v[2]=5; left.v[3]=4; right.v[0]=4; right.v[1]=5;
+        } else for (auto &v:w.buildingData.POO) {
+            if (fabs(v.x)>140) continue;
+            const double scale=flak ? (v.y<0 ? 30.0 : 50.0)/140.0 : (v.y<0 ? .65 : 1.);
+            if (v.y<0) v.y=flak ? -80 : -32;
+            v.x*=scale; v.z*=scale;
         }
         for (auto &p:w.buildingData.polygons) {
             const auto &a=w.buildingData.POO[p.v[0]];
@@ -599,22 +683,60 @@ void TankPlinthRegression() {
         }
         w._collisionScene.reset(new Collision::Scene(w));
         AITank t;
-        auto shape=Collision::Load("Data/Collisions/Rhino.collision");
-        Check(bool(shape),"Rhino collision profile");
-        const vec3d start=crossing ? vec3d(3080,-240,-3300) : vec3d(3000,-240,-3000);
-        PrepareAITank(t,w,980,start,vec3d(3000,0,-2000),shape);
+        auto shape=Collision::Load(small ? "Data/Collisions/Weasel.collision" : "Data/Collisions/Rhino.collision");
+        Check(bool(shape),"plinth collision profile");
+        if (hollow) {
+            // Cross the fold instead of following its bottom. Slow turns
+            // should not lift or drop the hull by more than its travel.
+            for (double yaw : {0., .6, 1.57079632679}) {
+                AITank probe;
+                PrepareAITank(probe,w,989,vec3d(2820,-95,-3000),vec3d(3300,0,-3000),shape);
+                probe._pSector=&w._cells(2,2);
+                probe._overeof=41; probe._maxrot=.5;
+                probe._rotation=mat3x3::RotateY(yaw);
+                probe.AlignVehicleAI(0,nullptr);
+                probe.UpdateGroundVisualPose(0);
+                double peak=0, phys=0, at=0;
+                for (double x=-180;x<=180;x+=dt*.04) {
+                    probe._old_pos=probe._position;
+                    const double prev=probe._position.y+probe._groundVisualOffsetY;
+                    probe._position.x=3000+x;
+                    probe.AlignVehicleAI(dt*.001f,nullptr);
+                    probe.UpdateGroundVisualPose(dt*.001f);
+                    const double delta=fabs(probe._position.y+probe._groundVisualOffsetY-prev);
+                    if (delta>peak) {peak=delta; at=x;}
+                    phys=std::max(phys,fabs(probe._position.y-probe._old_pos.y));
+                }
+                printf("FOLD dt=%d yaw=%.2f peak=%.3f phys=%.3f x=%.1f\n",dt,yaw,peak,phys,at);
+                Check(peak<dt*.06,"crossing a hollow keeps continuous support");
+            }
+        }
+        const vec3d start=small ? vec3d(3052,-240,-3000) :
+            crossing==4 ? vec3d(3060,-240,-3000) :
+            flak ? vec3d(3090,-240,-3300) :
+            crossing==1 ? vec3d(3080,-240,-3300) : vec3d(3000,-240,-3000);
+        PrepareAITank(t,w,980,start,vec3d(flak ? 3090 : 3000,0,-2000),shape);
         t._pSector=&w._cells(2,2);
         t._primT.pcell=&w._cells(2,2); t._primT.pcell->owner=t._owner;
         t._overeof=41; t._mass=700; t._force=5000; t._maxrot=.5;
         t._airconst=t._airconst_static=300; t._energy=t._energy_max=100000;
+        if (small) {
+            t._overeof=10; t._mass=300; t._force=10000; t._maxrot=1;
+            t._airconst=t._airconst_static=120;
+        }
         t._status_flg=0; t._fly_dir=vec3d::OY(1); t._fly_dir_length=10;
         double gap=0, angle=0, jump=0, lastY=0;
         int landed=0;
-        for(int ms=0;ms<10000 && t._position.z<-2650;ms+=dt) {
+        double impact=0, rebound=0, first=0, maxDrop=0;
+        for(int ms=0;ms<30000 && t._position.z<-2650;ms+=dt) {
+            t._target_vec=t._primTpos-t._position;
             StepAITank(t,w,dt);
             t.UpdateGroundVisualPose(dt*.001f);
-            if(!(t._status_flg&BACT_STFLAG_LAND)) continue;
             const double y=t._position.y+t._groundVisualOffsetY;
+            if(!(t._status_flg&BACT_STFLAG_LAND)) {lastY=y; continue;}
+            if (!landed) {impact=y-lastY; first=y;}
+            else maxDrop=std::max(maxDrop,fabs(y-lastY));
+            if (landed*dt<250) rebound=std::max(rebound,y-first);
             if(++landed>3) {
                 gap=std::max(gap,fabs(double(t._groundVisualOffsetY)));
                 angle=std::max(angle,double(clp_acos(t._rotation.AxisY().dot(t.GetGroundVisualRotation().AxisY()))));
@@ -623,7 +745,10 @@ void TankPlinthRegression() {
             lastY=y;
         }
         std::printf("PLINTH dt=%d crossing=%d gap=%.2f angle=%.3f jump=%.2f z=%.2f y=%.2f\n",dt,crossing,gap,angle,jump,t._position.z,lastY);
-        Check(landed>3 && t._position.z>=-2650 && fabs(lastY+41)<1,"Rhino reaches level ground");
+        std::printf("LAND impact=%.2f settle=%.2f maxDrop=%.2f\n",impact,rebound,maxDrop);
+        if (crossing>=4) Check(maxDrop<dt*.16,"partial track contact cannot snap to floor on the next tick");
+        if (hollow) Check(fabs(impact)<6 && rebound>0 && rebound<5,"damped touchdown between slopes");
+        Check(landed>3 && t._position.z>=-2650 && (hollow || fabs(lastY+t._overeof)<1),"vehicle reaches level ground");
         Check(angle<.01 && gap<1,"collision hull follows visible chassis on short facets");
         Check(jump<dt*.12,"no chassis snap over plinth");
         w._collisionScene.reset();
@@ -1138,6 +1263,25 @@ void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger, Groun
         w._collisionScene.reset();
     }
 
+    for (int dt : {16, 50}) for (int lateral : {0,30,60}) {
+        CraterSlopeWorld w;
+        AITank t;
+        PrepareAITank(t,w,429,vec3d(2400+lateral,-41,-2350),vec3d(2400+lateral,0,-1300),
+                      Collision::Load("Data/Collisions/Rhino.collision"));
+        t._mass=700; t._force=5000; t._maxrot=.5; t._radius=10; t._overeof=41;
+        t._airconst=t._airconst_static=300;
+        double peak=0, at=0, physical=0;
+        for (int ms=0;ms<8000 && t._position.z<-1850;ms+=dt) {
+            double y=t._position.y, visible=y+t._groundVisualOffsetY;
+            StepAITank(t,w,dt);
+            t.UpdateGroundVisualPose(dt*.001f);
+            const double step=fabs(t._position.y+t._groundVisualOffsetY-visible);
+            if(step>peak) {peak=step; at=t._position.z;}
+            physical=std::max(physical,fabs(t._position.y-y));
+        }
+        printf("DIP dt=%d offset=%d peak=%.2f physical=%.2f at=%.2f end=%.1f\n",dt,lateral,peak,physical,at,t._position.z);
+        Check(t._position.z>=-1850 && peak<dt*.12,"large hull crosses depression without popping");
+    }
     for (int mode : {0, 1, 3, 4}) for (int dt : {16, 50}) {
         CraterSlopeWorld w;
         w.mode = mode;
@@ -3999,6 +4143,17 @@ int main(int argc,char **argv) {
         GenesisMountedGunExitRegression();
         std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
         return failures ? 1 : 0;
+    }
+    if (argc>1 && std::string(argv[1])=="--tank-station") {
+        extern int RegisterNucleusClasses();
+        FSMgr::iDir::setBaseDir("");
+        Common::Env.SetPrefix("data", "Data");
+        Common::Env.SetPrefix("rsrc", "data:sets/set1");
+        RegisterNucleusClasses();
+        auto *set=load_set_base();
+        Check(set!=nullptr,"Set1 loaded");
+        if (set) {TankStationRegression(); set->Delete();}
+        return failures?1:0;
     }
     if (argc>1 && std::string(argv[1])=="--genesis-visual-terrain") {
         extern int RegisterNucleusClasses();
