@@ -152,9 +152,9 @@ YwLoadedUiBitmap yw_LoadFactionToolbarIcon(int owner,
         for ( const char *extension : extensions )
         {
             std::string path = assetRoot;
-            path += "/owner_";
-            path += std::to_string(owner);
             path += "/";
+            path += yw_OwnerAssetName(owner);
+            path += "_";
             path += iconName;
             if ( variants[variant] )
                 path += "_active";

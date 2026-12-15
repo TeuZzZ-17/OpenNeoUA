@@ -37,9 +37,75 @@ def glyph_key(token: bytes, *, font_numeric: bool = True) -> int:
     return key
 
 
-def glyph_token(code: int) -> str:
-    """Spell a key so it survives any script or .FON encoding."""
+# -- type_icon image files (engine: GlyphKey::ParseTypeIcon) -----------------------------
+# A type_icon may name an image file below Data. Like the engine, each path gets its own
+# key in Unicode plane 16 for the session, so code that handles keys keeps working and
+# glyph_token() writes the path back.
+ICON_FILE_SUFFIXES = (".svg", ".png", ".ilbm", ".iff")
+PATH_KEY_FIRST = 0x100000
+PATH_KEY_LAST = 0x10fffd
+_ICON_PATHS: list[str] = []
 
+
+def normalize_icon_path(text: str) -> str:
+    """``Data\\Graphics\\x.svg`` -> ``Graphics/x.svg`` (forward slashes, no Data/ prefix)."""
+
+    path = str(text).strip().replace("\\", "/")
+    if len(path) > 5 and path[:5].casefold() == "data/":
+        path = path[5:]
+    return path
+
+
+def looks_like_icon_path(text: str) -> bool:
+    """A file name with an image suffix; one character is always a glyph key."""
+
+    path = normalize_icon_path(text)
+    dot = path.rfind(".")
+    return len(path) > 1 and dot > 0 and path[dot:].casefold() in ICON_FILE_SUFFIXES
+
+
+def is_path_key(code: int) -> bool:
+    return PATH_KEY_FIRST <= code <= PATH_KEY_LAST
+
+
+def register_icon_path(text: str) -> int:
+    """The key of an image path; the same file in any case or slash style shares it."""
+
+    path = normalize_icon_path(text)
+    folded = path.casefold()
+    for index, known in enumerate(_ICON_PATHS):
+        if known.casefold() == folded:
+            return PATH_KEY_FIRST + index
+    if len(_ICON_PATHS) > PATH_KEY_LAST - PATH_KEY_FIRST:
+        raise ValueError("Too many type_icon files")
+    _ICON_PATHS.append(path)
+    return PATH_KEY_FIRST + len(_ICON_PATHS) - 1
+
+
+def icon_path(code: int) -> str:
+    """The image path of a path key ('' for glyph keys)."""
+
+    index = code - PATH_KEY_FIRST
+    return _ICON_PATHS[index] if is_path_key(code) and index < len(_ICON_PATHS) else ""
+
+
+def locate_icon_file(data_root: str | Path | None, path: str) -> Path | None:
+    """The file of a type_icon path below ``data_root`` (case-insensitive), or None."""
+
+    if data_root is None or not path:
+        return None
+    data = Path(data_root)
+    found = find_existing_path(data, normalize_icon_path(path))
+    if found is None and data.name.casefold() != "data":
+        found = find_existing_path(data, "Data", normalize_icon_path(path))
+    return found if found is not None and found.is_file() else None
+
+
+def glyph_token(code: int) -> str:
+    """Spell a key so it survives any script or .FON encoding (path keys: their path)."""
+
+    if is_path_key(code) and icon_path(code):
+        return icon_path(code)
     if 0x21 <= code <= 0x7e and chr(code) not in _UNSAFE_BARE_KEYS:
         return chr(code)
     return f"U+{code:04X}"
@@ -51,6 +117,8 @@ def script_glyph_key(text: str) -> int | None:
     token = text.strip()
     if not token:
         return None
+    if looks_like_icon_path(token):
+        return register_icon_path(token)
     try:
         return glyph_key(token.encode('utf-8'), font_numeric=False)
     except (ValueError, UnicodeError):

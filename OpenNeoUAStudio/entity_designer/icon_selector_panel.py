@@ -32,7 +32,8 @@ from entity_designer.type_icons import (
     sheet_grid_problem, sheet_targets, symbol_text, vanilla_readable,
 )
 from studio.exchange.portable import backup_enabled, backup_existing_file, find_existing_path
-from studio.formats.font_def import glyph_token
+from studio.formats.font_def import glyph_token, icon_path, is_path_key, locate_icon_file
+from studio.rendering.status_icons import type_icon_file_image
 from studio.ui.cursor_themes import studio_cursor
 from studio.formats.images import (
     TextureConvertError, convert_png_to_ilbm, convert_png_to_new_ilbm, convert_to_png,
@@ -318,12 +319,13 @@ class IconSelectorControls(QWidget):
         group_layout.addWidget(QLabel("Symbol"), 4, 0)
         symbol_row = QHBoxLayout()
         self.symbol_edit = QLineEdit()
-        self.symbol_edit.setPlaceholderText("A or U+00E9")
-        self.symbol_edit.setMaxLength(8)
+        self.symbol_edit.setPlaceholderText("A, U+00E9 or Graphics/UnitIcons/x.svg")
+        self.symbol_edit.setMaxLength(260)
         self.symbol_edit.setToolTip(
-            "Key written as type_icon: one character or U+XXXX. A symbol that "
-            "TYPE_NS.FON gives to another icon is refused; a new symbol must be "
-            "one byte (up to U+00FF). Plain ASCII symbols also work in vanilla.")
+            "Key written as type_icon: one character or U+XXXX, or the path of an image "
+            "file below Data (.svg, .png, .ilbm, .iff). A symbol that TYPE_NS.FON gives "
+            "to another icon is refused; a new symbol must be one byte (up to U+00FF). "
+            "Plain ASCII symbols also work in vanilla; image files only in OpenNeoUA.")
         self.symbol_edit.textEdited.connect(self._symbol_edited)
         symbol_row.addWidget(self.symbol_edit, 1)
         self.random_button = QPushButton("Random")
@@ -332,6 +334,12 @@ class IconSelectorControls(QWidget):
             "ASCII symbol while any is left.")
         self.random_button.clicked.connect(self._random_symbol)
         symbol_row.addWidget(self.random_button)
+        self.file_button = QPushButton("File")
+        self.file_button.setToolTip(
+            "Use an image file below Data (.svg, .png, .ilbm, .iff) as type_icon "
+            "instead of a cell of the font page.")
+        self.file_button.clicked.connect(self._choose_file)
+        symbol_row.addWidget(self.file_button)
         group_layout.addLayout(symbol_row, 4, 1, 1, 2)
 
         self.status_label = QLabel()
@@ -447,7 +455,8 @@ class IconSelectorControls(QWidget):
 
     def _project_cell(self):
         project = self.editor.project
-        if self.atlas is None or not project.type_icon or not self._vehicle():
+        if (self.atlas is None or not project.type_icon or not self._vehicle()
+                or is_path_key(project.type_icon)):
             return None
         return project.type_icon_cell or self.atlas.cell_of_key(project.type_icon)
 
@@ -474,6 +483,7 @@ class IconSelectorControls(QWidget):
         # The page can always be browsed, even without an editable entity.
         self.symbol_edit.setEnabled(vehicle)
         self.random_button.setEnabled(vehicle)
+        self.file_button.setEnabled(vehicle)
         cell = self._selected_cell()
         self.view.set_selected(cell)
         if self._pending_cell is None and not self.symbol_edit.hasFocus():
@@ -481,7 +491,10 @@ class IconSelectorControls(QWidget):
                 self.symbol_edit.setText(
                     symbol_text(project.type_icon)
                     if vehicle and project.type_icon else "")
-        self._show_cell(cell)
+        if vehicle and is_path_key(project.type_icon) and self._pending_cell is None:
+            self._show_file(icon_path(project.type_icon))
+        else:
+            self._show_cell(cell)
         if self._pending_cell is None:
             self._show_status(*self._project_status())
         self.output.setText(
@@ -507,6 +520,10 @@ class IconSelectorControls(QWidget):
             return "info", "Open a vehicle or building to give it an icon."
         if not project.type_icon:
             return "", ""
+        if is_path_key(project.type_icon):
+            if locate_icon_file(self._data_root(), icon_path(project.type_icon)) is None:
+                return "error", "Image file not found below Data: the game shows no icon."
+            return "warn", "Image file: OpenNeoUA only, vanilla shows no icon."
         if self.atlas.owner(project.type_icon) is None:
             if project.type_icon_cell is None:
                 return "error", (f"{glyph_token(project.type_icon)} is not an icon of "
@@ -538,6 +555,41 @@ class IconSelectorControls(QWidget):
             f"{symbol_text(glyph.code)}  {glyph.note}".rstrip() for glyph in keys)
             or "No symbol yet.")
 
+    def _show_file(self, path: str) -> None:
+        """Preview of a type_icon image file, drawn into one cell like the engine."""
+
+        width = self.atlas.cell_width if self.atlas is not None else 20
+        height = self.atlas.cell_height if self.atlas is not None else 16
+        found = locate_icon_file(self._data_root(), path)
+        image = type_icon_file_image(str(found), width, height) if found else QImage()
+        if image.isNull():
+            self.preview.clear()
+        else:
+            self.preview.setPixmap(QPixmap.fromImage(image).scaled(
+                width * 4, height * 4, Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.FastTransformation))
+        self.cell_label.setText("Image file")
+        self.keys_label.setText(path)
+
+    def _choose_file(self) -> None:
+        root = self._data_root()
+        if root is None or not self._vehicle():
+            return
+        start = (find_existing_path(root, "Graphics", "UnitIcons")
+                 or find_existing_path(root, "Graphics") or Path(root))
+        chosen, _ = QFileDialog.getOpenFileName(
+            self, "Type icon file", str(start), "Icons (*.svg *.png *.ilbm *.iff)")
+        if not chosen:
+            return
+        try:
+            relative = Path(chosen).resolve().relative_to(Path(root).resolve())
+        except ValueError:
+            self._show_status("error", "The icon file must be inside the game Data folder.")
+            return
+        code = parse_symbol(relative.as_posix())
+        if code is not None:
+            self._commit(code, None)
+
     def _show_status(self, level: str, text: str) -> None:
         colors = {"ok": "#7fd18b", "warn": "#f0b25a", "error": "#ff8a7a"}
         color = colors.get(level, "")
@@ -549,7 +601,8 @@ class IconSelectorControls(QWidget):
 
     def _commit(self, code: int, cell) -> None:
         project = self.editor.project
-        new_cell = None if self.atlas.owner(code) is not None else cell
+        new_cell = (None if is_path_key(code) or self.atlas is None
+                    or self.atlas.owner(code) is not None else cell)
         self._pending_cell = None
         if (project.type_icon, project.type_icon_cell) == (code, new_cell):
             self.sync()
@@ -627,6 +680,10 @@ class IconSelectorControls(QWidget):
     def _symbol_edited(self, text: str) -> None:
         cell = self._selected_cell()
         code = parse_symbol(text)
+        if code is not None and is_path_key(code):
+            if self._vehicle():
+                self._commit(code, None)
+            return
         if cell is None:
             self._show_status("info", "Select a cell first.")
             return

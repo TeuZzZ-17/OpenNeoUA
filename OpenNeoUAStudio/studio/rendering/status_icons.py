@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
+from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, qAlpha
 
 # Same 3x5 digits as the game HUD (bit 2 is the left pixel).
 _DIGITS = (
@@ -31,7 +32,11 @@ def status_icon_pixmap(path: str, size: int) -> QPixmap:
             image.fill(Qt.GlobalColor.transparent)
             painter = QPainter(image)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            renderer.render(painter, QRectF(0, 0, size, size))
+            # Same as the game: the drawing keeps its proportions, centred in the slot.
+            natural = renderer.defaultSize()
+            scale = size / max(1, natural.width(), natural.height())
+            w, h = natural.width() * scale, natural.height() * scale
+            renderer.render(painter, QRectF((size - w) / 2, (size - h) / 2, w, h))
             painter.end()
             return QPixmap.fromImage(image)
         pixmap = QPixmap(path)
@@ -42,6 +47,71 @@ def status_icon_pixmap(path: str, size: int) -> QPixmap:
             Qt.TransformationMode.SmoothTransformation)
     except (OSError, ValueError, RuntimeError):
         return QPixmap()
+
+
+def type_icon_file_image(path: str, width: int = 20, height: int = 16) -> QImage:
+    """A type_icon image file fitted into one unit icon cell, like the engine.
+
+    The drawing keeps its proportions and is centred; yellow (255, 255, 0) is
+    transparent, like on the font pages. An empty image when unreadable.
+    """
+
+    try:
+        stat = Path(path).stat()
+    except OSError:
+        return QImage()
+    return QImage(_type_icon_file_image(str(path), int(width), int(height),
+                                        stat.st_mtime_ns, stat.st_size))
+
+
+@lru_cache(maxsize=256)
+def _type_icon_file_image(path: str, width: int, height: int, _mtime: int, _size: int) -> QImage:
+    suffix = Path(path).suffix.casefold()
+    try:
+        if suffix == ".svg":
+            from PySide6.QtSvg import QSvgRenderer
+            renderer = QSvgRenderer(path)
+            if not renderer.isValid():
+                return QImage()
+            natural = renderer.defaultSize()
+            source_w = max(1, natural.width())
+            source_h = max(1, natural.height())
+            source = None
+        elif suffix in (".ilbm", ".iff"):
+            from studio.formats.images import parse_ilbm_file
+            decoded = parse_ilbm_file(path)
+            rgba = decoded.to_rgba_bytes(alpha_mode="opaque")
+            if not rgba:
+                return QImage()
+            source = QImage(rgba, decoded.width, decoded.height, decoded.width * 4,
+                            QImage.Format.Format_RGBA8888).copy()
+        else:
+            source = QImage(path)
+        if source is not None:
+            if source.isNull():
+                return QImage()
+            source = source.convertToFormat(QImage.Format.Format_ARGB32)
+            key = QColor(255, 255, 0).rgb()
+            for y in range(source.height()):
+                for x in range(source.width()):
+                    if source.pixel(x, y) | 0xff000000 == key and qAlpha(source.pixel(x, y)) >= 128:
+                        source.setPixel(x, y, 0)
+            source_w, source_h = source.width(), source.height()
+        scale = min(width / source_w, height / source_h)
+        w = max(1, round(source_w * scale))
+        h = max(1, round(source_h * scale))
+        target = QRectF((width - w) / 2, (height - h) / 2, w, h)
+        image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
+        if source is None:
+            renderer.render(painter, target)
+        else:
+            painter.drawImage(target, source)
+        painter.end()
+        return image
+    except (OSError, ValueError, RuntimeError):
+        return QImage()
 
 
 def draw_status_badge(

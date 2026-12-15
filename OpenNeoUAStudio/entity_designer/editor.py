@@ -341,8 +341,7 @@ class CollisionEditorWindow(_EditorLayoutMixin, _EditorSyncMixin,
                 import_fire_points_block(text, block))
             cockpit_enabled, cockpit_x, cockpit_y, cockpit_z = (
                 import_cockpit_camera_block(text, block))
-            gun_enabled, gun_points, unit_gun_default_icon = (
-                import_gun_points_block(text, block))
+            gun_enabled, gun_points = import_gun_points_block(text, block)
             script_turret_limits = import_turret_limits(text)
             imported_fire_area = (
                 import_fire_area_block(text, block)
@@ -393,8 +392,6 @@ class CollisionEditorWindow(_EditorLayoutMixin, _EditorSyncMixin,
             cockpit_z if vehicle_block else 0.0)
         self.project.gun_points_enabled = vehicle_block and gun_enabled
         self.project.gun_points = gun_points if vehicle_block else []
-        self.project.unit_gun_default_icon = (
-            unit_gun_default_icon if vehicle_block else "")
         self.project.turret_limits = (
             script_turret_limits if vehicle_block else {})
         self._capture_loaded_gun_points()

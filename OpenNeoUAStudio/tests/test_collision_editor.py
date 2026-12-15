@@ -2819,7 +2819,6 @@ class CollisionEditorTests(unittest.TestCase):
             " robo_gun_type = 22\n"
             " robo_gun_name = Flak\n"
             " unit_num_guns = 2\n"
-            " unit_gun_icon = default_icon.bmp\n"
             " unit_act_gun = 0\n"
             " unit_gun_pos_xyz = -15|0|0\n"
             " unit_gun_type = 40\n"
@@ -2828,20 +2827,18 @@ class CollisionEditorTests(unittest.TestCase):
             " unit_gun_dir_xyz = 0|1|0\n"
             " unit_gun_type = 41\n"
             " unit_gun_name = SideGun\n"
-            " unit_gun_icon = side.bmp\n"
             "end\n"
         )
         block = find_script_blocks(text)[0]
-        enabled, points, default_icon = import_gun_points_block(text, block)
+        enabled, points = import_gun_points_block(text, block)
         self.assertTrue(enabled)
-        self.assertEqual(default_icon, "default_icon.bmp")
         self.assertEqual([point.scheme for point in points], [
             "robo", "unit", "unit"])
         self.assertEqual(points[0].position, (10.0, -2.0, 30.0))
         self.assertEqual(points[0].gun_type, 22)
         self.assertEqual(points[0].name, "Flak")
         self.assertEqual(points[2].direction, (0.0, 1.0, 0.0))
-        self.assertEqual(points[2].icon, "side.bmp")
+        self.assertEqual(points[2].name, "SideGun")
 
     def test_103_canonical_gun_save_preserves_mgun_energy(self):
         text = (
@@ -3042,7 +3039,7 @@ class CollisionEditorTests(unittest.TestCase):
             "end\n"
         )
         block = find_script_blocks(text)[0]
-        _enabled, points, _icon = import_gun_points_block(text, block)
+        _enabled, points = import_gun_points_block(text, block)
         window.project.target_category = VEHICLE
         window.project.gun_points_enabled = True
         window.project.gun_points = points
@@ -3172,7 +3169,6 @@ class CollisionEditorTests(unittest.TestCase):
         self.assertIn("All vehicle classes", combo.itemText(1))
 
         window.project.gun_points_enabled = True
-        window.project.unit_gun_default_icon = "default_icon.bmp"
         window.project.gun_points = [
             GunPoint(scheme="unit", dir_z=1, gun_type=90, name="FLAK1")]
         window._select_gun_point(0)
@@ -3188,7 +3184,6 @@ class CollisionEditorTests(unittest.TestCase):
         self.assertIn("robo_num_guns = 1", output)
         self.assertIn("robo_gun_type = 90", output)
         self.assertNotIn("unit_num_guns", output)
-        self.assertNotIn("unit_gun_icon", output)
 
     def test_113a_collision_add_buttons_match_sphere_colors(self):
         window = self._window()
@@ -3992,7 +3987,7 @@ class CollisionEditorTests(unittest.TestCase):
             "end\n"
         )
         carrier = find_script_blocks(text)[0]
-        _enabled, points, default_icon = import_gun_points_block(text, carrier)
+        _enabled, points = import_gun_points_block(text, carrier)
         limits = import_turret_limits(text)
         self.assertEqual(points[0].gun_type, 90)
         self.assertEqual(limits[90].source_name, "Resistance_Hs_Flak_1")
@@ -4005,7 +4000,6 @@ class CollisionEditorTests(unittest.TestCase):
             target_category=VEHICLE,
             gun_points_enabled=True,
             gun_points=points,
-            unit_gun_default_icon=default_icon,
             turret_limits=limits,
         )
         updated, preview, name = plan_script_update(
@@ -4043,7 +4037,7 @@ class CollisionEditorTests(unittest.TestCase):
             "end\n"
         )
         block = find_script_blocks(text)[0]
-        _enabled, points, default_icon = import_gun_points_block(text, block)
+        _enabled, points = import_gun_points_block(text, block)
         self.assertEqual(
             [(p.protect, p.no_switch, p.show_ui) for p in points],
             [(True, False, True), (False, False, False)])
@@ -4052,7 +4046,7 @@ class CollisionEditorTests(unittest.TestCase):
         project = CollisionProject(
             name="Zeppelin", source_model="VP_ZEPP.sklt",
             target_category=VEHICLE, gun_points_enabled=True,
-            gun_points=points, unit_gun_default_icon=default_icon)
+            gun_points=points)
         updated, _preview, _name = plan_script_update(
             text, "new_vehicle", 80, project, replace_all_managed=True)
 

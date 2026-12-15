@@ -340,7 +340,6 @@ class _ScriptFilesMixin:
         self._model_state_vps = {}
         self._loaded_gun_points_enabled = False
         self._loaded_gun_points = []
-        self._loaded_unit_gun_default_icon = ""
         self._loaded_gun_point_scheme = "unit"
         self._loaded_turret_limits = {}
         self._loaded_cockpit_camera_enabled = False
@@ -731,8 +730,7 @@ class _ScriptFilesMixin:
                     text, block)
                 (cockpit_enabled, cockpit_x, cockpit_y,
                  cockpit_z) = import_cockpit_camera_block(text, block)
-                (gun_enabled, gun_points,
-                 unit_gun_default_icon) = import_gun_points_block(text, block)
+                gun_enabled, gun_points = import_gun_points_block(text, block)
                 fire_area = FireArea()
             else:
                 overeof_enabled, overeof = False, 0.0
@@ -740,7 +738,7 @@ class _ScriptFilesMixin:
                 num_weapons, num_weapons_max = 1, 1
                 cockpit_enabled, cockpit_x, cockpit_y, cockpit_z = (
                     False, 0.0, 0.0, 0.0)
-                gun_enabled, gun_points, unit_gun_default_icon = False, [], ""
+                gun_enabled, gun_points = False, []
                 fire_area = import_fire_area_block(text, block)
         except CollisionScriptError as exc:
             QMessageBox.critical(
@@ -800,7 +798,6 @@ class _ScriptFilesMixin:
             num_weapons_max=num_weapons_max,
             gun_points_enabled=gun_enabled,
             gun_points=gun_points,
-            unit_gun_default_icon=unit_gun_default_icon,
             turret_limits=script_turret_limits if target_category == VEHICLE else {},
             cockpit_camera_enabled=cockpit_enabled,
             cockpit_camera_offset_x=cockpit_x,

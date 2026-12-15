@@ -61,16 +61,12 @@ class _EditControlsMixin:
         if (same_points
                 and self.project.turret_limits == baseline_limits
                 and self.project.gun_points_enabled
-                    == self._loaded_gun_points_enabled
-                and self.project.unit_gun_default_icon
-                    == self._loaded_unit_gun_default_icon):
+                    == self._loaded_gun_points_enabled):
             return
         self._vehicle_preview_active_edits.clear()
         self._push_undo()
         self.project.gun_points_enabled = self._loaded_gun_points_enabled
         self.project.gun_points = baseline
-        self.project.unit_gun_default_icon = (
-            self._loaded_unit_gun_default_icon)
         self.project.turret_limits = baseline_limits
         self._new_gun_point_scheme = self._loaded_gun_point_scheme
         self._selected_gun_point = (
@@ -388,16 +384,7 @@ class _EditControlsMixin:
             return
 
         self._push_undo()
-        old_scheme = selected.scheme
         selected.scheme = scheme
-        if (old_scheme == "unit" and scheme == "robo"
-                and not any(
-                    point is not selected and point.scheme == "unit"
-                    for point in self.project.gun_points)):
-            # unit_gun_icon is meaningful only for the generic unit_* family.
-            # Converting the final generic mount to vanilla must not leave an
-            # otherwise-empty unit_* family behind in canonical script output.
-            self.project.unit_gun_default_icon = ""
         self._new_gun_point_scheme = scheme
         self._set_modified()
         self._sync_all()

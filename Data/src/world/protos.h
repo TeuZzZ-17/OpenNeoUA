@@ -889,7 +889,6 @@ struct TRoboGun
     vec3d dir;
     NC_STACK_ypabact *gun_obj = nullptr;
     std::string robo_gun_name;
-    std::string icon;
     uint8_t robo_gun_type = 0;
     int protect = 0; // OpenNeoUA: optional damage-sponge attachment, unified attachment protection
     int noSwitch = 0; // OpenNeoUA: 1 = the player cannot cycle (F6/button) from the carrier into this gun
@@ -909,7 +908,6 @@ struct TRoboGun
         dir = b.dir;
         gun_obj = b.gun_obj;
         robo_gun_name = std::move(b.robo_gun_name);
-        icon = std::move(b.icon);
         robo_gun_type = b.robo_gun_type;
         protect = b.protect;
         noSwitch = b.noSwitch;
@@ -922,7 +920,6 @@ struct TRoboGun
         dir = b.dir;
         gun_obj = b.gun_obj;
         robo_gun_name = b.robo_gun_name;
-        icon = b.icon;
         robo_gun_type = b.robo_gun_type;
         protect = b.protect;
         noSwitch = b.noSwitch;
@@ -1081,7 +1078,6 @@ struct TVhclProto
     TVisualTint visual_tint; // OpenNeoUA custom: main model visual-only RGBA target hue/alpha
     TDamagedFXConfig damaged_fx;
     TParticleFXConfig particle_fx;
-    std::string unit_gun_icon;
     int power = 0;
     // X/Z = horizontal ellipse in the generator frame (gameplay and FX); Y = how far the
     // FX column rises above the generator (the column always starts at the ground).

@@ -125,15 +125,11 @@
 !/Data/Graphics/
 !/Data/Collisions/
 !/Data/Filters/
+# Icons extracted from or derived from the original game: local only, never distributed.
+/Data/Graphics/UnitIcons/Vanilla/
+/Data/Graphics/StatusIcons/Vanilla/
 # OpenNeoUA icon sheet: rows 2-5 derived from original sprites (recolored). Keep out until redrawn.
-/Data/Graphics/UnitIcons/
-# Original-derived mobile capability status icons (keep local only until redrawn; mobile_spawner.svg is original work).
-/Data/Graphics/StatusIcons/mobile_flak.svg
-/Data/Graphics/StatusIcons/mobile_power.svg
-/Data/Graphics/StatusIcons/mobile_radar.svg
-/Data/Graphics/StatusIcons/owner_*/mobile_flak.svg
-/Data/Graphics/StatusIcons/owner_*/mobile_power.svg
-/Data/Graphics/StatusIcons/owner_*/mobile_radar.svg
+/Data/Graphics/UnitIcons/H_FINDER_OpenNeoUA.*
 
 # ============================================================
 # MODELS

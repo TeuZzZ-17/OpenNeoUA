@@ -82,8 +82,7 @@ void ParseLine(std::string line, std::vector<T> *lst)
     if ( splt.GetNext(&token) )
     {
         static const std::string ownerIndexPrefixes[] = {
-            "ui.wireframe_tints_owner_",
-            "ui.status_icon_owner_"
+            "ui.wireframe_tints_owner_"
         };
         for (const std::string &prefix : ownerIndexPrefixes)
         {

@@ -93,6 +93,28 @@ int main()
     CHECK(world._vhclProtos[1].type_icon == '\\' && world._vhclProtos[1].energy == 777);
     world._vhclProtos[1].type_icon = 0x2206;
 
+    // type_icon may name an image file: any case or slash style of one path shares one key
+    // in plane 16; one-character values and U+XXXX stay glyph keys.
+    const char *rosenkranz = "Graphics/UnitIcons/OpenNeoUA/resistance_rosenkranz.svg";
+    CHECK(GlyphKey::LooksLikeIconPath("x.SVG") && GlyphKey::LooksLikeIconPath("a/b.ilbm") &&
+          GlyphKey::LooksLikeIconPath("b.iff") && GlyphKey::LooksLikeIconPath("c.png"));
+    CHECK(!GlyphKey::LooksLikeIconPath(".") && !GlyphKey::LooksLikeIconPath("A") &&
+          !GlyphKey::LooksLikeIconPath("U+00CA") && !GlyphKey::LooksLikeIconPath("tiger.bmp"));
+    CHECK(ScriptParser::Parser::ParseStringList({"new_vehicle 2", "model = gun",
+        "type_icon = Data\\Graphics\\UnitIcons\\OpenNeoUA\\RESISTANCE_ROSENKRANZ.svg", "end",
+        "new_vehicle 3", "model = gun", "type_icon = Graphics/UnitIcons/__missing_icon.svg", "end",
+        "new_building 2", "type_icon = data/graphics/unitIcons/openneoua/resistance_rosenkranz.SVG", "end",
+        "new_weapon 2", "type_icon = Graphics/UnitIcons/OpenNeoUA/ghorkov_rosenkranz.svg", "end"},
+        handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
+    const uint32_t pathKey = world._vhclProtos[2].type_icon;
+    const uint32_t missingKey = world._vhclProtos[3].type_icon;
+    CHECK(GlyphKey::IsPathKey(pathKey) && world._vhclProtos[2].type_icon_defined);
+    CHECK(GlyphKey::SameText(GlyphKey::IconPath(pathKey), rosenkranz));
+    CHECK(world._buildProtos[2].TypeIcon == pathKey && world._buildProtos[2].type_icon_defined);
+    CHECK(GlyphKey::IsPathKey(world._weaponProtos[2].type_icon) && world._weaponProtos[2].type_icon != pathKey);
+    CHECK(GlyphKey::IsPathKey(missingKey) && missingKey != pathKey);
+    CHECK(GlyphKey::IconPath('A').empty() && GlyphKey::IconPath(0x10fffd).empty());
+
     auto *legacyFont = NC_STACK_ypaworld::yw_LoadFont("__ONUA_ICON_PROBE.FON");
     std::remove(probePath);
     CHECK(legacyFont != nullptr);
@@ -112,7 +134,7 @@ int main()
         CHECK(font->Glyph(0x2206).w == 20 && font->Glyph(0x2206).x == font->Glyph(0xa3).x && font->Glyph(0x2206).y == font->Glyph(0xa3).y);
         // Vanilla keys that the OpenNeoUA sheet does not redefine still read the original page.
         CHECK(font->Page('A') == font->img->GetSwTex());
-        CHECK(font->Glyph(0x10fffd).w == font->map[0].w);
+        CHECK(font->Glyph(0xf0000).w == font->map[0].w);
         auto &renderer = GFX::Engine;
         renderer.ScreenSurface = SDL_CreateSurface(64, 32, SDL_PIXELFORMAT_ARGB8888);
         renderer.SetTileset(font, 28);
@@ -132,6 +154,14 @@ int main()
         CmdStream cell;
         FontUA::glyph_cell(font, &cell, 0x2206, 12);
         CHECK(cell.size() > 6 && cell[0] == 0 && cell[1] == 13);
+        // A path key draws its file fitted into one 20x16 cell; a missing file draws nothing.
+        CHECK(font->Glyph(pathKey).w == 20 && font->Glyph(pathKey).h == font->h);
+        CHECK(font->Page(pathKey) != font->img->GetSwTex() && font->Page(pathKey)->w == 20);
+        const std::string pathPixels = render(pathKey);
+        CHECK(pathPixels != std::string(pathPixels.size(), 0) && pathPixels != legacyPixels);
+        CHECK(font->Glyph(missingKey).w == 20);
+        const std::string missingPixels = render(missingKey);
+        CHECK(missingPixels == std::string(missingPixels.size(), 0));
         renderer.SetTileset(nullptr, 28);
         delete font;
     }
@@ -201,15 +231,15 @@ int main()
     System::IniConf::GameAiPlasmaRecovery.Value = false;
 
     // ramp_up_overheat_icon normalizes Data/ and Data-relative SVG paths, loads via StatusIconLoad, and renders on unit_gun children.
-    CHECK(ScriptParser::Parser::ParseStringList({"modify_weapon 1", "ramp_up_overheat_icon = Data/Graphics/StatusIcons/overheat.svg", "end"}, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
-    CHECK(world._weaponProtos[1].ramp_up_overheat_icon == "Graphics/StatusIcons/overheat.svg");
+    CHECK(ScriptParser::Parser::ParseStringList({"modify_weapon 1", "ramp_up_overheat_icon = Data/Graphics/StatusIcons/OpenNeoUA/overheat.svg", "end"}, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
+    CHECK(world._weaponProtos[1].ramp_up_overheat_icon == "Graphics/StatusIcons/OpenNeoUA/overheat.svg");
     CHECK(StatusIconLoad(world._weaponProtos[1].ramp_up_overheat_icon, STATUS_ICON_SIZE, STATUS_ICON_SIZE) != nullptr);
-    CHECK(ScriptParser::Parser::ParseStringList({"modify_weapon 1", "ramp_up_overheat_icon = Graphics/StatusIcons/burning.svg", "end"}, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
-    CHECK(world._weaponProtos[1].ramp_up_overheat_icon == "Graphics/StatusIcons/burning.svg");
+    CHECK(ScriptParser::Parser::ParseStringList({"modify_weapon 1", "ramp_up_overheat_icon = Graphics/StatusIcons/OpenNeoUA/burning.svg", "end"}, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
+    CHECK(world._weaponProtos[1].ramp_up_overheat_icon == "Graphics/StatusIcons/OpenNeoUA/burning.svg");
     CHECK(StatusIconLoad(world._weaponProtos[1].ramp_up_overheat_icon, STATUS_ICON_SIZE, STATUS_ICON_SIZE) != nullptr);
     CHECK(ScriptParser::Parser::ParseStringList({"modify_weapon 1", "ramp_up_overheat_icon = ../bad.svg", "end"}, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
     CHECK(world._weaponProtos[1].ramp_up_overheat_icon.empty());
-    CHECK(ScriptParser::Parser::ParseStringList({"modify_weapon 1", "ramp_up_overheat_icon = Data/Graphics/StatusIcons/overheat.svg", "end"}, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
+    CHECK(ScriptParser::Parser::ParseStringList({"modify_weapon 1", "ramp_up_overheat_icon = Data/Graphics/StatusIcons/OpenNeoUA/overheat.svg", "end"}, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
 
     // The weapon HUD includes direct, delayed, blast and cluster-child Debuffs once each.
     World::TWeapProto iconWeapon;
@@ -218,21 +248,21 @@ int main()
     auto &iconChild = world._weaponProtos[1];
     iconChild._weaponFlags |= 1;
     iconChild.debuff.valid = true;
-    iconChild.debuff.icon = "Graphics/StatusIcons/stun.svg";
+    iconChild.debuff.icon = "Graphics/StatusIcons/OpenNeoUA/stun.svg";
     iconWeapon.cluster.enable = true; iconWeapon.cluster.count = 1; iconWeapon.cluster.weapon_id = 1;
     iconWeapon.blast_debuff.valid = true;
-    iconWeapon.blast_debuff.icon = "Graphics/StatusIcons/broken_armor.svg";
+    iconWeapon.blast_debuff.icon = "Graphics/StatusIcons/OpenNeoUA/broken_armor.svg";
     iconWeapon.delay_time_debuff.valid = true;
-    iconWeapon.delay_time_debuff.icon = "Graphics/StatusIcons/radiation.svg";
+    iconWeapon.delay_time_debuff.icon = "Graphics/StatusIcons/OpenNeoUA/radiation.svg";
     iconWeapon.debuff.valid = true;
-    iconWeapon.debuff.icon = "Graphics/StatusIcons/radiation.svg";
+    iconWeapon.debuff.icon = "Graphics/StatusIcons/OpenNeoUA/radiation.svg";
     CHECK(yw_GetInfoWeaponEffectIcons(&world, nullptr, &iconWeapon, STATUS_ICON_SIZE, nullptr) == 3);
     iconWeapon.cluster.generations = 2;
     iconChild.cluster.enable = true; iconChild.cluster.count = 1;
     iconChild.cluster.weapon_id = 2; iconChild.cluster.generations = 2;
     world._weaponProtos[2]._weaponFlags |= 1;
     world._weaponProtos[2].debuff.valid = true;
-    world._weaponProtos[2].debuff.icon = "Graphics/StatusIcons/Shock.svg";
+    world._weaponProtos[2].debuff.icon = "Graphics/StatusIcons/OpenNeoUA/Shock.svg";
     CHECK(yw_GetInfoWeaponEffectIcons(&world, nullptr, &iconWeapon, STATUS_ICON_SIZE, nullptr) == 4);
     iconChild.cluster.generations = 1;
     CHECK(yw_GetInfoWeaponEffectIcons(&world, nullptr, &iconWeapon, STATUS_ICON_SIZE, nullptr) == 3);
@@ -260,37 +290,11 @@ int main()
     CHECK(StatusIconGetRoboGunHostStation(&hostGun) == &roboHost);
     CHECK(StatusIconCanRenderCockpitUnit(&unitGun));
     CHECK(StatusIconCollect(&world, &unitGun, &world._vhclProtos[1], gunIcons) == 1);
-    CHECK(gunIcons[0] == "Graphics/StatusIcons/overheat.svg");
+    CHECK(gunIcons[0] == "Graphics/StatusIcons/OpenNeoUA/overheat.svg");
 
-    // Capability status icons: radar minimum radius >= 4, faction-colored owner SVG mapping, and fallback behavior.
+    // Mounted modules: each live unit gun shows the type_icon file of its own vehicle proto on
+    // the carrier. Glyph type_icons, missing files, dead modules and nothing else add icons.
     {
-        auto setKey = [](Common::Ini::Key &k, const char *val) {
-            k.Value = std::string(val);
-            k.WasSet = true;
-        };
-        setKey(System::IniConf::UiStatusIconFlak, "Graphics/StatusIcons/mobile_flak.svg");
-        setKey(System::IniConf::UiStatusIconRadar, "Graphics/StatusIcons/mobile_radar.svg");
-        setKey(System::IniConf::UiStatusIconPower, "Graphics/StatusIcons/mobile_power.svg");
-        setKey(System::IniConf::UiStatusIconSpawn, "Graphics/StatusIcons/mobile_spawner.svg");
-        setKey(System::IniConf::UiStatusIconOwner4, "Graphics/StatusIcons/owner_4/");
-
-        CHECK(StatusIconLoad("Graphics/StatusIcons/mobile_spawner.svg", STATUS_ICON_SIZE, STATUS_ICON_SIZE) != nullptr);
-        for (int owner = 0; owner <= 7; ++owner)
-        {
-            const std::string base = "Graphics/StatusIcons/owner_" + std::to_string(owner) + "/";
-            CHECK(StatusIconLoad(base + "mobile_flak.svg", STATUS_ICON_SIZE, STATUS_ICON_SIZE) != nullptr);
-            CHECK(StatusIconLoad(base + "mobile_radar.svg", STATUS_ICON_SIZE, STATUS_ICON_SIZE) != nullptr);
-            CHECK(StatusIconLoad(base + "mobile_power.svg", STATUS_ICON_SIZE, STATUS_ICON_SIZE) != nullptr);
-            CHECK(StatusIconLoad(base + "mobile_spawner.svg", STATUS_ICON_SIZE, STATUS_ICON_SIZE) != nullptr);
-        }
-
-        CHECK(StatusIconFlakPath(4) == "Graphics/StatusIcons/owner_4/mobile_flak.svg");
-        CHECK(StatusIconRadarPath(4) == "Graphics/StatusIcons/owner_4/mobile_radar.svg");
-        CHECK(StatusIconPowerPath(4) == "Graphics/StatusIcons/owner_4/mobile_power.svg");
-        CHECK(StatusIconSpawnPath(4) == "Graphics/StatusIcons/owner_4/mobile_spawner.svg");
-        CHECK(StatusIconSpawnPath(6) == "Graphics/StatusIcons/mobile_spawner.svg"); // unset owner falls back to global spawner icon
-        CHECK(StatusIconFlakPath(6).empty()); // unset owner with absent local base icon disables safely
-
         NC_STACK_ypabact tank;
         tank._world = &world;
         tank._owner = 4;
@@ -300,41 +304,50 @@ int main()
         tank._status_flg = 0;
         tank._energy = 1000;
         tank._energy_max = 1000;
-        world._vhclProtos[1].unit_gun_icon = "Graphics/StatusIcons/mobile_flak.svg";
+        tank._radar = 9;
 
-        NC_STACK_ypagun activeTurret;
-        activeTurret._world = &world;
-        activeTurret._owner = 4;
-        activeTurret._status = BACT_STATUS_NORMAL;
-        activeTurret._status_flg = 0;
-        World::TRoboGun gunSlot;
-        gunSlot.robo_gun_type = 1;
-        gunSlot.gun_obj = &activeTurret;
-        tank._unitGuns.push_back(gunSlot);
+        NC_STACK_ypagun pathTurret, glyphTurret, missingTurret;
+        for (NC_STACK_ypagun *turret : {&pathTurret, &glyphTurret, &missingTurret})
+        {
+            turret->_world = &world;
+            turret->_owner = 4;
+            turret->_bact_type = BACT_TYPES_GUN;
+            turret->_status = BACT_STATUS_NORMAL;
+            turret->_status_flg = 0;
+        }
+        pathTurret._vehicleID = 2;
+        glyphTurret._vehicleID = 1;
+        missingTurret._vehicleID = 3;
+        for (NC_STACK_ypagun *turret : {&pathTurret, &glyphTurret, &missingTurret})
+        {
+            World::TRoboGun slot;
+            slot.robo_gun_type = (uint8_t)turret->_vehicleID;
+            slot.gun_obj = turret;
+            tank._unitGuns.push_back(slot);
+        }
 
-        System::IniConf::UiStatusIconRadarMinRadius.Value = (int32_t)4;
-        System::IniConf::UiStatusIconRadarMinRadius.WasSet = true;
-        tank._radar = 3;
         StatusIconList capIcons;
         CHECK(StatusIconCollect(&world, &tank, &world._vhclProtos[1], capIcons) == 1);
-        CHECK(capIcons[0] == "Graphics/StatusIcons/owner_4/mobile_flak.svg");
+        CHECK(GlyphKey::SameText(capIcons[0], GlyphKey::IconPath(pathKey)));
+        CHECK(StatusIconLoad(capIcons[0], 0, STATUS_ICON_SIZE) != nullptr);
 
-        tank._radar = 4;
-        CHECK(StatusIconCollect(&world, &tank, &world._vhclProtos[1], capIcons) == 2);
-        CHECK(capIcons[0] == "Graphics/StatusIcons/owner_4/mobile_radar.svg");
-        CHECK(capIcons[1] == "Graphics/StatusIcons/owner_4/mobile_flak.svg");
-
-        System::IniConf::UiStatusIconRadarMinRadius.Value = (int32_t)0; // invalid <=0 falls back to 4
-        tank._radar = 3;
+        // Two modules with one icon show it once; a dying module takes its icon away.
+        World::TRoboGun twin = tank._unitGuns[0];
+        tank._unitGuns.push_back(twin);
         CHECK(StatusIconCollect(&world, &tank, &world._vhclProtos[1], capIcons) == 1);
+        pathTurret._status_flg = BACT_STFLAG_DEATH1;
+        CHECK(StatusIconCollect(&world, &tank, &world._vhclProtos[1], capIcons) == 0);
+        pathTurret._status_flg = 0;
+        tank._unitGuns[0].gun_obj = nullptr;
+        tank._unitGuns.pop_back();
+        CHECK(StatusIconCollect(&world, &tank, &world._vhclProtos[1], capIcons) == 0);
 
-        // Leading-zero normalization in INI parser maps owner_04 to owner_4.
-        Common::Ini::PKeyList iniKeys = { &System::IniConf::UiStatusIconOwner4 };
-        System::IniConf::UiStatusIconOwner4.Value = std::string();
-        System::IniConf::UiStatusIconOwner4.WasSet = false;
-        Common::Ini::ParseIniTextOverlay("ui.status_icon_owner_04 = Graphics/StatusIcons/owner_4\n", &iniKeys);
-        CHECK(System::IniConf::UiStatusIconOwner4.WasSet &&
-              System::IniConf::UiStatusIconOwner4.Get<std::string>() == "Graphics/StatusIcons/owner_4");
+        // Owner artwork lives in one folder per kind, named <faction>_<icon>.
+        CHECK(std::string(yw_OwnerAssetName(0)) == "neutral" && std::string(yw_OwnerAssetName(1)) == "resistance" &&
+              std::string(yw_OwnerAssetName(6)) == "ghorkov" && std::string(yw_OwnerAssetName(7)) == "drones" &&
+              std::string(yw_OwnerAssetName(99)) == "neutral");
+        CHECK(StatusIconResourceExists("Graphics/Squad/Buttons/ghorkov_compact.svg"));
+        CHECK(StatusIconResourceExists("Graphics/Plasma/resistance_plasma.png"));
     }
 
     world._userRobo = world._userUnit = nullptr;

@@ -334,8 +334,93 @@ SDL_Surface * GFXEngine::ConvertSDLSurface(SDL_Surface *src, SDL_PixelFormat fmt
 }
 }
 
+// A type_icon file fitted (aspect kept, centred) into one cell of the font, with the
+// yellow colour key of the font pages for its transparent pixels. Null when the file is
+// missing or cannot be read.
+static SDL_Surface *TileMapLoadPathGlyph(const std::string &path, int width, int height, SDL_PixelFormat format)
+{
+    const std::string oldRsrc = Common::Env.SetPrefix("rsrc", "data:");
+    NC_STACK_bitmap *bitmap = nullptr;
+    if (!path.empty() && uaFileExist("rsrc:" + path))
+    {
+        IDVList attrs;
+        attrs.Add(NC_STACK_rsrc::RSRC_ATT_NAME, path);
+        attrs.Add(NC_STACK_rsrc::RSRC_ATT_TRYSHARED, (int32_t)0);
+        attrs.Add(NC_STACK_bitmap::BMD_ATT_CONVCOLOR, (int32_t)1);
+        attrs.Add(NC_STACK_ilbm::ATT_ALPHAPALETTE, (int32_t)0);
+        // SVGs are drawn at the cell height; the width follows their proportions.
+        const size_t dot = path.find_last_of('.');
+        if (dot != std::string::npos && GlyphKey::SameText(path.substr(dot + 1), "svg"))
+            attrs.Add(NC_STACK_bitmap::BMD_ATT_HEIGHT, (int32_t)height);
+        bitmap = Utils::ProxyLoadImage(attrs);
+    }
+    Common::Env.SetPrefix("rsrc", oldRsrc);
+
+    SDL_Surface *source = bitmap ? bitmap->GetSwTex() : nullptr;
+    if (!source || source->w <= 0 || source->h <= 0)
+    {
+        if (bitmap)
+            bitmap->Delete();
+        return nullptr;
+    }
+
+    SDL_Surface *cell = SDL_CreateSurface(width, height, format);
+    if (cell)
+    {
+        const uint32_t key = SDL_MapSurfaceRGB(cell, 255, 255, 0);
+        SDL_FillSurfaceRect(cell, nullptr, key);
+        SDL_SetSurfaceColorKey(cell, true, key);
+
+        ILBM_NormalizeLegacyColorKeyPngSurface(source);
+        SDL_SetSurfaceColorKey(source, true, SDL_MapSurfaceRGB(source, 255, 255, 0));
+
+        const float scale = std::min((float)width / source->w, (float)height / source->h);
+        const int w = std::max(1, (int)std::lround(source->w * scale));
+        const int h = std::max(1, (int)std::lround(source->h * scale));
+        SDL_Rect target = {(width - w) / 2, (height - h) / 2, w, h};
+        if (w == source->w && h == source->h)
+            SDL_BlitSurface(source, nullptr, cell, &target);
+        else
+            SDL_BlitSurfaceScaled(source, nullptr, cell, &target, SDL_SCALEMODE_NEAREST);
+    }
+
+    bitmap->Delete();
+    return cell;
+}
+
+const TileMap::PathGlyph &TileMap::ResolvePathGlyph(uint32_t key) const
+{
+    auto found = pathGlyphs.find(key);
+    if (found != pathGlyphs.end())
+        return found->second;
+
+    // Every unit icon cell has the width of the font's ordinary icons ('A' is the Tiger).
+    const int width = map['A'].w > 0 ? map['A'].w : 20;
+    const int height = h > 0 ? h : 16;
+    const SDL_PixelFormat format = img && img->GetSwTex() ? img->GetSwTex()->format : SDL_PIXELFORMAT_ARGB8888;
+
+    const std::string &path = GlyphKey::IconPath(key);
+    PathGlyph glyph;
+    glyph.surface = TileMapLoadPathGlyph(path, width, height, format);
+    if (!glyph.surface)
+    {
+        ypa_log_out("WARNING: type_icon file \"%s\" is missing or unreadable; no icon is shown.\n", path.c_str());
+        glyph.surface = SDL_CreateSurface(width, height, format);
+        if (glyph.surface)
+        {
+            const uint32_t transparent = SDL_MapSurfaceRGB(glyph.surface, 255, 255, 0);
+            SDL_FillSurfaceRect(glyph.surface, nullptr, transparent);
+            SDL_SetSurfaceColorKey(glyph.surface, true, transparent);
+        }
+    }
+    glyph.rect = Common::PointRect(0, 0, width, height);
+    return pathGlyphs.emplace(key, glyph).first->second;
+}
+
 const Common::PointRect &TileMap::Glyph(uint32_t key) const
 {
+    if (GlyphKey::IsPathKey(key))
+        return ResolvePathGlyph(key).rect;
     if (extraImg)
     {
         const auto extra = extraGlyphs.find(key);
@@ -350,6 +435,11 @@ const Common::PointRect &TileMap::Glyph(uint32_t key) const
 
 SDL_Surface *TileMap::Page(uint32_t key) const
 {
+    if (GlyphKey::IsPathKey(key))
+    {
+        SDL_Surface *surface = ResolvePathGlyph(key).surface;
+        return surface ? surface : img->GetSwTex();
+    }
     if (extraImg && extraGlyphs.count(key))
         return extraImg->GetSwTex();
     return img->GetSwTex();
@@ -367,6 +457,9 @@ TileMap::~TileMap()
         img->Delete();
     if (extraImg)
         extraImg->Delete();
+    for (auto &entry : pathGlyphs)
+        if (entry.second.surface)
+            SDL_DestroySurface(entry.second.surface);
 }
 
 void TileMap::Draw(SDL_Surface *surface, const Common::Point &pos, uint8_t c)

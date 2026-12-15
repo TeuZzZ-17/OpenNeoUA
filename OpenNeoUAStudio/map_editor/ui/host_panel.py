@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QFormLayout,
                               QComboBox, QSpinBox, QLineEdit, QCheckBox, QPushButton,
                               QLabel, QGroupBox, QGridLayout, QFileDialog, QInputDialog, QMessageBox)
 from ..core.ldf_model import FACTIONS, HOST_AI_FIELDS, HOST_AI_BUDGET_FIELDS, make_host_ai, DEFAULT_HOST_POS_Y
-from ..core.host_ai_presets import HOST_AI_PRESETS, CUSTOM_AI_PRESETS
+from ..core.host_ai_presets import HOST_AI_PRESETS, CUSTOM_AI_PRESETS, preset_label
 from .settings_lock import SettingsLockButton
 from .preview_cards import PreviewList, set_card, faction_style, DETAIL_ROLE, DRAFT_ROLE, form_vehicle, VehicleSearchRow
 from .squad_panel import WorldCoordinateSpinBox, PositionControls
@@ -175,8 +175,13 @@ class HostPanel(QWidget):
         self.ai = QGroupBox('Host AI', checkable=True, checked=False)
         ai_layout = QVBoxLayout(self.ai)
         self.ai_preset = QComboBox()
-        self.ai_preset.addItems(list(HOST_AI_PRESETS) + ['Custom'])
-        self.ai_preset.activated.connect(lambda: self._change('ai_preset', self.ai_preset.currentText()))
+        for name, preset in HOST_AI_PRESETS.items():
+            self.ai_preset.addItem(preset_label(name), name)
+            self.ai_preset.setItemData(self.ai_preset.count() - 1, preset['description'], Qt.ItemDataRole.ToolTipRole)
+        self.ai_preset.addItem('Custom', 'Custom')
+        self.ai_preset.currentIndexChanged.connect(self._show_ai_description)
+        self._show_ai_description()
+        self.ai_preset.activated.connect(lambda: self._change('ai_preset', self.ai_preset.currentData()))
         ai_layout.addWidget(self.ai_preset)
         preset_buttons = QHBoxLayout()
         for text, slot in (('Save preset', self._save_preset), ('Load preset', self._load_preset),
@@ -191,13 +196,15 @@ class HostPanel(QWidget):
         grid = QGridLayout(self.ai_fields)
         for col, title in enumerate(('Task', 'Budget %', 'Delay ticks')):
             grid.addWidget(QLabel(title), 0, col)
-        tasks = ('Conquest', 'Defense', 'Recon', 'Host attack', 'Power', 'Radar', 'Safety', 'Completion')
+        tasks = ('Conquest', 'Defense', 'Recon', 'Host attack', 'Power', 'Radar', 'Flak', 'Relocation')
         self.ai_spins = {}
         for row, title in enumerate(tasks, 1):
             grid.addWidget(QLabel(title), row, 0)
             for col, key in enumerate(HOST_AI_FIELDS[(row-1)*2:row*2], 1):
                 spin = QSpinBox(minimum=0, maximum=100 if key in HOST_AI_BUDGET_FIELDS else 2147483647)
-                if key not in HOST_AI_BUDGET_FIELDS:
+                if key in HOST_AI_BUDGET_FIELDS:
+                    spin.setToolTip('0 disables this task. With game.new_ai, higher budgets shorten repeat delays.')
+                else:
                     spin.setToolTip('Game time: 1024 ticks = 1 second. Raw script values are preserved.')
                 self.ai_spins[key] = spin
                 spin.valueChanged.connect(lambda value, field=key: self._change('ai.' + field, value))
@@ -221,7 +228,7 @@ class HostPanel(QWidget):
         self._loading = True
         for key, spin in self.ai_spins.items():
             spin.setValue(make_host_ai()[key])
-        self.ai_preset.setCurrentText('Balanced')
+        self._select_ai_preset('Balanced')
         self._loading = False
 
     def refresh(self, doc, vehicles, colors, selected=None):
@@ -296,7 +303,7 @@ class HostPanel(QWidget):
                      f"{FACTIONS.get(host['owner'], '?')} · {role} · ID {host['veh']}\n"
                      f"Sector ({host['x']}, {host['y']}) · Energy {host['energy']:,}"
                      + (' · Briefing hidden' if host.get('hidden') else '')
-                     + (f"\nAI: {host['ai'].get('preset', 'Custom')}" if role == 'AI' else '')
+                     + (f"\nAI: {preset_label(host['ai'].get('preset', 'Custom'))}" if role == 'AI' else '')
                      + (f"\n{host['custom_name']}" if host.get('custom_name') else ''),
                      (150, 150, 150) if host.get('_preview') else self.colors.get(host['owner'], (180, 180, 180)),
                      ('veh', host['veh']))
@@ -343,11 +350,7 @@ class HostPanel(QWidget):
             preset_name = host['ai'].get('preset', 'Custom')
             if preset_name not in HOST_AI_PRESETS and preset_name != 'Custom':
                 CUSTOM_AI_PRESETS[preset_name] = dict(host['ai'])
-            if self.ai_preset.findText(preset_name) < 0:
-                self.ai_preset.addItem(preset_name)
-            self.ai_preset.setCurrentText(preset_name)
-            preset = HOST_AI_PRESETS.get(self.ai_preset.currentText(), {})
-            self.ai_preset.setToolTip(preset.get('description', 'Adjust the budgets and delays below.'))
+            self._select_ai_preset(preset_name)
             self.ai.setEnabled(host is not self.player_host)
             current_player_faction = host['owner'] == self.doc.player_owner
             self.player.setText('Current Player Faction' if current_player_faction else 'Use This Faction as Player')
@@ -368,6 +371,18 @@ class HostPanel(QWidget):
             faction_style(self.owner, self.colors)
         self.selected.emit(index)
 
+    def _select_ai_preset(self, name):
+        index = self.ai_preset.findData(name)
+        if index < 0:
+            index = self.ai_preset.count()
+            self.ai_preset.addItem(name, name)
+        self.ai_preset.setCurrentIndex(index)
+
+    def _show_ai_description(self):
+        name = self.ai_preset.currentData()
+        preset = HOST_AI_PRESETS.get(name, {})
+        self.ai_preset.setToolTip(preset.get('description', 'Adjust the budgets and delays below.'))
+
     def _change(self, field, value):
         if self._loading:
             return
@@ -380,13 +395,11 @@ class HostPanel(QWidget):
             self._loading = True
             for key, spin in self.ai_spins.items():
                 spin.setValue(values[key])
-            if self.ai_preset.findText(values['preset']) < 0:
-                self.ai_preset.addItem(values['preset'])
-            self.ai_preset.setCurrentText(values['preset'])
+            self._select_ai_preset(values['preset'])
             self._loading = False
             field, value = 'ai_values', values
         elif field.startswith('ai.'):
-            self.ai_preset.setCurrentText('Custom')
+            self._select_ai_preset('Custom')
         if self.doc is not None and self.list.currentRow() >= 0:
             self.valuesChanged.emit(self.list.currentRow(), field, value)
 
@@ -418,7 +431,7 @@ class HostPanel(QWidget):
                     reload_const=self.fields['reload_const'].value(), viewangle=self.fields['viewangle'].value(),
                     custom_name=self.name.text().strip() or None, hidden=self.hidden.isChecked(),
                     ai={**{key: spin.value() for key, spin in self.ai_spins.items()},
-                        'preset': self.ai_preset.currentText()})
+                        'preset': self.ai_preset.currentData()})
 
     def _preset_folder(self):
         from ..core.host_ai_presets import host_ai_preset_dir

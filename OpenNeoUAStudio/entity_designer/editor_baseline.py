@@ -94,8 +94,6 @@ class _TabBaselineMixin:
             self.project.gun_points_enabled)
         self._loaded_gun_points = [
             point.clone() for point in self.project.gun_points]
-        self._loaded_unit_gun_default_icon = (
-            self.project.unit_gun_default_icon)
         self._loaded_gun_point_scheme = self._new_gun_point_scheme
         self._loaded_turret_limits = {
             vehicle_id: limits.clone()
@@ -163,12 +161,9 @@ class _TabBaselineMixin:
                 authored_number(point.y), authored_number(point.z),
                 authored_number(point.dir_x), authored_number(point.dir_y),
                 authored_number(point.dir_z), int(point.gun_type),
-                point.name, point.icon,
+                point.name,
                 point.protect, point.no_switch, point.show_ui,
             ) for point in authored_points)
-            default_icon = (
-                project.unit_gun_default_icon
-                if project.gun_points_enabled else "")
             # The script catalog provides limits for every vehicle in the
             # file; only guns mounted here (or explicitly edited limits)
             # belong to this entity's Gun Points export status.
@@ -179,7 +174,7 @@ class _TabBaselineMixin:
             ) for vehicle_id, limit in sorted(project.turret_limits.items())
                 if limit.enabled and
                 (vehicle_id in referenced_types or limit.dirty))
-            return (points, default_icon, limits)
+            return (points, limits)
         if group == _SCRIPT_TAB_BRIEFING:
             return (
                 bool(project.briefing_size_enabled),
@@ -280,9 +275,8 @@ class _TabBaselineMixin:
                      baseline.num_weapons_max) = import_fire_points_block(
                         text, block)
                 if _SCRIPT_TAB_GUN in groups:
-                    (baseline.gun_points_enabled, baseline.gun_points,
-                     baseline.unit_gun_default_icon) = import_gun_points_block(
-                        text, block)
+                    (baseline.gun_points_enabled,
+                     baseline.gun_points) = import_gun_points_block(text, block)
                     # Turret limits belong to their own vehicle definitions.
                     # A merged game-catalog import can contain angles sourced
                     # from other files: replace only limits actually edited
@@ -338,8 +332,6 @@ class _TabBaselineMixin:
                     point.loaded_position = point.position
                 self._loaded_gun_points = [
                     point.clone() for point in baseline.gun_points]
-                self._loaded_unit_gun_default_icon = (
-                    baseline.unit_gun_default_icon)
                 self._loaded_gun_point_scheme = baseline_scheme
                 self._loaded_turret_limits = {
                     vehicle_id: limits.clone()
@@ -414,11 +406,10 @@ class _TabBaselineMixin:
         if tab_index == self.gun_points_tab_index:
             return (
                 project.gun_points_enabled,
-                project.unit_gun_default_icon,
                 tuple((
                     point.scheme, point.x, point.y, point.z,
                     point.dir_x, point.dir_y, point.dir_z,
-                    point.gun_type, point.name, point.icon,
+                    point.gun_type, point.name,
                     point.protect, point.no_switch, point.show_ui,
                 ) for point in project.gun_points),
                 tuple((
@@ -557,8 +548,6 @@ class _TabBaselineMixin:
             self.project.gun_points_enabled = baseline.gun_points_enabled
             self.project.gun_points = [
                 point.clone() for point in baseline.gun_points]
-            self.project.unit_gun_default_icon = (
-                baseline.unit_gun_default_icon)
             self.project.turret_limits = {
                 vehicle_id: limits.clone()
                 for vehicle_id, limits in baseline.turret_limits.items()

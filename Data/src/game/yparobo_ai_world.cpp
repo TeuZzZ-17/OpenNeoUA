@@ -19,6 +19,7 @@
 #include <vector>
 #include <limits>
 #include "game/yparobo_internal.h"
+#include "game/host_ai_timing.h"
 
 namespace {
 // Count allied commanders (including the one currently occupying the dock)
@@ -652,7 +653,7 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
     int v6 = 1;
     if ( _roboNewAI )
     {
-        _roboConqDelay -= arg->frameTime;
+        _roboConqDelay = HostAI::Tick(_roboConqDelay, arg->frameTime);
         if ( _roboConqDelay > 0 )
             v6 = 0;
     }
@@ -707,7 +708,7 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
     v6 = 1;
     if ( _roboNewAI )
     {
-        _roboEnemyDelay -= arg->frameTime;
+        _roboEnemyDelay = HostAI::Tick(_roboEnemyDelay, arg->frameTime);
 
         if ( _roboEnemyDelay > 0 )
             v6 = 0;
@@ -748,7 +749,7 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
     v6 = 1;
     if ( _roboNewAI )
     {
-        _roboDangerDelay -= arg->frameTime;
+        _roboDangerDelay = HostAI::Tick(_roboDangerDelay, arg->frameTime);
         if ( _roboDangerDelay > 0 )
             v6 = 0;
     }
@@ -783,12 +784,12 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
     v6 = 1;
     if ( _roboNewAI )
     {
-        _roboPositionDelay -= arg->frameTime;
+        _roboPositionDelay = HostAI::Tick(_roboPositionDelay, arg->frameTime);
         if ( _roboPositionDelay > 0 )
             v6 = 0;
     }
 
-    if ( _roboNewAI && (_roboState & ROBOSTATE_DANGER) && _energy < (int)(_energy_max * 0.45f) )
+    if ( HostAI::EmergencyMove(_roboNewAI, _roboState & ROBOSTATE_DANGER, _energy, _energy_max) )
         v6 = 1;
 
     if ( _roboEpChangePlace && v6 )
@@ -831,7 +832,7 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
     v6 = 1;
     if ( _roboNewAI )
     {
-        _roboPowerDelay -= arg->frameTime;
+        _roboPowerDelay = HostAI::Tick(_roboPowerDelay, arg->frameTime);
         if ( _roboPowerDelay > 0 )
             v6 = 0;
     }
@@ -886,7 +887,7 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
     v6 = 1;
     if ( _roboNewAI )
     {
-        _roboRadarDelay -= arg->frameTime;
+        _roboRadarDelay = HostAI::Tick(_roboRadarDelay, arg->frameTime);
         if ( _roboRadarDelay > 0 )
             v6 = 0;
     }
@@ -932,16 +933,12 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
     v6 = 1;
     if ( _roboNewAI )
     {
-        _roboSafetyDelay -= arg->frameTime;
+        _roboSafetyDelay = HostAI::Tick(_roboSafetyDelay, arg->frameTime);
         if ( _roboSafetyDelay > 0 )
             v6 = 0;
     }
 
-    int v92;
-    if ( _roboEpSafety )
-        v92 = 10 * (100 / _roboEpSafety);
-    else
-        v92 = 10;
+    const int v92 = HostAI::SafetyDivisor(_roboEpSafety);
 
     if ( _roboEpSafety && (yparobo_func70__sub6__sub10() / v92) >= yparobo_func70__sub6__sub8() && v6 )
     {
@@ -984,7 +981,7 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
     v6 = 1;
     if ( _roboNewAI )
     {
-        _roboExploreDelay -= arg->frameTime;
+        _roboExploreDelay = HostAI::Tick(_roboExploreDelay, arg->frameTime);
         if ( _roboExploreDelay > 0 )
             v6 = 0;
     }

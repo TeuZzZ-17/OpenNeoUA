@@ -420,3 +420,42 @@ def test_new_symbol_goes_to_the_openua_page_only(data_extra):
 def test_without_openua_page_nothing_changes(data):
     atlas = _atlas(data)
     assert atlas.extra_path is None and not atlas.in_extra((0, 12)) and atlas.rows == 12
+
+
+def test_type_icon_image_paths_round_trip_like_the_engine(app, tmp_path):
+    from map_editor.ui.game_icons import _file_icon
+    from studio.formats.font_def import icon_path, is_path_key, locate_icon_file
+    from studio.rendering.status_icons import type_icon_file_image
+
+    key = script_glyph_key(r"Data\Graphics\UnitIcons\OpenNeoUA\X.svg")
+    assert is_path_key(key)
+    # Case and slash style share one key; the path is written back normalised.
+    assert script_glyph_key("graphics/unitIcons/openneoua/x.SVG") == key
+    assert parse_symbol("Graphics/UnitIcons/OpenNeoUA/X.svg") == key
+    assert glyph_token(key) == icon_path(key) == "Graphics/UnitIcons/OpenNeoUA/X.svg"
+    assert symbol_text(key) == glyph_token(key)
+    # One character is always a glyph, never a file.
+    assert script_glyph_key("W") == ord("W") and not is_path_key(ord("W"))
+
+    vehicle = find_script_blocks(SCRIPT)[0]
+    text = SCRIPT.replace("type_icon = A", "type_icon = Graphics/UnitIcons/OpenNeoUA/X.svg")
+    assert import_type_icon_block(text, vehicle) == key
+    project = CollisionProject(type_icon=key)
+    applied, _diff, _name = plan_script_update(SCRIPT, "new_vehicle", 7, project)
+    assert "type_icon = Graphics/UnitIcons/OpenNeoUA/X.svg" in applied
+
+    folder = tmp_path / "Graphics" / "UnitIcons" / "OpenNeoUA"
+    folder.mkdir(parents=True)
+    (folder / "x.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" width="10" height="10">'
+        '<rect width="10" height="10" fill="#f00"/></svg>', encoding="utf-8")
+    found = locate_icon_file(tmp_path, icon_path(key))
+    assert found is not None
+    image = type_icon_file_image(str(found))
+    # A square drawing fills the cell height and is centred in the 20x16 cell.
+    assert (image.width(), image.height()) == (20, 16)
+    assert image.pixelColor(1, 8).alpha() == 0
+    assert image.pixelColor(10, 8).red() > 200
+    assert locate_icon_file(tmp_path, "Graphics/UnitIcons/missing.svg") is None
+    assert _file_icon(str(tmp_path), "Graphics/UnitIcons/missing.svg", True, False, False).isNull()
+    assert not _file_icon(str(tmp_path), icon_path(key), True, False, False).isNull()

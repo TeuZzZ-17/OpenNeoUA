@@ -19,6 +19,7 @@
 #include <vector>
 #include <limits>
 #include "game/yparobo_internal.h"
+#include "game/host_ai_timing.h"
 
 void NC_STACK_yparobo::AI_doWish(update_msg *arg)
 {
@@ -64,7 +65,12 @@ void NC_STACK_yparobo::AI_doWish(update_msg *arg)
         {
             if ( _roboPositionValue )
             {
-                if ( -_roboPositionDelay > found_time )
+                if ( HostAI::EmergencyMove(_roboNewAI, _roboState & ROBOSTATE_DANGER, _energy, _energy_max) )
+                {
+                    found = ROBOSTATE_CHANGEPLACE;
+                    found_time = std::numeric_limits<int>::max();
+                }
+                else if ( -_roboPositionDelay > found_time )
                 {
                     found = ROBOSTATE_CHANGEPLACE;
                     found_time = -_roboPositionDelay;

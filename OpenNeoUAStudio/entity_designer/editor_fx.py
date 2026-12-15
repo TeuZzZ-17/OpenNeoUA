@@ -370,7 +370,7 @@ class _FxPreviewMixin:
                 if obj.object_id not in users:
                     if not any(key.endswith("_gun_type") for key in obj.values):
                         continue
-                    _, mounts, _ = import_gun_points_block(body, find_script_blocks(body)[0])
+                    _, mounts = import_gun_points_block(body, find_script_blocks(body)[0])
                     if not any(point.gun_type > 0 and point.gun_type in users for point in mounts):
                         continue
                 reference = next(iter(script_model_references(body)), None)
@@ -408,7 +408,7 @@ class _FxPreviewMixin:
                     (("overeof_enabled", "overeof"), import_overeof_block(text, block)),
                     (("fire_points_enabled", "fire_x", "fire_y", "fire_z",
                       "num_weapons", "num_weapons_max"), import_fire_points_block(text, block)),
-                    (("gun_points_enabled", "gun_points", "unit_gun_default_icon"),
+                    (("gun_points_enabled", "gun_points"),
                      import_gun_points_block(text, block)),
                     (("cockpit_camera_enabled", "cockpit_camera_offset_x",
                       "cockpit_camera_offset_y", "cockpit_camera_offset_z"),
@@ -469,10 +469,9 @@ class _FxPreviewMixin:
             self._loaded_cockpit_camera_offset = (
                 baseline.cockpit_camera_offset_x, baseline.cockpit_camera_offset_y,
                 baseline.cockpit_camera_offset_z)
-        if changed_names.intersection({"gun_points_enabled", "gun_points", "unit_gun_default_icon"}):
+        if changed_names.intersection({"gun_points_enabled", "gun_points"}):
             self._loaded_gun_points_enabled = baseline.gun_points_enabled
             self._loaded_gun_points = [point.clone() for point in baseline.gun_points]
-            self._loaded_unit_gun_default_icon = baseline.unit_gun_default_icon
         if changed:
             self._sync_all()
 

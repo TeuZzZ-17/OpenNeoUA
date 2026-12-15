@@ -1317,7 +1317,7 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     else if ( !StriCmp(p1, "type_icon") )
     {
         uint32_t glyph;
-        if (GlyphKey::Parse(p2, glyph))
+        if (GlyphKey::ParseTypeIcon(p2, glyph))
             _wpn->type_icon = glyph;
         else
             ypa_log_out("WARNING: invalid type_icon; previous icon retained.\n");

@@ -711,15 +711,8 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
               !StriCmp(p1, "radar_icon") ||
               !StriCmp(p1, "power_icon") )
     {
-        // Legacy no-op: vehicle capability icons are assigned automatically.
+        // Retired keys: status icons now come from Buffs, Debuffs and the type_icon of mounted modules.
         // Keep accepting old script keys so vanilla/OpenNeoUA scripts still load.
-    }
-    else if ( !StriCmp(p1, "unit_gun_icon") )
-    {
-        if (TRoboGun *gun = getUnitGun())
-            gun->icon = p2;
-        else
-            _vhcl->unit_gun_icon = p2;
     }
     else if ( !StriCmp(p1, "power") )
     {
@@ -988,7 +981,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     else if ( !StriCmp(p1, "type_icon") )
     {
         uint32_t glyph;
-        if (GlyphKey::Parse(p2, glyph))
+        if (GlyphKey::ParseTypeIcon(p2, glyph))
         {
             _vhcl->type_icon = glyph;
             _vhcl->type_icon_defined = true;
@@ -1978,7 +1971,6 @@ bool VhclProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &w
         _vhcl->visual_tint = TVisualTint();
         _vhcl->damaged_fx = TDamagedFXConfig();
         _vhcl->particle_fx = TParticleFXConfig();
-        _vhcl->unit_gun_icon.clear();
         _vhcl->power = 0;
         _vhcl->power_radius_xyz = vec3d(0.0, 0.0, 0.0);
         _vhcl->power_falloff = 1;

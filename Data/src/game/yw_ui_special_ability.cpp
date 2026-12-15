@@ -209,25 +209,22 @@ void yw_RenderSpecialAbilityToolbarButton(NC_STACK_ypaworld *yw)
          (int)bzda.buttons.size() <= ABILITY_BUTTON || yw->IsSpectatorControlled() )
         return;
 
-    const int gapLeft = bzda.field_904 + yw->_iconOrderW;
-    const int gapWidth = bzda.field_908 - gapLeft;
-    if ( gapWidth < yw->_iconOrderW || yw->GetSpecialAbilitiesFor(PlayerOwner(yw)).empty() )
+    const ButtonBox &box = bzda.buttons[ABILITY_BUTTON];
+    if ( !box || !(bzda.field_1CC & ABILITY_MODE) )
         return;
 
-    const ButtonBox &box = bzda.buttons[ABILITY_BUTTON];
-    const bool enabled = (bool)box && (bzda.field_1CC & ABILITY_MODE) != 0;
-    const int drawX = enabled ? (bzda.x + box.x) : (bzda.x + gapLeft + (gapWidth - yw->_iconOrderW) / 2);
-    const int drawY = enabled ? (bzda.y + box.y) : (bzda.y + bzda.field_918);
-    const int drawW = enabled ? box.w : yw->_iconOrderW;
-    const int drawH = enabled ? box.h : yw->_iconOrderH;
-    const uint8_t opacity = enabled ? 255 : 120;
+    const int drawX = bzda.x + box.x;
+    const int drawY = bzda.y + box.y;
+    const int drawW = box.w;
+    const int drawH = box.h;
+    const uint8_t opacity = 255;
 
     const int owner = PlayerOwner(yw);
-    const bool active = enabled && bzda.field_1D0 == ABILITY_MODE;
+    const bool active = bzda.field_1D0 == ABILITY_MODE;
 
     yw_SetFullScreenUiClip(yw);
 
-    // Owner-authored override first (Graphics/Abilities/owner_<n>/button[_active]),
+    // Owner-authored override first (Graphics/Abilities/<faction>_button[_active]),
     // then the shared native-style button recolored with the faction's exact UI accent.
     YwLoadedUiBitmap ownerIcon = yw_LoadFactionToolbarIcon(owner, "Graphics/Abilities", "button",
                                                            active, std::min(drawW, drawH));
@@ -241,9 +238,11 @@ void yw_RenderSpecialAbilityToolbarButton(NC_STACK_ypaworld *yw)
         return;
     }
 
-    NC_STACK_bitmap *shared = active ? LoadAbilityIcon("Graphics/Abilities/button_active.svg", drawW, drawH) : nullptr;
+    // Pixel art PNG at its native size: the nearest-neighbour blit scales it crisply like the
+    // vanilla bar tiles (an SVG of 1px rects gets anti-aliased seams and looks translucent).
+    NC_STACK_bitmap *shared = active ? LoadAbilityIcon("Graphics/Abilities/button_active.png", 0, 0) : nullptr;
     if ( !shared )
-        shared = LoadAbilityIcon("Graphics/Abilities/button.svg", drawW, drawH);
+        shared = LoadAbilityIcon("Graphics/Abilities/button.png", 0, 0);
     if ( !shared || !shared->GetBitmap() )
         return;
 

@@ -5,6 +5,7 @@
 #include "game/ypatank.h"
 #include "game/ypacar.h"
 #include "game/yparobo.h"
+#include "game/host_ai_timing.h"
 #include "game/ypagun.h"
 #include "game/ypamissile.h"
 #include "game/ypaflyer.h"
@@ -576,6 +577,19 @@ struct TestRobo : NC_STACK_yparobo
         _pSector = &w._cells.At(2, 2);
         _cellId = Common::Point(2, 2);
     }
+    bool TryRelocation(int energy, bool danger, bool enabled)
+    {
+        _energy = energy;
+        _roboNewAI = enabled;
+        _roboState = ROBOSTATE_FOUNDPLACE | (danger ? ROBOSTATE_DANGER : 0);
+        _roboEpDefense = 0;
+        _roboEpChangePlace = 40;
+        _roboPositionCellID = 3 + 2 * _wrldSectors.x;
+        _roboPositionValue = 50;
+        _roboPositionDelay = 60000;
+        RunWish(16);
+        return _roboBuildingDuty == ROBOSTATE_CHANGEPLACE;
+    }
     int SupportDelay() const { return _roboSupportDelay; }
     void SetSupportDelay(int d) { _roboSupportDelay = d; }
     void SetDockBusy(bool busy)
@@ -592,6 +606,22 @@ struct TestRobo : NC_STACK_yparobo
         AI_doWish(&u);
     }
 };
+
+void TestHostTiming()
+{
+    Check(HostAI::Cooldown(600000, 70) == 180000, "normal Host cooldown");
+    Check(HostAI::Cooldown(30000000, 10) == 27000000, "long timeline does not wrap");
+    Check(HostAI::Cooldown(-1, 25) == 0 && HostAI::Cooldown(600000, 101) == 0, "safe cooldown bounds");
+    Check(HostAI::SafetyDivisor(101) == 10 && HostAI::SafetyDivisor(40) == 20, "safe flak divisor");
+    Check(HostAI::Tick(INT_MIN, 20) == -INT_MAX && HostAI::Tick(10, 20) == -10, "safe wish age");
+    SupportRoboTestWorld w;
+    TestRobo robo;
+    robo.InitRobo(w);
+    Check(!robo.TryRelocation(44000, true, false), "legacy relocation unchanged");
+    Check(!robo.TryRelocation(45000, true, true), "45 percent still waits");
+    Check(!robo.TryRelocation(44000, false, true), "safe Host waits");
+    Check(robo.TryRelocation(44000, true, true), "endangered Host can relocate during cooldown");
+}
 
 void TestSupportProduction()
 {
@@ -847,6 +877,7 @@ int main()
     TestNoFalseTrigger();
     TestGroundHitNoVerticalHop();
     TestZeppelinWallNoTeleport();
+    TestHostTiming();
     TestSupportProduction();
     std::printf("tank_unstuck_support_test: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

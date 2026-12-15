@@ -52,6 +52,16 @@ struct TileMap
     SDL_Surface *Page(uint32_t key) const; // surface that holds Glyph(key)
     int h = 0;
 
+    // type_icon files (GlyphKey path keys): one cell-sized surface per key, made on
+    // first use. A missing or broken file gives an empty (transparent) cell.
+    struct PathGlyph
+    {
+        SDL_Surface *surface = nullptr;
+        Common::PointRect rect;
+    };
+    mutable std::map<uint32_t, PathGlyph> pathGlyphs;
+    const PathGlyph &ResolvePathGlyph(uint32_t key) const;
+
     TileMap();
     ~TileMap();
 

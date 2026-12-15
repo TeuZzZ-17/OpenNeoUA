@@ -98,7 +98,11 @@ def test_unselected_host_form_prepares_height_and_ai(win):
     panel.energy.setValue(123456)
     panel.height.setValue(-123.25)
     panel.fields['viewangle'].setValue(45)
-    panel._change('ai_preset', 'Robo Hunter')
+    index = panel.ai_preset.findText('Host Hunter')
+    assert index >= 0
+    panel.ai_preset.setCurrentIndex(index)
+    panel.ai_preset.activated.emit(index)
+    assert panel.ai_preset.currentData() == 'Robo Hunter'
     before = win.doc.snapshot()
     win._add_host()
     assert win.doc.snapshot() == before
@@ -205,6 +209,21 @@ def test_tech_edit_without_host_keeps_scroll_and_summary(win, app):
     assert panel.list.currentItem().data(Qt.ItemDataRole.UserRole) == summary_key
     assert target.checkState() == checked
     assert win.doc.snapshot() == before_summary_click
+
+
+def test_host_ai_presets_round_trip():
+    from map_editor.core.host_ai_presets import HOST_AI_PRESETS
+    from map_editor.core.ldf_model import HOST_AI_FIELDS
+    for name in HOST_AI_PRESETS:
+        ai = make_host_ai(name)
+        for key in HOST_AI_FIELDS:
+            assert 0 <= ai[key] <= (100 if key.endswith('_budget') else 2147483647)
+        doc = LdfDocument(mw=9, mh=9)
+        doc.host_stations = [host(), dict(host(owner=6), ai=ai)]
+        assert loads_ldf(dumps_ldf(doc)).host_stations[1]['ai'] == ai
+    assert not any(make_host_ai('Dormant')[key] for key in HOST_AI_FIELDS)
+    assert not any(make_host_ai('No Builder')[key] for key in ('pow_budget', 'rad_budget', 'saf_budget'))
+    assert make_host_ai('Siege Reserve')['rob_delay'] == 300 * 1024
 
 
 def test_custom_ai_file_and_map_round_trip(tmp_path):

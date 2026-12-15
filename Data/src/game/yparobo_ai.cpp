@@ -23,6 +23,7 @@
 #include <vector>
 #include <limits>
 #include "game/yparobo_internal.h"
+#include "game/host_ai_timing.h"
 
 void NC_STACK_yparobo::AI_layer1(update_msg *arg)
 {
@@ -392,7 +393,7 @@ void NC_STACK_yparobo::buildRadar(update_msg *arg)
                         _roboBuildingDuty = 0;
 
                         if ( _roboNewAI )
-                            _roboRadarDelay = _roboTimeScale * (100 - _roboEpRadar) / 100;
+                            _roboRadarDelay = HostAI::Cooldown(_roboTimeScale, _roboEpRadar);
                     }
                     else
                     {
@@ -553,7 +554,7 @@ void NC_STACK_yparobo::buildPower(update_msg *arg)
                             _roboBuildingDuty = 0;
 
                             if ( _roboNewAI )
-                                _roboPowerDelay = _roboTimeScale * (100 - _roboEpPower) / 100;
+                                _roboPowerDelay = HostAI::Cooldown(_roboTimeScale, _roboEpPower);
                         }
                         else
                         {
@@ -717,7 +718,7 @@ void NC_STACK_yparobo::buildSafe(update_msg *arg)
                         _roboBuildingDuty = 0;
 
                         if ( _roboNewAI )
-                            _roboSafetyDelay = _roboTimeScale * (100 - _roboEpSafety) / 100;
+                            _roboSafetyDelay = HostAI::Cooldown(_roboTimeScale, _roboEpSafety);
                     }
                     else
                     {
@@ -789,7 +790,7 @@ void NC_STACK_yparobo::changePlace()
             SetTarget(&arg67);
 
             if ( _roboNewAI )
-                _roboPositionDelay = _roboTimeScale * (100 - _roboEpChangePlace) / 100;
+                _roboPositionDelay = HostAI::Cooldown(_roboTimeScale, _roboEpChangePlace);
         }
     }
     else

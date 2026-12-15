@@ -248,7 +248,7 @@ int BuildProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1
     else if ( !StriCmp(p1, "type_icon") )
     {
         uint32_t glyph;
-        if (GlyphKey::Parse(p2, glyph))
+        if (GlyphKey::ParseTypeIcon(p2, glyph))
         {
             _bld->TypeIcon = glyph;
             _bld->type_icon_defined = true;

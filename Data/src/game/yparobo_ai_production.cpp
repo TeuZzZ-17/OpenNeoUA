@@ -19,6 +19,7 @@
 #include <vector>
 #include <limits>
 #include "game/yparobo_internal.h"
+#include "game/host_ai_timing.h"
 
 bool yparobo_IsActiveProducedVehicle(NC_STACK_ypabact *unit)
 {
@@ -672,7 +673,7 @@ void NC_STACK_yparobo::buildConquer()
         AllocForce(&loct);
 
         if ( _roboNewAI )
-            _roboConqDelay = _roboTimeScale * (100 - _roboEpConquer) / 100;
+            _roboConqDelay = HostAI::Cooldown(_roboTimeScale, _roboEpConquer);
 
         _roboVehicleDuty = 0;
     }
@@ -793,7 +794,7 @@ void NC_STACK_yparobo::buildDefense()
             AllocForce(&loct);
 
             if ( _roboNewAI )
-                _roboEnemyDelay = _roboTimeScale * (100 - _roboEpDefense) / 100;
+                _roboEnemyDelay = HostAI::Cooldown(_roboTimeScale, _roboEpDefense);
 
             _roboVehicleDuty = 0;
         }
@@ -866,7 +867,7 @@ void NC_STACK_yparobo::buildRobo()
             }
 
             if ( _roboNewAI )
-                _roboDangerDelay = _roboTimeScale * (100 - _roboEpRobo) / 100;
+                _roboDangerDelay = HostAI::Cooldown(_roboTimeScale, _roboEpRobo);
 
             _roboVehicleDuty = 0;
         }
@@ -917,7 +918,7 @@ void NC_STACK_yparobo::buildSupport(update_msg *arg)
     loct.tgt_bact = nullptr;
     loct.command_id = 0;
     if ( AllocForce(&loct) )
-        _roboSupportDelay = (_roboTimeScale / 6) * (100 - _roboEpDefense) / 100;
+        _roboSupportDelay = HostAI::Cooldown(_roboTimeScale / 6, _roboEpDefense);
     else
         _roboSupportDelay = 3000;
 }
@@ -963,7 +964,7 @@ void NC_STACK_yparobo::buildReconnoitre()
             force->_aggr = 25;
 
         if ( _roboNewAI )
-            _roboExploreDelay = _roboTimeScale * (100 - _roboEpRecon) / 100;
+            _roboExploreDelay = HostAI::Cooldown(_roboTimeScale, _roboEpRecon);
 
         _roboVehicleDuty = 0;
     }

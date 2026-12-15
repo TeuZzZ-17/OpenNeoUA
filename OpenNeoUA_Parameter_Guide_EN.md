@@ -167,7 +167,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 - 🔵 `disable = 1` — Removes the Vehicle from the given faction (same numbers as enable).
 - 🔵 `model = tank` — Vehicle class: tank and car (ground), heli, plane, glider and zeppelin (aircraft), ufo (hovering craft), gun (fixed turret), robo (Host Station). Decides the movement model. An unknown value invalidates the whole block.
 - 🔵 `name = Tiger_Tank` — Display name of the Vehicle. Underscores are shown as spaces.
-- 🔵🟢 `type_icon = A` — Unit icon key in lists and on the map, mapped through TYPE_NS.FON to the H_FINDER graphic. Vanilla reads only the first byte: use a plain ASCII character (letter, digit or symbol such as `]`). A Unicode symbol or `U+XXXX` (e.g. `U+2206`) is OpenNeoUA-only (vanilla reads `U`, the Radar Station icon); prefer `U+XXXX`, pasted symbols can be corrupted by the editor encoding. Write `;`, `=`, `#`, `\` as `U+003B`, `U+003D`, `U+0023`, `U+005C`. Unreadable = `A`; `U+FFFD` is rejected. In TYPE_NS.FON write new keys as one byte and keep each `U+XXXX` line above the `U` line. A second page, `Graphics/UnitIcons/H_FINDER_OpenNeoUA.PNG` defined in `H_FINDER_OpenNeoUA.FON` (`key x y width`, keys `U+XXXX` or `#number`), overrides the same TYPE_NS.FON keys, accepts any `U+XXXX` and is ignored by vanilla; missing file = original page only. `I` keeps the unit out of the Database.
+- 🔵🟢 `type_icon = A` — Unit icon key in lists and on the map, mapped through TYPE_NS.FON to the H_FINDER graphic. Vanilla reads only the first byte: use a plain ASCII character (letter, digit or symbol such as `]`). A Unicode symbol or `U+XXXX` (e.g. `U+2206`) is OpenNeoUA-only (vanilla reads `U`, the Radar Station icon); prefer `U+XXXX`, pasted symbols can be corrupted by the editor encoding. Write `;`, `=`, `#`, `\` as `U+003B`, `U+003D`, `U+0023`, `U+005C`. Unreadable = `A`; `U+FFFD` is rejected. In TYPE_NS.FON write new keys as one byte and keep each `U+XXXX` line above the `U` line. A second page, `Graphics/UnitIcons/H_FINDER_OpenNeoUA.PNG` defined in `H_FINDER_OpenNeoUA.FON` (`key x y width`, keys `U+XXXX` or `#number`), overrides the same TYPE_NS.FON keys, accepts any `U+XXXX` and is ignored by vanilla; missing file = original page only. `I` keeps the unit out of the Database. OpenNeoUA also accepts a Data-relative image path instead of a key (`.svg`, `.png`, `.ilbm` or `.iff`, e.g. `Graphics/UnitIcons/OpenNeoUA/resistance_rosenkranz.svg`, any case and slash style): it is fitted into the same icon cell everywhere the key is drawn; missing or unreadable file = no icon and a log warning. Vanilla does not read paths.
 - 🟢 `map_direction = 1` — 0 hides the view triangle (facing direction) of the unit on the map and minimap, for static units such as spawners. The unit icon stays. Missing or 1 = vanilla.
 - 🔵 `vo_type = 1` — Selects the voice set used for the unit's spoken messages. It is read as a hexadecimal number.
 - 🔵 `wireframe = wireless/tiger.skl` — Wireframe outline of the unit used by the in-game interface (unit list and wireless panel). Path to a skeleton file.
@@ -418,7 +418,7 @@ Universal Unit Guns extend the Host Station gun system so guns and functional mo
 
 - 🟢 `unit_num_guns = 2` — Evolution of robo_num_guns: number of guns/modules that can be attached to any supported unit, including Host Stations.
 - 🟢 `unit_act_gun = 0` — Selects the mounted gun being defined (0, 1, ...). Repeat the `unit_gun_*` lines for each gun.
-- 🟢 `unit_gun_icon = Graphics/StatusIcons/mobile_flak.svg` — Optional Data-relative status icon shown on the parent unit for a mounted gun/module. After `unit_act_gun` it belongs to that gun; before any `unit_act_gun` it is the default for every gun without its own icon. The icon disappears when its gun/module is destroyed.
+- 🟢 Mounted module icon — A live `unit_*` gun or module whose own vehicle `type_icon` is an image path shows that image among the parent unit's Status Icons, inside and above the unit; a glyph key shows nothing there. Twin modules with the same icon show it once; it disappears when the module is destroyed. Host Stations are excluded.
 - 🟢 `unit_gun_pos_xyz = 0.0|-200.0|55.0` — Mounted gun local `X|Y|Z` position. Format: `x|y|z`.
 - 🟢 `unit_gun_dir_xyz = 0.0|0.0|1.0` — Mounted gun initial `X|Y|Z` direction component. Format: `x|y|z`. The turret's `gun_side_angle` is centred on this direction: point it away from the hull to keep the turret from swinging into it.
 - 🟢 `unit_gun_type = 95` — Gun/module type ID. A gun mounted on a unit that is still in Genesis is born with it: same Genesis time and scale, on the scaled mount point, turning with the carrier. Guns mounted on a unit or a Host Station die on their mount at once and use only the `airexplode` sound, palette and shake with the `air_destroyed` FX: their `explode` keys and `destroyed` FX never play, and they leave no death decal or crater on the ground. Building guns use both: `airexplode`/`air_destroyed` when destroyed (also when the building under them collapses), then `explode`/`destroyed` when they hit the ground.
@@ -606,7 +606,7 @@ Radial Shot is an autonomous secondary Weapon system that fires projectiles in a
 - 🔵 `model = rocket` — Projectile class: rocket (powered rocket), missile (steers toward its target; homing_time limits how long), grenade, and bomb or special (an alias of bomb that drops under gravity). OpenNeoUA adds more classes, described below. A bomb that authors `homing_time` or `homing_force` becomes a guided bomb: it chases targets like a missile (see `homing_time`, `homing_force`, `drive_time`, `force`).
 - 🔵 `name = Example_Missile` — Name of the Weapon. Underscores are shown as spaces.
 - 🔵 `wireframe = wireless/example.skl` — Wireframe outline of the Weapon shown by the interface.
-- 🔵🟢 `type_icon = M` — Icon glyph key of the Weapon, mapped through TYPE_NS.FON into the H_FINDER graphic. Same syntax as the Vehicle `type_icon`.
+- 🔵🟢 `type_icon = M` — Icon glyph key or image path of the Weapon, mapped through TYPE_NS.FON into the H_FINDER graphic. Same syntax as the Vehicle `type_icon`.
 - 🟢 `weapon_use_vehicle_fire_state = 1` — When this Weapon fires, its carrier Vehicle briefly shows its own fire-state visual (VP, BASE or 3DS); for a mounted Unit Gun the parent Vehicle shows it. 0, absent or invalid = vanilla.
 
 ### Special projectile classes
@@ -722,7 +722,7 @@ Damage multipliers can distinguish newer/specialized model classes while preserv
 - 🟢 `push = 4` — Target push intensity 0-10. Standalone GUNs remain excluded; when an attached GUN is hit, push is transferred once to its valid parent and uses the parent's push_resistance.
 - 🟢 `recoil = 0.5` — Primary Weapon recoil, 0-10. Also works on artillery shots. On `model = gun` flaks the model slides back along its barrel axis without tilting or moving its collision. 0 or absent = off.
 - 🟢 `armor_penetration_targets = 2` — Number of units the Weapon may penetrate before stopping.
-- 🟢 `armor_penetration_icon = Data/Graphics/StatusIcons/armor_penetration.svg` — Optional Data-relative icon shown next to the Weapon damage while armor_penetration_targets is active.
+- 🟢 `armor_penetration_icon = Graphics/StatusIcons/OpenNeoUA/armor_penetration.svg` — Optional Data-relative icon shown next to the Weapon damage while armor_penetration_targets is active.
 
 Weapon Blast uses one shared radius for units, buildings and sector structures.
 
@@ -811,7 +811,7 @@ Optional overheat behavior starts only after the Weapon has reached and then mai
 
 - 🟢 `ramp_up_overheat_hp_drain = 4%` — Percentage of overheat damage applied after the Weapon reaches and maintains ramp_up_max_shot_time.
 - 🟢 `ramp_up_overheat_time = 5000` — Time in milliseconds spent at ramp_up_max_shot_time before overheat damage begins.
-- 🟢 `ramp_up_overheat_icon = Graphics/StatusIcons/overheat.svg` — Data-relative icon shown while the unit is overheating.
+- 🟢 `ramp_up_overheat_icon = Graphics/StatusIcons/OpenNeoUA/overheat.svg` — Data-relative icon shown while the unit is overheating.
 
 ### Collisions
 
@@ -985,7 +985,7 @@ Cluster Weapons split into child Weapons after a timer or on impact. Child count
 - 🔵 `model = kraftwerk` — Building class: building (generic), kraftwerk (power station), radar and defcenter (defense center). Unknown values make the block invalid.
 - 🔵 `name = Power_Station` — Name of the Building. Underscores are shown as spaces.
 - 🔵🟢 `sec_type = 20` — Building sector: a map-set sector number 0-255 (vanilla) or a `Data/....sector` file (`sec_type = Data/Models/Sectors/Sulg_Power/Sulg_Power.sector`), never both. A file that cannot be loaded gives sector 0. See [External sector files (.sector)](#external-sector-files-sector). Invalid = previous sector kept.
-- 🔵🟢 `type_icon = P` — Icon glyph key of the Building, mapped through TYPE_NS.FON into the H_FINDER graphic. Same syntax as the Vehicle `type_icon`.
+- 🔵🟢 `type_icon = P` — Icon glyph key or image path of the Building, mapped through TYPE_NS.FON into the H_FINDER graphic. Same syntax as the Vehicle `type_icon`.
 - 🟢 `production_cost = 1400` — Displayed Genesis price for this building. Overrides the vanilla Energy-derived price without changing hit points. 0 or absent = vanilla behavior (Energy / 100).
 - 🟢 `upgrade_cost = 400` — Fixed Plasma price paid for each building upgrade. An authored price takes precedence over the same automatic formula used for units. Each building has 10 Upgrade Points.
 - 🟢 `max_placements = 2` — How many times the player can place this building in one mission; destroyed buildings still count and the count is kept in mission saves. An owned building uses a starting cap of one with the Workshop active. Each upgrade adds one placement, up to four. Outside the Workshop, absent, zero or invalid means unlimited. Player only, not in network games.
@@ -1150,7 +1150,7 @@ A unit can carry any number of different Buffs at once and they never replace ea
 
 - 🟢 `new_buff 1` — Starts reusable Buff profile ID 1. Multiple Vehicles may reference the same ID through buff_id.
 - 🟢 `name = armored` — Internal Buff name. This identifier does not change gameplay by itself; it labels the reusable Buff profile.
-- 🟢 `icon = Graphics/StatusIcons/deflect.svg` — Data-relative Status Icon selected directly by this Vehicle's Buff. Empty/invalid = no Buff icon.
+- 🟢 `icon = Graphics/StatusIcons/OpenNeoUA/deflect.svg` — Data-relative Status Icon selected directly by this Vehicle's Buff. Empty/invalid = no Buff icon.
 - 🟢 `glow_intensity = 0.20` — Full-model Buff glow intensity, range 0..1, while at least one Buff property remains active. 0 or absent = no glow.
 - 🟢 `glow_tint = 100|180|255|255` — RGBA tint of the Buff glow. Visual only: does not modify materials or gameplay values.
 - 🟢 `glow_pulse_seconds = 1.25` — Duration in seconds of one complete Buff-glow pulse. 0 or absent = steady glow. Runtime maximum: 60 seconds.
@@ -1180,7 +1180,7 @@ A unit can carry any number of different Debuffs at once and they never cancel o
 - 🟢 `allow_on_host_station = 0` — Allows the debuff to affect Host Stations. Mind control and stun are still ignored on Host Stations.
 - 🟢 `allow_on_children = 0` — Automatically propagates the active Debuff to child units generated directly by the affected unit. 0 or absent = disabled.
 - 🟢 `stacks = 5` — Maximum layers, 1-99. Each new hit of this same profile on a unit already carrying it adds one layer of every malus (`force_malus`, `maxrot_malus`, `shield_malus`, `mgun_shot_time_malus`, `shot_time_malus`, `damage_malus`, `regen_malus`): two layers of `shield_malus = -15%` = -30%, each malus capped at -100%. Every hit renews `duration`. The layer count shows at the bottom-right of the status icon. Other Debuffs unaffected. 0, absent or invalid = no stacking, no number.
-- 🟢 `icon = Graphics/StatusIcons/electrified.svg` — Data-relative icon shown while the unit is debuffed and beside Weapon damage for direct, delayed, blast or cluster-child Debuffs. Repeated icons appear once. Empty/invalid = no icon.
+- 🟢 `icon = Graphics/StatusIcons/OpenNeoUA/electrified.svg` — Data-relative icon shown while the unit is debuffed and beside Weapon damage for direct, delayed, blast or cluster-child Debuffs. Repeated icons appear once. Empty/invalid = no icon.
 - 🟢 `name = electrified` — Name of the debuff. debuff_id and blast_debuff_id can use it in place of the ID, so it must start with a letter.
 - 🟢 `mindcontrol = 1` — Converts the affected unit to the source faction. Does not apply to Host Stations; an inapplicable mind-control effect does not cancel the other Debuff effects.
 - 🟢 `stun = 1` — Enables unit stun during the debuff. Does not apply to Host Stations.
@@ -1636,18 +1636,13 @@ Regen and Drain feedback can use external VP/BASE/3DS visuals; without one, Open
 - 🟢 `ui.retro_interface = yes` — Enables the rougher retro-style interface presentation.
 - 🟢 `ui.retro_cursors = yes` — yes = the alpha/beta cursor set, no = the release set (default, vanilla). The Windows executable uses embedded cursors when built with local cursor sources; loose Data/Res/Retro or Data/Res files remain valid fallbacks. Also the Retro Cursors checkbox of the Options menu, which saves this key.
 - 🟢 `ui.status_icon_blink_count = 3` — Number of complete on/off blink cycles used when dynamic Status Icons appear/disappear. 0 = immediate appearance; runtime range 0..10. Plasma popup behavior is handled separately.
+- 🟢 Faction graphics — The map toolbar (`Graphics/Map/Buttons`), the Squad compact button (`Graphics/Squad/Buttons`), Special Ability buttons (`Graphics/Abilities`) and the plasma popup (`Graphics/Plasma`) load `<faction>_<name>` files, with `<faction>` = `neutral`, `resistance`, `sulgogar`, `mykonian`, `taerkasten`, `blacksect`, `ghorkov` or `drones` (owner 0-7), e.g. `ghorkov_zoom_in_active.svg`. Missing file = that element keeps its default look.
 - 🟢 `ui.wireframe_tints_owner_<0..7> = 50|150|255|255` — RGBA tint of the in-game wireframe silhouettes (vehicle, projectile, MGUN) in the info panel, per owner 0-7. 0 or absent = original colors. Reticles, lock markers, visor overlays, text and notifications are not tinted. `ui.wireframe_tints_owner_01` equals `ui.wireframe_tints_owner_1`.
-- 🟢 `ui.status_icon_regen = Graphics/StatusIcons/regen.svg` — Data-relative Regen icon path. Empty/invalid = disables only this icon.
-- 🟢 `ui.status_icon_drain = Graphics/StatusIcons/drain.svg` — Data-relative Drain icon path. Empty/invalid = disables only this icon.
-- 🟢 `ui.status_icon_damaged = Graphics/StatusIcons/damaged.svg` — Data-relative damaged-state icon path. Empty/invalid = disables only this icon.
-- 🟢 `ui.status_icon_spawn = Graphics/StatusIcons/mobile_spawner.svg` — Data-relative Mobile Spawner icon path. Empty/invalid = disables only this icon.
-- 🟢 `ui.status_icon_radar = Graphics/StatusIcons/mobile_radar.svg` — Data-relative Mobile Radar icon path. Empty/invalid = disables only this icon.
-- 🟢 `ui.status_icon_power = Graphics/StatusIcons/mobile_power.svg` — Data-relative Mobile Power icon path. Empty/invalid = disables only this icon.
-- 🟢 `ui.status_icon_flak = Graphics/StatusIcons/mobile_flak.svg` — Data-relative Flak turret icon fallback path. Empty/invalid = disables only the INI-routed flak fallback.
-- 🟢 `ui.status_icon_radar_min_radius = 4` — Minimum vehicle `radar` value required to show the Mobile Radar status icon. Valid range `>= 1`; absent or `<= 0` uses `4`.
-- 🟢 `ui.status_icon_owner_<0..7> = Graphics/StatusIcons/owner_4` — Data-relative folder with per-faction overrides of the capability status icons (`mobile_spawner.svg`, `mobile_radar.svg`, `mobile_power.svg`, `mobile_flak.svg` or the configured base icon filename) for owner `0`..`7` (`04` = `4`). Absent, empty or missing file = the matching global `ui.status_icon_*` path; clearing a global `ui.status_icon_*` key disables that icon for all owners.
-- 🟢 `ui.status_icon_sprint = Graphics/StatusIcons/sprint.svg` — Data-relative Sprint icon path. Empty/invalid = disables only this icon.
-- 🟢 `ui.status_icon_handbrake = Graphics/StatusIcons/handbrake.svg` — Data-relative Handbrake icon path. Empty/invalid = disables only this icon.
+- 🟢 `ui.status_icon_regen = Graphics/StatusIcons/OpenNeoUA/regen.svg` — Data-relative Regen icon path. Empty/invalid = disables only this icon.
+- 🟢 `ui.status_icon_drain = Graphics/StatusIcons/OpenNeoUA/drain.svg` — Data-relative Drain icon path. Empty/invalid = disables only this icon.
+- 🟢 `ui.status_icon_damaged = Graphics/StatusIcons/OpenNeoUA/damaged.svg` — Data-relative damaged-state icon path. Empty/invalid = disables only this icon.
+- 🟢 `ui.status_icon_sprint = Graphics/StatusIcons/OpenNeoUA/sprint.svg` — Data-relative Sprint icon path. Empty/invalid = disables only this icon.
+- 🟢 `ui.status_icon_handbrake = Graphics/StatusIcons/OpenNeoUA/handbrake.svg` — Data-relative Handbrake icon path. Empty/invalid = disables only this icon.
 - 🟢 `ui.map_marker_sound = sounds/alarm.wav` — Sound played once after a map marker is created successfully. Empty/unloadable = no sound.
 - 🟢 `ui.workshop_upgrade_sound = sounds/new/upgrade.wav` — Data-relative WAV played once after a Workshop upgrade succeeds. Empty/absent/unloadable = no sound.
 - 🟢 `ui.workshop_equip_sound = sounds/new/upgrade.wav` — Data-relative WAV played once after a Host Station is equipped in the Workshop. Empty/absent = `ui.workshop_upgrade_sound`; unloadable = no sound.
@@ -1702,7 +1697,7 @@ Base configuration file of the engine. OpenNeoUA.ini is loaded after it and wins
 
 ### Game and menu
 
-- 🔵 `game.timeline = 600000` — Time scale of the Host Station AI in milliseconds: higher values make it build more slowly.
+- 🔵🟢 `game.timeline = 600000` — Host AI time scale in game ticks (1024 per second). Default 600000. With `game.new_ai`, the repeat delay is `timeline * (100 - budget) / 100`, rounded down. Zero or negative values give no repeat delay. Support uses one sixth of the time scale.
 - 🔵 `menu.windowed = off` — on opens the menu in a window.
 
 ### Palette (color effects)
@@ -2062,15 +2057,17 @@ Level-side settings override broader defaults where explicitly documented. This 
 - 🔵 `energy = 400000` — Starting energy of the Host Station.
 - 🔵 `reload_const = 500000` — Reload constant. Required when the energy exceeds 500000 (enemies) or 550000 (player); otherwise the station can never be depleted.
 - 🔵 `viewangle = 0` — Initial view / facing angle.
+Host AI budgets range from `0` to `100` per task. They do not need to total 100. Zero disables the task. Initial delays use game ticks (1024 per second). Missing budgets and delays default to zero in level files.
+
 - 🔵 `con_budget = 50` — AI budget for conquest.
 - 🔵 `def_budget = 20` — AI budget for defense.
 - 🔵 `rob_budget = 20` — AI budget for attacks against enemy Host Stations.
 - 🔵 `rec_budget = 10` — AI budget for reconnaissance.
 - 🔵 `pow_budget = 10` — AI budget for building power stations.
 - 🔵 `rad_budget = 10` — AI budget for building radar stations.
-- 🔵 `saf_budget = 10` — AI budget for building flak defenses.
-- 🔵 `cpl_budget = 10` — AI budget for relocating the Host Station.
-- 🔵 `con_delay = 0` — Delay in milliseconds before the AI starts spending its conquest budget.
+- 🔵🟢 `saf_budget = 10` — AI budget for building flak defenses.
+- 🔵🟢 `cpl_budget = 10` — AI budget for relocating the Host Station. With `game.new_ai`, an endangered Host below 45% energy can bypass the delay when a better sector is ready and the building slot is free.
+- 🔵 `con_delay = 0` — Initial delay before conquest.
 - 🔵 `def_delay = 0` — Delay before the defense budget.
 - 🔵 `rob_delay = 0` — Delay before the attack budget.
 - 🔵 `rec_delay = 0` — Delay before the reconnaissance budget.
@@ -2203,7 +2200,7 @@ F2 and F3 exclude each other: enabling one disables the other. F4 can freeze tim
 
 The engine still reads these keys so old scripts, profiles and saves load, but they have no effect. Do not use them in new content.
 
-- 🟢 `<status>_icon = ...` — Vehicles. `regen_icon`, `drain_icon`, `damaged_icon`, `spawn_icon`, `radar_icon` and `power_icon`: status icons are assigned automatically; set their images with `ui.status_icon_*`.
+- 🟢 `<status>_icon = ...` — Vehicles. `regen_icon`, `drain_icon`, `damaged_icon`, `spawn_icon`, `radar_icon` and `power_icon` are read and ignored: Status Icons come from Buffs, Debuffs, `ui.status_icon_*` and the `type_icon` of mounted modules.
 - 🔵 `robo_data_slot = 0` — Vehicles (Host Station). Read and ignored.
 - 🔵 `shk_<event>_slot = 1` — Vehicles, Weapons, Buildings, Debuffs and SuperItems (including `shk_slot`, `shk_cluster_slot`, `shk_launch_player_slot`, `shk_genesis_slot`, `shk_detonate_slot`, `shk_wave_slot`). Shakes now activate automatically from non-zero `mag0` or `mag1`; a legacy non-zero slot with no magnitude still falls back to `mag0 = 1` for vanilla compatibility.
 - 🟢 `wave_push_radius = 2000` — SuperItems. Deprecated; the wave push now uses `wave_push_force` alone. A warning is logged.
@@ -2260,11 +2257,12 @@ OpenNeoUA Studio resolves Bruch IDs for entity and sector effect previews using 
 - **Wireframe Editor:** previews components from other entities or files and saves them as separate files linked to the vehicle or weapon. Right-click a file and choose Copy Path to copy its path.
 - **Fire volumes:** for a vertical cone, opposite handles adjust the same symmetric angles.
 - **MCP collision shapes:** `studio_generate_collision` runs the Entity Designer's own Generate (same geometry parts, all components selected, chosen quality) on a `new_vehicle` or `new_weapon` and writes `Data/Collisions/<name>.collision`; the result is the same file the Generate button produces.
-- **Icon Selector:** the Page list switches between the original H_FINDER page and the OpenNeoUA page (`Graphics/UnitIcons`). New `type_icon` keys are written only to the OpenNeoUA page; the original page and TYPE_NS.FON are never changed. Clicking a cell with no symbol gives it a random free one; Random or the Symbol field change it. The Font Page box shows the path of the page on show. On Original it is the H_FINDER found in the game, fixed. On OpenNeoUA it is the datasheet (`Graphics/UnitIcons/H_FINDER_OpenNeoUA.PNG` and `.FON`, the only files the game reads): Browse checks that a PNG has the same grid as the original icons and copies it there; Create makes an empty one. The OpenNeoUA page can be opened even when the datasheet is missing. A `.FON` next to the chosen PNG is copied too, otherwise the current keys stay. Replaced files keep a `.bak` copy. Cockpit View: with the camera offset disabled, the preview shows no unit.
+- **Icon Selector:** the Page list switches between the original H_FINDER page and the OpenNeoUA page (`Graphics/UnitIcons`). New `type_icon` keys are written only to the OpenNeoUA page; the original page and TYPE_NS.FON are never changed. Clicking a cell with no symbol gives it a random free one; Random or the Symbol field change it. File picks an image below Data (`.svg`, `.png`, `.ilbm`, `.iff`) as `type_icon`, and a path typed in Symbol works the same; the preview shows it as the game draws it. The Font Page box shows the path of the page on show. On Original it is the H_FINDER found in the game, fixed. On OpenNeoUA it is the datasheet (`Graphics/UnitIcons/H_FINDER_OpenNeoUA.PNG` and `.FON`, the only files the game reads): Browse checks that a PNG has the same grid as the original icons and copies it there; Create makes an empty one. The OpenNeoUA page can be opened even when the datasheet is missing. A `.FON` next to the chosen PNG is copied too, otherwise the current keys stay. Replaced files keep a `.bak` copy. Cockpit View: with the camera offset disabled, the preview shows no unit.
 
 ### Sectors
 
 - **External sectors (Sector Editor, File menu):** Export Sector writes the current sector as a folder (`Data/Models/Sectors/<Name>/<Name>.sector`) or as a `.onua` archive of that folder. Models, skeletons and textures that exist in `Set.BAS` are written by name; your own loose files are copied beside the `.sector`. A folder export also copies the set resources the sector uses into `Original/` (BASE, skeletons, animations, and textures from every installed set under `Original/Textures/SetN/`), so the sector loads in every set; a texture only one set has (also your own `Textures/SetN/` copy) is recoloured for the other sets in their colours. The set's own transitions of the sector's ground (`slurp` lines of its `override.lst`) are written as `slurp` lines, with their BASE, skeletons and recoloured textures in `Original/`. git ignores `Original/` and `.onua` archives never include it. Import Sector opens a `.sector` file or a `.onua` archive (unpacked into `Data/Models/Sectors/<Name>` first) in a free slot for editing. Its own models are never saved into the set: export it again, then clear or wipe the slot before Overwrite Set (the save is refused while a sector still uses them).
+- **Map Editor Host AI** presets set eight independent budgets and initial delays. Levels store the values. Editing a preset does not change existing levels. Flak uses `saf_budget` and relocation uses `cpl_budget`.
 - **Map Editor and Entity Designer:** building previews and the 3D map show the external sector of a building's `sec_type`, with or without an owner (sector 0 if it cannot load); sector icons and typ_map use sector 0, which the game replaces with the external sector when the level loads. Map > Map Issues lists missing resources and ownership problems; click a row to find its sector.
 - **Map icons tab:** the current sector at the five map zooms (own icons where set, vanilla symbols elsewhere). Generate icons draws them from the geometry of the sector's own models (every zoom and damage state); set models keep their vanilla symbol. Load cell icon / Load sector icon take your PNG or SVG; Generate missing icons on export is on by default. Icons go into the `map/` folder of the exported sector.
 - **Play:** The Sector Editor opens with playback enabled. Play/Pause keeps the same preview, camera, zoom and selection. All editors share the same Play/Pause button. Play, `>>` and Speed animate the entire sector in the main preview, including every cell's animated textures and emitters. The explicitly selected model preview still plays that model alone. Changing damage state while playing shows each cell's outgoing destruction effects at its sector position; an effect whose FX vehicle is not defined in the scripts is reported in the status bar.

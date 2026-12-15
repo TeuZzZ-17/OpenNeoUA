@@ -957,6 +957,18 @@ def render_type_icon_pixmap(data_dir: Path | None, symbol: str, target_size: int
     if data_dir is None or not symbol.strip():
         return QPixmap()
     try:
+        from studio.formats.font_def import locate_icon_file, looks_like_icon_path
+        if looks_like_icon_path(symbol):
+            from studio.rendering.status_icons import type_icon_file_image
+            found = locate_icon_file(data_dir, symbol)
+            img = type_icon_file_image(str(found)) if found is not None else QImage()
+            if img.isNull():
+                return QPixmap()
+            return QPixmap.fromImage(img).scaled(
+                target_size, target_size,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.FastTransformation,
+            )
         from entity_designer.icon_selector_panel import cell_icon, page_image
         from entity_designer.type_icons import load_atlas, parse_symbol
         from map_editor.core.resource_catalog import preview_image
@@ -1019,6 +1031,12 @@ class BuildingTypeIconDialog(QDialog):
         top.addWidget(self.page_combo)
         top.addWidget(QLabel("Symbol"))
         top.addWidget(self.symbol_edit)
+        self.file_button = QPushButton("File...")
+        self.file_button.setToolTip(
+            "Use an image file (.svg, .png, .ilbm, .iff) below Data as type_icon "
+            "instead of a symbol of the font page.")
+        self.file_button.clicked.connect(self._choose_file)
+        top.addWidget(self.file_button)
         top.addWidget(self.preview_thumb)
         top.addWidget(self.status_label, 1)
         layout.addLayout(top)
@@ -1066,6 +1084,21 @@ class BuildingTypeIconDialog(QDialog):
 
     def selected_symbol(self) -> str:
         return self.symbol_edit.text().strip()
+
+    def _choose_file(self) -> None:
+        from studio.formats.font_def import find_existing_path
+        start = (find_existing_path(self._data_dir, "Graphics", "UnitIcons")
+                 or find_existing_path(self._data_dir, "Graphics") or self._data_dir)
+        chosen, _ = QFileDialog.getOpenFileName(
+            self, "Type icon file", str(start), "Icons (*.svg *.png *.ilbm *.iff)")
+        if not chosen:
+            return
+        try:
+            relative = Path(chosen).resolve().relative_to(Path(self._data_dir).resolve())
+        except ValueError:
+            self.status_label.setText("The icon file must be inside the game Data folder.")
+            return
+        self.symbol_edit.setText(relative.as_posix())
 
     def _show_page(self, page: str) -> None:
         if self._atlas is None or page not in self._pages:

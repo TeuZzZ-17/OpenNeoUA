@@ -2,10 +2,8 @@
   <g fill="none" stroke="#fff" stroke-linecap="round">
     <circle cx="128" cy="128" r="118" stroke-width="7" stroke-dasharray="22 12"/>
     <circle cx="128" cy="128" r="96" stroke-width="3" stroke-opacity="0.6"/>
-    <path d="M128 128 C128 88 168 72 192 96" stroke-width="7"/>
-    <path d="M128 128 C168 128 184 168 160 192" stroke-width="7"/>
-    <path d="M128 128 C128 168 88 184 64 160" stroke-width="7"/>
-    <path d="M128 128 C88 128 72 88 96 64" stroke-width="7"/>
+    <circle cx="128" cy="128" r="68" stroke-width="6"/>
+    <circle cx="128" cy="128" r="38" stroke-width="5" stroke-opacity="0.85"/>
   </g>
-  <circle cx="128" cy="128" r="10" fill="#fff"/>
+  <circle cx="128" cy="128" r="14" fill="#fff"/>
 </svg>

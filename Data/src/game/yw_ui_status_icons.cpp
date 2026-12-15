@@ -9,6 +9,7 @@
 #include <map>
 #include <vector>
 #include "common/env.h"
+#include "common/glyph_key.h"
 #include "common/includes.h"
 #include "game/yw_internal.h"
 #include "game/yw.h"
@@ -74,108 +75,6 @@ const std::string &StatusIconConfiguredPath(Common::Ini::Key &key)
     return g_statusIconConfiguredPathCache.emplace(cacheKey, resolved).first->second;
 }
 
-namespace
-{
-std::string StatusIconNormalizeAssetPath(const std::string &rawPath)
-{
-    std::string normalized = StrTrim(rawPath);
-    for (char &ch : normalized)
-    {
-        if ( ch == '\\' )
-            ch = '/';
-    }
-    if ( normalized.size() >= 5 && !StriCmp(normalized.substr(0, 5), "data/") )
-        normalized.erase(0, 5);
-    return normalized;
-}
-
-bool StatusIconPathMatchesCapability(const std::string &candidate, Common::Ini::Key &fallbackKey, const char *defaultPath)
-{
-    const std::string normCandidate = StatusIconNormalizeAssetPath(candidate);
-    if ( normCandidate.empty() )
-        return false;
-
-    if ( !StriCmp(normCandidate, defaultPath) )
-        return true;
-
-    if ( fallbackKey.WasSet )
-    {
-        const std::string normKey = StatusIconNormalizeAssetPath(fallbackKey.Get<std::string>());
-        if ( !normKey.empty() && !StriCmp(normCandidate, normKey) )
-            return true;
-    }
-    return false;
-}
-
-Common::Ini::Key *const kStatusIconOwnerDirKeys[8] = {
-    &System::IniConf::UiStatusIconOwner0,
-    &System::IniConf::UiStatusIconOwner1,
-    &System::IniConf::UiStatusIconOwner2,
-    &System::IniConf::UiStatusIconOwner3,
-    &System::IniConf::UiStatusIconOwner4,
-    &System::IniConf::UiStatusIconOwner5,
-    &System::IniConf::UiStatusIconOwner6,
-    &System::IniConf::UiStatusIconOwner7,
-};
-
-std::string StatusIconBaseFileName(Common::Ini::Key &fallbackKey, const char *defaultFileName)
-{
-    if ( fallbackKey.WasSet )
-    {
-        const std::string norm = StatusIconNormalizeAssetPath(fallbackKey.Get<std::string>());
-        if ( !norm.empty() )
-        {
-            const size_t slash = norm.find_last_of('/');
-            const std::string file = (slash != std::string::npos) ? norm.substr(slash + 1) : norm;
-            if ( !file.empty() )
-                return file;
-        }
-    }
-    return defaultFileName;
-}
-
-const std::string &StatusIconPathForOwner(int owner, Common::Ini::Key &fallbackKey, const char *defaultFileName)
-{
-    if ( fallbackKey.WasSet && StrTrim(fallbackKey.Get<std::string>()).empty() )
-        return StatusIconConfiguredPath(fallbackKey);
-
-    if ( owner >= 0 && owner <= 7 )
-    {
-        Common::Ini::Key &ownerKey = *kStatusIconOwnerDirKeys[owner];
-        if ( ownerKey.WasSet )
-        {
-            std::string dir = StatusIconNormalizeAssetPath(ownerKey.Get<std::string>());
-            while ( !dir.empty() && dir.back() == '/' )
-                dir.pop_back();
-
-            const std::string fileName = StatusIconBaseFileName(fallbackKey, defaultFileName);
-            const std::string cacheKey = ownerKey.Name + ":" + dir + "/" + fileName;
-            auto cached = g_statusIconConfiguredPathCache.find(cacheKey);
-            if ( cached != g_statusIconConfiguredPathCache.end() )
-            {
-                if ( !cached->second.empty() )
-                    return cached->second;
-            }
-            else
-            {
-                std::string resolved;
-                if ( !dir.empty() && !fileName.empty() )
-                {
-                    const std::string candidate = dir + "/" + fileName;
-                    if ( StatusIconResourceExists(candidate) )
-                        resolved = candidate;
-                }
-                const std::string &stored = g_statusIconConfiguredPathCache.emplace(cacheKey, resolved).first->second;
-                if ( !stored.empty() )
-                    return stored;
-            }
-        }
-    }
-
-    return StatusIconConfiguredPath(fallbackKey);
-}
-}
-
 const std::string &StatusIconRegenPath()
 {
     return StatusIconConfiguredPath(System::IniConf::UiStatusIconRegen);
@@ -191,26 +90,6 @@ const std::string &StatusIconDamagedPath()
     return StatusIconConfiguredPath(System::IniConf::UiStatusIconDamaged);
 }
 
-const std::string &StatusIconSpawnPath(int owner)
-{
-    return StatusIconPathForOwner(owner, System::IniConf::UiStatusIconSpawn, "mobile_spawner.svg");
-}
-
-const std::string &StatusIconRadarPath(int owner)
-{
-    return StatusIconPathForOwner(owner, System::IniConf::UiStatusIconRadar, "mobile_radar.svg");
-}
-
-const std::string &StatusIconPowerPath(int owner)
-{
-    return StatusIconPathForOwner(owner, System::IniConf::UiStatusIconPower, "mobile_power.svg");
-}
-
-const std::string &StatusIconFlakPath(int owner)
-{
-    return StatusIconPathForOwner(owner, System::IniConf::UiStatusIconFlak, "mobile_flak.svg");
-}
-
 const std::string &StatusIconSprintPath()
 {
     return StatusIconConfiguredPath(System::IniConf::UiStatusIconSprint);
@@ -219,6 +98,15 @@ const std::string &StatusIconSprintPath()
 const std::string &StatusIconHandbrakePath()
 {
     return StatusIconConfiguredPath(System::IniConf::UiStatusIconHandbrake);
+}
+
+// File-name prefix of an owner's UI artwork (Graphics/<folder>/<name>_<icon>).
+const char *yw_OwnerAssetName(int owner)
+{
+    static const char *const names[8] = {
+        "neutral", "resistance", "sulgogar", "mykonian", "taerkasten", "blacksect", "ghorkov", "drones"
+    };
+    return owner >= 0 && owner <= 7 ? names[owner] : names[0];
 }
 
 int yw_GetUiOwner(const NC_STACK_ypaworld *yw)
@@ -238,7 +126,7 @@ const std::string &StatusIconPlasmaPath(const NC_STACK_ypaworld *yw)
     if ( cached != g_statusIconConfiguredPathCache.end() )
         return cached->second;
 
-    std::string path = "Graphics/Plasma/owner_" + std::to_string(owner) + "/plasma.png";
+    std::string path = std::string("Graphics/Plasma/") + yw_OwnerAssetName(owner) + "_plasma.png";
     std::string resolved;
     if ( StatusIconResourceExists(path) )
         resolved = path;
@@ -726,27 +614,12 @@ YwLoadedUiBitmap yw_LoadNeutralOwnerTintSvg(const std::string &path,
     return loaded;
 }
 
-bool StatusIconCanUseMobilePowerUnit(NC_STACK_ypabact *bact)
+// Each live mounted module (unit_gun_*) shows its own type_icon on the carrier when
+// that type_icon is an image file. Glyph type_icons have no file and show nothing here.
+void StatusIconCollectMountedUnitGunIcons(NC_STACK_ypaworld *yw, const std::vector<World::TRoboGun> &guns, StatusIconList &icons, int &iconCount)
 {
-    return StatusIconCanUseVehicleCapabilityUnit(bact) &&
-           bact->_energy > 0 &&
-           bact->_energy_max > 0;
-}
-
-void StatusIconCollectMountedUnitGunIcons(const std::vector<World::TRoboGun> &guns, const std::string &fallbackIcon, StatusIconList &icons, int &iconCount, int owner)
-{
-    struct CapabilityRoute
-    {
-        Common::Ini::Key *fallbackKey;
-        const char *defaultPath;
-        const std::string &(*resolve)(int);
-    };
-    static const CapabilityRoute kRoutes[] = {
-        { &System::IniConf::UiStatusIconFlak, "Graphics/StatusIcons/mobile_flak.svg", &StatusIconFlakPath },
-        { &System::IniConf::UiStatusIconRadar, "Graphics/StatusIcons/mobile_radar.svg", &StatusIconRadarPath },
-        { &System::IniConf::UiStatusIconPower, "Graphics/StatusIcons/mobile_power.svg", &StatusIconPowerPath },
-        { &System::IniConf::UiStatusIconSpawn, "Graphics/StatusIcons/mobile_spawner.svg", &StatusIconSpawnPath },
-    };
+    if ( !yw )
+        return;
 
     for (const World::TRoboGun &gun : guns)
     {
@@ -756,22 +629,13 @@ void StatusIconCollectMountedUnitGunIcons(const std::vector<World::TRoboGun> &gu
              gun.gun_obj->_status == BACT_STATUS_DEAD )
             continue;
 
-        const std::string &rawIcon = !gun.icon.empty() ? gun.icon : fallbackIcon;
-        std::string resolvedIcon = rawIcon;
-        if ( !rawIcon.empty() )
-        {
-            for (const CapabilityRoute &route : kRoutes)
-            {
-                if ( StatusIconPathMatchesCapability(rawIcon, *route.fallbackKey, route.defaultPath) )
-                {
-                    if ( (owner >= 0 && owner <= 7 && kStatusIconOwnerDirKeys[owner]->WasSet) ||
-                         route.fallbackKey->WasSet )
-                        resolvedIcon = route.resolve(owner);
-                    break;
-                }
-            }
-        }
-        StatusIconAdd(icons, iconCount, resolvedIcon);
+        const int protoId = ResolveUnitDisplayVehicleProtoId(yw, gun.gun_obj);
+        if ( protoId < 0 )
+            continue;
+
+        const std::string &path = GlyphKey::IconPath(yw->_vhclProtos[protoId].type_icon);
+        if ( StatusIconResourceExists(path) )
+            StatusIconAdd(icons, iconCount, path);
     }
 }
 
@@ -818,22 +682,7 @@ int StatusIconCollect(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, World::TVhc
         StatusIconAdd(icons, iconCount, StatusIconHandbrakePath());
 
     if ( StatusIconCanUseVehicleCapabilityUnit(bact) )
-    {
-        if ( bact->CanUseCarrierSpawn() )
-            StatusIconAdd(icons, iconCount, StatusIconSpawnPath(bact->_owner));
-
-        int minRadarRadius = System::IniConf::UiStatusIconRadarMinRadius.Get<int32_t>();
-        if ( minRadarRadius <= 0 )
-            minRadarRadius = 4;
-        if ( bact->_radar >= minRadarRadius )
-            StatusIconAdd(icons, iconCount, StatusIconRadarPath(bact->_owner));
-
-        if ( StatusIconCanUseMobilePowerUnit(bact) )
-            StatusIconCollectMountedUnitGunIcons(bact->_unitGuns, vhcl->unit_gun_icon, icons, iconCount, bact->_owner);
-
-        if ( yw && yw->IsValidMobilePowerGenerator(bact) )
-            StatusIconAdd(icons, iconCount, StatusIconPowerPath(bact->_owner));
-    }
+        StatusIconCollectMountedUnitGunIcons(yw, bact->_unitGuns, icons, iconCount);
 
     // Regen/Drain icons and global unit FX consume the same world-side state.
     // Icon assets, blink phase and HUD visibility do not participate in the
@@ -902,14 +751,26 @@ void StatusIconRenderBlinkList(NC_STACK_ypaworld *yw, const StatusIconBlinkRende
                                int iconCount, int left, int top, int size,
                                uint8_t opacity)
 {
+    (void)yw;
     for (int i = 0; i < iconCount; i++)
     {
         if ( icons[i].visible )
         {
-            NC_STACK_bitmap *bitmap = StatusIconLoad(icons[i].path, size, size);
-            if ( bitmap )
+            // Height-only SVG load keeps the drawing's proportions; non-square icons
+            // (unit type_icons, 20x16) are centred in the square slot.
+            NC_STACK_bitmap *bitmap = StatusIconLoad(icons[i].path, 0, size);
+            if ( bitmap && bitmap->GetBitmap() )
             {
-                StatusIconRenderBitmap(yw, bitmap, left, top, size, opacity);
+                ResBitmap *pbitm = bitmap->GetBitmap();
+                const int maxSide = std::max<int>(1, std::max(pbitm->width, pbitm->height));
+                const int w = std::max(1, (int)pbitm->width * size / maxSide);
+                const int h = std::max(1, (int)pbitm->height * size / maxSide);
+                const int x = left + (size - w) / 2;
+                const int y = top + (size - h) / 2;
+                GFX::Engine.BlitPixelRect(pbitm,
+                                          Common::Rect(0, 0, pbitm->width, pbitm->height),
+                                          Common::Rect(x, y, x + w, y + h),
+                                          opacity);
                 if ( icons[i].badge > 0 )
                     StatusIconRenderBadge(left, top, size, icons[i].badge, opacity);
             }

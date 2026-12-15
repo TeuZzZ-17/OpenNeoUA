@@ -1,6 +1,6 @@
 begin_collision_shape
 version = 1
-source = Res_Bomblet_Normal_Wait
+source = Resistance_Bomblet_Normal_Wait
 source_hash = bfc7e44fd01b224a49ac1df021fb94ade868b2898053d66e423a4d6965af2d90
 scale = 1|1|1
 rotation = 0|0|0

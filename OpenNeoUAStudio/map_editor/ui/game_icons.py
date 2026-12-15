@@ -9,7 +9,8 @@ from PySide6.QtGui import QImage, QColor, QLinearGradient, QPainter, QPainterPat
 from .. import bootstrap
 from ..core.resource_catalog import preview_image
 from studio.formats.font_def import (
-    glyph_key as _glyph_key, locate_font, locate_openua_sheet, read_font,
+    glyph_key as _glyph_key, locate_font, locate_icon_file, locate_openua_sheet,
+    looks_like_icon_path, normalize_icon_path, read_font,
 )
 
 
@@ -23,7 +24,12 @@ def game_icon(kind, owner=1, tight=True, grey=False, outlined=False, glyph_key=N
         return _squad_symbol(accent).copy()
     if kind == 'host':
         root = bootstrap.game_data_dir()
-        if glyph_key:
+        if glyph_key and looks_like_icon_path(glyph_key):
+            # type_icon naming an image file: the same 20x16 cell the engine draws.
+            image = _file_icon(str(root), normalize_icon_path(glyph_key), tight, grey, outlined)
+            if not image.isNull():
+                return image
+        elif glyph_key:
             try:
                 code = _glyph_key(glyph_key.encode('utf-8'))
                 image = _glyph(str(root), 'TYPE_NS', code, tight, grey, outlined)
@@ -127,6 +133,18 @@ def _spawner_symbol(tight, grey, outlined):
     painter.drawEllipse(QPointF(c, c), 4.0, 4.0)
     painter.end()
     return _finish(image, tight, grey, outlined)
+
+
+@lru_cache(maxsize=64)
+def _file_icon(root, path, tight, grey, outlined):
+    from studio.rendering.status_icons import type_icon_file_image
+    found = locate_icon_file(root, path)
+    if found is None:
+        return QImage()
+    image = type_icon_file_image(str(found))
+    if image.isNull():
+        return image
+    return _finish(image.convertToFormat(QImage.Format.Format_RGBA8888), tight, grey, outlined)
 
 
 @lru_cache(maxsize=48)

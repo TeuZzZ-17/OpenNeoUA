@@ -27,9 +27,13 @@ from studio.formats.font_def import (
     FontGlyph,
     append_glyph,
     glyph_token,
+    icon_path,
+    is_path_key,
     locate_font,
     locate_openua_sheet,
+    looks_like_icon_path,
     read_font,
+    register_icon_path,
 )
 
 TYPE_ICON_FONT = "TYPE_NS"
@@ -177,9 +181,16 @@ class IconAtlas:
         return None
 
 
+def _file_stamp(path: Path) -> tuple[int, int]:
+    """Modification time and size: an append within the same clock tick still changes it."""
+
+    stat = path.stat()
+    return stat.st_mtime_ns, stat.st_size
+
+
 @lru_cache(maxsize=4)
-def _cached_atlas(fon: str, fon_mtime: int, image: str, width: int, height: int,
-                  extra_fon: str, extra_mtime: int, extra_image: str,
+def _cached_atlas(fon: str, fon_stamp: tuple[int, int], image: str, width: int, height: int,
+                  extra_fon: str, extra_stamp: tuple[int, int], extra_image: str,
                   extra_width: int, extra_height: int) -> IconAtlas:
     font = read_font(fon)
     base = IconAtlas(font, Path(image), width, height)
@@ -209,12 +220,12 @@ def load_atlas(data_root: str | Path | None, image_size) -> IconAtlas | None:
     extra_fon, extra_image = locate_openua_sheet(data_root)
     try:
         width, height = image_size(image)
-        extra = ("", 0, "", 0, 0)
+        extra = ("", (0, 0), "", 0, 0)
         if extra_fon is not None and extra_image is not None:
             extra_width, extra_height = image_size(extra_image)
-            extra = (str(extra_fon), extra_fon.stat().st_mtime_ns, str(extra_image),
+            extra = (str(extra_fon), _file_stamp(extra_fon), str(extra_image),
                      int(extra_width), int(extra_height))
-        return _cached_atlas(str(fon), fon.stat().st_mtime_ns, str(image),
+        return _cached_atlas(str(fon), _file_stamp(fon), str(image),
                              int(width), int(height), *extra)
     except (OSError, ValueError):
         return None
@@ -236,6 +247,9 @@ def parse_symbol(text: str) -> int | None:
     """Key typed in the Symbol field: one visible character or U+XXXX."""
 
     text = text.strip()
+    if looks_like_icon_path(text):
+        # An image file below Data (.svg, .png, .ilbm, .iff) instead of a glyph.
+        return register_icon_path(text)
     if _SYMBOL_RE.fullmatch(text):
         code = int(text[2:], 16)
     elif len(text) == 1 and not text.isspace():
@@ -250,6 +264,8 @@ def parse_symbol(text: str) -> int | None:
 def symbol_text(code: int) -> str:
     """How a key is shown in the Symbol field."""
 
+    if is_path_key(code):
+        return icon_path(code)
     character = chr(code)
     if code >= 0x21 and character.isprintable() and code != 0xad:
         return character

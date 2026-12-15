@@ -5,6 +5,9 @@ built from the record, so it always matches the current number, vehicle, count a
 """
 
 
+from .host_ai_presets import preset_label
+
+
 def vehicle_name(vehicles, veh):
     visual = vehicles.get(veh)
     return (visual.name if visual else '') or f'Vehicle {veh}'
@@ -29,7 +32,7 @@ def player_host(doc):
 
 def default_host_comment(doc, index, vehicles):
     host = doc.host_stations[index]
-    role = 'Player' if host is player_host(doc) else f"AI {host.get('ai', {}).get('preset', 'Custom')}"
+    role = 'Player' if host is player_host(doc) else f"AI {preset_label(host.get('ai', {}).get('preset', 'Custom'))}"
     return f"{vehicle_name(vehicles, host['veh'])} · Energy {host['energy']:,} · {role}"
 
 

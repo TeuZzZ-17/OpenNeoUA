@@ -217,7 +217,7 @@ _PARAM_RE = re.compile(
     r"robo_gun_pos_z|robo_gun_dir_x|robo_gun_dir_y|robo_gun_dir_z|"
     r"robo_gun_type|robo_gun_name|"
     r"unit_num_guns|unit_act_gun|unit_gun_pos_xyz|unit_gun_dir_xyz|"
-    r"unit_gun_type|unit_gun_name|unit_gun_icon|"
+    r"unit_gun_type|unit_gun_name|"
     r"unit_gun_protect|unit_gun_no_switch|unit_gun_show_ui|"
     r"coll_num|coll_act|"
     r"coll_xyz|coll_radius)\s*=\s*(?P<value>[^;#\r\n]+)",
@@ -498,7 +498,6 @@ class GunPoint:
     dir_z: float = 0.0
     gun_type: int = 0
     name: str = ""
-    icon: str = ""
     loaded_position: tuple[float, float, float] | None = field(default=None, compare=False)
     # Per-mount unit_gun_protect / unit_gun_no_switch / unit_gun_show_ui.
     protect: bool = False
@@ -517,7 +516,7 @@ class GunPoint:
         return GunPoint(
             self.scheme, self.x, self.y, self.z,
             self.dir_x, self.dir_y, self.dir_z,
-            self.gun_type, self.name, self.icon, self.loaded_position,
+            self.gun_type, self.name, self.loaded_position,
             self.protect, self.no_switch, self.show_ui,
         )
 
@@ -583,7 +582,6 @@ class CollisionProject:
     # for each newly-authored point instead of inferring it from a bare model.
     gun_points_enabled: bool = False
     gun_points: list[GunPoint] = field(default_factory=list)
-    unit_gun_default_icon: str = ""
     # Effective angle limits indexed by the mounted gun's vehicle prototype ID.
     # Entries are populated from the same script that supplied the Gun Points;
     # only explicitly edited (dirty) entries are written back.
@@ -657,7 +655,7 @@ class CollisionProject:
             self.fire_points_enabled,
             self.fire_x, self.fire_y, self.fire_z,
             self.num_weapons, self.num_weapons_max,
-            self.gun_points_enabled, self.unit_gun_default_icon,
+            self.gun_points_enabled,
             self.cockpit_camera_enabled,
             self.cockpit_camera_offset_x, self.cockpit_camera_offset_y,
             self.cockpit_camera_offset_z,
@@ -667,7 +665,7 @@ class CollisionProject:
             tuple((
                 point.scheme, point.x, point.y, point.z,
                 point.dir_x, point.dir_y, point.dir_z, point.gun_type,
-                point.name, point.icon, point.loaded_position,
+                point.name, point.loaded_position,
                 point.protect, point.no_switch, point.show_ui,
             ) for point in self.gun_points),
             tuple((
@@ -709,7 +707,7 @@ class CollisionProject:
          self.fire_points_enabled,
          self.fire_x, self.fire_y, self.fire_z,
          self.num_weapons, self.num_weapons_max,
-         self.gun_points_enabled, self.unit_gun_default_icon,
+         self.gun_points_enabled,
          self.cockpit_camera_enabled,
          self.cockpit_camera_offset_x, self.cockpit_camera_offset_y,
          self.cockpit_camera_offset_z,
@@ -1542,7 +1540,7 @@ _GUN_POINT_KEYS = {
     "robo_gun_type", "robo_gun_name",
     "unit_num_guns", "unit_act_gun",
     "unit_gun_pos_xyz", "unit_gun_dir_xyz",
-    "unit_gun_type", "unit_gun_name", "unit_gun_icon",
+    "unit_gun_type", "unit_gun_name",
     "unit_gun_protect", "unit_gun_no_switch", "unit_gun_show_ui",
 }
 
@@ -1690,7 +1688,7 @@ def gun_point_families_in_block(
 
 
 def import_gun_points_block(
-        text: str, block: ScriptBlock) -> tuple[bool, list[GunPoint], str]:
+        text: str, block: ScriptBlock) -> tuple[bool, list[GunPoint]]:
     if "building" not in block.kind:
         return _import_vehicle_gun_points_block(text, block)
     from map_editor.core.building_defs import parse_building_text
@@ -1701,12 +1699,12 @@ def import_gun_points_block(
               for mount in mounts]
     enabled = any(key in _BUILDING_GUN_KEYS
                   for _, key, _, _ in _top_level_assignment_rows(text, block))
-    return enabled, points, ""
+    return enabled, points
 
 
 def _import_vehicle_gun_points_block(
         text: str, block: ScriptBlock,
-) -> tuple[bool, list[GunPoint], str]:
+) -> tuple[bool, list[GunPoint]]:
     """Read Host Station and generic OpenNeoUA vehicle gun mounts.
 
     The engine uses the same ``TRoboGun`` semantic payload for both families.
@@ -1722,7 +1720,6 @@ def _import_vehicle_gun_points_block(
     families: dict[str, list[GunPoint]] = {"robo": [], "unit": []}
     active = {"robo": -1, "unit": -1}
     enabled = False
-    unit_default_icon = ""
 
     def resize(scheme: str, count: int) -> None:
         count = max(0, min(20, int(count)))
@@ -1771,9 +1768,6 @@ def _import_vehicle_gun_points_block(
             continue
 
         point = point_for(scheme)
-        if leaf == "gun_icon" and point is None:
-            unit_default_icon = raw.strip().strip('"')
-            continue
         if point is None:
             # Ignore malformed per-slot properties before a valid act_gun.
             # Generic unit_* data is a runtime no-op in this state; avoiding
@@ -1806,14 +1800,12 @@ def _import_vehicle_gun_points_block(
                     f"Valore non numerico per {key}: {raw}") from exc
         elif leaf == "gun_name":
             point.name = raw.strip().strip('"')
-        elif leaf == "gun_icon" and scheme == "unit":
-            point.icon = raw.strip().strip('"')
         elif leaf in _GUN_FLAG_ATTRS and scheme == "unit":
             # Engine StrGetBool: invalid text = off.
             setattr(point, _GUN_FLAG_ATTRS[leaf],
                     bool(_parse_bool(raw.split(";")[0].strip() or "0")))
 
-    return enabled, families["robo"] + families["unit"], unit_default_icon
+    return enabled, families["robo"] + families["unit"]
 
 
 _GUN_FLAG_ATTRS = {
@@ -1934,15 +1926,11 @@ def _vehicle_gun_data_lines(project: CollisionProject) -> list[str]:
     for scheme in ("robo", "unit"):
         points = [point for point in project.gun_points
                   if point.scheme == scheme]
-        default_icon = (
-            project.unit_gun_default_icon if scheme == "unit" else "")
-        if not points and not default_icon:
+        if not points:
             continue
         if lines:
             lines.append("")
         lines.append(f"{scheme}_num_guns = {len(points)}")
-        if scheme == "unit" and default_icon:
-            lines.append(f"unit_gun_icon = {default_icon}")
         for index, point in enumerate(points):
             lines.extend(["", f"{scheme}_act_gun = {index}"])
             if scheme == "unit":
@@ -1966,8 +1954,6 @@ def _vehicle_gun_data_lines(project: CollisionProject) -> list[str]:
                 f"{scheme}_gun_type = {max(0, min(255, int(point.gun_type)))}")
             if point.name:
                 lines.append(f"{scheme}_gun_name = {point.name}")
-            if scheme == "unit" and point.icon:
-                lines.append(f"unit_gun_icon = {point.icon}")
             if scheme == "unit":
                 lines.extend(
                     f"unit_{leaf} = 1"
