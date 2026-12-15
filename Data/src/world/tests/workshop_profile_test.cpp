@@ -57,7 +57,7 @@ int main()
     }
     const auto l12 = world.GetVehicleLevels(12);
     check(l12.Get(Stat::Attack) == 3 && l12.Get(Stat::Defense) == 1 && l12.Get(Stat::Speed) == 2 &&
-          l12.Get(Stat::Radar) == 0 && l12.Get(Stat::Deploy) == 3,
+          l12.Get(Stat::Radar) == 1 && l12.Get(Stat::Deploy) == 3,
           "id 12 reads every field");
     const auto l13 = world.GetVehicleLevels(13);
     check(l13.Get(Stat::Attack) == 3 && !l13.Get(Stat::Defense) && !l13.Get(Stat::Deploy), "out of range level is clamped, missing fields are 0");
@@ -75,7 +75,7 @@ int main()
     delete file;
     std::ifstream written(std::string(fixtureDir) + "/workshop-profile.txt");
     const std::string text((std::istreambuf_iterator<char>(written)), {});
-    check(text.find("workshop_unit_v2 = 12|3|1|2|0|3") != std::string::npos, "vehicle levels written");
+    check(text.find("workshop_unit_v2 = 12|3|1|2|1|3") != std::string::npos, "vehicle levels written");
     check(text.find("workshop_unit_v2 = 13|3|0|0|0|0") != std::string::npos, "clamped levels written");
     check(text.find("workshop_unit_v2 = 14|") == std::string::npos, "all-zero entries omitted");
     check(text.find("workshop_building_v2 = 32|0|1|0|1|3") != std::string::npos, "building levels written");

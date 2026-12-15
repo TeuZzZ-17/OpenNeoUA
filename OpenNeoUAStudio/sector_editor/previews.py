@@ -26,8 +26,12 @@ class _RasterTask(QRunnable):
         self.scale, self.result = scale, result
 
     def run(self):
-        sprite = rasterize_sprite(self.data, self.tables, self.scale)
-        self.result.ready.emit(self.key, sprite.image if sprite else None)
+        try:
+            sprite = rasterize_sprite(self.data, self.tables, self.scale)
+            image = sprite.image if sprite else None
+        except Exception:
+            image = None
+        self.result.ready.emit(self.key, image)
 
 
 class CardPreviews(QObject):

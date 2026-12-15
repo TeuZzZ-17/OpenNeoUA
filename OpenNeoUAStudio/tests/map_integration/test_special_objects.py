@@ -744,7 +744,7 @@ def test_real_special_descriptors_actor_ids_and_rendered_pixel_selection(win, ap
 
     doc.squads = [dict(owner=1, veh=1, num=1, x=6, y=6,
                        hidden=False, useable=False, custom_name=None)]
-    host = dict(owner=1, veh=56, x=2, y=6, energy=500000, pos_y=-700,
+    host = dict(owner=1, veh=34, x=2, y=6, energy=500000, pos_y=-700,
                 hidden=False, custom_name=None)
     ensure_host_defaults(host)
     doc.host_stations = [host]
@@ -855,6 +855,7 @@ def test_clear_view_filters_cpu_actor_geometry_without_document_edits(win, monke
         def __init__(self, polygons, camera, tables, key, generation, terrain,
                      preview_cells=(), preview_codes=(), preview_tint=None):
             super().__init__()
+            self.setAutoDelete(False)
             self.polygons, self.camera, self.tables, self.key = polygons, camera, tables, key
             self.signals = _Signals()
             captured.append(self)
@@ -864,6 +865,8 @@ def test_clear_view_filters_cpu_actor_geometry_without_document_edits(win, monke
 
     monkeypatch.setattr(map_viewport, '_RenderJob', _CaptureJob)
     view._launch_render()
+    view._pool.waitForDone(10000)
+    view._job = None
     assert captured
     assert all(int(polygon.payload[1]) > 0 for polygon in captured[-1].polygons)
     frame = render_scene(captured[-1].polygons, captured[-1].camera,

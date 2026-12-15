@@ -356,7 +356,7 @@ int ypabact_GetDebuffTargetLoad(const NC_STACK_ypabact *unit, const NC_STACK_ypa
                                int *activeStacks)
 {
     auto *world = const_cast<NC_STACK_ypabact *>(unit)->getBACT_pWorld();
-    if ( world->_isNetGame || (unit->_oflags & BACT_OFLAG_USERINPT) ||
+    if ( !world || world->_isNetGame || (unit->_oflags & BACT_OFLAG_USERINPT) ||
          ypabact_GetOrderedEnemy(unit) == enemy )
         return 0;
 
@@ -413,7 +413,7 @@ int ypabact_GetDebuffTargetLoad(const NC_STACK_ypabact *unit, const NC_STACK_ypa
 
 NC_STACK_ypabact *NC_STACK_ypabact::FindDebuffRetarget(NC_STACK_ypabact *current)
 {
-    if ( _world->_isNetGame || _debuffRetargetGid == current->_gid )
+    if ( !_world || _world->_isNetGame || _debuffRetargetGid == current->_gid )
         return nullptr;
 
     const auto *weapon = ypabact_GetTargetWeapon(this, current);
@@ -425,7 +425,8 @@ NC_STACK_ypabact *NC_STACK_ypabact::FindDebuffRetarget(NC_STACK_ypabact *current
 
     auto *fresh = GetSectorTarget(_cellId, true);
     if ( !fresh || fresh == current || !SupportAllowsEnemyTarget(fresh) ||
-         ypabact_GetDebuffTargetLoad(this, fresh, weapon) != 0 )
+         ypabact_GetDebuffTargetLoad(this, fresh, weapon) != 0 ||
+         (IsUnitOutsideAIScope(fresh, weapon) && !IsUnitOutsideAIScope(current, weapon)) )
         return nullptr;
 
     _debuffRetargetGid = current->_gid;
@@ -450,7 +451,7 @@ static int ypabact_GetAttackLoad(const NC_STACK_ypabact *unit, const NC_STACK_yp
     return load;
 }
 
-NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, std::pair<int, int> *spreadLoad, bool requireFresh, bool spreadAttacks) const
+NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, std::pair<int, int> *spreadLoad, bool requireFresh, bool spreadAttacks, int *scopeTier) const
 {
     NC_STACK_ypabact *lastSelectedUnit = nullptr;
     const TAiTargetRangeConfig &aiTargetRange = ypabact_GetAiTargetRangeConfig();
@@ -531,8 +532,15 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &c
             jobLevel = std::min(127, jobLevel + 20);
         }
 
+        // scope_angle_min_max: enemies the primary Weapon can hit rank above the rest,
+        // whatever their job, load or distance. Without a scope every enemy is tier 2.
+        const int tier = gunWeapon && IsUnitOutsideAIScope(cel_unit, gunWeapon) ? 1 : 2;
+        if ( tier < *scopeTier )
+            continue;
+        const bool betterTier = *scopeTier && tier > *scopeTier;
+
         // do not target if job for this unit is less of previous
-        if ( jobLevel < *job )
+        if ( !betterTier && jobLevel < *job )
             continue;
 
         float radivs = (_position - cel_unit->_position).length();
@@ -545,7 +553,7 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &c
         // so closer low-priority units never mask higher-priority targets in range.
         const auto load = std::make_pair(debuffLoad, spreadAttacks ?
                                 ypabact_GetAttackLoad(this, cel_unit) : 0);
-        if ( jobLevel == *job )
+        if ( !betterTier && jobLevel == *job )
         {
             if ( spreadLoad && load > *spreadLoad )
                 continue;
@@ -620,6 +628,7 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &c
 
             *radius = radivs;
             *job = jobLevel;
+            *scopeTier = tier;
             if ( spreadLoad )
                 *spreadLoad = load;
             lastSelectedUnit = cel_unit;
@@ -646,6 +655,7 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetSectorTarget(Common::Point CellId, bool 
 
         float rad = aiTargetRange.range;
         char job = 0;
+        int scopeTier = 0;
 
         // Vanilla scans only the current sector and its eight neighbours. That
         // fixed 3x3 window can miss units which are physically inside a custom
@@ -664,7 +674,7 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetSectorTarget(Common::Point CellId, bool 
                 if ( !_world->IsSector(pt) )
                     continue;
 
-                NC_STACK_ypabact *unit = GetEnemyCandidateInSector(_world->SectorAt(pt), &rad, &job, spread ? &spreadLoad : nullptr, requireFresh, spreadAttacks);
+                NC_STACK_ypabact *unit = GetEnemyCandidateInSector(_world->SectorAt(pt), &rad, &job, spread ? &spreadLoad : nullptr, requireFresh, spreadAttacks, &scopeTier);
 
                 if ( unit ) enemy = unit;
             }

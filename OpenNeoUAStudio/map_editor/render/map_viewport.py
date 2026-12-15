@@ -32,6 +32,7 @@ class _RenderJob(QRunnable):
     def __init__(self, polygons, camera, tables, key, generation, terrain, preview_cells=(), preview_codes=(),
                  preview_tint=PREVIEW_TINT):
         super().__init__()
+        self.setAutoDelete(False)
         self.signals = _RenderSignals()
         self.polygons, self.camera, self.tables = polygons, camera, tables
         self.key, self.generation, self.terrain = key, generation, terrain

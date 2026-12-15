@@ -38,6 +38,10 @@ def pytest_cmdline_main(config):
         config.option.dist = 'loadfile'
 
 
+def pytest_configure(config):
+    config.addinivalue_line('markers', 'time_limit(seconds): per-test replacement of STUDIO_TEST_TIMEOUT')
+
+
 def _known_failures():
     # One pytest node id (or a file / class prefix of it) per line; '#' starts a comment.
     if not KNOWN_FAILURES.is_file():
@@ -80,7 +84,10 @@ def test_timeout(request):
     if TEST_TIMEOUT <= 0:
         yield
         return
-    timer = threading.Timer(TEST_TIMEOUT, _abort_hung_test, args=(request.config, request.node.nodeid))
+    # A test that waits for a real worker process declares its own limit: @pytest.mark.time_limit(seconds).
+    marker = request.node.get_closest_marker('time_limit')
+    limit = marker.args[0] if marker else TEST_TIMEOUT
+    timer = threading.Timer(limit, _abort_hung_test, args=(request.config, request.node.nodeid))
     timer.daemon = True
     timer.start()
     yield

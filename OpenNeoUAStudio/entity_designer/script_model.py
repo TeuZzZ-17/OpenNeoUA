@@ -146,10 +146,18 @@ _SCRIPT_TAB_ICON = "icon"
 _SCRIPT_TAB_WIREFRAME = "wireframe"
 
 
+_SCRIPT_TAB_GENESIS = "genesis"
+
+
+# base_genesis / 3ds_genesis win over vp_genesis, which stays for the vanilla engine.
+GENESIS_KEYS = ("base_genesis", "3ds_genesis")
+
+
 _SCRIPT_TAB_ORDER = (
     _SCRIPT_TAB_COLLISION, _SCRIPT_TAB_FIRE,
     _SCRIPT_TAB_GUN, _SCRIPT_TAB_COCKPIT, _SCRIPT_TAB_BRIEFING,
-    _SCRIPT_TAB_ICON, _SCRIPT_TAB_WIREFRAME, _SCRIPT_TAB_FIRE_AREA,
+    _SCRIPT_TAB_ICON, _SCRIPT_TAB_WIREFRAME, _SCRIPT_TAB_GENESIS,
+    _SCRIPT_TAB_FIRE_AREA,
 )
 
 
@@ -162,6 +170,7 @@ _SCRIPT_TAB_LABELS = {
     _SCRIPT_TAB_FIRE_AREA: "Fire Area",
     _SCRIPT_TAB_ICON: "Icon Selector",
     _SCRIPT_TAB_WIREFRAME: "Wireframe Generator",
+    _SCRIPT_TAB_GENESIS: "Genesis",
 }
 
 
@@ -181,7 +190,7 @@ def _tab_applies(kind: str, group: str) -> bool:
 
 
 _SCRIPT_TAB_MARKER_RE = re.compile(
-    r"^\s*;\s*\[Tab:\s*(Collision|Fire Points|Gun Points|Cockpit View|Fire Area|Briefing Model Settings|Briefing Model Size|Briefing Radius|Icon Selector|Wireframe Generator)\]\s*$",
+    r"^\s*;\s*\[Tab:\s*(Collision|Fire Points|Gun Points|Cockpit View|Fire Area|Briefing Model Settings|Briefing Model Size|Briefing Radius|Icon Selector|Wireframe Generator|Genesis)\]\s*$",
     re.IGNORECASE,
 )
 
@@ -600,6 +609,9 @@ class CollisionProject:
     type_icon_cell: tuple[int, int] | None = None
     # ``wireframe`` value of the definition, as written in the script.
     wireframe: str = ""
+    # ``base_genesis`` and ``3ds_genesis`` of the definition, as written in the script.
+    genesis_base: str = ""
+    genesis_3ds: str = ""
     legacy: CollisionSphere | None = None
     compound: list[CollisionSphere] = field(default_factory=list)
     collision_shape: CollisionShape | None = None
@@ -682,6 +694,7 @@ class CollisionProject:
             self.sphere_isolation_active,
             self.fire_area,
             self.type_icon, self.type_icon_cell, self.wireframe,
+            self.genesis_base, self.genesis_3ds,
         )
 
     def restore(self, state: tuple) -> None:
@@ -719,7 +732,8 @@ class CollisionProject:
          self.collision_shape_fire_components,
          self.collision_shape_fire_warnings,
          self.sphere_isolation_active, self.fire_area,
-         self.type_icon, self.type_icon_cell, self.wireframe) = state
+         self.type_icon, self.type_icon_cell, self.wireframe,
+         self.genesis_base, self.genesis_3ds) = state
         self.gun_points = [GunPoint(*values) for values in gun_points]
         self.turret_limits = {
             values[0]: TurretLimits(*values) for values in turret_limits
@@ -1424,6 +1438,39 @@ def wireframe_data_lines(project: CollisionProject) -> list[str]:
     return [f"wireframe = {value}"]
 
 
+def import_genesis_block(text: str, block: ScriptBlock) -> tuple[str, str]:
+    """``(base_genesis, 3ds_genesis)`` of the definition, "" when absent."""
+
+    return tuple(_last_top_level_value(text, block, key).strip('"') for key in GENESIS_KEYS)
+
+
+def genesis_data_lines(project: CollisionProject) -> list[str]:
+    lines = []
+    for key, raw in zip(GENESIS_KEYS, (project.genesis_base, project.genesis_3ds)):
+        value = raw.replace("\\", "/").strip()
+        if not value:
+            continue
+        if any(character.isspace() for character in value) or ";" in value:
+            raise CollisionScriptError(f"Il percorso di {key} non può contenere spazi o ';'.")
+        lines.append(f"{key} = {value}")
+    return lines
+
+
+def _patch_genesis(text: str, kind: str, object_id: int, replacement: list[str]) -> str:
+    """Write the Genesis keys; new ones go beside the other model states."""
+
+    from entity_designer.fx_visuals import patch_values
+
+    values = dict.fromkeys(GENESIS_KEYS, "")
+    for line in replacement:
+        match = _GENERIC_PARAM_RE.match(line)
+        code = _active_code(line)
+        if match is not None and code:
+            values[match.group("key").lower()] = code.split("=", 1)[1].strip()
+    target = _resolve_patch_target_block(text, kind, object_id)
+    return patch_values(text, target, values)
+
+
 def import_fire_area_block(text: str, block: ScriptBlock) -> FireArea:
     """Read a weapon's ai_fire_trigger_* values; the last assignment of a key wins.
 
@@ -1524,6 +1571,7 @@ _SCRIPT_TAB_KEYS = {
     _SCRIPT_TAB_FIRE_AREA: set(FIRE_AREA_KEYS),
     _SCRIPT_TAB_ICON: {"type_icon"},
     _SCRIPT_TAB_WIREFRAME: {"wireframe"},
+    _SCRIPT_TAB_GENESIS: set(GENESIS_KEYS),
 }
 
 
@@ -2170,6 +2218,8 @@ def _script_tab_data_lines(
         return icon
     if group == _SCRIPT_TAB_WIREFRAME:
         return wireframe_data_lines(project)
+    if group == _SCRIPT_TAB_GENESIS:
+        return genesis_data_lines(project)
     raise CollisionScriptError(f"Gruppo script sconosciuto: {group}")
 
 
@@ -2275,6 +2325,11 @@ def _validate_editable_tab_lines(
             import_overeof_block(text, block)
     elif group == _SCRIPT_TAB_FIRE:
         import_fire_points_block(text, block)
+    elif group == _SCRIPT_TAB_GENESIS:
+        for line in lines:
+            code = _active_code(line)
+            if code and len(code.split("=", 1)[1].split()) != 1:
+                raise CollisionScriptError("Il percorso della Genesis non può contenere spazi.")
     elif group == _SCRIPT_TAB_GUN:
         if "building" in kind:
             for _, key, raw, _ in _top_level_assignment_rows(text, block):
@@ -2511,6 +2566,62 @@ def _replace_top_level_family(
     return newline.join(output) + (newline if had_final_newline else "")
 
 
+def patch_script_family(
+        text: str, kind: str, object_id: int, family_name: str,
+        keys: frozenset[str] | set[str], replacement_lines: list[str]) -> str:
+    """Replace one named family of top-level keys inside ``kind object_id``'s block.
+
+    Every other line of the block — comments, blank-line spacing, keys outside
+    ``keys`` — is kept byte-for-byte; only the lines whose key is in ``keys``
+    move to (or are inserted at) the family's first anchor. Shared, public
+    counterpart of ``_patch_top_level_keys`` for callers outside this module
+    (the Buildings editor), so every script kind is edited the same way: a
+    surgical patch of what changed, never a full block rewrite.
+    """
+    block = _resolve_patch_target_block(text, kind, object_id)
+    family = _ManagedScriptFamily(family_name, frozenset(keys))
+    return _replace_top_level_family(text, block, family, replacement_lines)
+
+
+def script_block_top_level_keys(text: str, kind: str, object_id: int) -> set[str]:
+    """Every top-level assignment key already written in ``kind object_id``'s block.
+
+    Lets a caller build a family's ``keys`` for a dynamic key vocabulary (e.g. the
+    Buildings editor's ``particle_fx_*`` fields): the keys the new state wants,
+    plus whichever of that vocabulary the script already has, so a field the
+    user cleared is removed instead of left behind as a stale duplicate.
+    """
+    block = _resolve_patch_target_block(text, kind, object_id)
+    return {key for _line, key, _raw, _indent in _top_level_assignment_rows(text, block)}
+
+
+def rename_script_block_id(text: str, kind: str, old_id: int, new_id: int) -> str:
+    """Rewrite only the numeric ID on ``kind old_id``'s header line to ``new_id``.
+
+    Everything else about the header line (its indent, any trailing comment)
+    and the rest of the file is left untouched.
+    """
+    if old_id == new_id:
+        return text
+    block = _resolve_patch_target_block(text, kind, old_id)
+    lines = text.splitlines()
+    newline = _line_ending(text)
+    had_final_newline = text.endswith(("\n", "\r"))
+    lines[block.start_line] = re.sub(
+        rf"(?i)^(\s*{re.escape(kind)}\s+){old_id}\b", rf"\g<1>{new_id}",
+        lines[block.start_line], count=1)
+    return newline.join(lines) + (newline if had_final_newline else "")
+
+
+def script_block_exists(text: str, kind: str, object_id: int) -> bool:
+    """True if ``kind object_id`` has exactly one complete block in ``text``."""
+    try:
+        _resolve_patch_target_block(text, kind, object_id)
+    except CollisionScriptError:
+        return False
+    return True
+
+
 def _patch_top_level_keys(
         text: str, block: ScriptBlock, keys: set[str],
         replacement_lines: list[str], *,
@@ -2629,6 +2740,8 @@ def apply_editable_overwrite_preview(
                         updated, expected_kind, expected_id)
                     updated = _patch_top_level_keys(
                         updated, target, _TURRET_LIMIT_KEY_SET, turret_lines, turret=True)
+            elif group == _SCRIPT_TAB_GENESIS:
+                updated = _patch_genesis(updated, expected_kind, expected_id, replacement)
             else:
                 updated = _patch_top_level_keys(
                     updated, target, _script_tab_keys(expected_kind, group), replacement)
@@ -2756,6 +2869,10 @@ def plan_script_update(
             group_keys = set(_script_tab_keys(kind, group))
             if group == _SCRIPT_TAB_FIRE and preserve_standalone_num_weapons:
                 group_keys.discard("num_weapons")
+            if group == _SCRIPT_TAB_GENESIS:
+                updated = _patch_genesis(
+                    updated, kind, object_id, _script_tab_data_lines(project, group))
+                continue
             target = _resolve_patch_target_block(updated, kind, object_id)
             updated = _patch_top_level_keys(
                 updated, target, group_keys,
@@ -2871,6 +2988,8 @@ def plan_script_update(
         else:
             output.append(line)
     updated = newline.join(output) + (newline if had_final_newline else "")
+    if "vehicle" in kind and (project.genesis_base or project.genesis_3ds):
+        updated = _patch_genesis(updated, kind, object_id, genesis_data_lines(project))
     updated = _apply_turret_limit_updates(
         updated, project, comment_missing=comment_missing)
     preview = "".join(difflib.unified_diff(

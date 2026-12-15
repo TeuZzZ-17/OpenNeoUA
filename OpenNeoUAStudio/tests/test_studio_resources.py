@@ -53,7 +53,7 @@ def test_resource_selection_is_required_and_shell_is_shared(tmp_path):
     window = QMainWindow()
     install_workspace_shell(window, "wireframe_editor")
     titles = [action.text().split(" (")[0] for action in window.menuBar().actions()]
-    assert titles == ["Resources", "File Backup", "Theme", "Change Editor", "Vanilla Compatibility Checker"]
+    assert titles == ["Resources", "File Backup", "Theme", "Vanilla Compatibility Checker", "Change Editor"]
     assert window.menuBar().cornerWidget() is None
     tool_titles = [action.text() for action in window.studio_change_menu.actions()]
     assert "Sector Editor" in tool_titles and "Map Editor" in tool_titles

@@ -41,6 +41,7 @@ from entity_designer.script_model import (
     import_collision_block,
     import_collision_shape_reference,
     import_fire_area_block,
+    import_genesis_block,
     import_type_icon_block,
     import_wireframe_block,
     import_fire_points_block,
@@ -472,7 +473,9 @@ class _ScriptFilesMixin:
 
     def _sync_mounted_flak(self, positions, directions):
         mounts = ()
-        if positions and self.properties_tabs.currentIndex() == self.gun_points_tab_index:
+        # Gun Points edits them; Cockpit View shows them like the game does.
+        if positions and self.properties_tabs.currentIndex() in (
+                self.gun_points_tab_index, self.cockpit_tab_index):
             mounts = tuple((point.gun_type, position, direction)
                            for point, position, direction in zip(
                                self.project.gun_points, positions, directions))
@@ -813,6 +816,10 @@ class _ScriptFilesMixin:
             type_icon=(import_type_icon_block(text, block)
                        if target_category == VEHICLE else 0),
             wireframe=import_wireframe_block(text, block),
+            genesis_base=(import_genesis_block(text, block)[0]
+                          if target_category == VEHICLE else ""),
+            genesis_3ds=(import_genesis_block(text, block)[1]
+                         if target_category == VEHICLE else ""),
             legacy=legacy,
             compound=compounds,
             collision_shape=shape,
@@ -1043,6 +1050,8 @@ class _ScriptFilesMixin:
             self._refresh_game_objects()
             baseline_refreshed = self._refresh_linked_script_baseline(
                 dialog.applied_groups)
+            # Nothing left to write greys out Overwrite; the tabs show the saved state.
+            self._sync_all()
             if not baseline_refreshed:
                 self.statusBar().showMessage(
                     "Definition overwritten, but the source baseline could "

@@ -32,6 +32,7 @@ from entity_designer.script_model import (
     import_cockpit_camera_block,
     import_collision_block,
     import_fire_area_block,
+    import_genesis_block,
     import_type_icon_block,
     import_wireframe_block,
     import_fire_points_block,
@@ -363,6 +364,9 @@ class CollisionEditorWindow(_EditorLayoutMixin, _EditorSyncMixin,
             if self.project.target_category == VEHICLE else 0)
         self.project.type_icon_cell = None
         self.project.wireframe = import_wireframe_block(text, block)
+        self.project.genesis_base, self.project.genesis_3ds = (
+            import_genesis_block(text, block)
+            if self.project.target_category == VEHICLE else ("", ""))
         self.project.overeof_enabled = (
             self.project.target_category == VEHICLE and overeof_enabled)
         self.project.overeof = (

@@ -24,6 +24,12 @@ struct WorldProbe : NC_STACK_ypaworld {
         _buildProtos.resize(256); _roboProtos.resize(1);
     }
     void ypaworld_func180(yw_arg180 *) override {}
+    bool flatGround = false; // the probe world has no terrain mesh of its own
+    void ypaworld_func136(ypaworld_arg136 *arg) override {
+        if (!flatGround) { NC_STACK_ypaworld::ypaworld_func136(arg); return; }
+        arg->isect = 1;
+        arg->isectPos = vec3d(arg->stPos.x, arg->stPos.y + 20.0f, arg->stPos.z);
+    }
     size_t ypaworld_func145(NC_STACK_ypabact *) override { return 0; }
 };
 bool Parse(WorldProbe &w, Engine::StringList lines) {
@@ -74,6 +80,7 @@ int main() {
     Nucleus::ClassList.push_back(Nucleus::MakeClassDescr<NC_STACK_ypatank>());
     Nucleus::ClassList.push_back(Nucleus::MakeClassDescr<NC_STACK_ypaflyer>());
     NC_STACK_base visual;
+    NC_STACK_base explosion;
     w._vhclModels.resize(256, &visual);
     for (uint8_t mode : {World::TVhclProto::DISABLE_GENESIS_NONE,
                          World::TVhclProto::DISABLE_GENESIS_ALL,
@@ -179,8 +186,8 @@ int main() {
         }
     }
 
-    // A module destroyed on a flying carrier explodes in the air at once (airexplode
-    // + DEATH2); on a ground carrier it keeps the vanilla delayed explosion.
+    // A module destroyed on its carrier (flying, landed or ground) explodes on the
+    // mount at once (airexplode + DEATH2) instead of dropping off it.
     for (int carrierModel : {BACT_TYPES_FLYER, BACT_TYPES_TANK}) {
         auto &carrierProto = w._vhclProtos[5]; carrierProto.model_id = carrierModel;
         ypaworld_arg146 request; request.vehicle_id = 5; request.pos = vec3d(2400, -500, -2400);
@@ -189,24 +196,63 @@ int main() {
         auto *gun = w.ypaworld_func146(&request);
         Check(carrier && gun, "carrier and module spawn for the death check");
         if (!carrier || !gun) continue;
-        const bool flying = carrierModel == BACT_TYPES_FLYER;
         gun->_isUnitGunChild = true;
         gun->_parent = carrier;
-        Check(ypabact_IsMountedOnAirborneCarrier(gun) == flying, "module is airborne only on a flying carrier");
+        Check(ypabact_IsMountedUnitGun(gun), "module is mounted on any carrier");
         carrier->_status_flg |= BACT_STFLAG_LAND;
-        Check(!ypabact_IsMountedOnAirborneCarrier(gun), "module of a landed carrier is not airborne");
+        Check(ypabact_IsMountedUnitGun(gun), "module of a landed carrier stays mounted");
         carrier->_status_flg &= ~BACT_STFLAG_LAND;
         gun->_isUnitGunChild = false;
-        Check(!ypabact_IsMountedOnAirborneCarrier(gun), "only Unit Guns/Modules follow the carrier");
+        Check(!ypabact_IsMountedUnitGun(gun), "only Unit Guns/Modules follow the carrier");
         gun->_isUnitGunChild = true;
         gun->_status = BACT_STATUS_DEAD;
         gun->_status_flg = BACT_STFLAG_DEATH1;
         gun->_dead_time = gun->_clock;
         gun->_vp_genesis = nullptr;
+        gun->_yls_time = 60000; // keep the gun alive: it is checked again below
         update_msg tick; tick.frameTime = 20; tick.gTime = 20;
         gun->DeadTimeUpdate(&tick);
-        Check(((gun->_status_flg & BACT_STFLAG_DEATH2) != 0) == flying,
-              "module on a flying carrier explodes at once, on a ground carrier it waits");
+        Check((gun->_status_flg & BACT_STFLAG_DEATH2) != 0, "destroyed module explodes on its mount at once");
+
+        // A Host Station gun is mounted too; a building gun drops and explodes on impact.
+        auto *turret = static_cast<NC_STACK_ypagun *>(gun);
+        // Right above the terrain, only an unmounted gun may mark it (decal, crater).
+        w.flatGround = true;
+        gun->_isUnitGunChild = false;
+        turret->setGUN_roboGun(false);
+        Check(ypabact_HasGroundDecalSupport(gun), "building gun leaves decals and craters");
+        turret->setGUN_roboGun(true);
+        Check(!ypabact_HasGroundDecalSupport(gun), "mounted gun leaves no decal or crater");
+        w.flatGround = false;
+        gun->_isUnitGunChild = false;
+        for (bool hostStation : {true, false}) {
+            turret->setGUN_roboGun(hostStation);
+            gun->_status_flg = BACT_STFLAG_DEATH1;
+            gun->_dead_time = gun->_clock;
+            gun->DeadTimeUpdate(&tick);
+            Check(((gun->_status_flg & BACT_STFLAG_DEATH2) != 0) == hostStation,
+                  "Host Station gun explodes at once, building gun falls first");
+        }
+        // A building gun shows vp_dead both when it is destroyed and when the
+        // building under it collapses.
+        turret->setGUN_roboGun(false);
+        gun->_vp_normal = &visual;
+        gun->_vp_dead = &explosion;
+        auto shown = [gun]() { return gun->_current_vp ? gun->_current_vp->Bas : nullptr; };
+        auto revive = [gun, &visual]() {
+            gun->_status = BACT_STATUS_NORMAL;
+            gun->_status_flg = 0;
+            gun->_vp_active = 1;
+            gun->SetVP(&visual);
+        };
+        setState_msg killed;
+        killed.newStatus = BACT_STATUS_DEAD; killed.setFlags = 0; killed.unsetFlags = 0;
+        revive();
+        gun->SetState(&killed);
+        Check(shown() == &explosion, "destroyed building gun shows vp_dead");
+        revive();
+        turret->DieFromLostSupport();
+        Check(shown() == &explosion, "collapsed building gun shows vp_dead while falling");
         gun->_parent = nullptr;
     }
     w._vhclProtos[5].model_id = BACT_TYPES_FLYER;

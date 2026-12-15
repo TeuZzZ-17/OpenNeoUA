@@ -1199,7 +1199,8 @@ class _SpheresMixin:
         self.viewport.set_turret_limits_visible(
             (gun_tab or fire_area_turret_tab) and wanted("Show Turret Limits"))
         self.viewport.set_mounted_flak_visible(
-            gun_tab and self.show_mounted_flak.isChecked())
+            (gun_tab and self.show_mounted_flak.isChecked())
+            or self._is_cockpit_tab_active())
 
     def _is_cockpit_tab_selected(self) -> bool:
         return (hasattr(self, "properties_tabs")
@@ -1237,11 +1238,20 @@ class _SpheresMixin:
             # Sum the parts instead of subtracting from the current slot height: once the
             # slot was capped too low (strip got an extra row), that difference stays too low.
             frame = tabs.height() - self.cockpit_tab.height()
+            layout = self.cockpit_tab_layout
+            rows = layout.sizeHint().height()
+            if layout.hasHeightForWidth():  # wrapped notes in a narrow column
+                rows = max(rows, layout.totalHeightForWidth(self.cockpit_tab.width()))
+            body = rows + frame
             if strip is not None:
-                chrome = strip.height() + slot.layout().spacing() + frame
+                wanted = strip.height() + slot.layout().spacing() + body
             else:
-                chrome = frame
-            wanted = chrome + self.cockpit_tab_layout.sizeHint().height()
+                wanted = body
+        # Qt sizes the tabs on their tallest page, hidden ones included (minimum and
+        # height-for-width alike): explicit limits replace both on Cockpit View.
+        if slot is not tabs:
+            tabs.setMinimumHeight(body if on_cockpit else 0)
+            tabs.setMaximumHeight(body if on_cockpit else _NO_HEIGHT_LIMIT)
         slot.setMaximumHeight(wanted if on_cockpit else _NO_HEIGHT_LIMIT)
         # Also a floor: in a short window the outer pane scrolls instead of squeezing the
         # slot, which would overlap the last palette rows (0 = back to the layout's own minimum).

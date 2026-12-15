@@ -86,7 +86,7 @@ int main(int argc, char **argv)
     auto &prototype=world->_buildProtos[78];
     check(prototype.building_time==10 && prototype.GenesisFX.MainSample.Name=="sounds/lowapp.wav",
           "user building78 construction settings loaded");
-    check(prototype.genesis_sound_defined && prototype.GenesisFX.sndPrm.slot==1 && prototype.GenesisFX.sndPrm_shk.slot==1,
+    check(prototype.genesis_sound_defined && prototype.GenesisFX.sndPrm.slot==1 && prototype.GenesisFX.sndPrm_shk.IsActive(),
           "user sound palette and shake settings loaded");
     world->_mapSize=Common::Point(8,8);world->_cells.Resize(world->_mapSize);
     auto &cell=world->_cells(2,2);cell.Id=18;cell.CellId=Common::Point(2,2);cell.CenterPos=vec3d(2400,0,-2400);

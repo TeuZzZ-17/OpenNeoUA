@@ -142,7 +142,7 @@ int main() {
         Common::Env.SetPrefix("data", "Data");
         auto &wp = w._weaponProtos[1];
         wp.disable_collision = false;
-        Check(Parse(w, {"modify_weapon 1", "collision_shape = Data/Collisions/Taraboom_Shrapnel_normal.collision", "end"}) &&
+        Check(Parse(w, {"modify_weapon 1", "collision_shape = Data/Collisions/Taraboom_Shrapnel.collision", "end"}) &&
               !wp.collision_shape.empty(), "weapon collision_shape parses");
         ypaworld_arg146 request; request.vehicle_id=1; request.pos=vec3d(2400,-100,-2400);
         auto *spawned = w.ypaworld_func147(&request);

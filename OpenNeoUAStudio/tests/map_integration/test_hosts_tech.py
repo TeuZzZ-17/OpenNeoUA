@@ -27,7 +27,7 @@ from map_editor.ui.preview_cards import RESOURCE_ROLE, PreviewList, set_card
 from map_editor.ui.tech_panel import TechPanel
 
 
-def host(owner=1, vehicle=56, x=3, y=3):
+def host(owner=1, vehicle=34, x=3, y=3):
     value = dict(owner=owner, veh=vehicle, x=x, y=y, energy=500000,
                  pos_y=-700, hidden=False, custom_name=None)
     ensure_host_defaults(value)

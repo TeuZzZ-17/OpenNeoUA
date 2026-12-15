@@ -37,6 +37,8 @@ def flak(tmp_path):
     if not original.is_dir():
         pytest.skip("Flak reference assets are not installed")
     shutil.copytree(original, tmp_path / "Kyt_Flak")
+    for extra in (tmp_path / "Kyt_Flak").glob("Kyt_Flak_Genesis*"):
+        extra.unlink()
     return tmp_path / "Kyt_Flak"
 
 
@@ -331,6 +333,8 @@ def test_the_mcp_copies_from_another_state(flak, monkeypatch):
 
     fire = flak / "Kyt_Flak_Fire.BASE"
     normal = flak / "Kyt_Flak_Normal.BASE"
+    # Guarantee a real UV/texture diff between Fire and Normal regardless of live Data state.
+    edit.run(str(fire), [{"op": "set_uvs", "select": "all", "mode": "adjust", "offset": [10, 0]}], "seed uv diff")
     before = normal.read_bytes()
     result = edit.run(str(normal), [{"op": "copy_from_state", "source": str(fire)}], "test")
     assert result["results"][0]["match"] > 0.5

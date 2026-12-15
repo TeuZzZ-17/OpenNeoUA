@@ -274,7 +274,7 @@ class _WeaponPointsMixin:
             key=lambda obj: obj.object_id)
 
     def add_gun_point(self):
-        if not self.add_gun_point_button.isEnabled():
+        if not self.add_gun_point_button.isEnabledTo(self.gun_points_tab):
             return
         scheme = self._new_gun_point_scheme
         if self.project.target_category == BUILDING:

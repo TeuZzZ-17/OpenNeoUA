@@ -30,9 +30,12 @@ int main()
     vehicle.mimic_energy_cost_min = 20000;
     vehicle.mimic_energy_cost_max = 30000;
 
-    std::ofstream legacy(std::string(fixtureDir) + "/range-legacy.txt");
-    legacy << "modify_vehicle 1\nnum_weapons = 7_11\nmimic_energy_cost = 20000_30000\nend\n";
-    legacy.close();
+    // Written through the game file system: it does not see files made behind its back.
+    auto *legacy = uaOpenFileAlloc("save:range-legacy.txt", "w");
+    check(legacy != nullptr, "open legacy fixture");
+    if ( !legacy ) return 1;
+    legacy->puts("modify_vehicle 1\nnum_weapons = 7_11\nmimic_energy_cost = 20000_30000\nend\n");
+    delete legacy;
     auto *file = uaOpenFileAlloc("save:range-test.txt", "w");
     check(file != nullptr, "open disposable output");
     if ( !file ) return 1;

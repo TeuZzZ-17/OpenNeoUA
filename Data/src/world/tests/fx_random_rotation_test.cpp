@@ -45,10 +45,11 @@ void ParserChecks() {
         Check(ScriptParser::ParseStringList(lines,handlers,ScriptParser::FLAG_NO_SCOPE_SKIP),"all applicable modes parse");
         const auto &fx=context==0 ? world._vhclProtos[1].chain_fx : context==1 ? world._weaponProtos[1].chain_fx : profiles.rbegin()->second.detonate_chain_fx;
         Check(fx.size()==(context==2 ? 1u : 3u),"all applicable blocks retained");
+        const bool expected = (std::string(value) == "1" || std::string(value) == "2" || std::string(value) == "-1");
         for(const auto &config:fx) {
-            Check(config.random_rotation==(std::string(value)=="1"),"only exact 1 enables random rotation");
+            Check(config.random_rotation == expected,"only non-zero integer enables random rotation");
             const bool inlinePhysical=config.physical_inline!=nullptr;
-            Check(!inlinePhysical || config.physical_inline->follow_carcass==(std::string(value)=="1"),"only exact 1 enables follow_carcass");
+            Check(!inlinePhysical || config.physical_inline->follow_carcass == expected,"only non-zero integer enables follow_carcass");
         }
     }
 }

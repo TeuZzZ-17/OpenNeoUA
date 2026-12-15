@@ -98,7 +98,8 @@ protected:
     void BeginUnitCollisionAvoidance(float angle, bool right, bool mustPass);
     bool UpdateGroundSupportProfile();
     void GetGroundSupportFootprint(float *frontZ, float *rearZ, float *halfWidth, float *frontRise, float *rearRise);
-    bool SampleGroundSupport(float overeof, GroundSupportSample *out);
+    bool SampleGroundSupport(float overeof, GroundSupportSample *out,
+                             const ypaworld_arg136 *support = nullptr);
     float ComputeGroundSupportTargetY(float overeof, const GroundSupportSample &sample, const mat3x3 &visualRot) const;
 
     // Hull footprint used for ground support, actor-local (from the collision
@@ -106,6 +107,7 @@ protected:
     // the hull bottom. Rebuilt when the source model changes.
     const void *_groundSupportSource = nullptr;
     bool  _groundSupportValid = false;
+    bool  _groundHullAligned = false;
     float _groundSupportFrontZ = 0.0f;
     float _groundSupportRearZ = 0.0f;
     float _groundSupportHalfWidth = 0.0f;

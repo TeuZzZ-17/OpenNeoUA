@@ -87,7 +87,9 @@ def test_backup_menu_defaults_to_disable_and_follows_the_choice(isolated_setting
     assert backup_enabled()
     for window in windows:                                # every open workspace stays in step
         assert [a.isChecked() for a in window.studio_backup_menu.actions()] == [True, False]
-    assert QSettings("OpenNeoUA", "Studio").value("backup/enabled", False, type=bool) is True
+    assert QSettings(
+        QSettings.defaultFormat(), QSettings.Scope.UserScope, "OpenNeoUA", "Studio"
+    ).value("backup/enabled", False, type=bool) is True
 
     set_backup_option(False)
     assert not backup_enabled()

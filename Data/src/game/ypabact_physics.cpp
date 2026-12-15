@@ -1,5 +1,6 @@
 // Movement, terrain/level-box corrections, collisions, crashes and Genesis separation.
 #include "game/ypabact_internal.h"
+#include "game/ypagun.h"
 
 bool ypabact_BeginUnitCollisionEvent(NC_STACK_ypabact *first,
                                              NC_STACK_ypabact *second,
@@ -150,13 +151,17 @@ bool ypabact_IsAirVehicle(const NC_STACK_ypabact *unit)
             unit->_bact_type == BACT_TYPES_UFO);
 }
 
-// A Unit Gun/Module carried by a flying unit dies in the air with it: it uses
-// the airexplode event and explodes at once instead of hanging in the sky.
-bool ypabact_IsMountedOnAirborneCarrier(const NC_STACK_ypabact *unit)
+// A gun mounted on a unit or a Host Station dies on its mount: it explodes there
+// at once instead of dropping off as a falling wreck. Building guns are not
+// mounted: they fall and explode where they land.
+bool ypabact_IsMountedUnitGun(const NC_STACK_ypabact *unit)
 {
-    const NC_STACK_ypabact *carrier = (unit && unit->_isUnitGunChild) ? unit->_parent : nullptr;
-    return carrier && carrier != unit && ypabact_IsAirVehicle(carrier) &&
-           !(carrier->_status_flg & BACT_STFLAG_LAND);
+    if ( !unit )
+        return false;
+    if ( unit->_isUnitGunChild && unit->_parent && unit->_parent != unit )
+        return true;
+    return unit->_bact_type == BACT_TYPES_GUN &&
+           static_cast<const NC_STACK_ypagun *>(unit)->IsRoboGun();
 }
 
 void NC_STACK_ypabact::FixSectorFall()

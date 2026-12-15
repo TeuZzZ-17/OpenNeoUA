@@ -134,6 +134,8 @@ QFrame#genesisCard QLabel#genesisCardTitle { color: @WindowText; font-size: 13px
 QFrame#genesisCard QLabel#genesisCardFile { color: @WindowText; }
 QFrame#genesisCard QLabel#genesisCardMetric { color: @Accent; font-size: 22px; font-weight: 600; }
 QFrame#genesisCard QLabel#genesisCardDetail { color: @Disabled.Text; }
+QFrame#genesisCard QLabel#genesisCardPending { color: @Accent; font-weight: 600; }
+QFrame#genesisCard QFrame#genesisCardSeparator { background-color: @Mid; border: none; margin: 0; }
 
 /* Rows of the Asset Dependencies tree that belong to the active model, and the hover of
    the Asset Textures list (the generic grey hover reads as "texture not loaded"). */

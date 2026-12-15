@@ -139,7 +139,7 @@ class PolygonShadeTests(unittest.TestCase):
                     self.assertTrue(window._write_model_files(
                         "root", family, obj, output / "Skeleton" / "TEST.SKLT",
                         output / "TEST.BASE", ask_replace=False))
-                reopened = load_asset_family(output / "TEST.BASE", isolated_root=output)
+                reopened = load_asset_family(window._last_export_base_target, isolated_root=output)
                 self.assertEqual(shade_offset(reopened.root_object), -37)
                 self.assertEqual(_plain_shade(reopened.root_object), 33)
             finally:
@@ -165,7 +165,7 @@ class PolygonShadeTests(unittest.TestCase):
                         "root", family, obj, output / "Skeleton" / "TEST.SKLT",
                         output / "TEST.BASE", ask_replace=False)
                 self.assertTrue(exported, critical.call_args_list)
-                saved = parse_base_bytes((output / "TEST.BASE").read_bytes(), "t")
+                saved = parse_base_bytes(window._last_export_base_target.read_bytes(), "t")
                 self.assertEqual(saved.root.ades[0].atts[0].shade_val, 133)
             finally:
                 window.close()

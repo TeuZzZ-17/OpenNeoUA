@@ -13,6 +13,7 @@ max(r, g, b)``, ``a *= tint.a``) and the fade factor as opacity.
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 from pathlib import Path
 
@@ -27,7 +28,7 @@ from studio.exchange.portable import find_existing_path
 from entity_designer import crater_preview
 from studio.rendering.asset_viewport import AssetViewport, ViewFace, _apply, _rotation_matrix
 from entity_designer.destruction_fx import (
-    DAMAGE_AREA, DAMAGE_DIRECT, EmitterSpec, damage_text,
+    DAMAGE_AREA, DAMAGE_DIRECT, EmitterSpec, _mat_mul, _rot_y, damage_text,
 )
 
 try:  # numpy is already required by the indexed renderer.
@@ -99,6 +100,26 @@ def anim_state_at(frames, anim_type: int, time_ms: float) -> tuple[int, int]:
         elif frame < 0:
             frame, direction = 0, 1
     return frame, direction
+
+
+def turned_faces(faces, angle: float) -> list:
+    """``faces`` turned around the vertical axis, like a radar or spawner gun."""
+
+    matrix = _rot_y(angle)
+    return [replace(face, vertices=[
+        tuple(sum(matrix[row][col] * vertex[col] for col in range(3))
+              for row in range(3)) for vertex in face.vertices])
+        for face in faces]
+
+
+def _turned_unit_items(items, angle: float):
+    """The living unit turned in place; wrecks and effects keep their pose."""
+
+    matrix = _rot_y(angle)
+    return [replace(item, rotation=_mat_mul(matrix, item.rotation))
+            if item.kind == "unit"
+            and item.label.split(" · ", 1)[0] in ("normal", "attached") else item
+            for item in items]
 
 
 def _transform(item, vertex):
@@ -987,6 +1008,11 @@ class FxPreviewViewportMixin:
             and (face.owner in unit_owners if unit_owners
                 else face.owner not in fx_owners)
         ] if self._fx_show_unit and self._collision_show_model else []
+        items = self._fx_items
+        angle = self.turn_angle()
+        if angle:
+            unit_faces = turned_faces(unit_faces, angle)
+            items = _turned_unit_items(items, angle)
 
         main_faces: list[ViewFace] = []
         layers: dict[tuple, list[ViewFace]] = {}
@@ -1000,7 +1026,7 @@ class FxPreviewViewportMixin:
         # is one layer: (helper id, rgb, opacity step, additive) -> items.
         externals: dict[tuple, tuple[AssetViewport, list]] = {}
         tracer_marked = False
-        for item in self._fx_items:
+        for item in items:
             if item.kind == "ground_decal":
                 decals.append(item)
                 from entity_designer.destruction_fx import PROFILE_DECAL_SOURCE

@@ -24,11 +24,11 @@ def test_vanilla_host_56_has_its_five_scripted_mounts():
         pytest.skip("The installed game Scripts/Vehicles.cfg is unavailable")
 
     definitions = parse_vehicle_text(vehicles_cfg.read_text(encoding="cp1252"))
-    host = definitions[56]
+    host = definitions[34]
     assert host.model.casefold() == "robo"
     assert host.energy == 5_000_000
     assert host.viewer == (0.0, -500.0, 0.0)
-    assert [mount.vehicle for mount in host.guns] == [90, 91, 92, 93, 93]
+    assert [mount.vehicle for mount in host.guns] == [59, 60, 61, 62, 62]
     assert host.guns[0].pos == (0.0, -200.0, 55.0)
     assert host.guns[1].direction == (0.0, 0.0, -1.0)
 
@@ -140,8 +140,8 @@ def test_reload_definitions_invalidates_host_mesh_cache(tmp_path, monkeypatch):
     library._gun_meshes = {8: SectorMesh(-1)}
     library._host_meshes = {50: SectorMesh(-1)}
     library._external_surfaces = {"stale": object()}
-    monkeypatch.setattr(sector_mesh, "load_vehicle_files", lambda *_args: {})
-    monkeypatch.setattr(sector_mesh, "load_building_files", lambda *_args: {})
+    monkeypatch.setattr(sector_mesh, "load_vehicle_files", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(sector_mesh, "load_building_files", lambda *_args, **_kwargs: {})
 
     library.reload_definitions()
 

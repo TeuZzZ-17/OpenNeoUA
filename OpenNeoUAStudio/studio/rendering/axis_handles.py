@@ -78,15 +78,23 @@ def axis_drag_amount(start, current, screen_vector) -> float:
 
 def draw_axis_handles(painter: QPainter, handles: dict, hover: str | None = None,
                       to_target=None, colors: dict | None = None) -> None:
-    """Draw each handle as a shaft with a filled arrow head; ``hover`` is lighter and thicker."""
+    """Draw each handle as a shaft with a filled arrow head; ``hover`` is lighter and thicker.
+
+    A thin dark halo under the shaft and arrow head keeps them readable over a
+    busy background, such as a turret-limit ring's guide lines.
+    """
 
     colors = colors or AXIS_HANDLE_COLORS
     to_target = to_target or (lambda point: point)
+    halo = QColor(0, 0, 0, 150)
     for axis, (center, tip) in handles.items():
         color = colors[axis]
         hovered = axis == hover
         start, end = to_target(center), to_target(tip)
-        painter.setPen(QPen(color.lighter(130) if hovered else color, 3.4 if hovered else 2.2))
+        shaft_width = 3.4 if hovered else 2.2
+        painter.setPen(QPen(halo, shaft_width + 1.8))
+        painter.drawLine(start, end)
+        painter.setPen(QPen(color.lighter(130) if hovered else color, shaft_width))
         painter.drawLine(start, end)
         direction = end - start
         length = math.hypot(direction.x(), direction.y())
@@ -95,10 +103,14 @@ def draw_axis_handles(painter: QPainter, handles: dict, hover: str | None = None
         ux, uy = direction.x() / length, direction.y() / length
         head = 11.0 if hovered else 9.0
         base = QPointF(end.x() - ux * head, end.y() - uy * head)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(color.lighter(130) if hovered else color)
-        painter.drawPolygon([
+        arrow_points = [
             end,
             QPointF(base.x() - uy * head * 0.45, base.y() + ux * head * 0.45),
             QPointF(base.x() + uy * head * 0.45, base.y() - ux * head * 0.45),
-        ])
+        ]
+        painter.setPen(QPen(halo, 1.6))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPolygon(arrow_points)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(color.lighter(130) if hovered else color)
+        painter.drawPolygon(arrow_points)

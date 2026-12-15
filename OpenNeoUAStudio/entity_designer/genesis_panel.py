@@ -1,15 +1,17 @@
 """Genesis tab of the Entity Designer.
 
 Shows a new Genesis (spawn-in plasma) generated from the selected model state of the vehicle and
-exports it as a BASE that ``base_genesis`` points to.
+exports it as a BASE, set as ``base_genesis`` of the definition.
 """
 
 from __future__ import annotations
 
+import re
 from contextlib import nullcontext
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -25,14 +27,111 @@ from PySide6.QtWidgets import (
 )
 
 from studio.rendering.asset_viewport import AssetViewport
+from studio.workbench.common import _reveal_in_file_manager
 
 from .wireframe_panel import ACTION_BUTTON_HEIGHT
 
 TAB_TITLE = "Genesis"
+# The file name lands in a script value, which cannot hold these.
+_UNWRITABLE_NAME = re.compile(r"[\s;#=]")
+
+
+class PathLabel(QLabel):
+    """A file or folder shown whole: it wraps after a slash, or inside a longer name."""
+
+    def __init__(self, name: str, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName(name)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setWordWrap(True)
+        self.setMinimumWidth(1)
+        self.full_text = ""
+
+    def set_full_text(self, text: str) -> None:
+        self.full_text = text
+        self._fit()
+
+    def _fit(self) -> None:
+        # Zero-width spaces are the places the line may break.
+        metrics = self.fontMetrics()
+        room = max(1, self.width())
+        parts = []
+        for part in self.full_text.replace("/", "/\n").split("\n"):
+            if metrics.horizontalAdvance(part) > room:
+                part = "\u200b".join(part)
+            parts.append(part)
+        self.setText("\u200b".join(parts))
+        self.setMinimumHeight(0)
+        self.setMinimumHeight(self.heightForWidth(room))
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self._fit()
+
+
+class GenesisStatusCard(QFrame):
+    """What the script uses now and, below, what waits to be written."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("genesisCard")
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        grid = QGridLayout(self)
+        grid.setContentsMargins(10, 8, 10, 9)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(1)
+        grid.setColumnStretch(1, 1)
+        self.written = ""
+        self.pending = None
+        self._loaded = self._add_row(grid, 0, "Loaded", "genesisCardDetail")
+        separator = QFrame(self)
+        separator.setObjectName("genesisCardSeparator")
+        separator.setFixedHeight(1)
+        grid.addWidget(separator, 2, 0, 1, 2)
+        self._waiting = self._add_row(grid, 3, "Pending", "genesisCardPending")
+        self._separator = separator
+        self._grid = grid
+        self.set_status("", None)
+
+    def _add_row(self, grid, row: int, caption: str, style: str):
+        key = QLabel(caption, self)
+        key.setObjectName(style)
+        grid.addWidget(key, row, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        name = PathLabel("genesisCardFile", self)
+        folder = PathLabel("genesisCardDetail", self)
+        grid.addWidget(name, row, 1)
+        grid.addWidget(folder, row + 1, 1)
+        return key, name, folder
+
+    @staticmethod
+    def _fill_row(row, value: str) -> None:
+        _key, name, folder = row
+        head, _slash, tail = value.replace("\\", "/").rpartition("/")
+        name.set_full_text(tail)
+        folder.set_full_text(head)
+        name.setToolTip(value)
+        folder.setToolTip(value)
+        folder.setVisible(bool(head))
+
+    def set_status(self, written: str, pending: str | None) -> None:
+        """``pending`` is None when nothing waits, "" for a removal."""
+
+        self.written, self.pending = written, pending
+        self._fill_row(self._loaded, written or "None")
+        waiting = pending is not None
+        self._separator.setVisible(waiting)
+        self._grid.setRowMinimumHeight(2, 13 if waiting else 0)
+        for widget in self._waiting:
+            widget.setVisible(waiting)
+        if waiting:
+            self._fill_row(self._waiting, pending or "Removal")
+        self.setToolTip(
+            "Write it with File > Export > Overwrite to Existing Script." if waiting else "")
 
 
 class GenesisCard(QFrame):
-    """The new Genesis: counts and the file it is generated from."""
+    """The new Genesis: counts and the file Export writes."""
 
     def __init__(self, title: str, tooltip: str, parent=None) -> None:
         super().__init__(parent)
@@ -60,54 +159,30 @@ class GenesisCard(QFrame):
             self._values.append(value)
         metrics.addStretch(1)
         layout.addLayout(metrics)
-        files = QGridLayout()
-        files.setHorizontalSpacing(12)
-        files.setVerticalSpacing(1)
-        self._keys, self._files, self._texts = [], [], []
-        for column in range(2):
-            key = QLabel(" ", self)
-            key.setObjectName("genesisCardDetail")
-            files.addWidget(key, 0, column)
-            file = QLabel("", self)
-            file.setObjectName("genesisCardFile")
-            file.setTextFormat(Qt.TextFormat.PlainText)
-            file.setMinimumWidth(1)
-            files.addWidget(file, 1, column)
-            files.setColumnStretch(column, 1)
-            self._keys.append(key)
-            self._files.append(file)
-            self._texts.append("–")
-        layout.addLayout(files)
-        self.set_content(None, ())
+        key = QLabel("output", self)
+        key.setObjectName("genesisCardDetail")
+        layout.addWidget(key)
+        self.output_label = PathLabel("genesisCardFile", self)
+        layout.addWidget(self.output_label)
+        self._output = "–"
+        self.set_content(None, None)
 
-    def set_content(self, counts, files) -> None:
-        """``counts`` = (polygons, points) or None; ``files`` = up to two (key, file, tooltip)."""
+    def set_content(self, counts, output: Path | None) -> None:
+        """``counts`` = (polygons, points) or None."""
 
         for value, count in zip(self._values, counts or (None, None)):
             value.setText("–" if count is None else str(count))
-        files = list(files)
-        for index, (key, label) in enumerate(zip(self._keys, self._files)):
-            name, text, tip = files[index] if index < len(files) else (" ", "–", "")
-            key.setText(name or " ")
-            self._texts[index] = text or "–"
-            label.setToolTip(tip or text)
-        self._fit_files()
-
-    def _fit_files(self) -> None:
-        for label, text in zip(self._files, self._texts):
-            label.setText(label.fontMetrics().elidedText(
-                text, Qt.TextElideMode.ElideMiddle, max(1, label.width())))
-
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        self._fit_files()
+        self._output = output.name if output is not None else "–"
+        self.output_label.setToolTip(str(output) if output is not None else "")
+        self.output_label.set_full_text(self._output)
 
 
 class GenesisPanel(QWidget):
     """Preview and export a new Genesis generated from the loaded vehicle.
 
-    The host (Entity Designer) answers ``genesis_source``, ``genesis_export_path`` and
-    ``genesis_exported``; the panel never reads scripts.
+    The host (Entity Designer) answers ``genesis_source``, ``genesis_export_path``,
+    ``genesis_exported``, ``genesis_deleted``, ``genesis_status``, ``genesis_file``
+    and ``genesis_can_delete``; the panel never reads or writes scripts.
     """
 
     def __init__(self, host, parent=None) -> None:
@@ -115,6 +190,9 @@ class GenesisPanel(QWidget):
         self.host = host
         self.draft = None
         self._draft_key = None
+        # The output name of each definition and source state: what the card shows
+        # is what Export writes, and it stays until another name is chosen.
+        self._outputs: dict[tuple, Path] = {}
         self._shown_draft = None
         self._preview_scope = None
         self._error = ""
@@ -123,11 +201,10 @@ class GenesisPanel(QWidget):
         self.preview.edit_mode_available = False   # models are edited in the Model Editor
         self.preview.hide()
 
-        self._source_name = ""
-
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
-        layout.setSpacing(8)
+        # Same edges as the other tabs of the column.
+        layout.setContentsMargins(2, 3, 2, 3)
+        layout.setSpacing(3)
         box = QGroupBox(TAB_TITLE, self)
         box_layout = QVBoxLayout(box)
         box_layout.setContentsMargins(8, 8, 8, 8)
@@ -142,6 +219,9 @@ class GenesisPanel(QWidget):
             "New", "Genesis generated from the selected model state of the definition.", box)
         box_layout.addWidget(self.new_card)
 
+        self.status_card = GenesisStatusCard(box)
+        box_layout.addWidget(self.status_card)
+
         self.error_label = QLabel("", box)
         self.error_label.setWordWrap(True)
         self.error_label.setProperty("studioRole", "warning")
@@ -151,12 +231,28 @@ class GenesisPanel(QWidget):
         self.export_button = QPushButton("Export", box)
         self.export_button.setEnabled(False)
         self.export_button.setToolTip(
-            "Save the new Genesis as a BASE and point base_genesis of the definition to it. "
-            "Resources of the installed SET stay references: only the BASE, its own "
-            "skeleton and new .ANM files are written.")
+            "Save the new Genesis as a BASE and set it as base_genesis of the definition. "
+            "Overwrite to Existing Script writes it. Resources of the installed SET stay "
+            "references: only the BASE, its own skeleton and new .ANM files are saved.")
         self.export_button.setMinimumHeight(ACTION_BUTTON_HEIGHT)
         self.export_button.clicked.connect(self._export)
-        box_layout.addWidget(self.export_button)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.export_button, 1)
+        self.folder_button = QPushButton("Open Folder", box)
+        self.folder_button.setEnabled(False)
+        self.folder_button.setToolTip("Show the external Genesis file in its folder.")
+        self.folder_button.setMinimumHeight(ACTION_BUTTON_HEIGHT)
+        self.folder_button.clicked.connect(self._open_folder)
+        buttons.addWidget(self.folder_button)
+        self.delete_button = QPushButton("Delete", box)
+        self.delete_button.setEnabled(False)
+        self.delete_button.setToolTip(
+            "Remove base_genesis from the definition. Overwrite to Existing Script writes "
+            "it; vp_genesis and the exported files stay.")
+        self.delete_button.setMinimumHeight(ACTION_BUTTON_HEIGHT)
+        self.delete_button.clicked.connect(self._delete)
+        buttons.addWidget(self.delete_button)
+        box_layout.addLayout(buttons)
         layout.addWidget(box)
         layout.addStretch(1)
         self.state_combo.currentIndexChanged.connect(self.activate)
@@ -174,6 +270,11 @@ class GenesisPanel(QWidget):
         if active():
             self.activate()
 
+    def sync(self) -> None:
+        """The project changed (undo, overwrite, reset): update what the status says."""
+
+        self._fill_status()
+
     def activate(self) -> None:
         """Build what the tab shows and start the plasma animation."""
 
@@ -187,6 +288,7 @@ class GenesisPanel(QWidget):
             self._draft_key = key
             self._build_draft(source)
         self._fill_card()
+        self._fill_status()
         self._show()
 
     def deactivate(self) -> None:
@@ -204,12 +306,10 @@ class GenesisPanel(QWidget):
 
     def _build_draft(self, source) -> None:
         self._error = ""
-        self._source_name = ""
         if source is None:
             self._error = "Load a vehicle definition with a BASE model first."
             return
         family, fam_obj, setbas = source
-        self._source_name = fam_obj.display_name if fam_obj is not None else ""
         if family is None or fam_obj is None:
             self._error = setbas or "The normal model of this definition cannot be converted."
             return
@@ -219,14 +319,34 @@ class GenesisPanel(QWidget):
         except Exception as exc:
             self._error = str(exc)
 
+    def _output_key(self) -> tuple:
+        family = getattr(self.host, "family", None)
+        return (self._call("genesis_camera_scope"), self.source_state,
+                str(getattr(family, "base_path", "")))
+
+    def _output(self) -> Path | None:
+        if self.draft is None:
+            return None
+        key = self._output_key()
+        if key not in self._outputs:
+            suggested = self._call("genesis_export_path")
+            if suggested is None:
+                return None
+            self._outputs[key] = Path(suggested)
+        return self._outputs[key]
+
     def _fill_card(self) -> None:
         skeleton = self.draft.obj.skeleton if self.draft is not None else None
         counts = (len(skeleton.polygons), len(skeleton.points)) if skeleton else None
-        files = [(self.source_state, self._source_name, "")]
-        output = self._call("genesis_export_path") if self.draft is not None else None
-        if output is not None:
-            files.append(("output", Path(output).name, str(output)))
-        self.new_card.set_content(counts, files)
+        self.new_card.set_content(counts, self._output())
+
+    def _fill_status(self) -> None:
+        """Show the written reference and what waits for Overwrite."""
+
+        written, pending = self._call("genesis_status") or ("", None)
+        self.status_card.set_status(written, pending)
+        self.delete_button.setEnabled(bool(self._call("genesis_can_delete")))
+        self.folder_button.setEnabled(self._call("genesis_file") is not None)
 
     def _show(self) -> None:
         """Load the new Genesis into the preview and play it."""
@@ -253,28 +373,68 @@ class GenesisPanel(QWidget):
 
     # -- export ---------------------------------------------------------------------
 
-    def _export(self) -> None:
-        if self.draft is None:
-            return
-        suggested = self._call("genesis_export_path") or Path("GENESIS.BASE")
+    def _ask_target(self, suggested: Path) -> Path | None:
+        """The save dialog opens in the suggested folder, even one that does not exist yet."""
+
+        created = []
+        folder = suggested.parent
+        while not folder.exists() and folder != folder.parent:
+            created.append(folder)
+            folder = folder.parent
+        suggested.parent.mkdir(parents=True, exist_ok=True)
         filename, _filter = QFileDialog.getSaveFileName(
             self, "Export Genesis", str(suggested), "Urban Assault BASE (*.BASE *.base)")
-        if not filename:
+        target = Path(filename) if filename else None
+        for folder in created:
+            keep = target is not None and folder == target.parent
+            if not keep and folder.is_dir() and not any(folder.iterdir()):
+                folder.rmdir()
+        return target
+
+    def _export(self) -> None:
+        suggested = self._output()
+        if suggested is None:
+            return
+        key = self._output_key()
+        target = self._ask_target(suggested)
+        if target is None:
+            return
+        if _UNWRITABLE_NAME.search(target.name):
+            self._report("A Genesis name cannot contain spaces or ; # =", failed=True)
             return
         from model_editor.genesis_export import write_genesis
         try:
-            files = write_genesis(self.draft, Path(filename))
+            files = write_genesis(self.draft, target)
         except Exception as exc:
-            self.error_label.setText(f"Could not export the Genesis: {exc}")
-            self.error_label.setVisible(True)
+            self._report(f"Could not export the Genesis: {exc}", failed=True)
             return
-        self.error_label.setVisible(False)
-        message = self._call("genesis_exported", files[0])
+        self._outputs[key] = files[0]
+        referenced, message = self._call("genesis_exported", files[0]) or (
+            True, f"Genesis exported: {files[0]}")
+        self._fill_card()
+        self._fill_status()
+        self._report(message, failed=not referenced)
+
+    def _open_folder(self) -> None:
+        path = self._call("genesis_file")
+        if path is None:
+            return
+        if path.is_file():
+            _reveal_in_file_manager(path)
+        else:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
+
+    def _delete(self) -> None:
+        self._call("genesis_deleted")
+        self._fill_status()
+        self._report("Genesis removed from the definition.")
+
+    def _report(self, message: str, *, failed: bool = False) -> None:
+        self.error_label.setText(message if failed else "")
+        self.error_label.setVisible(failed)
         host = self.window()
         notify = getattr(host, "_notify", None)
-        text = message or f"Genesis exported to {files[0]}"
         if callable(notify):
-            notify(text, 9000)
+            notify(message, 9000)
         elif callable(getattr(host, "statusBar", None)):
-            host.statusBar().showMessage(text, 9000)
-
+            host.statusBar().showMessage(message, 9000)

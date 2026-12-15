@@ -228,6 +228,14 @@ int main() {
         }
         ai.pos = actor->_position + Aim(5) * 400;
         Check(actor->CheckFireAI(&ai) == 1, "AI primary still approves an in-scope enemy");
+        flyer._position = actor->_position + Aim(-20) * 400;
+        bact_arg79 below{};
+        below.tgType = BACT_TGT_TYPE_UNIT;
+        below.target.pbact = &flyer;
+        below.direction = Aim(0);
+        const int aiEnergy = actor->_energy;
+        Check(actor->LaunchMissile(&below) == 0 && actor->_energy == aiEnergy &&
+              actor->_missiles_list.size() == 0, "AI cannon never launches at a unit outside the scope");
         actor->_oflags = BACT_OFLAG_USERINPT;
         flyer._position = actor->_position + Aim(20) * 400;
         bact_arg79 blocked{};

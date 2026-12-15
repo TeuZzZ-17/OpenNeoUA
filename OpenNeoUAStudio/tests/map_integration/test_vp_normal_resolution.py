@@ -43,6 +43,9 @@ def test_positional_vp_ignores_external_name_collision_but_keeps_set_override(tm
 def test_normal_vp_and_missing_external_base_use_set_scoped_lookup():
     library = SectorMeshLibrary.__new__(SectorMeshLibrary)
     library._vehicle_meshes = {}
+    library.set_only = False
+    library._base_emitters = {}
+    library._family_emitters = {}
     library._vp_names = ['dummy.base', 'normal.base']
     library.vehicles = {23: VehicleVisual(vp_normal=1),
                         24: VehicleVisual(vp_normal=1, base_normal='Data/Models/Base/missing.base')}
@@ -66,10 +69,12 @@ def test_vp_faces_do_not_reuse_external_geometry_or_family_cache():
     external = SimpleNamespace(owner_path='genesis')
     family = SimpleNamespace(root_object=external)
     normal_face, external_face = SimpleNamespace(mapped=True), object()
-    loader = SimpleNamespace(_faces=[])
+    loader = SimpleNamespace(_faces=[], _particle_emitters=[])
     loader._load_object = lambda *args, **kwargs: loader._faces.append(normal_face)
     library = SectorMeshLibrary.__new__(SectorMeshLibrary)
     library._base_cache = {}
+    library._base_emitters = {}
+    library._family_emitters = {}
     library.set_only = False
     library._material_index = {}
     library._loader = loader

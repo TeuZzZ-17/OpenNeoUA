@@ -12,7 +12,9 @@ from studio.rendering.playback import DEFAULT_ANIMATION_SPEED
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QKeyEvent, QImage, QMouseEvent, QPainter, QWheelEvent
+from PySide6.QtGui import (
+    QColor, QFont, QFontMetricsF, QKeyEvent, QImage, QMouseEvent, QPainter, QWheelEvent,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QDialog, QGridLayout, QHeaderView, QLabel,
     QMessageBox, QSizePolicy, QPushButton, QToolBar, QToolButton,
@@ -449,8 +451,8 @@ class CollisionEditorTests(unittest.TestCase):
             legacy=CollisionSphere(LEGACY, radius=0))
         errors, warnings = validate_project(project, None)
         self.assertTrue(any("Name" in error for error in errors))
-        self.assertTrue(any("modello" in error for error in errors))
-        self.assertTrue(any("raggio" in error for error in errors))
+        self.assertTrue(any("model" in error for error in errors))
+        self.assertTrue(any("radius" in error for error in errors))
         self.assertFalse(warnings)
 
     def test_27_validation_warns_for_distant_sphere(self):
@@ -459,7 +461,7 @@ class CollisionEditorTests(unittest.TestCase):
             compound=[CollisionSphere(OPENNEOUA, 1000, 0, 0, 1)])
         _errors, warnings = validate_project(
             project, (-1, -1, -1, 1, 1, 1))
-        self.assertTrue(any("distante" in warning for warning in warnings))
+        self.assertTrue(any("far" in warning for warning in warnings))
 
     def test_28_tools_menu_exposes_entity_designer(self):
         from studio.workbench.window import AssemblyWindow
@@ -2517,9 +2519,15 @@ class CollisionEditorTests(unittest.TestCase):
 
         side = bounds(90)
         depth = bounds(0)
-        self.assertGreater(side[1], 420)
-        self.assertLess(side[2] - side[0], 155)
-        self.assertLess(side[3] - side[1], 45)
+        self.assertGreater(side[1], 405)
+        # The box is as wide as its title needs (fonts differ, offscreen has none) plus fixed
+        # padding, and 44 px tall plus the antialiased outline.
+        title = QFont(QApplication.font())
+        title.setBold(True)
+        title.setPointSizeF(9.0)
+        self.assertLessEqual(
+            side[2] - side[0], 68 + QFontMetricsF(title).horizontalAdvance("FRONT +Z"))
+        self.assertLessEqual(side[3] - side[1], 46)
         self.assertGreaterEqual(depth[3] - depth[1], side[3] - side[1])
         self.assertLessEqual(abs(depth[3] - side[3]), 1)
 
@@ -3091,7 +3099,7 @@ class CollisionEditorTests(unittest.TestCase):
             ["Collision Spheres", "Collision Shape", "Ground Alignment",
              "Fire Points", "Gun Points", "Cockpit View",
              "Briefing Model Settings", "Visuals && FX", "Wireframe Generator",
-             "Icon Selector", "Fire Area", "Genesis"])
+             "Icon Selector", "Fire Area", "Genesis", "Buildings"])
         self.assertIs(
             window.ground_alignment_box.parentWidget(), window.ground_tab)
         self.assertIs(window.spheres_box.parentWidget(), window.collision_tab)

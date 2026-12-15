@@ -489,6 +489,7 @@ def test_generated_set_is_read_by_native_engine():
         while len(document.sdf.models) < 257:
             document.add_model("ST_CITY1.base", "skeleton/STcCITY1.sklt", source=3)
         document.assign_model(1, {0, 4, 8}, 256)
+        document.assign_model(1, {0, 4, 8}, 256, state=3)
         clipboard = document.copy_cells(1, {4})
         document.undo()
         document.paste_cells(1, {0, 4, 8}, clipboard)

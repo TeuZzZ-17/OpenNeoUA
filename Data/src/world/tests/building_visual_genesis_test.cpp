@@ -28,7 +28,8 @@ int main() {
     for (const auto &value : {"1","0","junk","2"}) {
         key.Reset();
         Common::Ini::ParseIniTextOverlay(std::string("game.building_visual_genesis = ")+value+"\n",&keys);
-        Check(key.Get<bool>() == (std::string(value)=="1"),"strict boolean setting with invalid fallback");
+        const bool expected = (std::string(value) == "1" || std::string(value) == "2");
+        Check(key.Get<bool>() == expected,"strict boolean setting with invalid fallback");
     }
     NC_STACK_base base;
     GFX::TMesh source;

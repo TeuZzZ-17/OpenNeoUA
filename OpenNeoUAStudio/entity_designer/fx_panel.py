@@ -457,11 +457,18 @@ class FxEffectsView(QWidget):
 
     def fill(self, *, keep_selection=False, current=None) -> None:
         panel = self.panel
-        selected = {row.data(Qt.ItemDataRole.UserRole) for row in self.list.selectedItems()}
+        selected = ({row.data(Qt.ItemDataRole.UserRole) for row in self.list.selectedItems()}
+                    if keep_selection else set())
+        # The preview keeps outlining the highlighted effect through a refill
+        # (a watched file that changed, a delete...): its row stays selected.
+        if panel.highlight is not None:
+            selected.add(panel.highlight)
+        if current is None:
+            current = panel.highlight
         with QSignalBlocker(self.list):
             self.list.clear()
-            self._add_state_rows(selected if keep_selection else set())
-            self._add_child_crater_row(selected if keep_selection else set())
+            self._add_state_rows(selected)
+            self._add_child_crater_row(selected)
             for index, item in enumerate(panel.document.items):
                 level = None
                 if isinstance(item, fx.FxBlank):
@@ -508,10 +515,15 @@ class FxEffectsView(QWidget):
                     compat + [meaning] + [issue.message for issue in issues]).strip())
                 row.setData(Qt.ItemDataRole.UserRole, index)
                 self.list.addItem(row)
-                if keep_selection and index in selected:
+                if index in selected:
                     row.setSelected(True)
-            if current is not None:
-                self.list.setCurrentRow(current, QItemSelectionModel.SelectionFlag.NoUpdate)
+            rows = {self.list.item(position).data(Qt.ItemDataRole.UserRole): position
+                    for position in range(self.list.count())}
+            # ``current`` is an effect index: state rows lead the list.
+            if current in rows:
+                self.list.setCurrentRow(rows[current], QItemSelectionModel.SelectionFlag.NoUpdate)
+        if panel.highlight is not None and panel.highlight not in rows:
+            panel.set_highlight(None)
         self.update_actions()
 
     @staticmethod
@@ -702,8 +714,8 @@ class FxEffectsView(QWidget):
         self._menu_source().exec(self.list.viewport().mapToGlobal(position))
 
     def visibility_edited(self) -> None:
-        current = self.list.currentItem()
-        self.panel.set_highlight(self._highlight_of(current))
+        # Checkbox clicks change the selection with signals blocked.
+        self._row_selected()
         self.update_actions()
         self.panel.set_hidden_items({
             row.data(Qt.ItemDataRole.UserRole) for position in range(self.list.count())
@@ -1069,7 +1081,7 @@ class DestructionFxPanel(QWidget):
         self.unit = unit or fx.UnitPhases(weapon=context == fx.CONTEXT_WEAPON)
         if not keep_view:
             self.hidden_items.clear()
-            self.highlight = None
+            self.highlight = self.timeline.highlight = None
             self.seed = 1
             self.time_ms = 0.0
             self.current_trigger = (fx.WEAPON_HIT_GROUND if self.unit.weapon
@@ -1105,7 +1117,7 @@ class DestructionFxPanel(QWidget):
             self.altitude_slider.setValue(value)
         count = len(self.document.items)
         self.hidden_items = {index for index in self.hidden_items if index < count}
-        self._fill_list()
+        self._fill_list(keep_selection=keep_view)
         self._rebuild_simulation()
         self.seek(min(self.time_ms, self._length()))
         if keep_view and self.is_playing() and self._sound_cursor >= 0:

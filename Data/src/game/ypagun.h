@@ -90,7 +90,8 @@ public:
     virtual int getGUN_fireType();
     virtual int getGUN_fireTime();
     virtual bool getGUN_setGround();
-    virtual bool IsRoboGun();
+    virtual bool IsRoboGun() const;
+    void DieFromLostSupport();
     bool IsPrimaryWeaponElevationAllowed(const vec3d &direction, bool useNativeLimits = false) const override;
     bool IsSpawner() const { return _gunType == GUN_TYPE_SPAWNER; }
 

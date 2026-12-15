@@ -268,7 +268,7 @@ class WindowContractV5Tests(unittest.TestCase):
                 [action.text() for action in window.file_export_menu.actions()],
                 [
                     "Extract Entire Current Set", "Export Model",
-                    "Export Whole Model as Archive (.ONUA)", "Overwrite",
+                    "Export Full Model as Archive (.ONUA)", "Overwrite",
                 ],
             )
             self.assertEqual(window.open_base_action.shortcut().toString(), "")
@@ -423,6 +423,8 @@ class WindowContractV5Tests(unittest.TestCase):
                     return_value="root"), patch.object(
                     window, "_model_save_context",
                     return_value=context), patch.object(
+                    window, "_choose_model_export_mode",
+                    return_value=True), patch.object(
                     window, "_bundle_skeleton_relative_path",
                     return_value=Path("ORIGINAL.sklt")), patch.object(
                     window, "_owner_vanm_uv_keys",
@@ -438,10 +440,8 @@ class WindowContractV5Tests(unittest.TestCase):
             write.assert_called_once_with(
                 "root", family, fam_obj,
                 expected_skeleton, expected_base,
-                ask_replace=True)
-            self.assertEqual(
-                window._bundle_targets["root"],
-                (expected_skeleton, expected_base))
+                ask_replace=True, use_installed_set=True)
+            self.assertNotIn("root", window._bundle_targets)
             self.assertEqual(window._last_directory, selected)
         finally:
             window.close()

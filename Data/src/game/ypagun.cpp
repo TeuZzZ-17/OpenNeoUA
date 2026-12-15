@@ -304,7 +304,7 @@ void NC_STACK_ypagun::AI_layer3(update_msg *arg)
                     if ( !CheckPedestal() )
                     {
                         if ( !_world || !_world->IsDebugGlobalInvulnerabilityEnabled() )
-                            _energy = -10;
+                            DieFromLostSupport();
                         break;
                     }
                 }
@@ -358,7 +358,7 @@ void NC_STACK_ypagun::AI_layer3(update_msg *arg)
                 if ( !CheckPedestal() )
                 {
                     if ( !_world || !_world->IsDebugGlobalInvulnerabilityEnabled() )
-                        _energy = -10;
+                        DieFromLostSupport();
                     break;
                 }
             }
@@ -746,7 +746,7 @@ void NC_STACK_ypagun::User_layer(update_msg *arg)
         else
         {
             if ( !_world || !_world->IsDebugGlobalInvulnerabilityEnabled() )
-                _energy = -10;
+                DieFromLostSupport();
         }
     }
     else if ( _status == BACT_STATUS_DEAD )
@@ -889,6 +889,21 @@ void NC_STACK_ypagun::FightWithBact(bact_arg75 *arg)
             SetState(&arg78);
         }
     }
+}
+
+// The building under the gun is gone: enter the dead state like a destroyed gun,
+// so its airexplode set plays before it falls. Die() follows on the next Update().
+void NC_STACK_ypagun::DieFromLostSupport()
+{
+    _status_flg &= ~BACT_STFLAG_LAND;
+
+    setState_msg dead;
+    dead.newStatus = BACT_STATUS_DEAD;
+    dead.setFlags = 0;
+    dead.unsetFlags = 0;
+    SetState(&dead);
+
+    _energy = -10;
 }
 
 void NC_STACK_ypagun::Die()
@@ -1150,7 +1165,7 @@ bool NC_STACK_ypagun::getGUN_setGround()
     return (_gunFlags & GUN_FLAGS_GROUND) != 0;
 }
 
-bool NC_STACK_ypagun::IsRoboGun()
+bool NC_STACK_ypagun::IsRoboGun() const
 {
     return (_gunFlags & GUN_FLAGS_ROBO) != 0;
 }

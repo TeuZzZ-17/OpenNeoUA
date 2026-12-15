@@ -436,7 +436,8 @@ bool ypabact_IsValidMissileMultiTarget(NC_STACK_ypabact *launcher, NC_STACK_ypab
     if ( !launcher || !target || launcher == target || target->_isDummy || !launcher->getBACT_pWorld() )
         return false;
 
-    if ( !launcher->IsAIWeaponElevationAllowed(target->_position - launcher->_position, nullptr, false) )
+    if ( !launcher->IsAIWeaponElevationAllowed(target->_position - launcher->_position, nullptr, false) ||
+         launcher->IsUnitOutsideAIScope(target, nullptr) )
         return false;
 
     if ( !target->CanBeSeenByAIOrRadar() )
@@ -1077,6 +1078,13 @@ vec3d NC_STACK_ypabact::ClampAIScopeDirection(const vec3d &direction) const
         local = vec3d(0.0, -std::sin(clamped), std::cos(clamped));
     local.normalise();
     return _rotation.Transpose().Transform(local * length);
+}
+
+bool NC_STACK_ypabact::IsUnitOutsideAIScope(const NC_STACK_ypabact *unit, const World::TWeapProto *weapon) const
+{
+    // Same window as the player's reticle. Artillery solves its own arc.
+    return unit && UsesAIScopeClamp(nullptr) && !(weapon && weapon->IsArtilleryShell()) &&
+           !IsPrimaryWeaponElevationAllowed(unit->_position - _position);
 }
 
 bool NC_STACK_ypabact::IsPlayerPrimaryWeaponElevationAllowed() const

@@ -57,9 +57,20 @@ def test_font_accepts_legacy_utf8_and_wide_explicit_keys(tmp_path, monkeypatch, 
             game_icons._glyph_key(bad)
 
 
-def test_host_uses_authored_type_icon_and_shared_badge_size(app, monkeypatch):
-    root = Path(__file__).resolve().parents[4] / 'UA Rising' / 'Data'
-    monkeypatch.setattr(game_icons.bootstrap, 'game_data_dir', lambda: root)
+def test_host_uses_authored_type_icon_and_shared_badge_size(app, monkeypatch, tmp_path):
+    directory = tmp_path / 'Fonts' / 'HFonts'
+    directory.mkdir(parents=True)
+    (tmp_path / 'Fonts' / 'page.PNG').touch()
+    (directory / 'TYPE_NS.FON').write_bytes(
+        'page.PNG 16\n∆ 1 1 20\nU 1 1 20\nV 1 1 20\n'.encode())
+    page = QImage(24, 20, QImage.Format.Format_RGBA8888)
+    page.fill(QColor(255, 255, 0))
+    painter = QPainter(page)
+    painter.fillRect(4, 4, 8, 8, Qt.GlobalColor.white)
+    painter.end()
+    monkeypatch.setattr(game_icons, 'preview_image', lambda path: page)
+    monkeypatch.setattr(game_icons.bootstrap, 'game_data_dir', lambda: tmp_path)
+    root = tmp_path
     host = game_icons.game_icon('host', 1, glyph_key='∆')
     assert not host.isNull()
     assert host == game_icons._glyph(str(root), 'TYPE_NS', 0x2206, True, False, False)

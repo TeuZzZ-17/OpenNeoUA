@@ -29,6 +29,7 @@ from entity_designer.script_model import (
     import_cockpit_camera_block,
     import_briefing_size_block,
     import_briefing_xyz_block,
+    import_genesis_block,
     import_type_icon_block,
     import_wireframe_block,
     import_overeof_block,
@@ -419,6 +420,7 @@ class _FxPreviewMixin:
                 ):
                     values.update(zip(names, result))
                 values["type_icon"] = import_type_icon_block(text, block)
+                values["genesis_base"], values["genesis_3ds"] = import_genesis_block(text, block)
             else:
                 values["fire_area"] = import_fire_area_block(text, block)
         except CollisionScriptError:

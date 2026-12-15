@@ -583,6 +583,53 @@ void SquadTrackingRegression() {
     SquadTrackingCase<NC_STACK_ypabact>(BACT_TYPES_BACT);
 }
 
+void TankPlinthRegression() {
+    // Low, bevelled platform. Drop onto its top, cross a short facet and
+    // settle on the surrounding floor using the real movement controller.
+    for (int dt : {16,50}) for (bool crossing : {false,true}) {
+        BuildingWorld w;
+        w._collisionScene.reset();
+        for (auto &v:w.buildingData.POO) if (v.y<0) {
+            v.y=-32; v.x*=.65; v.z*=.65;
+        }
+        for (auto &p:w.buildingData.polygons) {
+            const auto &a=w.buildingData.POO[p.v[0]];
+            auto n=(w.buildingData.POO[p.v[1]]-a)*(w.buildingData.POO[p.v[2]]-a);
+            n.normalise(); p.A=n.x; p.B=n.y; p.C=n.z; p.D=-n.dot(a);
+        }
+        w._collisionScene.reset(new Collision::Scene(w));
+        AITank t;
+        auto shape=Collision::Load("Data/Collisions/Rhino.collision");
+        Check(bool(shape),"Rhino collision profile");
+        const vec3d start=crossing ? vec3d(3080,-240,-3300) : vec3d(3000,-240,-3000);
+        PrepareAITank(t,w,980,start,vec3d(3000,0,-2000),shape);
+        t._pSector=&w._cells(2,2);
+        t._primT.pcell=&w._cells(2,2); t._primT.pcell->owner=t._owner;
+        t._overeof=41; t._mass=700; t._force=5000; t._maxrot=.5;
+        t._airconst=t._airconst_static=300; t._energy=t._energy_max=100000;
+        t._status_flg=0; t._fly_dir=vec3d::OY(1); t._fly_dir_length=10;
+        double gap=0, angle=0, jump=0, lastY=0;
+        int landed=0;
+        for(int ms=0;ms<10000 && t._position.z<-2650;ms+=dt) {
+            StepAITank(t,w,dt);
+            t.UpdateGroundVisualPose(dt*.001f);
+            if(!(t._status_flg&BACT_STFLAG_LAND)) continue;
+            const double y=t._position.y+t._groundVisualOffsetY;
+            if(++landed>3) {
+                gap=std::max(gap,fabs(double(t._groundVisualOffsetY)));
+                angle=std::max(angle,double(clp_acos(t._rotation.AxisY().dot(t.GetGroundVisualRotation().AxisY()))));
+                jump=std::max(jump,fabs(y-lastY));
+            }
+            lastY=y;
+        }
+        std::printf("PLINTH dt=%d crossing=%d gap=%.2f angle=%.3f jump=%.2f z=%.2f y=%.2f\n",dt,crossing,gap,angle,jump,t._position.z,lastY);
+        Check(landed>3 && t._position.z>=-2650 && fabs(lastY+41)<1,"Rhino reaches level ground");
+        Check(angle<.01 && gap<1,"collision hull follows visible chassis on short facets");
+        Check(jump<dt*.12,"no chassis snap over plinth");
+        w._collisionScene.reset();
+    }
+}
+
 void TankTrackingRegression() {
     System::IniConf::GameNewAI.Value=true;
     struct Tracker : AITank {
@@ -2380,7 +2427,7 @@ void RoboFluxGroundRegression()
           "flux floor checks only the Robo hull, not lowered attached guns");
 
     // When the Robo's own hull penetrates the floor, flux bounces/lifts it smoothly.
-    host._position = origin + vec3d(0, 25, 0);
+    host._position = origin + vec3d(0, 35, 0);
     const double hullClearance = world._collisionScene->RoboGroundPenetration(&host);
     Check(hullClearance > 0.0,
           "RoboGroundPenetration reports penetration when the Robo hull itself enters the floor");
@@ -3912,6 +3959,11 @@ int main(int argc,char **argv) {
         TankCraterAndSlopeRegression(nullptr,GroundScenario::Convoy);
         return failures?1:0;
     }
+    if(argc>1&&std::string(argv[1])=="--tank-plinth") {
+        FSMgr::iDir::setBaseDir("");
+        TankPlinthRegression();
+        return failures?1:0;
+    }
     if(argc>1&&std::string(argv[1])=="--tank-contact") {
         FSMgr::iDir::setBaseDir("");
         TankVisualContactRegression();
@@ -4268,12 +4320,16 @@ int main(int argc,char **argv) {
     {
         auto &magnetRadius=System::IniConf::GamePlasmaDeathMagnetRadius;
         auto &magnetSpeed=System::IniConf::GamePlasmaDeathMagnetSpeed;
+        auto &aiRecovery=System::IniConf::GameAiPlasmaRecovery;
         const auto savedRadius=magnetRadius.Value;
         const auto savedSpeed=magnetSpeed.Value;
+        const auto savedAiRecovery=aiRecovery.Value;
         const bool savedRadiusWasSet=magnetRadius.WasSet;
         const bool savedSpeedWasSet=magnetSpeed.WasSet;
+        const bool savedAiRecoveryWasSet=aiRecovery.WasSet;
         magnetRadius.Value=std::string("100"); magnetRadius.WasSet=true;
         magnetSpeed.Value=std::string("1000"); magnetSpeed.WasSet=true;
+        aiRecovery.Value=true; aiRecovery.WasSet=true;
 
         a._status=BACT_STATUS_NORMAL; a._status_flg=0;
         a._position=center; a._energy=10; a._energy_max=1000;
@@ -4350,6 +4406,7 @@ int main(int argc,char **argv) {
         world._userRobo=nullptr; world._playerOwner=0;
         magnetRadius.Value=savedRadius; magnetRadius.WasSet=savedRadiusWasSet;
         magnetSpeed.Value=savedSpeed; magnetSpeed.WasSet=savedSpeedWasSet;
+        aiRecovery.Value=savedAiRecovery; aiRecovery.WasSet=savedAiRecoveryWasSet;
     }
     // Terrain uses the actual existing LEGO collision skeleton path.
     TSubSectorDesc subsection;

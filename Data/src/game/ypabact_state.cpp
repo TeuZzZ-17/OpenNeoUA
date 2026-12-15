@@ -67,8 +67,10 @@ size_t NC_STACK_ypabact::SetStateInternal(setState_msg *arg)
         }
 
         SFXEngine::SFXe.startSound(&_soundcarrier, 7);
-        if ( (ypabact_IsAirVehicle(this) && !(_status_flg & BACT_STFLAG_LAND)) ||
-             ypabact_IsMountedOnAirborneCarrier(this) )
+        // Every gun plays its airexplode set when destroyed, mounted or not.
+        if ( _bact_type == BACT_TYPES_GUN ||
+             (ypabact_IsAirVehicle(this) && !(_status_flg & BACT_STFLAG_LAND)) ||
+             ypabact_IsMountedUnitGun(this) )
             SFXEngine::SFXe.startSound(&_soundcarrier, World::TVhclProto::SND_AIREXPLODE);
 
         _soundFlags |= 0x80;
@@ -333,7 +335,9 @@ size_t NC_STACK_ypabact::SetStateInternal(setState_msg *arg)
                 SFXEngine::SFXe.sub_424000(&_soundcarrier, 7);
             }
 
-            if ( !_inlinePhysicalFX )
+            // A mounted gun dies once, on its mount: only its airexplode set plays
+            // (at BACT_STATUS_DEAD). Building guns fall and play explode here.
+            if ( !_inlinePhysicalFX && !ypabact_IsMountedUnitGun(this) )
                 SFXEngine::SFXe.startSound(&_soundcarrier, World::TVhclProto::SND_EXPLODE);
 
             StartChainFXByTrigger(World::TChainFXConfig::TRIGGER_DESTROYED);

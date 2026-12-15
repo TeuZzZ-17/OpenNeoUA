@@ -12,13 +12,19 @@ from map_editor.core.building_defs import BuildingDef
 from studio.exchange.portable import find_existing_path
 from .building_bridge import (
     BUILDING_UNDO_PAUSE_MS,
+    FLAK_PLACEMENT_HINT,
+    PFX_PLACEMENT_HINT,
+    building_has_changes,
     building_undo_label,
     compute_flak_fall_warnings,
     flak_limits_for_gun,
+    load_building_catalog,
+    nudged_flak_position,
     read_game_fall_tolerance,
     record_to_building_def,
     render_building_in_viewport,
     save_building_with_dialog,
+    vehicle_choices_for_catalog,
 )
 from .building_dialogs import (
     NewBuildingDialog,
@@ -29,8 +35,6 @@ from .building_store import (
     BuildingRecord,
     VehicleInfo,
     delete_building,
-    load_buildings,
-    load_vehicle_catalog,
     suggest_free_building_id,
 )
 
@@ -77,17 +81,9 @@ class _SectorBuildingsMixin:
         self.building_editor.set_scripts_dir(scripts)
         self._flak_collision_cache = None
         self._unsaved_building_ids.clear()  # every listed record now comes from a script
-        if scripts is not None and scripts.is_dir():
-            self._building_records, self._building_default_source = load_buildings(scripts)
-            self._building_vehicle_catalog = load_vehicle_catalog(scripts)
-        else:
-            self._building_records = {}
-            self._building_default_source = ""
-            self._building_vehicle_catalog = {}
-        choices = sorted(
-            ((v.id, v.display_name, v.is_gun) for v in self._building_vehicle_catalog.values()),
-            key=lambda item: (not item[2], item[0]),
-        )
+        self._building_records, self._building_default_source, self._building_vehicle_catalog = (
+            load_building_catalog(scripts))
+        choices = vehicle_choices_for_catalog(self._building_vehicle_catalog)
         self.building_editor.set_vehicle_catalog(self._building_vehicle_catalog)
         self.building_editor.set_vehicle_choices(choices)
         if hasattr(self.building_editor, "set_sector_library"):
@@ -303,11 +299,7 @@ class _SectorBuildingsMixin:
     def _building_has_changes(self) -> bool:
         """True for a new or duplicated building, or when the editor differs from the saved record."""
         editor = getattr(self, "building_editor", None)
-        rec = editor.collect_record() if editor is not None else None
-        if rec is None:
-            return False
-        saved = self._building_records.get(self._building_original_id)
-        return self._building_original_id is None or saved is None or rec != saved
+        return building_has_changes(editor, self._building_original_id, self._building_records)
 
     def _update_overwrite_building_action(self) -> None:
         dirty = self._building_has_changes()
@@ -383,10 +375,9 @@ class _SectorBuildingsMixin:
     def _on_flak_nudged_in_viewport(self, dx: float, dy: float, dz: float) -> None:
         rec = self.building_editor.collect_record()
         row = self.building_editor.selected_flak_index()
-        if rec is None or not (0 <= row < len(rec.guns)):
-            return
-        px, py, pz = rec.guns[row].pos
-        self.building_editor.set_selected_flak_position(round(px + dx, 1), round(py + dy, 1), round(pz + dz, 1))
+        pos = nudged_flak_position(rec, row, dx, dy, dz)
+        if pos is not None:
+            self.building_editor.set_selected_flak_position(*pos)
 
     def _on_flak_direction_changed(self, dx: float, dy: float, dz: float) -> None:
         if hasattr(self.building_editor, "set_selected_flak_direction"):
@@ -399,7 +390,7 @@ class _SectorBuildingsMixin:
     def _on_flak_placement_toggled(self, active: bool) -> None:
         self.view.set_flak_placement_mode(active)
         if active:
-            self.statusBar().showMessage("Click on the building in the 3D viewport to place the selected flak.", 5000)
+            self.statusBar().showMessage(FLAK_PLACEMENT_HINT, 5000)
         # Solid again when placement ends, grey while it runs.
         self._show_building_preview()
 
@@ -412,7 +403,7 @@ class _SectorBuildingsMixin:
     def _on_pfx_placement_toggled(self, active: bool) -> None:
         self.view.set_particle_fx_placement_mode(active)
         if active:
-            self.statusBar().showMessage("Click on the building in the 3D viewport to place the Particle FX.", 5000)
+            self.statusBar().showMessage(PFX_PLACEMENT_HINT, 5000)
 
     def _on_pfx_placed(self) -> None:
         self.building_editor.set_pfx_placement(False)

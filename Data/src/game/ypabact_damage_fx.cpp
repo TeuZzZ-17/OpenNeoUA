@@ -238,6 +238,11 @@ bool NC_STACK_ypabact::StartChainFXByTrigger(
             continue;
         }
 
+        // A mounted gun dies once, on its mount: the ground-impact FX set
+        // belongs to building guns and other wrecks that really fall.
+        if ( trigger == World::TChainFXConfig::TRIGGER_DESTROYED && ypabact_IsMountedUnitGun(this) )
+            continue;
+
         // A real world collision is supplied in an immediate first pass so the
         // temporary collision skeleton can be copied safely. Existing visual
         // and physical Chain FX remain on their normal SetState pass and keep
@@ -392,7 +397,7 @@ void NC_STACK_ypabact::DeadTimeUpdate(update_msg *arg)
         (_inlinePhysicalLifetimeMs > 0 ? _inlinePhysicalLifetimeMs : 30000) : 5000;
 
     const bool airDead = (_air_dead && ypabact_IsAirVehicle(this)) ||
-                         ypabact_IsMountedOnAirborneCarrier(this);
+                         ypabact_IsMountedUnitGun(this);
     if ( airDead || _status_flg & BACT_STFLAG_LAND ||
          (_clock - _dead_time > deadLifetimeMs && _status_flg & BACT_STFLAG_DEATH1 ) )
     {

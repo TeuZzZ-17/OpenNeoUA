@@ -390,9 +390,11 @@ class UVPhase3Tests(unittest.TestCase):
                 self.assertTrue(window._write_model_files(
                     "root", family, obj, target_sklt, target_base,
                     ask_replace=False))
-                saved_model = parse_sklt_file(target_sklt)
+                actual_base = window._last_export_base_target
                 saved_base = parse_base_bytes(
-                    target_base.read_bytes()).root
+                    actual_base.read_bytes()).root
+                saved_model = parse_sklt_file(
+                    actual_base.parent / saved_base.skeleton_name)
                 self.assertEqual(saved_model.polygons[0], [0, 2, 3])
                 self.assertEqual(len(saved_model.points), 4)
                 self.assertEqual(

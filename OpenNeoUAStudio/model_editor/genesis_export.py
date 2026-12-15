@@ -2,7 +2,8 @@
 
 ``prepare_genesis`` converts a copy of one model (a loose BASE or a SET.BAS object)
 without touching the loaded one. ``write_genesis`` saves it as a BASE beside the
-files it needs that are ours: loose skeletons and the new .ANM files, all named with one fresh code. Resources of
+files it needs that are ours: loose skeletons and the new .ANM files, all named after the BASE the user
+chose. Resources of
 the installed SET (skeletons, GENES3-1.ANM, FX2.ILBM...) stay references and are
 never copied.
 """
@@ -21,7 +22,7 @@ from studio.assets.family import (
 from studio.assets.mapping import (
     MappingEditError, export_base_object_bytes, save_model_base_copy,
 )
-from studio.exchange.export_codes import codify_stage, new_code
+from studio.exchange.export_codes import codify_stage
 from studio.exchange.portable import backup_existing_file, commit_verified_files
 from studio.formats.animation import export_anm_bytes
 from studio.rendering.geometry import build_topology_states
@@ -39,6 +40,8 @@ class GenesisDraft:
     setbas: Path | None
     # Loose skeleton files of the source (ours): written beside the new BASE.
     skeletons: dict[str, Path] = field(default_factory=dict)
+    # Files the source model is read from: the export never overwrites them.
+    sources: frozenset[Path] = frozenset()
     folder: tempfile.TemporaryDirectory | None = None
 
     def close(self) -> None:
@@ -106,8 +109,12 @@ def prepare_genesis(family: AssetFamily, fam_obj: FamilyObject,
         ref = current.skeleton_ref
         if ref is not None and ref.path is not None and ref.source == "loose":
             skeletons[Path(str(current.base_object.skeleton_name).replace("\\", "/")).name] = Path(ref.path)
+    sources = [family.base_path, *_source_files(family).values(), *skeletons.values()]
+    sources += [current.skeleton_ref.path for current in fam_obj.iter_tree()
+                if current.skeleton_ref is not None]
     return GenesisDraft(draft_family, obj, base_bytes,
-                        Path(setbas) if setbas is not None else None, skeletons, folder)
+                        Path(setbas) if setbas is not None else None, skeletons,
+                        frozenset(Path(path).resolve() for path in sources if path), folder)
 
 
 def _new_animations(draft: GenesisDraft) -> dict[str, bytes]:
@@ -129,13 +136,16 @@ def _new_animations(draft: GenesisDraft) -> dict[str, bytes]:
 def write_genesis(draft: GenesisDraft, target: str | Path) -> list[Path]:
     """Write the Genesis BASE at ``target`` plus the files of ours it needs; returns them.
 
+    The BASE keeps the chosen name and its own files follow it (ABC.BASE, ABC.sklt,
+    ABC_1.ANM...). The returned list starts with the BASE.
+
     Everything is staged and reloaded first: if the new model does not load with all its
     resources, no file is written.
     """
 
     target = Path(target)
     if target.suffix.casefold() != ".base":
-        target = target.with_suffix(".BASE")
+        target = target.with_name(target.name + ".BASE")
     target.parent.mkdir(parents=True, exist_ok=True)
     states = build_topology_states(draft.base_bytes, draft.obj, draft.family.animations)
     with tempfile.TemporaryDirectory(prefix=".genesis_", dir=target.parent) as folder:
@@ -150,10 +160,8 @@ def write_genesis(draft: GenesisDraft, target: str | Path) -> list[Path]:
         for name, data in _new_animations(draft).items():
             (stage / name).write_bytes(data)
             staged_animations.append(stage / name)
-        # One fresh code names the BASE, its skeletons and its animations (A24721.BASE...).
         code_map = codify_stage(staged_base, staged_skeletons, staged_animations,
-                                code=new_code(target.parent))
-        target = target.with_name(code_map[staged_base].name)
+                                code=target.stem)
         names = [path.name for path in code_map.values()]
         check = load_asset_family(stage / target.name, setbas=draft.setbas)
         root = check.root_object
@@ -175,6 +183,12 @@ def write_genesis(draft: GenesisDraft, target: str | Path) -> list[Path]:
                 "The new Genesis would miss these resources, so nothing was written: "
                 + ", ".join(sorted(set(missing))[:6]))
         pairs = [(stage / name, target.parent / name) for name in names]
+        replaced = [destination.name for _source, destination in pairs
+                    if destination.resolve() in draft.sources]
+        if replaced:
+            raise MappingEditError(
+                "This name would overwrite the model the Genesis is made from ("
+                + ", ".join(replaced[:4]) + "). Choose another name.")
         for _source, destination in pairs:
             backup_existing_file(destination)
         commit_verified_files(pairs)

@@ -1312,7 +1312,7 @@ void TestAirSectorElevation() {
             unit->_height = 250; unit->_aggr = 100;
             unit->_clock = unit->_assess_time = 1000; unit->_atk_ret = NC_STACK_ypabact::TA_FIGHT;
             unit->_unifiedAICombatDistance = true;
-            unit->_ai_attack_range = 250; unit->_ai_retreat_start_range = 100; unit->_ai_retreat_stop_range = 220;
+            unit->_ai_attack_range = 800; unit->_ai_retreat_start_range = 100; unit->_ai_retreat_stop_range = 220;
             unit->_wrldSize = vec2d(9600, -9600);
             unit->_fly_dir = vec3d(0, 0, 1);
         }
@@ -2029,12 +2029,12 @@ void TestSpawnStateSound()
           spawnFx.fade_in == 150 && spawnFx.fade_out == 300, "spawn sound fields retained");
     Check(spawnFx.sndPrm.slot == 3 && Near(spawnFx.sndPrm.mag0, 0.5f) && spawnFx.sndPrm.time == 400,
           "spawn palette fields retained");
-    Check(spawnFx.sndPrm_shk.slot == 1 && Near(spawnFx.sndPrm_shk.mag0, 0.2f) &&
+    Check(spawnFx.sndPrm_shk.IsActive() && Near(spawnFx.sndPrm_shk.mag0, 0.2f) &&
           Near(spawnFx.sndPrm_shk.pos.x, 0.3f), "spawn shake fields retained");
     Check(World::TVhclProto::IsLoopingSnd(World::TVhclProto::SND_SPAWN),
           "spawn effects loop for the whole spawn state");
     const World::TVhclSound &plainFx = world._vhclProtos[202].sndFX[World::TVhclProto::SND_SPAWN];
-    Check(plainFx.MainSample.Name.empty() && plainFx.sndPrm.slot == 0 && plainFx.sndPrm_shk.slot == 0,
+    Check(plainFx.MainSample.Name.empty() && plainFx.sndPrm.slot == 0 && !plainFx.sndPrm_shk.IsActive(),
           "absent spawn keys leave the slot empty");
 
     auto parentPtr = std::make_unique<Unit>();
@@ -2070,8 +2070,58 @@ void TestSpawnStateSound()
     parent.UpdateSpawnStateSound();
     Check(!spawnSnd.IsPFxEnabled() && !spawnSnd.IsShkEnabled(), "death stops the spawn effects");
 }
+// scope_angle_min_max ground units: enemies the primary Weapon can hit come first,
+// enemies outside the window are left to the MGUN. Run alone: --scope-priority.
+void TestScopeTargetPriority() {
+    WorldProbe w;
+    w._vhclProtos[0].job_fighttank = 9;
+    w._vhclProtos[0].job_fightflyer = 1;
+    w._vhclProtos[0].scope_angle_min_max_set = true;
+    w._vhclProtos[0].scope_angle_min_max = {{15, 100}};
+    Check(ParseWeapons(w, {"new_weapon 10", "model = missile", "ai_fire_trigger_cone_forward_xyz = 58.1|58.1|900", "end"}),
+          "scope priority weapon parsed");
+    TankProbe tank; tank.Bind(w);
+    tank._cellId = World::PositionToSectorID(tank._position);
+    tank._pSector = &w.SectorAt(tank._cellId);
+    Unit low; low.Bind(w, 2, 601, tank._position + vec3d(0, 0, 500));
+    low._bact_type = BACT_TYPES_TANK;
+    Unit high; high.Bind(w, 2, 602, tank._position + vec3d(0, -250, 700));
+
+    Check(tank.GetSectorTarget(tank._cellId) == &high,
+          "a hittable enemy beats a closer, higher job enemy below the scope");
+    high._owner = 1;
+    Check(tank.GetSectorTarget(tank._cellId) == &low,
+          "an enemy below the scope is still engaged when it is the only one");
+
+    bact_arg101 fire{}; fire.unkn = 2; fire.radius = 10; fire.weapon = 10;
+    fire.target = &low; fire.pos = low._position;
+    Check(tank.CheckFireAI(&fire) == 0, "cannon stays silent on a unit below the scope");
+    fire.unkn = 1; fire.target = nullptr;
+    Check(tank.CheckFireAI(&fire) == 1, "sector points below the scope are still shelled");
+    high._owner = 2;
+    fire.unkn = 2; fire.target = &low; fire.pos = low._position;
+    Check(tank.CheckFireAI(&fire) == 1 && fire.fire_trigger_area_target == &high,
+          "cannon moves to a hittable enemy inside its fire volume");
+    fire.target = &high; fire.pos = high._position;
+    Check(tank.CheckFireAI(&fire) == 1 && !fire.fire_trigger_area_target, "cannon fires on a unit inside the scope");
+
+    tank._primTtype = BACT_TGT_TYPE_UNIT; tank._primT.pbact = &low;
+    Check(tank.GetSectorTarget(tank._cellId) == nullptr, "a direct order keeps its unit even below the scope");
+    tank._primTtype = BACT_TGT_TYPE_NONE; tank._primT.pbact = nullptr;
+
+    w._vhclProtos[0].scope_angle_min_max_set = false;
+    Check(tank.GetSectorTarget(tank._cellId) == &low, "without a scope the job priority is unchanged");
+    fire.target = &low; fire.pos = low._position;
+    Check(tank.CheckFireAI(&fire) == 1, "without a scope the cannon fires on the level unit");
+}
 
 int main(int argc, char **argv) {
+    if (argc > 1 && std::string(argv[1]) == "--scope-priority") {
+        TestScopeTargetPriority();
+        std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
+        return failures ? 1 : 0;
+    }
+    TestScopeTargetPriority();
     if (argc > 1 && std::string(argv[1]) == "--tank-elevation") {
         TestTankElevation();
         std::printf("CHECKS=%d FAILED=%d\n",checks,failures);

@@ -41,7 +41,8 @@ int main()
     check(!world->SpawnGroundDecalSmoke(smoke,vec3d(),50,123),"effect without effect_mode emits nothing");
     smoke.mode=World::TGroundDecalSmoke::MODE_RISE;
     smoke.mesh3ds.clear();smoke.base_model="x.BASE";
-    check(!world->SpawnGroundDecalSmoke(smoke,vec3d(),50,123),"rise without a 3DS emits nothing (BASE is ignored)");
+    check(world->SpawnGroundDecalSmoke(smoke,vec3d(),50,123),"rise accepts a BASE model");
+    world->ClearGroundDecals();
     smoke.mode=World::TGroundDecalSmoke::MODE_GROUND_PULSE;
     smoke.count_min=smoke.count_max=0;
     check(world->SpawnGroundDecalSmoke(smoke,vec3d(),50,123),"ground_pulse accepts a BASE and ignores effect_count");

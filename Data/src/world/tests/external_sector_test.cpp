@@ -50,7 +50,7 @@ int main(int, char **)
     CreateDirectoryA(DIR, nullptr);
     const std::string model = "Data/Models/Base/New/Ghorkov/Kyt_Flak/";
     bool fixture = CopyFile2(model + "Kyt_Flak_Normal.BASE", std::string(DIR) + "/Kyt_Flak_Normal.BASE") &&
-                   CopyFile2(model + "KYTFLKN1.sklt", std::string(DIR) + "/KYTFLKN1.sklt") &&
+                   CopyFile2(model + "KYTFLKN1_9a5d20.sklt", std::string(DIR) + "/KYTFLKN1_9a5d20.sklt") &&
                    CopyFile2("Data/Fonts/Sec4.PNG", std::string(DIR) + "/icon.png");
     Write("test.sector",
         "; test sector\n"
@@ -58,7 +58,7 @@ int main(int, char **)
         "begin_piece G\n    states = ground\nend\n"
         "begin_piece CORE\n    states = core|core|core|ground\n    destructible = 1\nend\n"
         "begin_model ground\n    visual = ST_EMPTY.base\nend\n"
-        "begin_model core\n    visual = Kyt_Flak_Normal.BASE\n    collision = KYTFLKN1.sklt\n"
+        "begin_model core\n    visual = Kyt_Flak_Normal.BASE\n    collision = KYTFLKN1_9a5d20.sklt\n"
         "    shield = 40\n    begin_effects\n        explosion = 49|0|0|100\n    end\n    map_icon = icon.png\nend\n");
     Write("single.sector",
         "begin_sector\n    cells = C\n    ground = 2\nend\n"

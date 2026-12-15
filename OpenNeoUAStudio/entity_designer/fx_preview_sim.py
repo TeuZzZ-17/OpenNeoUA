@@ -739,7 +739,11 @@ class PreviewSimulation:
                 f"model = {unit.model}: straight to megadeth, no dead model, "
                 "no air_destroyed and no dest_fx death (engine rule).")
         else:
-            if air_dead_flyer:
+            if unit.is_gun:
+                # Every gun dies on its mount (engine rule): airexplode set and
+                # DEATH2 at once, no falling wreck, no explode sound.
+                land_ms, landed = death, kill
+            elif air_dead_flyer:
                 # air_dead only cuts the falling-wreck time short (CrashOrLand):
                 # SetState(DEAD) still fires air_destroyed/dest_fx death and the
                 # airexplode sound at the moment of death like any flying unit;
@@ -762,9 +766,9 @@ class PreviewSimulation:
             self._build_event("air_destroyed", death, kill, "Air · ")
             self._wreck_path = None
             self._build_event("death", death, kill, "Death · ")
-            if unit.flies and altitude > 0:
+            if unit.is_gun or (unit.flies and altitude > 0):
                 self._add_sound(sounds, "airexplode", death, label="unit")
-            if not air_dead_flyer:
+            if not (unit.is_gun or air_dead_flyer):
                 self._add_sound(sounds, "goingdown", death, land_ms, "unit")
                 self._add_sound(sounds, "crashland", land_ms, label="unit")
                 self._unit_event(unit.dead, death, land_ms, shifted, "dead")
@@ -774,7 +778,8 @@ class PreviewSimulation:
         ground = (landed[0], self.origin[1], landed[2])
         self._build_event("destroyed", land_ms, ground, "Ground · ")
         self._build_event("megadeth", land_ms, ground, "Mega · ")
-        self._add_sound(sounds, "explode", land_ms, label="unit")
+        if not unit.is_gun:
+            self._add_sound(sounds, "explode", land_ms, label="unit")
         self._build_plasma(land_ms, landed)
         hold_end = max(self.duration, land_ms) + MEGADETH_HOLD_MS
         self._unit_event(unit.megadeth, land_ms, hold_end,

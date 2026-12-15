@@ -371,6 +371,20 @@ def _blast_radius(value: str | None) -> float:
     return radius if math.isfinite(radius) and 0.0 < radius <= BLAST_RADIUS_MAX else 0.0
 
 
+# ypagun::UsesContinuousRotation: these gun types turn around their own axis
+# all the time, at maxrot radians per second (engine default for vehicles).
+TURNING_GUN_TYPES = ("radar", "spawner")
+VEHICLE_DEFAULT_MAXROT = 0.8
+
+
+def _gun_turn(values: dict[str, str], *, weapon: bool) -> float:
+    if (weapon or values.get("model", "").strip().casefold() != "gun"
+            or values.get("gun_type", "").strip().casefold() not in TURNING_GUN_TYPES):
+        return 0.0
+    speed = _stof(values["maxrot"]) if "maxrot" in values else VEHICLE_DEFAULT_MAXROT
+    return speed if math.isfinite(speed) and speed > 0.0 else 0.0
+
+
 def unit_look(values: dict[str, str], *, weapon: bool) -> dict:
     """UnitPhases keyword values read from the top-level keys of a definition."""
 
@@ -388,6 +402,7 @@ def unit_look(values: dict[str, str], *, weapon: bool) -> dict:
     return {
         "tint": parse_tint(values["tint"]) if "tint" in values else None,
         "spin": _spin_strength(values, ""),
+        "turn": _gun_turn(values, weapon=weapon),
         "trail_tint": (parse_tint(values["vp_trail_tint"])
                        if weapon and "vp_trail_tint" in values else None),
         "trail_scale": (_positive_scale(values, "vp_trail_")
@@ -903,6 +918,13 @@ class UnitPhases:
     disable_genesis: str = ""
     # Vehicle only, Flyer/UFO classes: skip the falling wreck, DEATH2 in place.
     air_dead: bool = False
+    # Radar / spawner guns: continuous rotation in radians per second, played
+    # by the toolbar animation clock (not by the death sequence).
+    turn: float = 0.0
+
+    @property
+    def is_gun(self) -> bool:
+        return not self.weapon and self.model.casefold() == "gun"
 
     @property
     def plasma_ms(self) -> float:
@@ -912,10 +934,10 @@ class UnitPhases:
 
     @property
     def skips_dead_phase(self) -> bool:
-        """Straight to DEATH2: the tank/car ground rule, or air_dead on a Flyer/UFO."""
+        """Straight to DEATH2: the tank/car ground rule, guns, or air_dead on a Flyer/UFO."""
 
         return (not self.weapon and self.model.casefold() in ("tank", "car")) \
-            or (self.flies and self.air_dead)
+            or self.is_gun or (self.flies and self.air_dead)
 
     @property
     def flies(self) -> bool:

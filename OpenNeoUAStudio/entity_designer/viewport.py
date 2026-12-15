@@ -11,7 +11,7 @@ from PySide6.QtGui import QColor, QCursor, QMouseEvent, QPainter, QPen, QPolygon
 
 from entity_designer import fire_area as fa
 from entity_designer.widgets import TYPE_COLORS
-from entity_designer.fx_viewport import FxPreviewViewportMixin
+from entity_designer.fx_viewport import FxPreviewViewportMixin, turned_faces
 from entity_designer.script_model import CollisionSphere, LEGACY, VEHICLE, WEAPON
 from entity_designer.shape import (
     CollisionShape,
@@ -140,6 +140,7 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
         self._building_missing_surface = None
         self._building_missing_textures = set()
         self._mounted_flak_visible = False
+        self._turn_speed = 0.0
         self._mounted_flak_key = (None, ())
         self._mounted_flak_faces = []
         self._mounted_render_sources = {}
@@ -364,7 +365,8 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
         signature = super()._indexed_view_cache_signature(
             width, height, camera)
         if not self._cockpit_preview_active:
-            return signature + ("collision-editor",) + self._fx_cache_signature()
+            return (signature + ("collision-editor", self.turn_angle())
+                    + self._fx_cache_signature())
         return signature + (
             "cockpit",
             tuple(float(value) for value in self._cockpit_offset),
@@ -860,6 +862,33 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
             if not any(issue.startswith(f"{name}:") for issue in diagnostics))
         return diagnostics
 
+    # -- turning guns (radar, spawner) ----------------------------------------
+
+    def set_turn_speed(self, speed: float) -> None:
+        """Radians per second the open unit turns by itself, 0 for the others."""
+
+        if speed != self._turn_speed:
+            self._turn_speed = speed
+            self._invalidate_indexed_view_cache()
+            self.update()
+
+    @property
+    def has_frame_animation(self) -> bool:
+        return AssetViewport.has_animation.fget(self)
+
+    @property
+    def has_animation(self) -> bool:
+        return self.has_frame_animation or self._turn_speed > 0.0
+
+    def turn_angle(self) -> float:
+        """Current turn, only while playing: a paused unit is edited as authored."""
+
+        if (not self._turn_speed or not self._anim_playing
+                or self._cockpit_preview_active):
+            # Cockpit View turns together with the unit: nothing moves on screen.
+            return 0.0
+        return self._turn_speed * self._anim_clock_ms * 0.001
+
     def set_mounted_flak_visible(self, visible: bool) -> None:
         if self._mounted_flak_visible != visible:
             self._mounted_flak_visible = visible
@@ -906,6 +935,15 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
         structure_library, structure = self._building_structure
         gun_library, _mounts = self._mounted_flak_key
         guns = self._mounted_flak_faces if self._mounted_flak_visible else ()
+        # The FX scene turns its own unit items (see _paint_fx_scene).
+        angle = 0.0 if self._fx_active else self.turn_angle()
+        if angle and not structure and not guns:
+            body = self._faces
+            self._faces = turned_faces(body, angle)
+            try:
+                return super()._render_scene(painter, target, *args, **kwargs)
+            finally:
+                self._faces = body
         if not structure and not guns:
             return super()._render_scene(painter, target, *args, **kwargs)
         body, materials = self._faces, self._materials
@@ -1038,6 +1076,7 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
         self._draw_fire_points_overlay(painter)
         self._draw_turret_limits_overlay(painter)
         self._draw_gun_points_overlay(painter)
+        self._draw_turret_limit_labels(painter)
         self._draw_fire_area_overlay(painter)
         if self._sphere_box_rect is not None:
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)

@@ -128,6 +128,8 @@ void ForEachFireTriggerAreaEnemy(NC_STACK_ypabact *shooter, const TFireTriggerAr
             {
                 if ( !ypabact_IsLaserSecondaryTargetCandidate(shooter, bct, false) )
                     continue;
+                if ( wproto && shooter->IsUnitOutsideAIScope(bct, wproto) )
+                    continue;
 
                 if ( wproto ? !CanAcquire(shooter, *wproto, box, bct->_position, bct->GetCollisionBroadRadius())
                             : !ypabact_FireTriggerAreaContains(box, bct->_position, bct->GetCollisionBroadRadius()) )
@@ -321,7 +323,8 @@ bool NC_STACK_ypabact::CheckAIFireTriggerArea(const World::TWeapProto &wproto, b
 
     // unkn 2 = unit target with its broad radius, otherwise a sector point.
     const float radius = arg->unkn == 2 ? arg->radius : 0.0f;
-    if ( CanAcquire(this, wproto, box, arg->pos, radius) )
+    if ( !(arg->unkn == 2 && IsUnitOutsideAIScope(arg->target, &wproto)) &&
+         CanAcquire(this, wproto, box, arg->pos, radius) )
     {
         *outFire = 1;
         return true;

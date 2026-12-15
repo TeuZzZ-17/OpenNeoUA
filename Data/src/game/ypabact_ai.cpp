@@ -423,12 +423,19 @@ void NC_STACK_ypabact::AI_layer2(update_msg *arg)
                 }
             }
 
+            // scope_angle_min_max: drop a unit the primary Weapon cannot hit for one it can.
+            // Ordered attacks are safe: GetSectorTarget() returns nothing for them.
+            const World::TWeapProto *primary = _world->FindWeaponProto(_weapon);
+            const bool scopeUpgrade = primary && enemy && _secndTtype == BACT_TGT_TYPE_UNIT &&
+                IsUnitOutsideAIScope(_secndT.pbact, primary) && !IsUnitOutsideAIScope(enemy, primary);
+
             if ( _status == BACT_STATUS_IDLE ||
                  (  _aggr >= 50 &&
                   !(_status_flg & BACT_STFLAG_ESCAPE) &&
                      (_secndTtype == BACT_TGT_TYPE_NONE ||
                       _secndTtype == BACT_TGT_TYPE_CELL ||
-                      _secndTtype == BACT_TGT_TYPE_FRMT) ) )
+                      _secndTtype == BACT_TGT_TYPE_FRMT ||
+                      scopeUpgrade) ) )
             {
                 if ( enemy && !(laserHold && enemy != fightUnit) && SupportAllowsEnemyTarget(enemy) )
                 {
@@ -487,7 +494,8 @@ void NC_STACK_ypabact::AI_layer2(update_msg *arg)
             else if ( ypabact_IsNewAiEnabled() &&
                       _secndTtype == BACT_TGT_TYPE_UNIT && _secndT.pbact &&
                       _aggr >= 50 && !(_status_flg & BACT_STFLAG_ESCAPE) &&
-                      enemy && enemy != _secndT.pbact && !laserHold && SupportAllowsEnemyTarget(enemy) )
+                      enemy && enemy != _secndT.pbact && !laserHold && SupportAllowsEnemyTarget(enemy) &&
+                      !(IsUnitOutsideAIScope(enemy, primary) && !IsUnitOutsideAIScope(_secndT.pbact, primary)) )
             {
                 const bool enemyTargetingMe =
                     (enemy->_secndTtype == BACT_TGT_TYPE_UNIT && enemy->_secndT.pbact == this) ||

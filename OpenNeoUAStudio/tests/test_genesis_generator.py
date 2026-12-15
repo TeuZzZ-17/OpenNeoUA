@@ -269,8 +269,7 @@ def test_real_family_genesis_undo_redo_and_export_roundtrip(app):
         window.generate_genesis_action.trigger()
         assert window.play_button.isEnabled()   # the Genesis animation can be played at once
         assert len(window._edit_undo_stack) == 1
-        assert len(obj.base_object.ades) == len(obj.skeleton.polygons) + 1
-        assert obj.base_object.ades[-1] == emitter
+        assert len(obj.base_object.ades) == len(obj.skeleton.polygons)
         assert uv_key not in window._uv_original
         after = copy.deepcopy(obj.base_object.ades)
         window._undo_edit()
@@ -284,13 +283,14 @@ def test_real_family_genesis_undo_redo_and_export_roundtrip(app):
             assert window._write_model_files(
                 obj.owner_path, family, obj, root / "Skeleton/VP_HUBI5.sklt",
                 root / "Genesis.BASE", ask_replace=False)
-            reopened = load_asset_family(root / "Genesis.BASE")
+            reopened = load_asset_family(window._last_export_base_target)
             assert reopened.root_object.skeleton.points == points
             assert len(reopened.root_object.base_object.ades) == len(after)
             assert all(len(reopened.animations[block.texture.name].frames) == 5
                        for block in reopened.root_object.base_object.ades
                        if block.class_id == "area.class")
-            assert reopened.root_object.base_object.ades[-1].class_id == "particle.class"
+            assert all(block.class_id != "particle.class"
+                       for block in reopened.root_object.base_object.ades)
             assert reopened.textures["FX2.ILBM"].has_body
     finally:
         window._geom_dirty.clear()
@@ -329,8 +329,8 @@ def test_genesis_export_writes_only_own_files_and_reloads(tmp_path):
     finally:
         draft.close()
     names = {path.name.casefold() for path in files}
-    # One fresh code names the BASE and its new animation (A24721.BASE, A24721.ANM).
-    assert len({path.stem for path in files}) == 1 and len(files[0].stem) == 6
+    # The chosen name names the BASE and its new animation.
+    assert {path.stem for path in files} == {"VP_SIMPL_GENESIS"}
     assert files[0].suffix == ".BASE" and any(path.suffix.casefold() == ".anm" for path in files)
     # Never a copy of a SET resource: skeleton, GENES3-1.ANM, FX2 and palettes resolve from the set.
     assert not names & {"genes3-1.anm", "fx2.ilbm", "standard.pal"}
@@ -361,7 +361,7 @@ def test_loose_model_genesis_keeps_its_set_textures_and_exports_beside_it(tmp_pa
         files = write_genesis(draft, folder / "Red_Brood_Pool_GENESIS.BASE")
     finally:
         draft.close()
-    # One fresh code names the new BASE and its skeleton (A24721.BASE, A24721.sklt).
-    assert len(files) == 2 and files[0].suffix == ".BASE" and files[1].suffix == ".sklt"
-    assert files[0].stem == files[1].stem and len(files[0].stem) == 6
+    # The new BASE and its skeleton take the chosen name.
+    assert [path.name for path in files] == [
+        "Red_Brood_Pool_GENESIS.BASE", "Red_Brood_Pool_GENESIS.sklt"]
     assert not any("bak" in path.name.casefold() for path in folder.iterdir())

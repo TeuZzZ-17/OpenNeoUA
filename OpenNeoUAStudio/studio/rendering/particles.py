@@ -156,9 +156,9 @@ def _add_particle(sprites, instance, index, emitter_index, emitter, time_ms,
         for o, p, v, a in zip(origin, point, velocity, accel))
     size = emitter.start_size + (emitter.end_size - emitter.start_size) \
         * age / emitter.lifetime
-    # Born while its instance has no size (start_size = 0): the engine scales
-    # the quad to nothing, so the particle never shows.
-    size *= max(abs(value) for value in scale)
+    # ParticleSystem::Frak replaces a scale of 0 or less with 1: a particle born
+    # while its instance has no size (start_size = 0) is drawn full size.
+    size *= max(value if value > 0.0 else 1.0 for value in scale)
     size *= math.sqrt(instance.trail[0] * instance.trail[1])
     if size <= 0:
         return

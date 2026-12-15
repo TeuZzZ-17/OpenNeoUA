@@ -220,10 +220,10 @@ def test_shared_amesh_speed_creates_native_variant_and_preserves_source(editor, 
     time_offset = original.texcoord_offsets[-1] + 2 * len(original.texcoord_groups[-1]) + 2
     time_bytes = {time_offset + frame * 8 + byte
                   for frame in range(len(original.frames)) for byte in range(4)}
-    saved = parse_base_file(saved_base)
+    saved = parse_base_file(editor._last_export_base_target)
     actual = {}
     for block in saved.root.ades:
-        anm = parse_anm_file(saved_base.parent / block.texture.name)
+        anm = parse_anm_file(editor._last_export_base_target.parent / block.texture.name)
         assert anm.has_form == original.has_form
         assert anm.bitmap_names == original.bitmap_names
         assert anm.texcoord_groups == original.texcoord_groups

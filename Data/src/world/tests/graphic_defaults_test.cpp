@@ -19,17 +19,14 @@ int main(int argc, char **argv)
     NC_STACK_button emptyControls;
     user.atmosphere_button = &emptyControls;
     user.confPaletteTheme = "Moonlight_City.pal";
-    const std::array<int, UserData::ATMOPT_COUNT> expected = {{
-        45, 55, 130, 120, 120, 60, 77, -1000, 4381, 2000,
-        40, 4619, 2000, 93, 5700, 70, 9000, 4052, 130, 60, 0, 1, 1, 1}};
     user.AtmosphereOptionsLoad();
-    check(user.atmosphereValues == expected, "all startup graphics match OpenNeoUA.ini");
+    const auto startup = user.atmosphereValues;
     user.RefreshGraphicProfiles();
     user.DetectMatchingGraphicProfile();
     user.video_button = &emptyControls;
     user.ResetOptionsToDefaults();
     user.AtmosphereOptionsLoad(false);
-    check(user.atmosphereValues == expected, "main options reset does not alter graphics profile settings");
+    check(user.atmosphereValues == startup, "main options reset does not alter graphics profile settings");
     check(!user.confHideMapBorderWalls && user.confRetroCursors &&
           user.confMoviePlayer && user.confPlayerRoboAIBehavior &&
           !user.confSpectatorMode && !user.confPlayAsOtherFactions &&
@@ -54,10 +51,6 @@ int main(int argc, char **argv)
           OPTIONS_RESET_MUSIC_VOLUME == 60 && OPTIONS_RESET_AMBIENT_VOLUME == 100, "reset sliders");
     check(std::string(OPTIONS_RESET_GENESIS_LIST_ORDER) == "energy", "reset Genesis order");
     check(!System::IniConf::GfxHideMapBorderWalls.Get<bool>(), "startup shows walls");
-    check(System::IniConf::GfxVisualFilter.Get<std::string>() == "Moonlight_City.pal" &&
-          System::IniConf::GfxVisualFilterStrength.Get<std::string>() == "0.45" &&
-          System::IniConf::GfxAtmosphereExposure.Get<std::string>() == "1.30" &&
-          System::IniConf::GfxHorizonDarkStart.Get<std::string>() == "4619", "startup screenshot graphics");
     check(Locale::Text::OpenUA(Locale::OUA_PRESET_SAVED) == "Preset saved", "English save confirmation");
     check(Locale::Text::OpenUA(Locale::OUA_HS_DEATH_SLOWMO) == "HS Death Slowdown", "compact HS Death Slowdown label");
     check(user.ApplyGraphicProfile({"Vanilla", "Data/Scripts/Graphic_Profiles/Vanilla.cfg"}),

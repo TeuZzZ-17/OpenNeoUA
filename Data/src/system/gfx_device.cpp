@@ -318,11 +318,13 @@ void GFXEngine::ConvAlphaPalette(UA_PALETTE *dst, const UA_PALETTE &src, bool tr
 
 SDL_Surface *GFXEngine::CreateSurfaceScreenFormat(int width, int height)
 {
+    if (!_pixfmt) StaticInit();
     return SDL_CreateSurface(width, height, _pixfmt->format);
 }
 
 SDL_Surface *GFXEngine::ConvertToScreenFormat(SDL_Surface *src)
 {
+    if (!_pixfmt) StaticInit();
     return ConvertSDLSurface(src, _pixfmt->format);
 }
 

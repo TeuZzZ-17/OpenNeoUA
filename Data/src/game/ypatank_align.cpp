@@ -198,7 +198,8 @@ size_t NC_STACK_ypatank::CheckFireAI(bact_arg101 *arg)
 
     // Only the primary Weapon uses this window. Keep the existing MGUN
     // fallback and independent AI minigun firing conditions unchanged.
-    if ( v22 && !IsAIWeaponElevationAllowed(v34, v22, false) )
+    if ( v22 && (!IsAIWeaponElevationAllowed(v34, v22, false) ||
+                 (arg->unkn == 2 && IsUnitOutsideAIScope(arg->target, v22))) )
         return 0;
 
     if ( !_tankExpectTgt && !(v22 && v22->IsArcGrenade()) )
@@ -469,14 +470,16 @@ void NC_STACK_ypatank::GetGroundSupportFootprint(float *frontZ, float *rearZ, fl
 }
 
 // 5-point ground support sample under the hull footprint (centre + 4 corners).
-bool NC_STACK_ypatank::SampleGroundSupport(float overeof, GroundSupportSample *out)
+bool NC_STACK_ypatank::SampleGroundSupport(float overeof, GroundSupportSample *out,
+                                         const ypaworld_arg136 *support)
 {
     *out = GroundSupportSample();
 
     float frontZ = 0.0f, rearZ = 0.0f, halfWidth = 0.0f, frontRise = 0.0f, rearRise = 0.0f;
     GetGroundSupportFootprint(&frontZ, &rearZ, &halfWidth, &frontRise, &rearRise);
 
-    const mat3x3 previous = GetGroundVisualRotation().Transpose();
+    // Physics must never depend on camera visibility or visual interpolation.
+    const mat3x3 previous = (support ? _rotation : GetGroundVisualRotation()).Transpose();
 
     const float up = std::max(60.0f, overeof + 50.0f);
     const float down = std::max(140.0f, overeof + 110.0f);
@@ -486,7 +489,10 @@ bool NC_STACK_ypatank::SampleGroundSupport(float overeof, GroundSupportSample *o
     centerArg.vect = vec3d::OY(up + down);
     centerArg.flags = 0;
 
-    TraceWorldCollision(&centerArg);
+    if ( support )
+        centerArg = *support;
+    else
+        TraceWorldCollision(&centerArg);
 
     vec3d centerNormal = vec3d::OY(1.0);
     if ( centerArg.isect && centerArg.skel &&
@@ -517,6 +523,10 @@ bool NC_STACK_ypatank::SampleGroundSupport(float overeof, GroundSupportSample *o
         arg.flags = 0;
 
         TraceWorldCollision(&arg);
+
+        // A terrain transition is handled by the normal slope controller.
+        if ( support && arg.hitCollisionType != support->hitCollisionType )
+            return false;
 
         if ( !arg.isect || !arg.skel ||
              arg.polyID < 0 || (size_t)arg.polyID >= arg.skel->polygons.size() )
@@ -739,7 +749,10 @@ void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
     const bool viewerOnThisOrChild =
         (_oflags & BACT_OFLAG_VIEWER) ||
         (_world && _world->_viewerBact && _world->_viewerBact->_parent == this);
-    if ( viewerOnThisOrChild )
+    // Applying a second, delayed suspension to an already fitted hull
+    // would separate the visible tracks from the collision body.
+    if ( viewerOnThisOrChild || (_groundHullAligned && (_status_flg & BACT_STFLAG_LAND) &&
+                                 !getBACT_inputting() && !CollisionsDisabled()) )
     {
         _groundVisualPoseActive = false;
         _groundVisualOffsetY = 0.0f;
@@ -886,6 +899,10 @@ bool NC_STACK_ypatank::TraceGroundSupport(const vec3d &position, float clearance
 
 int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
 {
+    constexpr double roofHeight = 50.0;
+    const bool settling = _groundHullAligned && (_status_flg & BACT_STFLAG_LAND) &&
+                          _rotation.AxisY().y < 0.99999;
+    _groundHullAligned = false;
     const float v5 = getBACT_viewer() ? _viewer_overeof : _overeof;
 
     ypaworld_arg136 arg136;
@@ -901,7 +918,7 @@ int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
             TraceGroundSupport(_old_pos, v5, previous);
         const auto &floor = supported ? arg136 : previous;
         if ( floor.isect && floor.hitCollisionType == 1 &&
-             floor.hitSkelPos.y - floor.isectPos.y > 50.0 )
+             floor.hitSkelPos.y - floor.isectPos.y > roofHeight )
         {
             float front, rear, width, frontRise, rearRise;
             GetGroundSupportFootprint(&front, &rear, &width, &frontRise, &rearRise);
@@ -914,7 +931,7 @@ int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
                     continue;
                 ypaworld_arg136 track;
                 const bool onSurface = TraceGroundSupport(_position + offset, v5, track);
-                if ( !supported || !onSurface || track.isectPos.y - floor.isectPos.y > 50.0 )
+                if ( !supported || !onSurface || track.isectPos.y - floor.isectPos.y > roofHeight )
                 {
                     offset.normalise();
                     *pNormal = offset;
@@ -934,6 +951,27 @@ int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
             *pNormal = normal;
         return ALIGN_NORMAL;
     }
+
+    // A short bevel under the centre is not the slope under the whole hull.
+    // Retain the centre trace for walls, ledges and missing support.
+    GroundSupportSample footprint;
+    const double rise = arg136.hitSkelPos.y - arg136.isectPos.y;
+    const bool onStructure = !getBACT_inputting() && !_world->_isNetGame &&
+        arg136.hitCollisionType == 1 && rise >= -0.1 && rise <= roofHeight &&
+        (rise > 0.1 || settling ||
+         (_pSector && _pSector->type_id != 0));
+    bool fitHull = onStructure && SampleGroundSupport(v5, &footprint, &arg136) &&
+                   footprint.cornerHits == 4 && footprint.normal.y >= 0.6;
+    if ( fitHull )
+    {
+        double highest = rise;
+        for (const auto &corner : footprint.cornerPoint)
+            highest = std::max(highest, arg136.hitSkelPos.y - corner.y);
+        // Finish levelling before handing the pose back to visual suspension.
+        fitHull = (highest > 0.1 || settling) && highest <= roofHeight;
+    }
+    if ( fitHull )
+        normal = footprint.normal;
 
     const bool fixedTickGroundPose = ypatank_UseFixedTickGroundPose();
     if ( !fixedTickGroundPose && (_tankFlags & FLAG_TANK_TIP) )
@@ -962,7 +1000,17 @@ int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
     }
 
     // Update ONLY vertical Y so tilting never drifts X/Z into neighboring units.
-    _position.y = arg136.isectPos.y - v5;
+    if ( fitHull )
+    {
+        const double targetY = ComputeGroundSupportTargetY(v5, footprint, _rotation);
+        // A probe crossing a seam can lose a contact in one tick. Allow the
+        // chassis to settle without snapping down or delaying a real fall.
+        _position.y = dtime > 0 && (_status_flg & BACT_STFLAG_LAND)
+            ? std::min(targetY, _position.y + 60.0 * dtime) : targetY;
+        _groundHullAligned = true;
+    }
+    else
+        _position.y = arg136.isectPos.y - v5;
 
     return ALIGN_DONE;
 }

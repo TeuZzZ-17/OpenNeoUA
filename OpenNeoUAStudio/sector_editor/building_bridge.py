@@ -74,6 +74,52 @@ def game_scripts_dir() -> Path | None:
     return find_existing_path(data_dir, "Scripts") or (data_dir / "Scripts")
 
 
+# Status bar / statusMessage text shown while a flak or Particle FX placement is pending.
+FLAK_PLACEMENT_HINT = "Click on the building in the 3D viewport to place the selected flak."
+PFX_PLACEMENT_HINT = "Click on the building in the 3D viewport to place the Particle FX."
+
+
+def load_building_catalog(
+    scripts_dir: Path | None,
+) -> tuple[dict[int, BuildingRecord], str, dict[int, VehicleInfo]]:
+    """``(records, default_source, vehicle_catalog)`` from ``scripts_dir``; empty when absent."""
+    if scripts_dir is not None and scripts_dir.is_dir():
+        records, default_source = load_buildings(scripts_dir)
+        vehicle_catalog = load_vehicle_catalog(scripts_dir)
+    else:
+        records, default_source, vehicle_catalog = {}, "", {}
+    return records, default_source, vehicle_catalog
+
+
+def vehicle_choices_for_catalog(vehicle_catalog: dict[int, VehicleInfo]) -> list[tuple[int, str, bool]]:
+    """``(id, display_name, is_gun)`` for the Add Flak combo: guns/modules first, then by ID."""
+    return sorted(
+        ((v.id, v.display_name, v.is_gun) for v in vehicle_catalog.values()),
+        key=lambda item: (not item[2], item[0]),
+    )
+
+
+def building_has_changes(
+    editor: BuildingEditorWidget, original_id: int | None, records: dict[int, BuildingRecord]
+) -> bool:
+    """True for a new/duplicated building, or when the editor differs from its saved record."""
+    rec = editor.collect_record() if editor is not None else None
+    if rec is None:
+        return False
+    saved = records.get(original_id)
+    return original_id is None or saved is None or rec != saved
+
+
+def nudged_flak_position(
+    rec: BuildingRecord | None, row: int, dx: float, dy: float, dz: float
+) -> tuple[float, float, float] | None:
+    """Rounded position of flak ``row`` after a gizmo nudge, or ``None`` when ``row`` is out of range."""
+    if rec is None or not (0 <= row < len(rec.guns)):
+        return None
+    px, py, pz = rec.guns[row].pos
+    return (round(px + dx, 1), round(py + dy, 1), round(pz + dz, 1))
+
+
 def flak_limits_for_gun(catalog, library, gun):
     """Turret limits for a single ``BuildingGun`` in engine units (1000 = 1 radian)."""
     if gun is None:
@@ -437,17 +483,8 @@ class BuildingWorkspaceBridge(QObject):
         self.editor.set_game_data_dir(data_dir)
         self.editor.set_scripts_dir(scripts)
         self._flak_collision_cache = None
-        if scripts is not None and scripts.is_dir():
-            self._records, self._default_source = load_buildings(scripts)
-            self._vehicle_catalog = load_vehicle_catalog(scripts)
-        else:
-            self._records = {}
-            self._default_source = ""
-            self._vehicle_catalog = {}
-        choices = sorted(
-            ((v.id, v.display_name, v.is_gun) for v in self._vehicle_catalog.values()),
-            key=lambda item: (not item[2], item[0]),
-        )
+        self._records, self._default_source, self._vehicle_catalog = load_building_catalog(scripts)
+        choices = vehicle_choices_for_catalog(self._vehicle_catalog)
         self.editor.set_vehicle_catalog(self._vehicle_catalog)
         self.editor.set_vehicle_choices(choices)
         self.editor.set_used_records(self._records)
@@ -557,11 +594,7 @@ class BuildingWorkspaceBridge(QObject):
         return self.editor.collect_record()
 
     def has_changes(self) -> bool:
-        rec = self.editor.collect_record()
-        if rec is None:
-            return False
-        saved = self._records.get(self._original_id)
-        return self._original_id is None or saved is None or rec != saved
+        return building_has_changes(self.editor, self._original_id, self._records)
 
     def flush_undo(self) -> None:
         if self._undo_timer.isActive():
@@ -693,22 +726,17 @@ class BuildingWorkspaceBridge(QObject):
     def _on_flak_nudged_in_viewport(self, dx: float, dy: float, dz: float) -> None:
         rec = self.editor.collect_record()
         row = self.editor.selected_flak_index()
-        if rec is None or not (0 <= row < len(rec.guns)):
-            return
-        px, py, pz = rec.guns[row].pos
-        self.editor.set_selected_flak_position(round(px + dx, 1), round(py + dy, 1), round(pz + dz, 1))
+        pos = nudged_flak_position(rec, row, dx, dy, dz)
+        if pos is not None:
+            self.editor.set_selected_flak_position(*pos)
 
     def _on_flak_placement_toggled(self, active: bool) -> None:
         self.view.set_flak_placement_mode(active)
         if active:
-            self.statusMessage.emit(
-                "Click on the building in the 3D viewport to place the selected flak.", 5000
-            )
+            self.statusMessage.emit(FLAK_PLACEMENT_HINT, 5000)
         self.refresh_preview()
 
     def _on_pfx_placement_toggled(self, active: bool) -> None:
         self.view.set_particle_fx_placement_mode(active)
         if active:
-            self.statusMessage.emit(
-                "Click on the building in the 3D viewport to place the Particle FX.", 5000
-            )
+            self.statusMessage.emit(PFX_PLACEMENT_HINT, 5000)

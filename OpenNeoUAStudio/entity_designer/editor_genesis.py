@@ -1,22 +1,26 @@
-"""CollisionEditorWindow mixin: what the Genesis tab needs from the loaded definition."""
+"""CollisionEditorWindow mixin: the Genesis tab's side of the loaded definition.
+
+The Genesis is one more script field, like ``wireframe``: the tab only changes
+``project.genesis_base`` / ``genesis_3ds`` (undoable), and Overwrite to Existing
+Script / Apply to Script write them under the "; [Tab: Genesis]" section.
+"""
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
-from entity_designer import fx_visuals
-from entity_designer.script_model import VEHICLE, _data_root_for_path
+from entity_designer.script_model import (
+    VEHICLE, _SCRIPT_TAB_GENESIS, _data_root_for_path,
+)
+from studio.formats.sector_file import resolve_data_path
+
+# A script value cannot hold these.
+_UNWRITABLE = re.compile(r"[\s;#=]")
 
 
 class _GenesisMixin:
     """Part of CollisionEditorWindow; `self` is always the CollisionEditorWindow."""
-
-    def _genesis_values(self) -> dict[str, str]:
-        """Effective model-state keys of the loaded definition (``modify_*`` included)."""
-
-        session = getattr(self.fx_panel, "state_session", None)
-        return dict(session.values) if session is not None else {}
 
     def _genesis_object(self):
         """The loaded normal model: the object the Model state "Normal" shows."""
@@ -82,62 +86,102 @@ class _GenesisMixin:
         return family, obj, self._resource_set_bas_path()
 
     def genesis_export_path(self) -> Path:
-        """Suggested file: <Name>_Genesis beside a <Name>_Normal folder, else the BASE folder.
+        """First suggestion for a definition: a fresh code in its Genesis folder.
 
-        A SET model gets a new folder under Data/Models/Base; the last folder is the
-        fallback when no Data folder is known.
+        ``<Name>_Genesis`` beside ``<Name>_Normal`` (``Genesis`` beside ``Normal``), the
+        BASE folder when it holds every state, and a new folder under Data/Models/Base
+        for a SET model.
         """
 
-        obj = self._genesis_object()
+        from studio.exchange.export_codes import new_code
+
         base_path = getattr(self.family, "base_path", None)
-        loose = base_path is not None and Path(base_path).suffix.casefold() == ".base"
-        stem = Path(base_path).stem if loose else (obj.base_object.name if obj else "") or "MODEL"
-        stem = re.sub(r"(?i)_normal$", "", re.sub(r"[^\w.-]+", "_", stem))
-        name = f"{stem}_GENESIS.BASE"
-        if loose:
+        if base_path is not None and Path(base_path).suffix.casefold() == ".base":
             folder = Path(base_path).parent
-            if folder.name.casefold().endswith("_normal"):
-                return folder.parent / (folder.name[:-len("_normal")] + "_Genesis") / name
-            # One folder for all states (Normal, Dead, Spawn...): the Genesis joins them
-            # and finds the same Textures/Set<N>/ and loose resources.
-            return folder / name
+            name = folder.name.casefold()
+            if name.endswith("_normal"):
+                folder = folder.parent / (folder.name[:-len("_normal")] + "_Genesis")
+            elif name == "normal":
+                folder = folder.parent / "Genesis"
         else:
-            # A SET model has no folder of ours: a new one under Data/Models/Base.
             root = _data_root_for_path(self._active_script_path, self._active_base_path)
             if root is not None:
-                return Path(root) / "Models" / "Base" / f"{stem}_Genesis" / name
-        return Path(self._last_directory or ".") / name
+                obj = self._genesis_object()
+                stem = (obj.base_object.name if obj else "") or "MODEL"
+                stem = re.sub(r"(?i)_normal$", "", re.sub(r"[^\w.-]+", "_", stem))
+                folder = Path(root) / "Models" / "Base" / f"{stem}_Genesis"
+            else:
+                folder = Path(self._last_directory or ".")
+        return folder / f"{new_code(folder)}.BASE"
 
-    def genesis_exported(self, path: Path) -> str:
-        """Point ``base_genesis`` of the definition to a newly exported BASE."""
+    def genesis_status(self) -> tuple[str, str | None]:
+        """(what the loaded script uses, what waits to be written or None).
+
+        An empty pending value means the reference is waiting to be removed.
+        """
+
+        baseline = self._baseline_project()
+        written = baseline.genesis_3ds or baseline.genesis_base
+        if not written:
+            session = getattr(self.fx_panel, "state_session", None)
+            vp = session.values.get("vp_genesis", "") if session is not None else ""
+            written = f"VP {vp}" if vp else ""
+        if (self._script_tab_state(self.project, _SCRIPT_TAB_GENESIS)
+                == self._script_tab_state(baseline, _SCRIPT_TAB_GENESIS)):
+            return written, None
+        return written, self.project.genesis_3ds or self.project.genesis_base
+
+    def genesis_file(self) -> Path | None:
+        """The external Genesis on disk: the pending one, else the one the script uses.
+
+        None for an internal VP, or when not even its folder exists.
+        """
+
+        value = self.project.genesis_3ds or self.project.genesis_base
+        if not value:
+            baseline = self._baseline_project()
+            value = baseline.genesis_3ds or baseline.genesis_base
+        root = _data_root_for_path(self._active_script_path, self._active_base_path)
+        if not value or root is None:
+            return None
+        try:
+            path = resolve_data_path(Path(root), value)
+        except ValueError:
+            return None
+        return path if path.parent.is_dir() else None
+
+    def genesis_can_delete(self) -> bool:
+        return bool(self.project.genesis_base or self.project.genesis_3ds)
+
+    def genesis_exported(self, path: Path) -> tuple[bool, str]:
+        """Point the definition's ``base_genesis`` at a freshly exported BASE.
+
+        Returns (referenced, message). Nothing is written to the script here.
+        """
 
         data_root = _data_root_for_path(self._active_script_path, self._active_base_path, path)
         try:
             value = "Data/" + path.resolve().relative_to(data_root.resolve()).as_posix()
         except (AttributeError, ValueError):
-            return (f"Genesis exported to {path}. It is outside the game Data folder, "
-                    "so base_genesis was not changed.")
-        if any(character.isspace() for character in value):
-            return (f"Genesis exported to {path}. Its path has spaces, so "
-                    "base_genesis was not changed.")
-        if self._active_script_path is None:
-            return f"Genesis exported: {value}."
-        panel = self.fx_panel
-        session = panel.state_session
-        if session.is_dirty(fx_visuals.MODEL_INDEX) or panel.text_session.dirty:
-            return (f"Genesis exported to {path}. Visuals & FX has unsaved drafts, so "
-                    f"base_genesis was not written: set base_genesis = {value} there.")
-        values = fx_visuals.parse_model_text(session.drafts.get(fx_visuals.MODEL_INDEX, ""))
-        values = {key: item for key, item in values.items() if item}
-        values["base_genesis"] = value
-        values.pop("3ds_genesis", None)   # it would win over the new BASE
-        try:
-            session.set_draft(fx_visuals.MODEL_INDEX, fx_visuals.model_text(values))
-            panel.save_rows([fx_visuals.MODEL_INDEX])
-        except (OSError, ValueError) as exc:
-            session.revert(fx_visuals.MODEL_INDEX)
-            return f"Genesis exported to {path}, but base_genesis was not written: {exc}"
-        return f"Genesis exported: base_genesis = {value} written to the script."
+            return False, (f"Genesis exported to {path}. It is outside the game Data "
+                           "folder, so a script cannot use it.")
+        if _UNWRITABLE.search(value):
+            return False, (f"Genesis exported to {path}. Its path has spaces or ; # =, "
+                           "so a script cannot use it.")
+        self._set_genesis(value, "")
+        return True, f"Genesis exported: base_genesis = {value}"
+
+    def genesis_deleted(self) -> None:
+        self._set_genesis("", "")
+
+    def _set_genesis(self, base: str, mesh: str) -> None:
+        if (base, mesh) == (self.project.genesis_base, self.project.genesis_3ds):
+            return
+        self._push_undo()
+        self.project.genesis_base = base
+        self.project.genesis_3ds = mesh
+        self._set_modified()
+        self._sync_all()
 
     def _genesis_tab_active(self) -> bool:
         return (hasattr(self, "genesis_tab_index")

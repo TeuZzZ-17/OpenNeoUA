@@ -47,7 +47,7 @@ begin_model ground
 end
 begin_model core
     visual = Kyt_Flak_Normal.BASE
-    collision = KYTFLKN1.sklt
+    collision = KYTFLKN1_9a5d20.sklt
     shield = 40
     explosion = 49|0|0|100
 end
@@ -222,7 +222,7 @@ class SectorEditorTests(unittest.TestCase):
     def own_sector(self, name):
         folder = self.data / "Models" / "Sectors" / name
         folder.mkdir()
-        for file in ("Kyt_Flak_Normal.BASE", "KYTFLKN1.sklt"):
+        for file in ("Kyt_Flak_Normal.BASE", "KYTFLKN1_9a5d20.sklt"):
             shutil.copy2(REAL_DATA / OWN_MODEL / file, folder / file)
         (folder / f"{name}.sector").write_text(SAMPLE, encoding="utf-8")
         return folder
@@ -278,7 +278,7 @@ class SectorEditorTests(unittest.TestCase):
         copy = self.data / "Models" / "Sectors" / "Flak_Post_Copy"
         doc.export_external_sector(slot, copy)
         names = {p.name.casefold() for p in copy.iterdir()}
-        self.assertTrue({"flak_post_copy.sector", "kyt_flak_normal.base", "kytflkn1.sklt"} <= names)
+        self.assertTrue({"flak_post_copy.sector", "kyt_flak_normal.base", "kytflkn1_9a5d20.sklt"} <= names)
         exported = read_sector(copy / "Flak_Post_Copy.sector")
         core_model = next(m for m in exported.models if m.visual.casefold() == "kyt_flak_normal.base")
         self.assertEqual((core_model.shield, core_model.explosions), (40, ((49, 0, 0, 100),)))

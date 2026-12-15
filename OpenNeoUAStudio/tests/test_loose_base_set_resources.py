@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 DATA = Path(os.environ.get("NME_GAME_DATA", ""))
 BOMB = DATA / "Models/Base/New/Taerkasten/Mnosjetz_Bomb/Mnosjetz_Bomb_Normal_Wait.BASE"
@@ -33,7 +33,7 @@ def _mnojet(window):
     from studio.assets.catalog import load_game_objects
     # The Mnojet bomb is weapon 38 (its name in the script may change).
     obj = next(o for o in load_game_objects(bootstrap.installation())
-               if o.kind == "weapon" and o.object_id == 38)
+               if o.kind == "weapon" and o.object_id == 35)
     assert window._open_game_object(obj)
 
 
@@ -89,7 +89,7 @@ def test_gatling_tracer_is_available_for_collision_generation(window):
     from studio.assets.catalog import load_game_objects
 
     obj = next(o for o in load_game_objects(bootstrap.installation())
-               if o.kind == "weapon" and o.object_id == 33)
+               if o.kind == "weapon" and o.object_id == 30)
     assert window._open_game_object(obj)
     window.properties_tabs.setCurrentIndex(window.collision_shape_tab_index)
     components = window.collision_geometry_widget.selected_components()
@@ -113,13 +113,16 @@ def test_gatling_tracer_is_available_for_collision_generation(window):
     assert window.viewport._family_ref is window.family
     window.properties_tabs.setCurrentIndex(window.collision_shape_tab_index)
     with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes), \
-            patch.object(QMessageBox, "warning"):
+            patch.object(QMessageBox, "warning"), \
+            patch.object(QFileDialog, "getSaveFileName", return_value=("", "")):
+        # A finished bake opens the export dialog at once: cancel it.
         window.generate_collision_shape()
         # The bake runs in a separate process: allow 120 s, it is slower while other test workers run.
         for _ in range(1200):
             if window._collision_bake_process is None:
                 break
             QTest.qWait(100)
+        QTest.qWait(50)  # the queued export dialog, still patched
     assert window._collision_bake_process is None
     assert window.project.collision_shape is not None
     assert window.project.collision_shape.hulls
@@ -135,7 +138,7 @@ def test_ghargoil_one_fire_point_has_mirrored_preview(window):
     from studio.assets.catalog import load_game_objects
 
     obj = next(o for o in load_game_objects(bootstrap.installation())
-               if o.kind == "vehicle" and o.object_id == 24)
+               if o.kind == "vehicle" and o.object_id == 20)
     assert window._open_game_object(obj)
     window.properties_tabs.setCurrentIndex(window.fire_points_tab_index)
     assert len(window.viewport._fire_points) == 1
@@ -149,10 +152,10 @@ def test_quadda_vp_zero_is_drawn_in_zapper_fire_area(window):
     from map_editor import bootstrap
     from studio.assets.catalog import load_game_objects
     obj = next(o for o in load_game_objects(bootstrap.installation())
-               if o.kind == "weapon" and o.object_id == 64)
+               if o.kind == "weapon" and o.object_id == 48)
     assert window._open_game_object(obj)
     window.properties_tabs.setCurrentIndex(window.fire_area_tab_index)
-    assert window._fire_area_unit().vehicle_id == 64
+    assert window._fire_area_unit().vehicle_id == 42
     item = window._fire_area_unit_items()[0]
     assert item.vp == 0 and item.vp_zero_valid
     assert 0 in window._fire_area_extra_vps()
@@ -164,6 +167,7 @@ def test_quadda_vp_zero_is_drawn_in_zapper_fire_area(window):
     assert viewport._fx_item_faces(item, viewport._fx_templates())
 
 
+@pytest.mark.time_limit(180)
 def test_external_3ds_normal_can_be_used_as_collision_geometry(window, tmp_path):
     from unittest.mock import patch
     from PySide6.QtTest import QTest
@@ -180,7 +184,7 @@ def test_external_3ds_normal_can_be_used_as_collision_geometry(window, tmp_path)
     assert window.collision_geometry_widget.selected_components()
     assert window.generate_collision_shape_button.isEnabled()
     assert window.viewport._mode == "solid" and window.viewport._faces
-    with patch.object(QMessageBox, "warning"):
+    with patch.object(QMessageBox, "warning"), patch.object(window, "export_collision_shape"):
         window.generate_collision_shape()
         # The bake runs in a separate process: allow 120 s, it is slower while other test workers run.
         for _ in range(1200):
@@ -243,7 +247,7 @@ def test_laser_collision_preview_uses_script_tint_and_animates(window):
     from studio.assets.catalog import load_game_objects
 
     weapon = next(o for o in load_game_objects(bootstrap.installation())
-                  if o.kind == "weapon" and o.object_id == 114)
+                  if o.kind == "weapon" and o.object_id == 41)
     assert window._open_game_object(weapon)
     view = window.viewport
     assert not window.properties_tabs.isTabEnabled(window.collision_shape_tab_index)
@@ -396,7 +400,7 @@ def test_fire_area_loads_air_cube_external_normal_model(window):
     from studio.assets.catalog import load_game_objects
 
     weapon = next(o for o in load_game_objects(bootstrap.installation())
-                  if o.kind == "weapon" and o.object_id == 41)
+                  if o.kind == "weapon" and o.object_id == 38)
     assert window._open_game_object(weapon)
     window.properties_tabs.setCurrentIndex(window.fire_area_tab_index)
     # Whichever Air Cube vehicle carries the weapon in the installed scripts.
@@ -460,6 +464,8 @@ def test_gizmo_rises_under_the_short_cockpit_tab(window):
     # Buttons, Cockpit View rows and gizmo form one compact block.
     assert tabs.height() < full_height
     assert 0 <= gap < 30 and 0 <= gap_above < 30
+    # A box stretched past its rows would leave the same empty area inside it.
+    assert box.height() <= box.sizeHint().height() + 20
     tabs.setCurrentIndex(window.fire_points_tab_index)
     settle()
     assert tabs.height() == full_height
@@ -493,3 +499,35 @@ def test_loose_texture_beside_the_base_wins_over_the_set(tmp_path):
     assert not other.source_name.startswith("SET.BAS")
     assert bytes(other.pixels) != bytes(from_set.pixels)
     assert any("loose wins" in warning for warning in family.warnings)
+
+
+def _vehicle(window, object_id):
+    from map_editor import bootstrap
+    from studio.assets.catalog import load_game_objects
+    obj = next(o for o in load_game_objects(bootstrap.installation())
+               if o.kind == "vehicle" and o.object_id == object_id)
+    assert window._open_game_object(obj)
+
+
+def test_cockpit_view_shows_the_guns_mounted_on_the_vehicle(window):
+    _vehicle(window, 12)  # Rhino carries its own turrets.
+    window.properties_tabs.setCurrentIndex(window.cockpit_tab_index)
+    assert window.viewport._mounted_flak_visible
+    assert window.viewport._mounted_flak_faces
+    window.properties_tabs.setCurrentIndex(window.collision_tab_index)
+    assert not window.viewport._mounted_flak_visible
+
+
+def test_play_turns_a_radar_gun_and_pause_puts_it_back(window):
+    _vehicle(window, 110)  # A mobile radar: no VANM, it only rotates.
+    window.properties_tabs.setCurrentIndex(window.collision_tab_index)
+    assert window.play_button.isEnabled() and not window.step_button.isEnabled()
+    window.play_button.setChecked(True)
+    window.viewport._anim_clock_ms = 1000.0
+    assert window.viewport.turn_angle() == pytest.approx(1.2)
+    window.play_button.setChecked(False)
+    assert window.viewport.turn_angle() == 0.0
+    _vehicle(window, 12)
+    window.properties_tabs.setCurrentIndex(window.collision_tab_index)
+    assert window.viewport._turn_speed == 0.0
+

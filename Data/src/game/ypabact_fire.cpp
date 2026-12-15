@@ -209,10 +209,12 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
     if ( weaponTarget && ypabact_GetDebuffTargetLoad(this, weaponTarget, &cooldownProto, false) < 0 )
         return 0;
 
-    // AI: projectiles with a scope fire at the nearest allowed pitch (clamped below).
+    // AI: a unit outside the scope is never shelled; sector shots of a scoped projectile
+    // leave at the nearest allowed pitch (clamped below).
     if ( !getBACT_inputting() &&
-         !IsAIWeaponElevationAllowed(scopeAim, &cooldownProto,
-                                     cooldownProto.HasAIFireTriggerArea() && !cooldownProto.IsBombLike()) )
+         (!IsAIWeaponElevationAllowed(scopeAim, &cooldownProto,
+                                      cooldownProto.HasAIFireTriggerArea() && !cooldownProto.IsBombLike()) ||
+          IsUnitOutsideAIScope(weaponTarget, &cooldownProto)) )
         return 0;
 
     // Central safety gate: a Kamikaze Weapon is a mounted carrier payload,

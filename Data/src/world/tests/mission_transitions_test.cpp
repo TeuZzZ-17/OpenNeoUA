@@ -223,10 +223,12 @@ void CompletedHostPlacement() {
 }
 int main() {
     std::setvbuf(stdout,nullptr,_IONBF,0);
-    std::ofstream("Data/Build/probes/mission-fixtures/probe/7.fin")<<"isolated routing fixture\n";
+    const char *envSave = std::getenv("OPENNEOUA_PROBE_SAVE");
+    const std::string saveRoot = (envSave && *envSave) ? envSave : "Data/Build/probes/mission-fixtures";
+    std::ofstream(saveRoot + "/probe/7.fin")<<"isolated routing fixture\n";
     FSMgr::iDir::setBaseDir("");
     const std::string savePrefix=Common::Env.GetPrefix("save");
-    Common::Env.SetPrefix("save","Data/Build/probes/mission-fixtures");
+    Common::Env.SetPrefix("save",saveRoot);
     RestartRouting();
     AlternateFactionRouting();
     CompletedHostPlacement();

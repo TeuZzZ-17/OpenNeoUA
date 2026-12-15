@@ -412,10 +412,10 @@ int main() {
     Check(World::GetOwnerWireframeTint(1).IsNeutral(), "zero wireframe tint uses original colors");
     {
         std::ofstream ini("Data/Build/probes/owner_tints.ini");
-        ini << "ui.wireframe_tints_owner_01 = 70_80_90_255\n";
-        ini << "ui.wireframe_tints_owner_2 = 10_20_30_255\n";
+        ini << "ui.wireframe_tints_owner_01 = 70|80|90|255\n";
+        ini << "ui.wireframe_tints_owner_2 = 10|20|30|255\n";
         ini << "ui.wireframe_tints_owner_00 = 0\n";
-        ini << "ui.wireframe_tints_owner_007 = 1_2_3_4\n";
+        ini << "ui.wireframe_tints_owner_007 = 1|2|3|4\n";
         // Unprefixed names must not override the newly registered UI keys.
         ini << System::IniConf::UiWireframeTintOwner1.Name.substr(3) << " = 255|255|255|255\n";
         ini.close();

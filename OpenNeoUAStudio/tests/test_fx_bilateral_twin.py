@@ -66,8 +66,11 @@ class MirrorAnmActionTest(unittest.TestCase):
                 saved_sklt = saved_base.with_suffix(".SKLT")
                 self.assertTrue(window._write_model_files(
                     "root", family, obj, saved_sklt, saved_base, ask_replace=False))
-                saved = FamilyObject(base_object=parse_base_bytes(saved_base.read_bytes()).root,
-                                     skeleton=parse_sklt_file(saved_sklt), owner_path="root")
+                actual_base = window._last_export_base_target
+                saved_root = parse_base_bytes(actual_base.read_bytes()).root
+                saved = FamilyObject(base_object=saved_root,
+                                     skeleton=parse_sklt_file(actual_base.parent / saved_root.skeleton_name),
+                                     owner_path="root")
                 original, twin = saved.skeleton.polygons
                 self.assertEqual(original, [0, 1, 2, 3])
                 self.assertEqual([saved.skeleton.points[i][2] for i in twin], [p[2] for p in points])
@@ -75,7 +78,8 @@ class MirrorAnmActionTest(unittest.TestCase):
                 elements = detect_fx_elements(saved, family.animations)
                 self.assertEqual(len(elements), 2)
                 for element in elements:
-                    self.assertEqual(element.material_names, ("GLOW.ANM",))
+                    self.assertEqual(element.material_names, (saved_root.ades[0].texture.name,))
+                    self.assertTrue(saved_root.ades[0].texture.name.endswith(".ANM"))
                     self.assertTrue(fx_has_bilateral_twin(saved, element))
             finally:
                 window.close()

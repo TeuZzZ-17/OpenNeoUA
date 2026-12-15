@@ -1,4 +1,6 @@
 import os
+import shutil
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
@@ -29,8 +31,7 @@ class _Host:
         return self.family, self.normal, None
 
     def genesis_export_path(self):
-        from pathlib import Path
-        return Path("Data/Models/Base/VP_JET1_Genesis/VP_JET1_GENESIS.BASE")
+        return Path("Data/Models/Base/VP_JET1_Genesis/ABC123.BASE")
 
 
 def _panel(host):
@@ -45,14 +46,16 @@ def _panel(host):
     return panel
 
 
-def test_card_shows_the_new_genesis_and_export_is_ready(app):
+def test_card_shows_only_the_output_and_export_is_ready(app):
+    from PySide6.QtWidgets import QLabel
+
     panel = _panel(_Host())
     assert [label.text() for label in panel.new_card._values] == ["33", "40"]
-    assert [label.text() for label in panel.new_card._keys] == ["normal", "output"]
-    assert panel.new_card._texts == ["VP_JET1.sklt", "VP_JET1_GENESIS.BASE"]
-    assert panel.new_card._files[1].toolTip().endswith("VP_JET1_GENESIS.BASE")
+    assert panel.new_card._output == "ABC123.BASE"
+    assert panel.new_card.output_label.toolTip().endswith("ABC123.BASE")
+    shown = [label.text() for label in panel.new_card.findChildren(QLabel)]
+    assert "normal" not in shown and not any("sklt" in text for text in shown)
     assert panel.export_button.isEnabled()
-    assert not hasattr(panel, "current_card")
     panel.preview.load_family.assert_called_once()
 
 
@@ -78,7 +81,8 @@ def test_set_model_genesis_is_suggested_under_models_base(tmp_path):
         _active_base_path=None, _last_directory=str(data / "Scripts"))
     host._genesis_object = lambda: _GenesisMixin._genesis_object(host)
     path = _GenesisMixin.genesis_export_path(host)
-    assert path == data / "Models" / "Base" / "VP_JET1_Genesis" / "VP_JET1_GENESIS.BASE"
+    assert path.parent == data / "Models" / "Base" / "VP_JET1_Genesis"
+    assert path.suffix == ".BASE" and len(path.stem) == 6
 
 
 def test_genesis_preview_has_no_edit_mode(app):
@@ -120,6 +124,15 @@ def test_genesis_rebuilds_for_each_selected_state(app):
         def genesis_export_path(self):
             return None
 
+        def genesis_status(self):
+            return "", None
+
+        def genesis_file(self):
+            return None
+
+        def genesis_can_delete(self):
+            return False
+
     host = Host()
     panel = host.genesis_panel = GenesisPanel(host)
     panel.preview = MagicMock()
@@ -135,3 +148,123 @@ def test_genesis_rebuilds_for_each_selected_state(app):
             assert panel.draft.obj is host.objects[state]
             assert panel.new_card._values[0].text() == count
             assert panel.export_button.isEnabled()
+
+
+def test_export_overwrite_and_delete_use_the_chosen_name(app, tmp_path):
+    """The whole chain on a real loose model: Export, Overwrite to Existing Script, Delete."""
+
+    from PySide6.QtWidgets import QMessageBox
+    from entity_designer import CollisionEditorWindow
+    from entity_designer.dialogs import ApplyScriptDialog
+
+    root = Path(__file__).resolve().parents[2] / "Data"
+    archive = root / "Sets/Set1/Objects/Set.BAS"
+    source = root / "Models/Base/New/Sulgogar/Red_Brood_Pool"
+    if not archive.exists() or not source.is_dir():
+        pytest.skip("Local game reference is unavailable")
+    data = tmp_path / "Data"
+    folder = data / "Models" / "Base" / "Pool"
+    shutil.copytree(source, folder)
+    script = data / "Scripts" / "Vehicles.cfg"
+    script.parent.mkdir(parents=True)
+    script.write_text(
+        "new_vehicle 7\n"
+        "    model = tank\n"
+        "    name = Pool\n"
+        "    vp_normal = 158\n"
+        "    base_normal = Data/Models/Base/Pool/Red_Brood_Pool_Normal.BASE\n"
+        "    vp_genesis = 159\n"
+        "    3ds_genesis = Data/Meshes/Old.3ds\n"
+        "    energy = 100\n"
+        "end\n", encoding="utf-8")
+
+    def apply_overwrite(dialog):
+        previews.append(dialog.preview.toPlainText())
+        assert dialog.apply_button.isEnabled()
+        dialog._apply()
+        return dialog.result()
+
+    previews = []
+    yes = QMessageBox.StandardButton.Yes
+    with patch.object(QMessageBox, "warning", return_value=yes), \
+            patch.object(QMessageBox, "question", return_value=yes), \
+            patch.object(QMessageBox, "critical", return_value=yes), \
+            patch.object(QMessageBox, "information", return_value=yes), \
+            patch.object(ApplyScriptDialog, "exec", apply_overwrite):
+        window = CollisionEditorWindow()
+        try:
+            assert window.open_vehicle_script(
+                script, object_id=7, object_kind="new_vehicle", set_bas_path=archive)
+            window.properties_tabs.setCurrentIndex(window.genesis_tab_index)
+            panel = window.genesis_panel
+            panel.activate()
+            assert panel.export_button.isEnabled()
+            assert window.project.genesis_3ds == "Data/Meshes/Old.3ds"
+            assert not window.save_loaded_script_action.isEnabled()
+            # Old.3ds has no folder on disk: nothing to open.
+            assert not panel.folder_button.isEnabled()
+
+            target = panel._output().parent / "ABC.BASE"
+            with patch("entity_designer.genesis_panel.QFileDialog.getSaveFileName",
+                       return_value=(str(target), "")):
+                panel._export()
+            value = "Data/Models/Base/Pool/ABC.BASE"
+            assert target.is_file() and (target.parent / "ABC.sklt").is_file()
+            assert panel.new_card._output == "ABC.BASE" == panel._output().name
+            assert window.project.genesis_base == value
+            assert panel.status_card.pending == value
+            assert window.save_loaded_script_action.isEnabled()
+            with patch("entity_designer.genesis_panel._reveal_in_file_manager") as reveal:
+                assert panel.folder_button.isEnabled()
+                panel.folder_button.click()
+            assert reveal.call_args.args[0].resolve() == target.resolve()
+            assert "base_genesis" not in script.read_text(encoding="utf-8")
+
+            window.overwrite_loaded_script()
+            assert "; [Tab: Genesis]" in previews[-1] and f"base_genesis = {value}" in previews[-1]
+            text = script.read_text(encoding="utf-8")
+            assert f"base_genesis = {value}" in text and "3ds_genesis" not in text
+            assert "vp_genesis = 159" in text and "energy = 100" in text
+            assert (panel.status_card.written, panel.status_card.pending) == (value, None)
+            assert not window.save_loaded_script_action.isEnabled()
+
+            panel._delete()
+            assert panel.status_card.pending == ""
+            assert panel.folder_button.isEnabled()   # the written file is still there
+            assert window.save_loaded_script_action.isEnabled()
+            window.undo()
+            assert window.project.genesis_base == value
+            panel._delete()
+            window.overwrite_loaded_script()
+            text = script.read_text(encoding="utf-8")
+            assert "base_genesis" not in text and "vp_genesis = 159" in text
+            assert (panel.status_card.written, panel.status_card.pending) == ("VP 159", None)
+            assert target.is_file()
+            assert not panel.folder_button.isEnabled()   # internal VP
+            assert not panel.delete_button.isEnabled()
+        finally:
+            window._modified = False
+            window.close()
+
+
+def test_export_refuses_to_overwrite_the_source_model(tmp_path):
+    from model_editor.genesis_export import MappingEditError, prepare_genesis, write_genesis
+    from studio.assets.family import load_asset_family
+
+    root = Path(__file__).resolve().parents[2] / "Data"
+    archive = root / "Sets/Set1/Objects/Set.BAS"
+    source = root / "Models/Base/New/Sulgogar/Red_Brood_Pool"
+    if not archive.exists() or not source.is_dir():
+        pytest.skip("Local game reference is unavailable")
+    folder = tmp_path / "Pool"
+    shutil.copytree(source, folder)
+    model = folder / "Red_Brood_Pool_Normal.BASE"
+    before = model.read_bytes()
+    family = load_asset_family(model, setbas=archive)
+    draft = prepare_genesis(family, family.root_object, archive)
+    try:
+        with pytest.raises(MappingEditError, match="overwrite the model"):
+            write_genesis(draft, model)
+    finally:
+        draft.close()
+    assert model.read_bytes() == before

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+import errno
 import os
 from pathlib import Path
 import re
@@ -142,7 +143,22 @@ def commit_verified_files(
                 # any earlier files from this batch.
                 if target.exists() or target.is_symlink():
                     raise FileExistsError(target)
-                os.link(record["stage"], target)
+                try:
+                    os.link(record["stage"], target)
+                except OSError as exc:
+                    if not (
+                        isinstance(exc, PermissionError)
+                        or getattr(exc, "winerror", None) in (1, 5, 50)
+                        or exc.errno in (errno.EACCES, errno.EPERM, errno.EXDEV, errno.ENOTSUP)
+                    ):
+                        raise
+                    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+                    try:
+                        with os.fdopen(fd, "wb") as dst, record["stage"].open("rb") as src:
+                            shutil.copyfileobj(src, dst)
+                    except Exception:
+                        target.unlink(missing_ok=True)
+                        raise
                 record["committed"] = True
                 # Mark the record committed before unlinking the staging
                 # name so an unlink failure still rolls the published file

@@ -35,10 +35,10 @@ from .building_store import (
     MAX_BUILDING_ID,
     BuildingRecord,
     VehicleInfo,
+    apply_building_block_text,
     building_block_diff,
     format_building_block,
     read_existing_building_block,
-    save_building_block_text,
     suggest_free_building_id,
 )
 
@@ -423,7 +423,7 @@ class OverwriteBuildingDialog(ScriptTargetDialog):
             except ValueError:
                 source = str(path)
             target = self._target_block()
-            self.saved_path = save_building_block_text(
+            self.saved_path = apply_building_block_text(
                 self._scripts_dir,
                 source,
                 self.preview.toPlainText(),

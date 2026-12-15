@@ -91,6 +91,7 @@ int main()
     // A lone '\' is the symbol, not a line continuation: the next line must stay readable.
     CHECK(ScriptParser::Parser::ParseStringList({"modify_vehicle 1", "type_icon = \\", "energy = 777", "end"}, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
     CHECK(world._vhclProtos[1].type_icon == '\\' && world._vhclProtos[1].energy == 777);
+    world._vhclProtos[1].type_icon = 0x2206;
 
     auto *legacyFont = NC_STACK_ypaworld::yw_LoadFont("__ONUA_ICON_PROBE.FON");
     std::remove(probePath);

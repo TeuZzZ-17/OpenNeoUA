@@ -627,7 +627,8 @@ class FxClipboardV3Tests(unittest.TestCase):
                 self.assertTrue(window._write_model_files(
                     "root", family, obj, skeleton_target, base_target,
                     ask_replace=False))
-                saved = parse_base_bytes(base_target.read_bytes()).root
+                actual_base = window._last_export_base_target
+                saved = parse_base_bytes(actual_base.read_bytes()).root
                 self.assertEqual(
                     [(block.texture.name,
                       [entry.poly_id for entry in block.atts])
@@ -1102,7 +1103,9 @@ class FxClipboardV3Tests(unittest.TestCase):
                     output / "FXTEST.SKLT",
                     output / "FXTEST.BASE",
                     ask_replace=False))
-                target = output / "GLOW.ANM"
+                actual_base = window._last_export_base_target
+                saved_root = parse_base_bytes(actual_base.read_bytes()).root
+                target = actual_base.parent / saved_root.ades[0].texture.name
                 self.assertTrue(target.exists())
                 saved = parse_anm_bytes(
                     target.read_bytes(), target.name)
@@ -1117,7 +1120,10 @@ class FxClipboardV3Tests(unittest.TestCase):
                     output / "FXTEST.SKLT",
                     output / "FXTEST.BASE",
                     ask_replace=False))
-                self.assertEqual(target.read_bytes(), first_export)
+                actual_base2 = window._last_export_base_target
+                saved_root2 = parse_base_bytes(actual_base2.read_bytes()).root
+                target2 = actual_base2.parent / saved_root2.ades[0].texture.name
+                self.assertEqual(target2.read_bytes(), first_export)
                 self.assertFalse(window._vanm_uv_original)
             finally:
                 window.close()
@@ -1180,9 +1186,11 @@ class FxClipboardV3Tests(unittest.TestCase):
                 self.assertTrue(window._write_model_files(
                     "root", family, obj, target_sklt, target_base,
                     ask_replace=False))
-                saved_model = parse_sklt_file(target_sklt)
+                actual_base = window._last_export_base_target
                 saved_base = parse_base_bytes(
-                    target_base.read_bytes()).root
+                    actual_base.read_bytes()).root
+                saved_model = parse_sklt_file(
+                    actual_base.parent / saved_base.skeleton_name)
                 self.assertEqual(
                     saved_model.polygons[0], [0, 4, 1, 2, 3])
                 self.assertEqual(
@@ -1347,18 +1355,23 @@ class FxClipboardV3Tests(unittest.TestCase):
                     self.assertTrue(window._write_model_files(
                         "root", family, obj, target_sklt, target_base,
                         ask_replace=False))
-                    saved_model = parse_sklt_file(target_sklt)
+                    actual_base = window._last_export_base_target
                     saved_base = parse_base_bytes(
-                        target_base.read_bytes()).root
+                        actual_base.read_bytes()).root
+                    saved_model = parse_sklt_file(
+                        actual_base.parent / saved_base.skeleton_name)
                     saved_block = saved_base.ades[0]
                     self.assertEqual(len(saved_model.polygons), 2)
                     self.assertEqual(len(saved_block.atts), 2)
                     self.assertEqual(
                         saved_block.texture.kind,
                         "bmpanim" if vanm else "ilbm")
-                    self.assertEqual(
-                        saved_block.texture.name,
-                        "GLOW.ANM" if vanm else "FX1.ILBM")
+                    if vanm:
+                        self.assertTrue(
+                            saved_block.texture.name.endswith(".ANM"))
+                    else:
+                        self.assertEqual(
+                            saved_block.texture.name, "FX1.ILBM")
                     self.assertEqual(saved_block.texture.anim_type,
                                      1 if vanm else None)
                     self.assertEqual(
@@ -1382,10 +1395,13 @@ class FxClipboardV3Tests(unittest.TestCase):
                     self.assertTrue(window._write_model_files(
                         "root", family, obj, target_sklt, target_base,
                         ask_replace=False))
+                    actual_base2 = window._last_export_base_target
+                    second_root = parse_base_bytes(
+                        actual_base2.read_bytes()).root
                     self.assertEqual(
-                        len(parse_sklt_file(target_sklt).polygons), 3)
-                    second_base = parse_base_bytes(
-                        target_base.read_bytes()).root.ades[0]
+                        len(parse_sklt_file(
+                            actual_base2.parent / second_root.skeleton_name).polygons), 3)
+                    second_base = second_root.ades[0]
                     self.assertEqual(len(second_base.atts), 3)
                     self.assertEqual(
                         len(second_base.olpl), 0 if vanm else 3)
@@ -1397,10 +1413,13 @@ class FxClipboardV3Tests(unittest.TestCase):
                     self.assertTrue(window._write_model_files(
                         "root", family, obj, target_sklt, target_base,
                         ask_replace=False))
+                    actual_base3 = window._last_export_base_target
+                    shrunk_root = parse_base_bytes(
+                        actual_base3.read_bytes()).root
                     self.assertEqual(
-                        len(parse_sklt_file(target_sklt).polygons), 2)
-                    shrunk_base = parse_base_bytes(
-                        target_base.read_bytes()).root.ades[0]
+                        len(parse_sklt_file(
+                            actual_base3.parent / shrunk_root.skeleton_name).polygons), 2)
+                    shrunk_base = shrunk_root.ades[0]
                     self.assertEqual(len(shrunk_base.atts), 2)
                     self.assertEqual(
                         len(shrunk_base.olpl), 0 if vanm else 2)
@@ -1434,9 +1453,11 @@ class FxClipboardV3Tests(unittest.TestCase):
                     self.assertTrue(window._write_model_files(
                         "root", family, obj, target_sklt, target_base,
                         ask_replace=False))
-                    saved_model = parse_sklt_file(target_sklt)
+                    actual_base = window._last_export_base_target
                     saved_base = parse_base_bytes(
-                        target_base.read_bytes()).root
+                        actual_base.read_bytes()).root
+                    saved_model = parse_sklt_file(
+                        actual_base.parent / saved_base.skeleton_name)
                     reloaded_obj = FamilyObject(
                         base_object=saved_base,
                         skeleton=saved_model,
@@ -1451,9 +1472,12 @@ class FxClipboardV3Tests(unittest.TestCase):
                     self.assertEqual(
                         bilateral.source_kind,
                         "VANM" if vanm else "direct")
-                    self.assertEqual(
-                        saved_base.ades[0].texture.name,
-                        "GLOW.ANM" if vanm else "FX2.ILBM")
+                    if vanm:
+                        self.assertTrue(
+                            saved_base.ades[0].texture.name.endswith(".ANM"))
+                    else:
+                        self.assertEqual(
+                            saved_base.ades[0].texture.name, "FX2.ILBM")
                 finally:
                     window.close()
 

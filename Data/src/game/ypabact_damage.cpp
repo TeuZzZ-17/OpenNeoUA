@@ -196,6 +196,11 @@ bool ypabact_HasGroundDecalSupport(NC_STACK_ypabact *unit)
     if ( !unit || !unit->getBACT_pWorld() )
         return false;
 
+    // A mounted gun explodes on its mount, in the air: no death decal or crater,
+    // even when that mount is close to the ground.
+    if ( ypabact_IsMountedUnitGun(unit) )
+        return false;
+
     // A crash Ground Decal is valid only when terrain is immediately below the
     // vehicle body. This also rejects death-state transitions that reach the
     // crash trigger while the vehicle is still airborne.

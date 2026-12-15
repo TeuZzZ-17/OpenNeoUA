@@ -884,7 +884,7 @@ public:
     virtual void setBACT_extraViewer(bool);
     virtual void setBACT_alwaysRender(bool);
 
-    NC_STACK_ypabact * GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, std::pair<int, int> *spreadLoad, bool requireFresh, bool spreadAttacks) const;
+    NC_STACK_ypabact * GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, std::pair<int, int> *spreadLoad, bool requireFresh, bool spreadAttacks, int *scopeTier) const;
     NC_STACK_ypabact *FindDebuffRetarget(NC_STACK_ypabact *current);
 
     virtual NC_STACK_ypaworld *getBACT_pWorld()
@@ -907,6 +907,8 @@ public:
     bool UsesAIScopeClamp(const World::TWeapProto *weapon) const;
     bool IsAIWeaponElevationAllowed(const vec3d &direction, const World::TWeapProto *weapon, bool useNativeLimits) const;
     vec3d ClampAIScopeDirection(const vec3d &direction) const;
+    // AI ground unit: an enemy unit outside scope_angle_min_max is left to the MGUN.
+    bool IsUnitOutsideAIScope(const NC_STACK_ypabact *unit, const World::TWeapProto *weapon) const;
 
     virtual TF::TForm3D *getBACT_pTransform()
     { return &_tForm; }

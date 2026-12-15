@@ -137,7 +137,7 @@ def test_tech_special_buildings_filter_keeps_permissions_and_default_zoom(win):
     assert 'white' in panel.status.styleSheet()
 
 
-@pytest.mark.parametrize('vehicle',[69,70,152])
+@pytest.mark.parametrize('vehicle',[69,70,34])
 def test_vehicle_preview_fits_all_parts_in_the_requested_box(win, vehicle):
     size=(296,296)
     data=sprite_input(win._lib(),win._lib().actor_mesh(vehicle),-45,35.26,.23,fast=True,target_size=size)

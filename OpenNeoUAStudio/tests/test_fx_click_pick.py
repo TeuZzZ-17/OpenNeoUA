@@ -197,3 +197,59 @@ def test_profile_decal_row_highlights_its_shape(app):
         assert panel.highlight == DECAL_INDEX
     finally:
         panel.close()
+
+
+def _three_effects():
+    """A vehicle with three begin_fx effects: list rows 0, 1 and 2."""
+
+    from entity_designer.script_model import find_script_blocks
+
+    body = "".join(f"begin_fx\n    trigger = destroyed\n    mode = visual\n"
+                   f"    vp_model = {vp}\n    duration = 400\nend\n" for vp in (129, 130, 131))
+    text = f"new_vehicle 1\n{body}end\n"
+    block = find_script_blocks(text)[0]
+    return fx.extract_fx_document(text, block.start_line, block.end_line)
+
+
+def _selected(view):
+    return [row.data(Qt.ItemDataRole.UserRole) for row in view.list.selectedItems()]
+
+
+def test_reload_keeps_the_list_selection_of_the_outlined_effect(app):
+    from entity_designer.fx_panel import DestructionFxPanel
+
+    panel = DestructionFxPanel()
+    try:
+        view = panel.effects_view
+        panel.set_context(fx.CONTEXT_VEHICLE, _three_effects())
+        view.select_effect(1)
+        # A watched file changed on disk: the same definition is read again.
+        panel.set_context(fx.CONTEXT_VEHICLE, _three_effects(), keep_view=True)
+        assert panel.highlight == 1
+        assert _selected(view) == [1]
+        assert view.list.currentItem().data(Qt.ItemDataRole.UserRole) == 1
+
+        view.list.item(2).setSelected(True)
+        panel.set_context(fx.CONTEXT_VEHICLE, _three_effects(), keep_view=True)
+        assert sorted(_selected(view)) == [1, 2], "a multiple selection survives too"
+
+        panel.set_context(fx.CONTEXT_VEHICLE, _three_effects())
+        assert panel.highlight is None and panel.timeline.highlight is None
+        assert _selected(view) == []
+    finally:
+        panel.close()
+
+
+def test_outline_never_follows_an_unselected_row_after_a_visibility_change(app):
+    from entity_designer.fx_panel import DestructionFxPanel
+
+    panel = DestructionFxPanel()
+    try:
+        view = panel.effects_view
+        panel.set_context(fx.CONTEXT_VEHICLE, _three_effects())
+        view.select_effect(1)
+        view.list.clearSelection()      # row 1 stays current, nothing is selected
+        view.visibility_edited()        # as after Ctrl-clicking its checkbox
+        assert panel.highlight is None
+    finally:
+        panel.close()

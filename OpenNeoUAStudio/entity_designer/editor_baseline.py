@@ -17,6 +17,7 @@ from entity_designer.script_model import (
     _SCRIPT_TAB_COLLISION,
     _SCRIPT_TAB_FIRE,
     _SCRIPT_TAB_FIRE_AREA,
+    _SCRIPT_TAB_GENESIS,
     _SCRIPT_TAB_GUN,
     _SCRIPT_TAB_ICON,
     _SCRIPT_TAB_ORDER,
@@ -35,6 +36,7 @@ from entity_designer.script_model import (
     import_overeof_block,
     import_turret_limits,
     import_type_icon_block,
+    import_genesis_block,
     import_wireframe_block,
     OPENNEOUA,
     read_script_file,
@@ -210,6 +212,9 @@ class _TabBaselineMixin:
             return (int(project.type_icon or default_icon),)
         if group == _SCRIPT_TAB_WIREFRAME:
             return (project.wireframe.replace("\\", "/").strip(),)
+        if group == _SCRIPT_TAB_GENESIS:
+            return (project.genesis_base.replace("\\", "/").strip(),
+                    project.genesis_3ds.replace("\\", "/").strip())
         raise ValueError(group)
 
     def _changed_script_tabs(self) -> set[str]:
@@ -220,7 +225,7 @@ class _TabBaselineMixin:
         if self.project.target_category == VEHICLE:
             groups.update((
                 _SCRIPT_TAB_FIRE, _SCRIPT_TAB_GUN, _SCRIPT_TAB_COCKPIT,
-                _SCRIPT_TAB_BRIEFING, _SCRIPT_TAB_ICON))
+                _SCRIPT_TAB_BRIEFING, _SCRIPT_TAB_ICON, _SCRIPT_TAB_GENESIS))
         elif self.project.target_category == BUILDING:
             groups = {_SCRIPT_TAB_GUN, _SCRIPT_TAB_BRIEFING, _SCRIPT_TAB_ICON}
         else:
@@ -364,6 +369,8 @@ class _TabBaselineMixin:
                 )
             if _SCRIPT_TAB_WIREFRAME in groups:
                 baseline.wireframe = import_wireframe_block(text, block)
+            if _SCRIPT_TAB_GENESIS in groups:
+                baseline.genesis_base, baseline.genesis_3ds = import_genesis_block(text, block)
             if (baseline.target_category == WEAPON
                     and _SCRIPT_TAB_FIRE_AREA in groups):
                 baseline.fire_area = import_fire_area_block(text, block)
@@ -443,6 +450,8 @@ class _TabBaselineMixin:
             return (project.type_icon, project.type_icon_cell)
         if tab_index == self.wireframe_tab_index:
             return (project.wireframe,)
+        if tab_index == self.genesis_tab_index:
+            return (project.genesis_base, project.genesis_3ds)
         return ()
 
     def _current_tab_has_changes(self) -> bool:
@@ -587,6 +596,9 @@ class _TabBaselineMixin:
             self.project.type_icon_cell = baseline.type_icon_cell
         elif tab_index == self.wireframe_tab_index:
             self.project.wireframe = baseline.wireframe
+        elif tab_index == self.genesis_tab_index:
+            self.project.genesis_base = baseline.genesis_base
+            self.project.genesis_3ds = baseline.genesis_3ds
 
         self._set_modified(
             self.project.snapshot() != self._tab_reset_baseline)

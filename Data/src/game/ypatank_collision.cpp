@@ -828,6 +828,7 @@ void NC_STACK_ypatank::Renew()
 {
     NC_STACK_ypabact::Renew();
 
+    _groundHullAligned = false;
     _tankWaitCount = 0;
     ResetGroundUnstuck();
 }

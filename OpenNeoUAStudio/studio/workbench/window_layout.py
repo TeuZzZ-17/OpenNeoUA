@@ -43,6 +43,7 @@ from studio.rendering.snapshot_export import (
     pillow_supports_animated_webp,
     pillow_supports_static_webp,
 )
+from studio.ui.cursor_themes import studio_cursor
 from studio.ui.playback_controls import (
     PlaybackAudioControl,
     PlaybackButton,
@@ -921,7 +922,7 @@ class _LayoutMixin:
         self.uv_rotate_preview_button = QPushButton(self.uv_editor)
         self.uv_rotate_preview_button.setFixedSize(32, 32)
         self.uv_rotate_preview_button.setIconSize(QSize(22, 22))
-        self.uv_rotate_preview_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.uv_rotate_preview_button.setCursor(studio_cursor("point"))
         self.uv_rotate_preview_button.setStyleSheet(
             "QPushButton { background-color: rgba(28, 32, 38, 195); "
             "border: 1px solid rgba(255, 255, 255, 55); border-radius: 6px; padding: 0px; }"

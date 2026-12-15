@@ -24,6 +24,7 @@ def _renderer():
     renderer.flat_buffer, renderer.flat_offsets = FakeBuffer(), {}
     renderer.material_count, renderer.atlas_size = 0, (0, 0, 0)
     renderer.scene = None
+    renderer._tint_key, renderer.tint_buffer, renderer.tint_table = None, 0, 0
     return renderer
 
 

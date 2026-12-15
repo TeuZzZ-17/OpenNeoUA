@@ -74,7 +74,7 @@ def test_external_base_models_leave_their_particles_to_the_simulation(viewport, 
     assert [face.billboard_center for face, _vertices in helper._fx_base_faces] == [None]
 
 
-def test_a_particle_born_while_its_visual_has_no_size_stays_invisible():
+def test_a_particle_born_while_its_visual_has_no_size_is_full_size():
     from types import SimpleNamespace
     from studio.rendering.particles import EmitterSpec, _emit_particles
     spec = EmitterSpec((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0),
@@ -87,5 +87,6 @@ def test_a_particle_born_while_its_visual_has_no_size_stays_invisible():
         trail=(1.0, 1.0, 1.0), tint=None, alpha=lambda _t: 1.0)
     sprites = []
     _emit_particles(sprites, instance, 0, 0, spec, 300.0, 0, 100)
-    # Births every 102 ms: the one at 0 ms has no size, the next one is scaled.
-    assert [round(sprite.size, 1) for sprite in sprites] == [42.5]
+    # Births every 102 ms. The one at 0 ms has no size, which the engine
+    # (ParticleSystem::Frak) turns into scale 1; the next one is scaled.
+    assert [round(sprite.size, 1) for sprite in sprites] == [250.0, 42.5]

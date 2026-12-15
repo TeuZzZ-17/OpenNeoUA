@@ -474,7 +474,12 @@ class _EditorSyncMixin:
                     bool(getattr(self, "_play_before_fx_tab", False)))
         self._was_fx_scene_tab = in_fx_scene
 
-        has_anim = self.viewport.has_animation
+        # Radar and spawner guns turn all the time in game: Play shows it.
+        self.viewport.set_turn_speed(
+            self.fx_panel.unit.turn
+            if hasattr(self, "fx_panel") and not self._is_building_bridge_active()
+            else 0.0)
+        has_frames = self.viewport.has_frame_animation
         if self._is_fx_tab_active():
             unit = self.fx_panel.unit
             owners = {self._owner_for_vp(ref.vp) for ref in (unit.normal, unit.dead, unit.megadeth)
@@ -482,8 +487,9 @@ class _EditorSyncMixin:
             owners.add(self._current_owner)
             # A loose BASE unit is not in the VP list: its owner comes from here.
             owners.add(self._collision_shape_root_owner())
-            has_anim = any(self.viewport._materials[face.material].anim_frames
-                           for face in self.viewport._faces if face.owner in owners)
+            has_frames = any(self.viewport._materials[face.material].anim_frames
+                             for face in self.viewport._faces if face.owner in owners)
+        has_anim = has_frames or self.viewport._turn_speed > 0.0
         # Destruction FX: the animation starts playing by itself on entering
         # the tab or switching unit; the user may still pause it afterwards.
         if not self._is_fx_tab_active():
@@ -500,7 +506,7 @@ class _EditorSyncMixin:
         has_sound = self._has_entity_state_sound()
         can_play = has_anim or has_sound
         self.play_button.setEnabled(can_play)
-        self.step_button.setEnabled(has_anim)
+        self.step_button.setEnabled(has_frames)
         self.speed_spin.setEnabled(can_play)
         if not can_play:
             with QSignalBlocker(self.play_button):
@@ -1206,6 +1212,7 @@ class _EditorSyncMixin:
         if self.briefing_preview.isVisible():
             self.briefing_preview.refresh()
         self.icon_tab.sync()
+        self.genesis_panel.sync()
 
     def _validate_for_output(self) -> bool:
         errors, warnings = validate_project(

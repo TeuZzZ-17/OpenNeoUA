@@ -1463,3 +1463,42 @@ def test_laser_aggregate_fades_validate_the_whole_tuple():
                           ("nan|90", (0, 0)), ("90", (0, 0)), ("90|90|90", (0, 0))):
         spec = fx.parse_laser({"model": "laser", "laser_fade_inout": raw})
         assert (spec.fade_in, spec.fade_out) == expected
+
+
+# -- gun units (model = gun) ---------------------------------------------------------------
+
+def _gun_preview(**values):
+    values = {"model": "gun", "snd_airexplode_sample": "sounds/smex02.wav",
+              "snd_explode_sample": "sounds/grex01.wav",
+              "snd_goingdown_sample": "sounds/zoom02.wav",
+              "snd_crashland_sample": "sounds/crashve3.wav", **values}
+    unit = fx.UnitPhases(model=values["model"], normal=fx.VisualRef(vp=10),
+                         **fx.unit_look(values, weapon=False))
+    return unit, fx.PreviewSimulation(
+        fx.FxDocument(), fx.CONTEXT_VEHICLE, fx.SEQUENCE_TRIGGER, unit=unit)
+
+
+def test_a_dying_gun_plays_its_airexplode_set_in_place():
+    unit, simulation = _gun_preview()
+    # Engine: every gun dies with airexplode, never drops and never plays explode.
+    assert [event.event for event in simulation.sound_events] == ["airexplode"]
+    assert unit.skips_dead_phase
+
+
+def test_radar_and_spawner_guns_keep_turning_like_in_game():
+    def turn(**values):
+        return _gun_preview(**values)[0].turn
+
+    assert turn(gun_type="radar", maxrot="1.2") == 1.2
+    assert turn(gun_type="Spawner") == 0.8  # engine default maxrot
+    assert turn(gun_type="flak", maxrot="1.2") == 0.0
+    assert turn(gun_type="radar", maxrot="0") == 0.0
+    assert turn(gun_type="radar", model="tank") == 0.0
+
+
+def test_a_turning_gun_dies_as_soon_as_any_other_gun():
+    """The rotation is a toolbar animation: it must not delay the effects."""
+    turning = _gun_preview(gun_type="radar", maxrot="1.2")[1]
+    still = _gun_preview(gun_type="flak")[1]
+    assert turning.sound_events[0].start == still.sound_events[0].start
+    assert turning.duration == still.duration

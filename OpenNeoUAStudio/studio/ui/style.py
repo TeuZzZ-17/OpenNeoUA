@@ -88,7 +88,7 @@ def apply_studio_style(theme: str | None = None, *, persist: bool = False) -> No
     app = QApplication.instance()
     if theme is None and app.property("studioStyleLoaded"):
         return
-    settings = QSettings("OpenNeoUA", "Studio")
+    settings = QSettings(QSettings.defaultFormat(), QSettings.Scope.UserScope, "OpenNeoUA", "Studio")
     themes = load_themes()
     theme = theme or str(settings.value("ui/theme", DEFAULT_THEME))
     if theme not in themes:
@@ -150,7 +150,9 @@ def apply_studio_style(theme: str | None = None, *, persist: bool = False) -> No
 def load_backup_setting() -> bool:
     """Apply the saved Backup choice to the writers; disabled when nothing was saved."""
     from studio.exchange.portable import set_backup_enabled
-    enabled = QSettings("OpenNeoUA", "Studio").value("backup/enabled", False, type=bool)
+    enabled = QSettings(
+        QSettings.defaultFormat(), QSettings.Scope.UserScope, "OpenNeoUA", "Studio"
+    ).value("backup/enabled", False, type=bool)
     set_backup_enabled(enabled)
     return enabled
 
@@ -159,7 +161,9 @@ def set_backup_option(enabled: bool) -> None:
     """Enable or disable the ``.bak`` safety copy in every workspace and remember the choice."""
     from studio.exchange.portable import set_backup_enabled
     set_backup_enabled(enabled)
-    QSettings("OpenNeoUA", "Studio").setValue("backup/enabled", enabled)
+    settings = QSettings(QSettings.defaultFormat(), QSettings.Scope.UserScope, "OpenNeoUA", "Studio")
+    settings.setValue("backup/enabled", enabled)
+    settings.sync()
     for window in QApplication.topLevelWidgets():
         for action in window.findChildren(QAction):
             choice = action.property("studioBackupChoice")

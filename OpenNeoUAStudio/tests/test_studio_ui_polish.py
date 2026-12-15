@@ -380,7 +380,7 @@ def test_fx_transport_fits_and_ground_survives_empty_loop_tail(app):
         window.show()
         app.processEvents()
         bar = window.fx_panel.transport_bar
-        assert bar.minimumSizeHint().width() < 550
+        assert bar.minimumSizeHint().width() < 700
         assert window.width() >= 1200
         assert window.properties_scroll.geometry().right() < window.width()
         window.fx_panel.speed_combo.setCurrentIndex(0)

@@ -952,7 +952,11 @@ struct Scene::Impl
                 signature = signature * 1099511628211ULL ^ (uint64_t)s->POO.size();
                 signature = signature * 1099511628211ULL ^ (uint64_t)s->polygons.size();
                 if (!s->POO.empty())
+                {
+                    signature = signature * 1099511628211ULL ^ std::hash<double>()(s->POO.front().x);
                     signature = signature * 1099511628211ULL ^ std::hash<double>()(s->POO[s->POO.size() / 2].y);
+                    signature = signature * 1099511628211ULL ^ std::hash<double>()(s->POO.back().z);
+                }
             }
             auto &slot = tiles[key];
             if (!slot || slot->signature != signature)

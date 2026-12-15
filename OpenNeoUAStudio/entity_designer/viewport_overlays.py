@@ -870,6 +870,7 @@ class _ViewportOverlaysMixin:
                           self._gun_move_axis or self._gun_axis_hover)
 
     def _draw_turret_limits_overlay(self, painter: QPainter) -> None:
+        self._turret_limit_label_data = None
         if not (self._ground_alignment_source_loaded
                 and self._turret_limits_visible
                 and self._turret_limits is not None):
@@ -917,6 +918,17 @@ class _ViewportOverlaysMixin:
                 TURRET_SIDE_COLOR.red(), TURRET_SIDE_COLOR.green(),
                 TURRET_SIDE_COLOR.blue(), 220))
             painter.drawEllipse(origin_screen, 4.5, 4.5)
+
+        # Angle labels are drawn last (``_draw_turret_limit_labels``), after every
+        # other overlay, so a gun mount or move gizmo never paints over them.
+        self._turret_limit_label_data = (curves, side, up, down)
+
+    def _draw_turret_limit_labels(self, painter: QPainter) -> None:
+        data = getattr(self, "_turret_limit_label_data", None)
+        if data is None:
+            return
+        curves, side, up, down = data
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
         # Angle labels are a screen-space annotation, so resolve collisions in
         # screen space too. Moving them in model XYZ would only fix one camera
@@ -995,6 +1007,11 @@ class _ViewportOverlaysMixin:
                 return
             occupied_label_rects.append(
                 chosen_rect.adjusted(-3.0, -2.0, 3.0, 2.0))
+            # An opaque backdrop keeps the label readable over the ring, its
+            # guide lines or a gun mount, whatever the viewport draws beneath it.
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(20, 24, 28, 195))
+            painter.drawRoundedRect(chosen_rect.adjusted(-3.0, -2.0, 3.0, 2.0), 3.0, 3.0)
             painter.setPen(QPen(color, 1.0))
             painter.drawText(chosen_baseline, text)
 
