@@ -127,7 +127,6 @@
 !/Data/Filters/
 # Icons extracted from or derived from the original game: local only, never distributed.
 /Data/Graphics/UnitIcons/Vanilla/
-/Data/Graphics/StatusIcons/Vanilla/
 # OpenNeoUA icon sheet: rows 2-5 derived from original sprites (recolored). Keep out until redrawn.
 /Data/Graphics/UnitIcons/H_FINDER_OpenNeoUA.*
 

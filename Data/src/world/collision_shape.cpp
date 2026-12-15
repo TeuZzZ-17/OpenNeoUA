@@ -1923,6 +1923,12 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         if (first.actor) damageContacts.insert(first.actor);
         if (lastContacts.size() < 128) lastContacts.push_back(first);
         changed = true;
+        // A vertical landing probe measures support. Projecting its unused
+        // travel along a slope would drive a parked aircraft downhill every tick.
+        if (!first.actor && first.normal.y <= -.6 && (a->_status_flg & BACT_STFLAG_LAND) &&
+            (a->_bact_type == BACT_TYPES_FLYER || a->_bact_type == BACT_TYPES_BACT || a->_bact_type == BACT_TYPES_UFO) &&
+            motion.y > 0 && motion.x == 0 && motion.z == 0 && fromRotation.angleShortestPath(toRotation) < 1e-5)
+            break;
         vec3d remaining = desiredPosition - a->_position;
         const double intoPlane = remaining.dot(first.normal);
         if (intoPlane < 0) remaining -= first.normal * intoPlane;

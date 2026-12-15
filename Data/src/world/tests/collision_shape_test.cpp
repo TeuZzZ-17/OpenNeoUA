@@ -55,6 +55,7 @@ template<class Base=NC_STACK_ypabact> struct Actor : Base {
         this->_radius=2; this->_collisionShape=shape;
         this->_vp_genesis=nullptr; // Bind bypasses Init; missing visual models must be explicit in the fixture.
         this->_vp_normal=nullptr;
+        this->_vp_wait=nullptr;
         this->_soundcarrier.Resize(7);
         this->_cellRef=w._cells.At(0).unitsList.push_back(this);
     }
@@ -1865,6 +1866,7 @@ template<class Base> void AirIdleLandingProfile(const char *name, int type, int 
         LandingActor<Base> a;
         a.Bind(world,740,vec3d(3000,0,-3000),profile);
         a._bact_type=type;
+        a._collisionShapeNormal=profile;
         NC_STACK_ypabact *base=&a;
         if (auto *flyer=dynamic_cast<NC_STACK_ypaflyer *>(base)) flyer->setFLY_type(flyerType);
         a._pSector=&world._cells.At(0);
@@ -1884,7 +1886,7 @@ template<class Base> void AirIdleLandingProfile(const char *name, int type, int 
         a._old_pos=a._position;
         a._fly_dir=vec3d(0,1,0); a._fly_dir_length=20;
         vec3d resting; int restingRebounds=0;
-        double depth=0, maxStep=0;
+        double depth=0, maxStep=0, peak=0;
         const auto penetration = [&]() {
             double deepest=-1000;
             for (const auto &part : profile->parts) for (const auto &v : part.vertices) {
@@ -1901,10 +1903,10 @@ template<class Base> void AirIdleLandingProfile(const char *name, int type, int 
             a.AI_layer3(&step);
             a.ResolveShapeMovement(start,rotation,dt);
             maxStep=std::max(maxStep,(a._position-start).length());
-            if (elapsed>=10000) depth=std::max(depth,penetration());
+            if (elapsed>=10000) {depth=std::max(depth,penetration()); peak=std::max(peak,(a._position-resting).length());}
             else { resting=a._position; restingRebounds=a.rebounds; }
         }
-        const double drift=(a._position-resting).length();
+        const double drift=peak;
         std::printf("AIR_IDLE profile=%s flyer_type=%d embedded=%d slope=%.2f dt=%d land=%d depth=%.5f support_gap=%.5f drift=%.5f rebounds=%d max_step=%.5f\n",
                     name,flyerType,embedded,slope,dt,bool(a._status_flg&BACT_STFLAG_LAND),depth,-penetration(),drift,a.rebounds-restingRebounds,maxStep);
         Check(a._status_flg&BACT_STFLAG_LAND,"real aircraft profile reaches idle LAND");
@@ -1932,7 +1934,7 @@ template<class Base> void AirIdleLandingProfile(const char *name, int type, int 
 void RoboRealProfileContacts(const std::shared_ptr<Collision::Shape> &profile);
 void PlaneRoofLossRegression() {
     std::string error;
-    auto profile=Collision::Load("Data/Collisions/Air_Stick_normal.collision", &error);
+    auto profile=Collision::Load("Data/Collisions/Air_Stick.collision", &error);
     Check(profile!=nullptr,error.c_str());
     if (!profile) return;
     BuildingWorld world;
@@ -1969,11 +1971,46 @@ void PlaneRoofLossRegression() {
     advance(50);
     Check(std::fabs(plane._position.y-ground)<.1,"plane stays on lower ground");
 }
+void GroundLandingTimeoutRegression() {
+    struct BlockedTank : Actor<NC_STACK_ypatank> {
+        bool blocked=true;
+        void Move(move_msg *) override { _old_pos=_position; }
+        size_t CollisionWithBact(int) override { return blocked; }
+    };
+    for (int type : {BACT_TYPES_TANK,BACT_TYPES_CAR}) {
+        LandingWorld world(0);
+        BlockedTank tank;
+        tank.Bind(world,750,vec3d(3000,-100,-3000));
+        tank._bact_type=type;
+        tank._energy=tank._energy_max=10000;
+        tank._overeof=10;
+        tank._pSector=&world._cells(2,2);
+        bact_arg86 step;
+        step.field_one=1; step.field_two=20;
+        auto tick=[&](int clock) { tank._clock=clock; tank.CrashOrLand(&step); };
+        tank.blocked=false;
+        tick(0); tick(20000);
+        Check(tank._energy>0,"free fall is not a failed landing");
+        tank.blocked=true;
+        for(int i=0;i<750;++i) tick(21000+i*20);
+        Check(tank._energy>0,"repeated contacts survive until 15 seconds");
+        tank.blocked=false; tank._position.y=-9; tank._fly_dir_length=0;
+        tick(36000);
+        Check(tank._energy>0 && (tank._status_flg&BACT_STFLAG_LAND),"stable support cancels timeout");
+        tank._status_flg&=~BACT_STFLAG_LAND;
+        tank.blocked=true;
+        tick(37000); tick(51999);
+        Check(tank._energy>0,"new fall has an independent timer");
+        tick(52000);
+        Check(tank._energy<=0,"blocked ground vehicle expires at 15 seconds");
+    }
+}
 void AirIdleLandingRegression() {
+    AirIdleLandingProfile<NC_STACK_ypaflyer>("Rosenkranz",BACT_TYPES_FLYER,3);
     AirIdleLandingProfile<NC_STACK_ypabact>("Ghargoil_II",BACT_TYPES_BACT);
     AirIdleLandingProfile<NC_STACK_ypabact>("5P0_Air_Prism",BACT_TYPES_BACT);
     AirIdleLandingProfile<NC_STACK_ypaflyer>("Falcon",BACT_TYPES_FLYER,3); // plane
-    AirIdleLandingProfile<NC_STACK_ypaflyer>("Gigant_2",BACT_TYPES_FLYER,2); // glider
+    AirIdleLandingProfile<NC_STACK_ypaflyer>("Tarantul",BACT_TYPES_FLYER,2); // glider
     AirIdleLandingProfile<NC_STACK_ypaflyer>("Zeppelin",BACT_TYPES_FLYER,0);
     AirIdleLandingProfile<NC_STACK_ypaflyer>("Falcon",BACT_TYPES_FLYER,1); // cruiser uses the same hull for this controller probe.
     AirIdleLandingProfile<NC_STACK_ypaufo>("Ghor-Scout",BACT_TYPES_UFO);
@@ -3060,8 +3097,7 @@ void RoboRealProfileContacts(const std::shared_ptr<Collision::Shape> &profile) {
     double maxStep=0,maxDepth=0;
     const double height=-Collision::DownExtent(*profile,mat3x3::Ident())-.1;
     for(int x=-120;x<=120;x+=30) for(int z=-120;z<=120;z+=30) {
-        TestWorld w; w._mapSize=Common::Point(8,8); w._cells.Resize(w._mapSize);
-        w._collisionScene.reset(new Collision::Scene(w));
+        GroundWorld w;
         Robo host; host.Bind(w,720,vec3d(3000,height,-3000),profile); host._bact_type=BACT_TYPES_ROBO;
         Actor<NC_STACK_ypatank> tank; tank.Bind(w,721,vec3d(3000+x,-13,-3000+z),tankShape);
         tank._bact_type=BACT_TYPES_TANK; tank._status_flg=BACT_STFLAG_LAND;
@@ -4334,6 +4370,11 @@ int main(int argc,char **argv) {
     if (argc>1 && std::string(argv[1])=="--wreck-landing") {
         FSMgr::iDir::setBaseDir("");
         WreckLandingRegression();
+        std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
+        return failures ? 1 : 0;
+    }
+    if (argc>1 && std::string(argv[1])=="--tank-landing-timeout") {
+        GroundLandingTimeoutRegression();
         std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
         return failures ? 1 : 0;
     }

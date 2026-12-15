@@ -466,6 +466,7 @@ NC_STACK_ypabact::NC_STACK_ypabact()
     _viewer_max_side = 0.0;
     _thraction = 0.0;
     _fly_dir_length = 0.0;
+    _groundBounceStart = -1;
     _fallDamageAirborne = false;
     _fallDamageConsumed = false;
     _recoilVisualStartOffset = vec3d(0.0, 0.0, 0.0);

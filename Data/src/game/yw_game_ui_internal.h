@@ -226,6 +226,7 @@ void StatusIconRenderBitmapTinted(NC_STACK_ypaworld *yw, NC_STACK_bitmap *bitmap
 YwLoadedUiBitmap yw_LoadNeutralOwnerTintSvg(const std::string &path, int width = 0, int height = 0);
 void StatusIconCollectMountedUnitGunIcons(NC_STACK_ypaworld *yw, const std::vector<World::TRoboGun> &guns, StatusIconList &icons, int &iconCount);
 int StatusIconCollect(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, World::TVhclProto *vhcl, StatusIconList &icons);
+int StatusIconBlinkListWidth(const StatusIconBlinkRenderList &icons, int iconCount, int size);
 void StatusIconRenderBlinkList(NC_STACK_ypaworld *yw, const StatusIconBlinkRenderList &icons, int iconCount, int left, int top, int size, uint8_t opacity = 255);
 void StatusIconRenderWorld(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, World::TVhclProto *vhcl, int barLeft, int barTop, int barWidth, int barHeight, uint8_t opacity, int bottomReserve, int *markerCenterX);
 GFX::TColorF yw_ReadStatusBarTint(Common::Ini::Key &key, const GFX::TColorF &fallback);

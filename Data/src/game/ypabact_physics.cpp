@@ -446,6 +446,7 @@ size_t NC_STACK_ypabact::SetPosition(bact_arg80 *arg)
     _pSector = sect_info.pcell;
     _old_pos = arg->pos;
     _position = arg->pos;
+    _groundBounceStart = -1;
     _fallDamageAirborne = false;
     _fallDamageConsumed = false;
     _cellId = sect_info.CellId;
@@ -617,7 +618,20 @@ void NC_STACK_ypabact::MaintainIdleGroundSupport(int frameTime)
     // Shape landing already found the hull's safe support pose.
     // A centre-ray snap would push its lower parts back into the ground.
     if ( HasCollisionShape() )
+    {
+        if (getBACT_exactCollisions() && _world && _world->_collisionScene &&
+            (_status_flg & BACT_STFLAG_LAND) && ypabact_IsAirVehicle(this))
+        {
+            // Keep the landing pose and let the hull stop the descent on the current
+            // surface, including when a destroyed roof is replaced by lower geometry.
+            constexpr double descentSpeed = 40.0;
+            _fly_dir_length = 0.0f;
+            const vec3d start = _position;
+            _position.y += descentSpeed * frameTime / 1000.0;
+            ResolveShapeMovement(start, _rotation, frameTime);
+        }
         return;
+    }
 
     ypaworld_arg136 ground;
     ground.stPos = _position;
@@ -666,11 +680,29 @@ size_t NC_STACK_ypabact::CrashOrLand(bact_arg86 *arg)
 
     auto resetFallDamageContact = [&]()
     {
+        _groundBounceStart = -1;
         if ( customFallDamage || _fallDamageConsumed )
         {
             _fallDamageAirborne = false;
             _fallDamageConsumed = false;
         }
+    };
+
+    // Count simulation time between failed contacts, including arcs in the air.
+    // Free fall alone never arms or triggers the timeout.
+    const bool timedLanding = IsGroundUnit() && _world && !_world->_isNetGame &&
+        (_status == BACT_STATUS_NORMAL || _status == BACT_STATUS_IDLE) && _energy > 0;
+    auto failedLanding = [&]()
+    {
+        if (!timedLanding) return false;
+        if (_groundBounceStart < 0 || _clock < _groundBounceStart)
+            _groundBounceStart = _clock;
+        if (_clock - _groundBounceStart >= 15000 && !IsInvulnerableToDamage())
+        {
+            _energy = -10000;
+            _status_flg |= BACT_STFLAG_LAND;
+        }
+        return true;
     };
 
     // A falling ground vehicle can strike a ramp with one track first.
@@ -703,6 +735,7 @@ size_t NC_STACK_ypabact::CrashOrLand(bact_arg86 *arg)
         _fly_dir = downhill * slide - vec3d::OY(lift);
         _fly_dir_length = _fly_dir.normalise();
         ++_reb_count;
+        failedLanding();
         _fallDamageConsumed = true;
         return true;
     };
@@ -782,6 +815,7 @@ size_t NC_STACK_ypabact::CrashOrLand(bact_arg86 *arg)
                     {
                         if ( _bact_type == BACT_TYPES_TANK || _bact_type == BACT_TYPES_CAR )
                         {
+                            failedLanding();
                             CrashOrLand__sub1(this);
                             return 0;
                         }
@@ -887,11 +921,11 @@ size_t NC_STACK_ypabact::CrashOrLand(bact_arg86 *arg)
                             {
                                 Recoil(&arg88);
 
-                                _reb_count++;
+                                if (_reb_count <= 50) ++_reb_count;
 
                                 v20 = 1;
 
-                                if ( _reb_count > 50 )
+                                if ( !failedLanding() && _reb_count > 50 )
                                 {
                                     if ( !IsInvulnerableToDamage() )
                                         _energy = -10000;
@@ -972,11 +1006,11 @@ size_t NC_STACK_ypabact::CrashOrLand(bact_arg86 *arg)
                             {
                                 Recoil(&arg88);
 
-                                _reb_count++;
+                                if (_reb_count <= 50) ++_reb_count;
 
                                 v20 = 1;
 
-                                if ( _reb_count > 50 )
+                                if ( !failedLanding() && _reb_count > 50 )
                                 {
                                     if ( !_world || !_world->IsDebugGlobalInvulnerabilityEnabled() )
                                         _energy = -10000;

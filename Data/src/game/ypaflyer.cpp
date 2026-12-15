@@ -11,16 +11,6 @@
 #include "common/log.h"
 #include <math.h>
 
-static void SettleLandedPlane(NC_STACK_ypaflyer &plane, int frameTime)
-{
-    // Keep the landing pose and let the hull stop the descent on the current
-    // surface, including when a destroyed roof is replaced by lower geometry.
-    constexpr double descentSpeed = 40.0;
-    const vec3d start = plane._position;
-    plane._position.y += descentSpeed * frameTime / 1000.0;
-    plane.ResolveShapeMovement(start, plane._rotation, frameTime);
-}
-
 size_t NC_STACK_ypaflyer::Init(IDVList &stak)
 {
     if ( !NC_STACK_ypabact::Init(stak) )
@@ -768,10 +758,7 @@ void NC_STACK_ypaflyer::AI_layer3(update_msg *arg)
 
                 SetState(&arg78);
 
-                if ( _flyerType == 3 && HasCollisionShape() && !CollisionsDisabled() && _world->_collisionScene )
-                    SettleLandedPlane(*this, arg->frameTime);
-                else
-                    MaintainIdleGroundSupport(arg->frameTime);
+                MaintainIdleGroundSupport(arg->frameTime);
             }
             else
             {
@@ -1135,9 +1122,8 @@ void NC_STACK_ypaflyer::User_layer(update_msg *arg)
             arg74.flag = 0;
 
             Move(&arg74);
-            if ( landedMovementLocked && _flyerType == 3 && HasCollisionShape() &&
-                 !CollisionsDisabled() && _world->_collisionScene )
-                SettleLandedPlane(*this, arg->frameTime);
+            if ( landedMovementLocked && HasCollisionShape() )
+                MaintainIdleGroundSupport(arg->frameTime);
         }
         else
         {

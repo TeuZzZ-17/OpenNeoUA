@@ -1206,6 +1206,7 @@ public:
     // airborne interval, and consumed once before stable ground contact.
     bool _fallDamageAirborne = false;
     bool _fallDamageConsumed = false;
+    int _groundBounceStart = -1;
     bool _handbrakeHeld = false;
     float _heliLandingVisualOffsetY = 0.0f; // OpenNeoUA: render/camera-only smoothing of the vanilla heli ground snap
     bool _groundVisualPoseActive = false;

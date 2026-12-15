@@ -423,6 +423,7 @@ void NC_STACK_ypabact::Renew()
     _recoilPlayerRecoveryEndTime = 0;
     _recoilPushVel = vec3d(0.0, 0.0, 0.0);
     _blastPushVel = vec3d(0.0, 0.0, 0.0);
+    _groundBounceStart = -1;
     _fallDamageAirborne = false;
     _fallDamageConsumed = false;
     _deinitInProgress = false;

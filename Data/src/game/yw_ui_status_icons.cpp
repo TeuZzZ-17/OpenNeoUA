@@ -747,6 +747,28 @@ static void StatusIconRenderBadge(int left, int top, int size, int value, uint8_
     }
 }
 
+// A slot is `size` wide for square icons; wider type_icons (20x16 unit icons) keep
+// their native width, so they are blitted 1:1 instead of being resampled into a square.
+static int StatusIconSlotWidth(const std::string &path, int size)
+{
+    NC_STACK_bitmap *bitmap = StatusIconLoad(path, 0, size);
+    if ( bitmap && bitmap->GetBitmap() )
+    {
+        ResBitmap *pbitm = bitmap->GetBitmap();
+        if ( pbitm->height == size && pbitm->width > size )
+            return pbitm->width;
+    }
+    return size;
+}
+
+int StatusIconBlinkListWidth(const StatusIconBlinkRenderList &icons, int iconCount, int size)
+{
+    int width = 0;
+    for (int i = 0; i < iconCount; i++)
+        width += StatusIconSlotWidth(icons[i].path, size) + (i > 0 ? STATUS_ICON_SPACING : 0);
+    return width;
+}
+
 void StatusIconRenderBlinkList(NC_STACK_ypaworld *yw, const StatusIconBlinkRenderList &icons,
                                int iconCount, int left, int top, int size,
                                uint8_t opacity)
@@ -754,29 +776,38 @@ void StatusIconRenderBlinkList(NC_STACK_ypaworld *yw, const StatusIconBlinkRende
     (void)yw;
     for (int i = 0; i < iconCount; i++)
     {
+        const int slotW = StatusIconSlotWidth(icons[i].path, size);
         if ( icons[i].visible )
         {
-            // Height-only SVG load keeps the drawing's proportions; non-square icons
-            // (unit type_icons, 20x16) are centred in the square slot.
             NC_STACK_bitmap *bitmap = StatusIconLoad(icons[i].path, 0, size);
             if ( bitmap && bitmap->GetBitmap() )
             {
                 ResBitmap *pbitm = bitmap->GetBitmap();
-                const int maxSide = std::max<int>(1, std::max(pbitm->width, pbitm->height));
-                const int w = std::max(1, (int)pbitm->width * size / maxSide);
-                const int h = std::max(1, (int)pbitm->height * size / maxSide);
-                const int x = left + (size - w) / 2;
+                int w, h;
+                if ( pbitm->height == size && pbitm->width <= slotW )
+                {
+                    // Native pixels: no resampling.
+                    w = pbitm->width;
+                    h = pbitm->height;
+                }
+                else
+                {
+                    const int maxSide = std::max<int>(1, std::max(pbitm->width, pbitm->height));
+                    w = std::max(1, (int)pbitm->width * size / maxSide);
+                    h = std::max(1, (int)pbitm->height * size / maxSide);
+                }
+                const int x = left + (slotW - w) / 2;
                 const int y = top + (size - h) / 2;
                 GFX::Engine.BlitPixelRect(pbitm,
                                           Common::Rect(0, 0, pbitm->width, pbitm->height),
                                           Common::Rect(x, y, x + w, y + h),
                                           opacity);
                 if ( icons[i].badge > 0 )
-                    StatusIconRenderBadge(left, top, size, icons[i].badge, opacity);
+                    StatusIconRenderBadge(left + slotW - size, top, size, icons[i].badge, opacity);
             }
         }
 
-        left += size + STATUS_ICON_SPACING;
+        left += slotW + STATUS_ICON_SPACING;
     }
 }
 
@@ -805,7 +836,7 @@ void StatusIconRenderWorld(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, World:
     if ( iconCount <= 0 )
         return;
 
-    int iconBlockWidth = iconCount * STATUS_ICON_SIZE + (iconCount - 1) * STATUS_ICON_SPACING;
+    int iconBlockWidth = StatusIconBlinkListWidth(icons, iconCount, STATUS_ICON_SIZE);
     int left = barLeft + (barWidth - iconBlockWidth) / 2;
     int top = barTop - bottomReserve - STATUS_ICON_SIZE - STATUS_ICON_SPACING;
 
@@ -1128,7 +1159,7 @@ void StatusIconRenderCockpit(NC_STACK_ypaworld *yw, sklt_wis *wis, NC_STACK_ypab
     if ( iconCount <= 0 )
         return;
 
-    int iconBlockWidth = iconCount * STATUS_ICON_SIZE + (iconCount - 1) * STATUS_ICON_SPACING;
+    int iconBlockWidth = StatusIconBlinkListWidth(icons, iconCount, STATUS_ICON_SIZE);
 
     int left = nameCenterX - (iconBlockWidth / 2);
     int top = belowNameTop;

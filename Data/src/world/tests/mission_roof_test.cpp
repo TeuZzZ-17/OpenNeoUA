@@ -21,7 +21,7 @@
 extern int RegisterNucleusClasses();
 
 
-int main()
+int main(int argc, char **argv)
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
     // System initialization can also persist a mode, before GFX::Init runs.
@@ -81,10 +81,55 @@ int main()
     world->_collisionScene.reset(new Collision::Scene(*world));
     std::vector<MapSquad> squads;
     for(auto squad:map.Squads)if(squad.VhclID==1)squads.push_back(squad);
+    const bool air=argc>1 && std::string(argv[1])=="--air-landing";
+    if(air) {
+        squads.clear();
+        MapSquad squad;
+        squad.Owner=1; squad.Count=1; squad.Useable=true;
+        squad.VhclID=101; squad.X=3075; squad.Z=-18675;
+        squads.push_back(squad);
+        squad.VhclID=23; squad.Z=-19875;
+        squads.push_back(squad);
+    }
     world->yw_InitSquads(squads);
     for(int y=0;y<world->_mapSize.y;++y)for(int x=0;x<world->_mapSize.x;++x)
         world->CellCheckHealth(&world->_cells(x,y),World::OWNER_RECALC,nullptr);
     world->yw_InitTechUpgradeBuildings();world->InitGates();world->InitSuperItems();world->UpdatePowerEnergy();world->PrepareAllFillers();
+    if(air) {
+        TInputState input{}; user.Input=&input;
+        int tested=0;
+        for(auto *host:world->_unitsList) for(auto *unit:host->GetKidList()) {
+            if(unit->_vehicleID!=101 && unit->_vehicleID!=23) continue;
+            ++tested;
+            unit->_status=BACT_STATUS_IDLE;
+            unit->_status_flg&=~BACT_STFLAG_LAND;
+            unit->_position.y-=100;
+            unit->_old_pos=unit->_position;
+            for(bool manual:{false,true}) {
+                if(manual) { unit->setBACT_viewer(true); unit->setBACT_inputting(true); }
+                double low=1e9,high=-1e9;
+                for(int frame=0;frame<700;++frame) {
+                    const int dt=frame%2?13:27;
+                    input.Period=dt; world->_timeStamp+=dt; world->_frameTime=dt;
+                    update_msg step{}; step.frameTime=dt; step.gTime=world->_timeStamp; step.inpt=&input;
+                    unit->_newtarget_time=unit->_clock;
+                    unit->Update(&step);
+                    if(frame>=450) {
+                        low=std::min(low,double(unit->_position.y));
+                        high=std::max(high,double(unit->_position.y));
+                    }
+                }
+                printf("AIR_0101 id=%d manual=%d x=%.2f z=%.2f y=%.5f..%.5f land=%d shape=%d exact=%d\n",
+                    unit->_vehicleID,manual,unit->_position.x,unit->_position.z,low,high,
+                    !!(unit->_status_flg&BACT_STFLAG_LAND),unit->HasCollisionShape(),unit->getBACT_exactCollisions());
+                check(unit->HasCollisionShape() && (unit->_status_flg&BACT_STFLAG_LAND) &&
+                      unit->_energy>0 && high-low<.05,"landed aircraft stays at rest on 0101");
+            }
+            unit->setBACT_inputting(false); unit->setBACT_viewer(false); world->_viewerBact=nullptr;
+        }
+        check(tested==2,"both aircraft exercised");
+        world.release(); return failures?1:0;
+    }
     std::vector<NC_STACK_ypabact*> tanks;
     const auto collect=[&](const auto &visit,NC_STACK_ypabact *unit)->void {
         if(unit->_vehicleID==1)tanks.push_back(unit);

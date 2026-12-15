@@ -214,10 +214,13 @@ void NC_STACK_ypabact::User_layer(update_msg *arg)
             {
                 _fly_dir_length = 0;
                 _status_flg |= BACT_STFLAG_LAND;
-                float landingY = arg136.isectPos.y - _viewer_overeof;
-                if ( _bact_type == BACT_TYPES_BACT )
-                    _heliLandingVisualOffsetY += _position.y - landingY;
-                _position.y = landingY;
+                if (!HasCollisionShape() || !getBACT_exactCollisions() || !_world->_collisionScene)
+                {
+                    float landingY = arg136.isectPos.y - _viewer_overeof;
+                    if ( _bact_type == BACT_TYPES_BACT )
+                        _heliLandingVisualOffsetY += _position.y - landingY;
+                    _position.y = landingY;
+                }
                 _thraction = _mass * 9.80665;
             }
             else
@@ -457,6 +460,8 @@ void NC_STACK_ypabact::User_layer(update_msg *arg)
             arg74.field_0 = v106;
 
             Move(&arg74);
+            if (HasCollisionShape() && getBACT_exactCollisions() && _world->_collisionScene)
+                MaintainIdleGroundSupport(arg->frameTime);
         }
         else
         {
@@ -1023,7 +1028,7 @@ void NC_STACK_ypabact::setBACT_inputting(bool inpt)
 
             TraceWorldCollision(&ground);
 
-            if ( ground.isect )
+            if ( ground.isect && !(HasCollisionShape() && getBACT_exactCollisions() && _world->_collisionScene) )
             {
                 _position.y = ground.isectPos.y - _viewer_overeof;
                 _old_pos.y = _position.y;

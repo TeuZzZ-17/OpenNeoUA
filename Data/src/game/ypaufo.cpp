@@ -856,6 +856,8 @@ void NC_STACK_ypaufo::User_layer(update_msg *arg)
             arg74.field_0 = v88;
 
             Move(&arg74);
+            if (HasCollisionShape())
+                MaintainIdleGroundSupport(arg->frameTime);
         }
         else
         {
