@@ -29,6 +29,21 @@ struct TSpecialAbilityProfile
 
     bool ai_cast = false;       // AI Host Stations may cast it
     bool spore_vortex = false;  // native animated aperture at the spawn offset
+    bool laser_storm = false;   // orbital ionization lattice + rapid sky laser strikes
+
+    // Laser Storm parameters (active when laser_storm = 1)
+    int laser_energy = 0;         // raw energy damage per strike
+    float laser_blast_radius = 0.0f; // impact blast radius in world units
+    int laser_wave_min = 0;       // strikes per volley (min..max)
+    int laser_wave_max = 0;
+    int laser_interval = 0;       // ms between volleys (min 50 ms)
+    float laser_height = 0.0f;    // sky emitter height above target ground (0 = default)
+    float laser_robo_mult = 0.25f; // damage multiplier vs Host Stations
+    int32_t ground_decal_id = -1;
+    TDecalSizeOverride ground_decal_size;
+    bool ground_decal_enable = false;
+    TChainFXConfig ground_decal;
+    TCraterConfig crater;
 
     // Units released while open, same keys as a spawner vehicle. Every wave
     // (spawn_interval) releases spawn_count units picked at random from
@@ -43,11 +58,12 @@ struct TSpecialAbilityProfile
     vec3d spawn_offset = vec3d(0.0, 0.0, 0.0); // from the ground point of the target
     bool spawn_instant = false;
 
-    // Sound, palette and shake per phase: snd/pal/shk_<cast|open|loop|close>_*.
+    // Sound, palette and shake per phase: snd/pal/shk_<cast|open|loop|close|strike>_*.
     TVhclSound cast_snd;
     TVhclSound open_snd;
     TVhclSound loop_snd;
     TVhclSound close_snd;
+    TVhclSound strike_snd;
 
     // Host Station voice: original speech clips by name (played from the
     // installed speech folder of the current language) or data paths, in order.
@@ -59,7 +75,7 @@ struct TSpecialAbilityProfile
 
     TSpecialAbilityProfile()
     {
-        for (TVhclSound *snd : {&cast_snd, &open_snd, &loop_snd, &close_snd})
+        for (TVhclSound *snd : {&cast_snd, &open_snd, &loop_snd, &close_snd, &strike_snd})
         {
             snd->volume = 120;
             snd->sndPrm.mag0 = 1.0;
@@ -79,6 +95,7 @@ struct TSpecialAbilityProfile
 
 constexpr int SPECIAL_ABILITY_ID_MAX = 255;
 constexpr int SPORE_VORTEX_OPENING = 1250; // gameplay ticks before the first wave
+constexpr float LASER_STORM_DEFAULT_HEIGHT = 1350.0f;
 
 }
 

@@ -1,13 +1,14 @@
 // Weapon slot selection, projectile counts, multi-target and homing target cycling.
 #include "game/ypabact_internal.h"
 
-bool ypabact_IsValidWeaponId(NC_STACK_ypabact *bact, int weaponId)
+bool ypabact_IsValidWeaponId(const NC_STACK_ypabact *bact, int weaponId)
 {
-    NC_STACK_ypaworld *world = bact->getBACT_pWorld();
-    return world && world->FindWeaponProto(weaponId);
+    const NC_STACK_ypaworld *world = bact ? bact->getBACT_pWorld() : nullptr;
+    return world && weaponId >= 0 &&
+           weaponId < (int)world->GetWeaponsProtos().size();
 }
 
-bool ypabact_IsValidFireWeaponId(NC_STACK_ypabact *bact, int weaponId)
+bool ypabact_IsValidFireWeaponId(const NC_STACK_ypabact *bact, int weaponId)
 {
     if ( !ypabact_IsValidWeaponId(bact, weaponId) )
         return false;
@@ -18,7 +19,7 @@ bool ypabact_IsValidFireWeaponId(NC_STACK_ypabact *bact, int weaponId)
            !weapon.IsKamikaze();
 }
 
-int ypabact_GetPrimaryWeaponSlots(NC_STACK_ypabact *bact, int *outSlots, int *outSourceSlots)
+int ypabact_GetPrimaryWeaponSlots(const NC_STACK_ypabact *bact, int *outSlots, int *outSourceSlots)
 {
     int count = 0;
 
@@ -113,7 +114,7 @@ int ypabact_RollWeaponProjectileCountForSourceSlot(NC_STACK_ypabact *bact,
     return minCount + (int)(randomPart * (double)span);
 }
 
-int ypabact_GetWeaponIdForSourceSlot(NC_STACK_ypabact *bact, int sourceSlot)
+int ypabact_GetWeaponIdForSourceSlot(const NC_STACK_ypabact *bact, int sourceSlot)
 {
     if ( !bact )
         return -1;
@@ -195,7 +196,42 @@ bool ypabact_GetWeaponEnergyForTarget(const World::TWeapProto &wproto,
     return true;
 }
 
-int ypabact_SelectRandomPrimaryWeaponSlot(NC_STACK_ypabact *bact, int *outSourceSlot)
+static int ypabact_FilterTargetCompatibleWeaponSlots(
+        const NC_STACK_ypabact *bact, const NC_STACK_ypabact *target,
+        int *slots, int *sourceSlots, int count)
+{
+    const NC_STACK_ypaworld *world = bact ? bact->getBACT_pWorld() : nullptr;
+    if ( !target || count <= 1 || !world )
+        return count;
+
+    int compatSlots[4];
+    int compatSourceSlots[4];
+    int compatCount = 0;
+    const auto &weapons = world->GetWeaponsProtos();
+
+    for (int i = 0; i < count; ++i)
+    {
+        if ( slots[i] >= 0 && (size_t)slots[i] < weapons.size() &&
+             ypabact_CanWeaponTargetUnit(weapons[slots[i]], target) )
+        {
+            compatSlots[compatCount] = slots[i];
+            compatSourceSlots[compatCount] = sourceSlots[i];
+            compatCount++;
+        }
+    }
+
+    if ( compatCount <= 0 || compatCount == count )
+        return count;
+
+    for (int i = 0; i < compatCount; ++i)
+    {
+        slots[i] = compatSlots[i];
+        sourceSlots[i] = compatSourceSlots[i];
+    }
+    return compatCount;
+}
+
+int ypabact_SelectRandomPrimaryWeaponSlot(NC_STACK_ypabact *bact, int *outSourceSlot, NC_STACK_ypabact *target)
 {
     if ( outSourceSlot )
         *outSourceSlot = -1;
@@ -205,6 +241,9 @@ int ypabact_SelectRandomPrimaryWeaponSlot(NC_STACK_ypabact *bact, int *outSource
     int count = ypabact_GetPrimaryWeaponSlots(bact, slots, sourceSlots);
     if ( count <= 0 )
         return -1;
+
+    count = ypabact_FilterTargetCompatibleWeaponSlots(
+        bact, target, slots, sourceSlots, count);
 
     int index = count > 1 ? rand() % count : 0;
     if ( outSourceSlot )
@@ -272,6 +311,8 @@ int ypabact_SelectSmartAIPrimaryWeaponSlot(NC_STACK_ypabact *bact,
     for (int i = 0; i < count; ++i)
     {
         const World::TWeapProto &wproto = bact->getBACT_pWorld()->GetWeaponsProtos().at(slots[i]);
+        if ( target && !ypabact_CanWeaponTargetUnit(wproto, target) )
+            continue;
         float energy = 0.0f;
         bool defined = false;
         const int tier = ypabact_HasClusterCrowdInFireArea(bact, wproto, target) ? 1 : 0;
@@ -305,7 +346,7 @@ int ypabact_SelectSmartAIPrimaryWeaponSlot(NC_STACK_ypabact *bact,
     }
 
     if ( bestCount == 0 )
-        return ypabact_SelectRandomPrimaryWeaponSlot(bact, outSourceSlot);
+        return ypabact_SelectRandomPrimaryWeaponSlot(bact, outSourceSlot, target);
     int bestIndex = bestIndices[bestCount > 1 ? rand() % bestCount : 0];
     if ( outSourceSlot )
         *outSourceSlot = sourceSlots[bestIndex];
@@ -325,7 +366,7 @@ int ypabact_SelectAIPrimaryWeaponSlot(NC_STACK_ypabact *bact,
     switch ( bact->_weapon_ai_switch_mode )
     {
     case World::TVhclProto::WEAPON_AI_SWITCH_MODE_RANDOM:
-        return ypabact_SelectRandomPrimaryWeaponSlot(bact, outSourceSlot);
+        return ypabact_SelectRandomPrimaryWeaponSlot(bact, outSourceSlot, target);
 
     case World::TVhclProto::WEAPON_AI_SWITCH_MODE_SMART:
         return ypabact_SelectSmartAIPrimaryWeaponSlot(bact, target, outSourceSlot);
@@ -341,6 +382,9 @@ int ypabact_SelectAIPrimaryWeaponSlot(NC_STACK_ypabact *bact,
     if ( count <= 0 )
         return -1;
 
+    count = ypabact_FilterTargetCompatibleWeaponSlots(
+        bact, target, slots, sourceSlots, count);
+
     int index = bact->_weapon_slot_index % count;
     if ( index < 0 )
         index = 0;
@@ -350,7 +394,7 @@ int ypabact_SelectAIPrimaryWeaponSlot(NC_STACK_ypabact *bact,
     return slots[index];
 }
 
-int ypabact_GetCurrentPrimaryWeaponSourceSlot(NC_STACK_ypabact *bact)
+int ypabact_GetCurrentPrimaryWeaponSourceSlot(const NC_STACK_ypabact *bact)
 {
     int slots[4];
     int sourceSlots[4];
@@ -385,6 +429,76 @@ int ypabact_GetCurrentPrimaryWeaponSourceSlot(NC_STACK_ypabact *bact)
     return sourceSlots[index];
 }
 
+bool ypabact_IsAntiAirForbiddenUnit(const NC_STACK_ypabact *unit)
+{
+    return unit && (unit->_bact_type == BACT_TYPES_TANK || unit->_bact_type == BACT_TYPES_CAR);
+}
+
+bool ypabact_CanWeaponTargetUnit(const World::TWeapProto &wproto, const NC_STACK_ypabact *target)
+{
+    return !wproto.IsAntiAirMissile() || !ypabact_IsAntiAirForbiddenUnit(target);
+}
+
+bool ypabact_HasAntiAirMissileWeapon(const NC_STACK_ypabact *bact)
+{
+    const NC_STACK_ypaworld *world = bact ? bact->getBACT_pWorld() : nullptr;
+    if ( !world )
+        return false;
+
+    int slots[4];
+    const int count = ypabact_GetPrimaryWeaponSlots(bact, slots);
+    const auto &weapons = world->GetWeaponsProtos();
+    for (int i = 0; i < count; ++i)
+    {
+        if ( slots[i] >= 0 && (size_t)slots[i] < weapons.size() &&
+             weapons[slots[i]].IsAntiAirMissile() )
+            return true;
+    }
+    return false;
+}
+
+bool ypabact_HasOnlyAntiAirMissileWeapons(const NC_STACK_ypabact *bact)
+{
+    const NC_STACK_ypaworld *world = bact ? bact->getBACT_pWorld() : nullptr;
+    if ( !world )
+        return false;
+
+    int slots[4];
+    const int count = ypabact_GetPrimaryWeaponSlots(bact, slots);
+    if ( count <= 0 )
+        return false;
+
+    const auto &weapons = world->GetWeaponsProtos();
+    for (int i = 0; i < count; ++i)
+    {
+        if ( slots[i] < 0 || (size_t)slots[i] >= weapons.size() ||
+             !weapons[slots[i]].IsAntiAirMissile() )
+            return false;
+    }
+    return true;
+}
+
+int ypabact_GetAntiAirTargetTier(const NC_STACK_ypabact *unit)
+{
+    if ( !unit )
+        return 1;
+
+    switch ( unit->_bact_type )
+    {
+    case BACT_TYPES_BACT:
+    case BACT_TYPES_FLYER:
+    case BACT_TYPES_UFO:
+        return 3;
+
+    case BACT_TYPES_TANK:
+    case BACT_TYPES_CAR:
+        return 1;
+
+    default:
+        return 2;
+    }
+}
+
 bool ypabact_IsGuidedBombWeapon(const World::TWeapProto &wproto)
 {
     return wproto.IsGuidedBomb();
@@ -392,7 +506,7 @@ bool ypabact_IsGuidedBombWeapon(const World::TWeapProto &wproto)
 
 bool ypabact_UsesMissileTargeting(const World::TWeapProto &wproto)
 {
-    return wproto._weaponFlags == YPA_WEAPON_FLAGS_MISSILE;
+    return wproto.IsMissileClass() && !wproto.HasDisabledHoming();
 }
 
 bool ypabact_IsCompatibleMultiTargetWeapon(const World::TWeapProto &wproto)
@@ -431,13 +545,15 @@ bool ypabact_IsMissileMultiTargetUnitType(NC_STACK_ypabact *target)
     }
 }
 
-bool ypabact_IsValidMissileMultiTarget(NC_STACK_ypabact *launcher, NC_STACK_ypabact *target)
+bool ypabact_IsValidMissileMultiTarget(NC_STACK_ypabact *launcher, NC_STACK_ypabact *target, const World::TWeapProto *wproto)
 {
     if ( !launcher || !target || launcher == target || target->_isDummy || !launcher->getBACT_pWorld() )
         return false;
 
-    if ( !launcher->IsAIWeaponElevationAllowed(target->_position - launcher->_position, nullptr, false) ||
-         launcher->IsUnitOutsideAIScope(target, nullptr) )
+    if ( !launcher->IsPrimaryWeaponElevationAllowed(target->_position - launcher->_position) )
+        return false;
+
+    if ( wproto && !ypabact_CanWeaponTargetUnit(*wproto, target) )
         return false;
 
     if ( !target->CanBeSeenByAIOrRadar() )
@@ -472,9 +588,9 @@ bool ypabact_IsValidMissileMultiTarget(NC_STACK_ypabact *launcher, NC_STACK_ypab
     return true;
 }
 
-bool ypabact_GetMissileMultiTargetScore(NC_STACK_ypabact *launcher, NC_STACK_ypabact *target, const vec3d &aimDir, float weaponRadius, float *outScore)
+bool ypabact_GetMissileMultiTargetScore(NC_STACK_ypabact *launcher, NC_STACK_ypabact *target, const vec3d &aimDir, float weaponRadius, float *outScore, const World::TWeapProto *wproto)
 {
-    if ( !ypabact_IsValidMissileMultiTarget(launcher, target) )
+    if ( !ypabact_IsValidMissileMultiTarget(launcher, target, wproto) )
         return false;
 
     vec3d targetDelta = target->_position - launcher->_old_pos;
@@ -515,7 +631,7 @@ void ypabact_AddMissileMultiTargetCandidate(std::vector<TMissileMultiTargetCandi
     targets.push_back(candidate);
 }
 
-void ypabact_CollectMissileMultiTargetsFromCell(std::vector<TMissileMultiTargetCandidate> &candidates, NC_STACK_ypabact *launcher, cellArea *cell, const vec3d &aimDir, float weaponRadius)
+void ypabact_CollectMissileMultiTargetsFromCell(std::vector<TMissileMultiTargetCandidate> &candidates, NC_STACK_ypabact *launcher, cellArea *cell, const vec3d &aimDir, float weaponRadius, const World::TWeapProto *wproto)
 {
     if ( !cell )
         return;
@@ -523,7 +639,7 @@ void ypabact_CollectMissileMultiTargetsFromCell(std::vector<TMissileMultiTargetC
     for( NC_STACK_ypabact* &unit : cell->unitsList )
     {
         float score = 0.0;
-        if ( ypabact_GetMissileMultiTargetScore(launcher, unit, aimDir, weaponRadius, &score) )
+        if ( ypabact_GetMissileMultiTargetScore(launcher, unit, aimDir, weaponRadius, &score, wproto) )
             ypabact_AddMissileMultiTargetCandidate(candidates, unit, score);
     }
 }
@@ -577,7 +693,7 @@ std::vector<NC_STACK_ypabact *> ypabact_CollectMissileMultiTargets(NC_STACK_ypab
 
     aimDir = aimDir / aimLen;
 
-    if ( arg->tgType == BACT_TGT_TYPE_UNIT && ypabact_IsValidMissileMultiTarget(launcher, arg->target.pbact) )
+    if ( arg->tgType == BACT_TGT_TYPE_UNIT && ypabact_IsValidMissileMultiTarget(launcher, arg->target.pbact, &wproto) )
         ypabact_AddMissileMultiTargetCandidate(candidates, arg->target.pbact, -1.0);
 
     int sectorRadius = (int)(YPA_MISSILE_MULTI_TARGET_RANGE / World::CVSectorLength) + 2;
@@ -590,13 +706,13 @@ std::vector<NC_STACK_ypabact *> ypabact_CollectMissileMultiTargets(NC_STACK_ypab
             if ( !launcher->getBACT_pWorld()->IsGamePlaySector(cellId) )
                 continue;
 
-            ypabact_CollectMissileMultiTargetsFromCell(candidates, launcher, &launcher->getBACT_pWorld()->SectorAt(cellId), aimDir, wproto.radius);
+            ypabact_CollectMissileMultiTargetsFromCell(candidates, launcher, &launcher->getBACT_pWorld()->SectorAt(cellId), aimDir, wproto.radius, &wproto);
         }
     }
 
     if ( !launcher->getBACT_inputting() && wproto.HasAIFireTriggerArea() && !wproto.IsBombLike() )
-        candidates.erase(std::remove_if(candidates.begin(), candidates.end(), [launcher, &wproto](const TMissileMultiTargetCandidate &c) {
-            return !launcher->IsAIWeaponElevationAllowed(c.target->_position - launcher->_position, &wproto, true);
+        candidates.erase(std::remove_if(candidates.begin(), candidates.end(), [launcher](const TMissileMultiTargetCandidate &c) {
+            return !launcher->IsPrimaryWeaponElevationAllowed(c.target->_position - launcher->_position, true);
         }), candidates.end());
 
     std::sort(candidates.begin(), candidates.end(), [](const TMissileMultiTargetCandidate &a, const TMissileMultiTargetCandidate &b) {
@@ -706,7 +822,7 @@ bool ypabact_IsHomingCycleTargetLockable(NC_STACK_ypabact *launcher, NC_STACK_yp
         return false;
 
     aimDir = aimDir / aimLen;
-    return ypabact_GetMissileMultiTargetScore(launcher, target, aimDir, wproto.radius, nullptr);
+    return ypabact_GetMissileMultiTargetScore(launcher, target, aimDir, wproto.radius, nullptr, &wproto);
 }
 
 NC_STACK_ypabact *ypabact_GetHomingCycleLogicalTarget(NC_STACK_ypabact *target)
@@ -774,7 +890,7 @@ NC_STACK_ypabact *ypabact_SelectNextHomingCycleTarget(NC_STACK_ypabact *launcher
     for (NC_STACK_ypabact *rawTarget : rawTargets)
     {
         NC_STACK_ypabact *logicalTarget = ypabact_GetHomingCycleLogicalTarget(rawTarget);
-        if ( !logicalTarget )
+        if ( !logicalTarget || !ypabact_CanWeaponTargetUnit(wproto, logicalTarget) )
             continue;
 
         const int32_t logicalGid = logicalTarget->_gid;
@@ -1041,53 +1157,98 @@ bool NC_STACK_ypabact::IsPrimaryWeaponElevationAllowed(const vec3d &direction, b
     return ypabact_IsPitchInsideElevationLimits(this, direction, true);
 }
 
-bool NC_STACK_ypabact::UsesAIScopeClamp(const World::TWeapProto *weapon) const
-{
-    // A beam cannot leave at another pitch and still hit; artillery solves its own arc.
-    return IsGroundUnit() && !getBACT_inputting() && ypabact_HasPrimaryWeaponScope(_world, _vehicleID) &&
-           !(weapon && (weapon->IsLaser() || weapon->IsArtilleryShell()));
-}
-
-bool NC_STACK_ypabact::IsAIWeaponElevationAllowed(const vec3d &direction, const World::TWeapProto *weapon,
-                                                  bool useNativeLimits) const
-{
-    if ( !UsesAIScopeClamp(weapon) )
-        return IsPrimaryWeaponElevationAllowed(direction, useNativeLimits);
-    // Acquisition behaves as without a scope; LaunchMissile() clamps the shot pitch.
-    return !useNativeLimits || ypabact_IsPitchInsideElevationLimits(this, direction, false);
-}
-
-vec3d NC_STACK_ypabact::ClampAIScopeDirection(const vec3d &direction) const
-{
-    vec3d local = _rotation.Transform(direction);
-    const double length = local.length();
-    if ( !(length > 0.000001) || !std::isfinite(length) )
-        return direction;
-
-    double minPitch, maxPitch;
-    GetPrimaryWeaponElevationLimits(&minPitch, &maxPitch);
-    const double pitch = std::atan2(-local.y, local.z);
-    if ( pitch >= minPitch && pitch <= maxPitch )
-        return direction;
-
-    // Nearest allowed barrel pitch, keeping the side aim; a target behind uses the hull heading.
-    const double clamped = std::max(minPitch, std::min(pitch, maxPitch));
-    if ( local.z > 0.000001 )
-        local.y = -local.z * std::tan(clamped);
-    else
-        local = vec3d(0.0, -std::sin(clamped), std::cos(clamped));
-    local.normalise();
-    return _rotation.Transpose().Transform(local * length);
-}
-
-bool NC_STACK_ypabact::IsUnitOutsideAIScope(const NC_STACK_ypabact *unit, const World::TWeapProto *weapon) const
-{
-    // Same window as the player's reticle. Artillery solves its own arc.
-    return unit && UsesAIScopeClamp(nullptr) && !(weapon && weapon->IsArtilleryShell()) &&
-           !IsPrimaryWeaponElevationAllowed(unit->_position - _position);
-}
-
 bool NC_STACK_ypabact::IsPlayerPrimaryWeaponElevationAllowed() const
 {
     return IsPrimaryWeaponElevationAllowed(GetUserWeaponAimDirection());
+}
+
+bool NC_STACK_ypabact::IsPlayerPrimaryWeaponBlockedByAntiAir(const World::TWeapProto *weaponOverride) const
+{
+    if ( !_world )
+        return false;
+
+    const World::TWeapProto *wproto = weaponOverride;
+    if ( !wproto )
+    {
+        const int sourceSlot = ypabact_GetCurrentPrimaryWeaponSourceSlot(this);
+        const int weaponId = ypabact_GetWeaponIdForSourceSlot(this, sourceSlot);
+        if ( !ypabact_IsValidFireWeaponId(this, weaponId) )
+            return false;
+        wproto = &_world->GetWeaponsProtos().at(weaponId);
+    }
+
+    if ( !wproto->IsAntiAirMissile() )
+        return false;
+
+    NC_STACK_ypabact *lockedTarget = _world->_guiVisor.field_18;
+    if ( lockedTarget &&
+         lockedTarget->_status != BACT_STATUS_DEAD &&
+         !(lockedTarget->_status_flg & (BACT_STFLAG_DEATH1 | BACT_STFLAG_DEATH2)) &&
+         !ypabact_IsAntiAirForbiddenUnit(lockedTarget) )
+        return false;
+
+    vec3d aimDir = GetUserWeaponAimDirection();
+    if ( aimDir.normalise() <= 0.001f )
+        aimDir = _rotation.AxisZ();
+    if ( aimDir.normalise() <= 0.001f )
+        return false;
+
+    vec2d axis = aimDir.XZ();
+    const float axisLen = axis.length();
+    if ( axisLen > 0.001f )
+        axis = axis * (1.0f / axisLen);
+
+    constexpr float AntiAirAimCheckRange = 2000.0f;
+    const float step = World::CVSectorLength * 0.5f;
+    std::vector<cellArea *> seenCells;
+    seenCells.reserve(16);
+
+    for (float d = 0.0f; ; d += step)
+    {
+        const float dist = d < AntiAirAimCheckRange ? d : AntiAirAimCheckRange;
+        const vec2d p = _position.XZ() + axis * dist;
+        yw_130arg arg130;
+        arg130.pos_x = p.x;
+        arg130.pos_z = p.y;
+        _world->GetSectorInfo(&arg130);
+        if ( arg130.pcell &&
+             std::find(seenCells.begin(), seenCells.end(), arg130.pcell) == seenCells.end() )
+        {
+            seenCells.push_back(arg130.pcell);
+            for (NC_STACK_ypabact *bct : arg130.pcell->unitsList)
+            {
+                if ( !bct || bct == this || bct->_isDummy ||
+                     !ypabact_IsAntiAirForbiddenUnit(bct) ||
+                     bct->_status == BACT_STATUS_DEAD ||
+                     (bct->_status_flg & (BACT_STFLAG_DEATH1 | BACT_STFLAG_DEATH2)) ||
+                     bct->IsInvisibleUnrevealed() ||
+                     bct->_owner == _owner || bct->_owner == World::OWNER_0 )
+                    continue;
+
+                const vec3d mv = bct->_position - _position;
+                const float forwardDist = mv.dot(aimDir);
+                if ( forwardDist <= 0.0f || forwardDist >= AntiAirAimCheckRange )
+                    continue;
+
+                const float perpDist = (aimDir * mv).length();
+                const float hitRadius =
+                    std::max(bct->GetCollisionBroadRadius(), bct->_radius) +
+                    std::max(0.0f, wproto->radius);
+                if ( perpDist > hitRadius )
+                    continue;
+
+                ypaworld_arg136 sight;
+                sight.stPos = _position;
+                sight.vect = mv;
+                sight.flags = 0;
+                _world->ypaworld_func149(&sight);
+                if ( !sight.isect )
+                    return true;
+            }
+        }
+        if ( d >= AntiAirAimCheckRange )
+            break;
+    }
+
+    return false;
 }

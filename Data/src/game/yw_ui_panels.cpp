@@ -932,6 +932,7 @@ int ypaworld_func64__sub7__sub2__sub3(NC_STACK_ypaworld *yw, TInputState *inpt)
             {
                 if ( !(bzda.field_1D0 & 2) || gui_lstvw.IsClosed() )
                 {
+                    gui_lstvw.firstShownEntries = 0;
                     yw->GuiWinOpen( &gui_lstvw );
                     gui_lstvw.listFlags |= (GuiList::GLIST_FLAG_IN_SELECT | GuiList::GLIST_FLAG_NO_SCROLL);
                 }
@@ -961,6 +962,7 @@ int ypaworld_func64__sub7__sub2__sub3(NC_STACK_ypaworld *yw, TInputState *inpt)
             {
                 if ( !(bzda.field_1D0 & 4) || gui_lstvw.IsClosed() )
                 {
+                    gui_lstvw.firstShownEntries = 0;
                     yw->GuiWinOpen( &gui_lstvw );
                     gui_lstvw.listFlags |= (GuiList::GLIST_FLAG_IN_SELECT | GuiList::GLIST_FLAG_NO_SCROLL);
                 }
@@ -1648,9 +1650,9 @@ void  ypaworld_func64__sub7__sub2(NC_STACK_ypaworld *yw, TInputState *inpt)
                         }
                         else
                         {
-
                             if ( !(bzda.field_1D0 & 4) || gui_lstvw.IsClosed() )
                             {
+                                gui_lstvw.firstShownEntries = 0;
                                 yw->GuiWinOpen( &gui_lstvw );
                                 gui_lstvw.listFlags |= (GuiList::GLIST_FLAG_IN_SELECT | GuiList::GLIST_FLAG_NO_SCROLL);
                             }
@@ -1677,6 +1679,7 @@ void  ypaworld_func64__sub7__sub2(NC_STACK_ypaworld *yw, TInputState *inpt)
                 {
                     if ( !(bzda.field_1D0 & 2) || gui_lstvw.IsClosed() )
                     {
+                        gui_lstvw.firstShownEntries = 0;
                         yw->GuiWinOpen( &gui_lstvw );
                         gui_lstvw.listFlags |= (GuiList::GLIST_FLAG_IN_SELECT | GuiList::GLIST_FLAG_NO_SCROLL);
                     }
@@ -1860,7 +1863,7 @@ void  ypaworld_func64__sub7__sub2(NC_STACK_ypaworld *yw, TInputState *inpt)
             gui_lstvw.InputHandle(yw, inpt);
             if ( gui_lstvw.IsOpen() )
             {
-                if ( bzda.field_1D0 == 2 || bzda.field_1D0 == 4 || bzda.field_1D0 == 16)
+                if ( bzda.field_1D0 == 2 || bzda.field_1D0 == 4 || bzda.field_1D0 == 16 )
                 {
                     bzda.field_8F8 = gui_lstvw.selectedEntry;
 

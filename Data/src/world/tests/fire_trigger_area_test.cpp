@@ -276,7 +276,10 @@ void TestTankElevation() {
         fire.pos = enemy._position;
         w._vhclProtos[0].scope_angle_min_max_set = true;
         w._vhclProtos[0].scope_angle_min_max = {{-10, 10}};
-        Check(tank.CheckFireAI(&fire) == 1, "AI projectile scope clamps the shot instead of blocking acquisition");
+        Check(tank.CheckFireAI(&fire) == 0, "AI scope strictly blocks out-of-range units");
+        fire.unkn = 1;
+        Check(tank.CheckFireAI(&fire) == 0, "AI scope strictly blocks out-of-range sectors too");
+        fire.unkn = 2;
         w._vhclProtos[0].scope_angle_min_max_set = false;
     }
     fire.weapon = 13;
@@ -286,7 +289,7 @@ void TestTankElevation() {
     Check(tank.CheckFireAI(&fire) == 0, "AI laser keeps the scope as a fire gate");
     w._vhclProtos[0].scope_angle_min_max = {{15, 100}};
     fire.weapon = 10; fire.unkn = 1; fire.pos = tank._position + vec3d(0, 40, 600);
-    Check(tank.CheckFireAI(&fire) == 1, "upward-only scope still attacks a sector point below the barrel");
+    Check(tank.CheckFireAI(&fire) == 0, "upward-only scope blocks sector points below the minimum pitch");
     fire.unkn = 2; fire.pos = enemy._position;
     w._vhclProtos[0].scope_angle_min_max_set = false;
     // Compare against the real player reticle rather than a copied angle formula.
@@ -324,26 +327,8 @@ void TestTankElevation() {
     tank._gun_angle_user = userAngle;
     Check(tank.GetAIFireTriggerArea(w._weaponProtos[13], &box) && Near(box.forward, restrictedAxis),
           "authored scope narrows the laser debug elevation as well as firing permission");
-    Check(tank.GetAIFireTriggerArea(w._weaponProtos[10], &box) && Near(box.forward, reticleLimits[1]),
-          "AI projectile volume keeps the vanilla reticle travel under a scope");
-    {
-        vec3d down(0.3, 0.5, 1.0), up(0.0, -0.9, 1.0), inside(0.0, -0.05, 1.0);
-        const vec3d clampedDown = tank.ClampAIScopeDirection(down);
-        const vec3d clampedUp = tank.ClampAIScopeDirection(up);
-        double minPitch, maxPitch;
-        tank.GetPrimaryWeaponElevationLimits(&minPitch, &maxPitch);
-        Check(tank.UsesAIScopeClamp(&w._weaponProtos[10]) && !tank.UsesAIScopeClamp(&w._weaponProtos[13]),
-              "AI scope clamp covers projectiles, not lasers");
-        Check(Near((float)std::atan2(-clampedDown.y, clampedDown.z), (float)minPitch) &&
-              Near((float)std::atan2(-clampedUp.y, clampedUp.z), (float)maxPitch) &&
-              Near(clampedDown.x / clampedDown.z, down.x / down.z) &&
-              Near((float)clampedDown.length(), (float)down.length()) &&
-              Near(tank.ClampAIScopeDirection(inside), inside),
-              "AI shot leaves at the nearest scope pitch, keeping side aim and speed");
-        tank._oflags = BACT_OFLAG_USERINPT;
-        Check(!tank.UsesAIScopeClamp(&w._weaponProtos[10]), "player fire is never clamped");
-        tank._oflags = 0;
-    }
+    Check(tank.GetAIFireTriggerArea(w._weaponProtos[10], &box) && Near(box.forward, restrictedAxis),
+          "authored scope narrows AI projectile debug elevation too");
     w._vhclProtos[0].scope_angle_min_max_set = false;
 
     tank._weapon = 16;
@@ -2070,8 +2055,8 @@ void TestSpawnStateSound()
     parent.UpdateSpawnStateSound();
     Check(!spawnSnd.IsPFxEnabled() && !spawnSnd.IsShkEnabled(), "death stops the spawn effects");
 }
-// scope_angle_min_max ground units: enemies the primary Weapon can hit come first,
-// enemies outside the window are left to the MGUN. Run alone: --scope-priority.
+// scope_angle_min_max ground units: strict AI elevation gate on primary weapons
+// (both units and sectors), without changing target selection priority. Run alone: --scope-priority.
 void TestScopeTargetPriority() {
     WorldProbe w;
     w._vhclProtos[0].job_fighttank = 9;
@@ -2087,27 +2072,22 @@ void TestScopeTargetPriority() {
     low._bact_type = BACT_TYPES_TANK;
     Unit high; high.Bind(w, 2, 602, tank._position + vec3d(0, -250, 700));
 
-    Check(tank.GetSectorTarget(tank._cellId) == &high,
-          "a hittable enemy beats a closer, higher job enemy below the scope");
-    high._owner = 1;
     Check(tank.GetSectorTarget(tank._cellId) == &low,
-          "an enemy below the scope is still engaged when it is the only one");
+          "scope_angle_min_max does not alter normal tank job target priority");
 
     bact_arg101 fire{}; fire.unkn = 2; fire.radius = 10; fire.weapon = 10;
+    high._owner = 1;
     fire.target = &low; fire.pos = low._position;
     Check(tank.CheckFireAI(&fire) == 0, "cannon stays silent on a unit below the scope");
     fire.unkn = 1; fire.target = nullptr;
-    Check(tank.CheckFireAI(&fire) == 1, "sector points below the scope are still shelled");
-    high._owner = 2;
+    Check(tank.CheckFireAI(&fire) == 0, "sector points below the scope are also blocked for AI");
     fire.unkn = 2; fire.target = &low; fire.pos = low._position;
-    Check(tank.CheckFireAI(&fire) == 1 && fire.fire_trigger_area_target == &high,
-          "cannon moves to a hittable enemy inside its fire volume");
-    fire.target = &high; fire.pos = high._position;
+    fire.weapon = 0;
+    Check(tank.CheckFireAI(&fire) == 1, "MGun fallback still fires below the scope");
+    fire.weapon = 10;
+    high._owner = 2;
+    fire.unkn = 2; fire.target = &high; fire.pos = high._position;
     Check(tank.CheckFireAI(&fire) == 1 && !fire.fire_trigger_area_target, "cannon fires on a unit inside the scope");
-
-    tank._primTtype = BACT_TGT_TYPE_UNIT; tank._primT.pbact = &low;
-    Check(tank.GetSectorTarget(tank._cellId) == nullptr, "a direct order keeps its unit even below the scope");
-    tank._primTtype = BACT_TGT_TYPE_NONE; tank._primT.pbact = nullptr;
 
     w._vhclProtos[0].scope_angle_min_max_set = false;
     Check(tank.GetSectorTarget(tank._cellId) == &low, "without a scope the job priority is unchanged");
@@ -2115,9 +2095,266 @@ void TestScopeTargetPriority() {
     Check(tank.CheckFireAI(&fire) == 1, "without a scope the cannon fires on the level unit");
 }
 
+// model = anti_air_missile: parser, zero homing_time, AI target priority, fire blocks,
+// MGun fallback, independent mounted turrets, multi-slot selection, and multi-target/TAB filter.
+void TestAntiAirMissileBehavior() {
+    Nucleus::ClassList.push_back(Nucleus::MakeClassDescr<NC_STACK_ypamissile>());
+    WorldProbe w;
+    Check(ParseWeapons(w, {
+        "new_weapon 40", "model = anti_air_missile", "ai_fire_trigger_cone_forward_xyz = 58.1|58.1|900", "homing_time = 2000", "homing_force = 1.0", "end",
+        "new_weapon 41", "model = anti_air_missile", "ai_fire_trigger_cone_forward_xyz = 58.1|58.1|900", "homing_time = 0", "homing_force = 0", "end",
+        "new_weapon 42", "model = anti_air_missile", "homing_time = -5", "end",
+        "new_weapon 43", "model = rocket", "energy = 2000", "end"
+    }), "anti_air_missile fixtures parsed");
+    const auto &wp = w._weaponProtos;
+    Check(wp[40].IsAntiAirMissile() && wp[40].IsMissileClass() && !wp[40].HasDisabledHoming(),
+          "anti_air_missile inherits missile class and homing");
+    Check(wp[41].IsAntiAirMissile() && wp[41].HasDisabledHoming(),
+          "explicit homing_time = 0 disables homing on anti_air_missile");
+    Check(wp[42].IsAntiAirMissile() && !wp[42].HasDisabledHoming() && wp[42].homing_time == 0,
+          "invalid negative homing_time preserves unlimited vanilla fallback");
+    Check(!wp[43].IsAntiAirMissile() && wp[43].GetFireControlFlags() == (World::TWeapProto::WEAPON_FLAG_DIRECT),
+          "non-AA weapon unaffected");
+    Check(wp[40].GetFireControlFlags() == (World::TWeapProto::WEAPON_FLAG_DIRECT | World::TWeapProto::WEAPON_FLAG_TARGETED),
+          "anti_air_missile keeps missile fire control flags");
+
+    w._vhclProtos[0].job_fighttank = 10;
+    w._vhclProtos[0].job_fightcar = 10;
+    w._vhclProtos[0].job_fightrobo = 1;
+    w._vhclProtos[0].job_fightflyer = 1;
+    w._vhclProtos[0].job_fighthelicopter = 1;
+    w._vhclProtos[0].scope_angle_min_max_set = false;
+    w._vhclProtos[0].mgun_shot_time = 100;
+
+    struct TankAIProbe : TankProbe {
+        void AI_layer3(update_msg *) override {}
+    } aaTank;
+    aaTank.Bind(w);
+    aaTank._old_pos = aaTank._position;
+    aaTank._gid = 700;
+    aaTank._wrldSize = vec2d(9600, -9600);
+    aaTank._energy = aaTank._energy_max = 100000;
+    aaTank._radius = aaTank._viewer_radius = 30;
+    aaTank._vp_normal = aaTank._vp_fire = aaTank._vp_wait = aaTank._vp_dead = aaTank._vp_megadeth = aaTank._vp_genesis = nullptr;
+    aaTank._soundcarrier.Resize(7);
+    aaTank._num_weapons = 1;
+    aaTank._weapon_projectile_counts.fill(1);
+    aaTank._weapon_projectile_count_maxs.fill(1);
+    aaTank._progressive_weapon_id = -1;
+    aaTank._weapon = aaTank._current_weapon_id = 40;
+    aaTank._current_weapon_source_slot = 0;
+    aaTank._cellId = World::PositionToSectorID(aaTank._position);
+    aaTank._pSector = &w.SectorAt(aaTank._cellId);
+    aaTank._cellRef = w.SectorAt(aaTank._cellId).unitsList.push_back(&aaTank);
+    aaTank._aggr = 80;
+    aaTank._search_time1 = 0;
+
+    Unit enemyTank; enemyTank.Bind(w, 2, 701, aaTank._position + vec3d(0, 0, 200));
+    enemyTank._bact_type = BACT_TYPES_TANK;
+    enemyTank._secndTtype = BACT_TGT_TYPE_UNIT;
+    enemyTank._secndT.pbact = &aaTank; // +20 retaliation bonus
+
+    Unit enemyCar; enemyCar.Bind(w, 2, 702, aaTank._position + vec3d(50, 0, 220));
+    enemyCar._bact_type = BACT_TYPES_CAR;
+
+    Unit enemyRobo; enemyRobo.Bind(w, 2, 703, aaTank._position + vec3d(0, 0, 450));
+    enemyRobo._bact_type = BACT_TYPES_ROBO;
+
+    Unit enemyGun; enemyGun.Bind(w, 2, 704, aaTank._position + vec3d(0, 0, 460));
+    enemyGun._bact_type = BACT_TYPES_GUN;
+
+    Unit enemyFlyer; enemyFlyer.Bind(w, 2, 705, aaTank._position + vec3d(0, -150, 600));
+    enemyFlyer._bact_type = BACT_TYPES_FLYER;
+
+    Check(aaTank.GetSectorTarget(aaTank._cellId) == &enemyFlyer,
+          "anti_air_missile prioritizes distant low-job flyer over closer high-job tank/robo/gun");
+    enemyFlyer._bact_type = BACT_TYPES_BACT;
+    Check(aaTank.GetSectorTarget(aaTank._cellId) == &enemyFlyer,
+          "anti_air_missile prioritizes helicopter over tank/car/robo/gun");
+    enemyFlyer._bact_type = BACT_TYPES_UFO;
+    Check(aaTank.GetSectorTarget(aaTank._cellId) == &enemyFlyer,
+          "anti_air_missile prioritizes UFO over tank/car/robo/gun");
+
+    enemyFlyer._owner = 1;
+    enemyGun._owner = 1;
+    Check(aaTank.GetSectorTarget(aaTank._cellId) == &enemyRobo,
+          "without flyers, anti_air_missile prefers robo over ground tank/car");
+    enemyRobo._owner = 1;
+    enemyGun._owner = 2;
+    Check(aaTank.GetSectorTarget(aaTank._cellId) == &enemyGun,
+          "without flyers, anti_air_missile prefers gun over ground tank/car");
+    enemyGun._owner = 1;
+    Check(aaTank.GetSectorTarget(aaTank._cellId) == &enemyTank,
+          "when only ground units exist, anti_air_missile falls back to targeting tank/car for MGun");
+
+    // Mid-fight AI_layer2 upgrade: while fighting tank, incoming flyer immediately takes aggro.
+    enemyFlyer._owner = 2;
+    enemyFlyer._bact_type = BACT_TYPES_FLYER;
+    aaTank._secndTtype = BACT_TGT_TYPE_UNIT;
+    aaTank._secndT.pbact = &enemyTank;
+    aaTank._clock = 5000;
+    aaTank._AI_time2 = 0;
+    aaTank._search_time1 = 0;
+    update_msg upd{};
+    upd.frameTime = 16;
+    aaTank.NC_STACK_ypabact::AI_layer2(&upd);
+    Check(aaTank._secndT.pbact == &enemyFlyer,
+          "AI_layer2 immediately switches from ground tank to newly arrived flyer");
+
+    // Tank shooting at AA tank cannot pull aggro away from a flyer.
+    aaTank._clock = 10000;
+    aaTank._AI_time2 = 0;
+    aaTank._search_time1 = 0;
+    enemyFlyer._position = aaTank._position + vec3d(0, -150, 1200);
+    // Even if GetSectorTarget returned tank (e.g., flyer temporarily out of range/ignored),
+    // verify the retaliation guard blocks downgrading from flyer to tank.
+    enemyFlyer._owner = 1;
+    aaTank._secndT.pbact = &enemyFlyer;
+    aaTank.NC_STACK_ypabact::AI_layer2(&upd);
+    Check(aaTank._secndT.pbact == &enemyFlyer,
+          "retaliating tank does not pull aggro from higher-tier flyer");
+    enemyFlyer._owner = 2;
+    enemyFlyer._position = aaTank._position + vec3d(0, -150, 600);
+
+    // Fire gates: CheckFireAI / CheckAIFireTriggerArea / LaunchMissile block primary on tank/car.
+    bact_arg101 fire{};
+    fire.unkn = 2;
+    fire.radius = 20;
+    fire.weapon = 40;
+    fire.target = &enemyTank;
+    fire.pos = enemyTank._position;
+    enemyFlyer._owner = 1;
+    enemyRobo._owner = 1;
+    enemyGun._owner = 1;
+    Check(aaTank.CheckFireAI(&fire) == 0,
+          "anti_air_missile CheckFireAI blocks firing at ground tank when no valid AA target is in cone");
+    fire.target = &enemyCar;
+    fire.pos = enemyCar._position;
+    Check(aaTank.CheckFireAI(&fire) == 0,
+          "anti_air_missile CheckFireAI blocks firing at ground car");
+
+    // MGun fallback still fires at tank/car!
+    fire.weapon = 0;
+    Check(aaTank.CheckFireAI(&fire) == 1,
+          "MGun fallback fires normally at ground car/tank");
+    fire.weapon = 40;
+
+    // Trigger area still steals shot to a flyer inside the cone even while targeting a tank.
+    enemyFlyer._owner = 2;
+    fire.target = &enemyTank;
+    fire.pos = enemyTank._position;
+    Check(aaTank.CheckFireAI(&fire) == 1 && fire.fire_trigger_area_target == &enemyFlyer,
+          "trigger area skips tank and acquires flyer inside the forward cone");
+
+    // Sector attack (unkn = 1) allowed normally for anti_air_missile.
+    fire.unkn = 1;
+    fire.target = nullptr;
+    fire.pos = aaTank._position + vec3d(0, 0, 500);
+    Check(aaTank.CheckFireAI(&fire) == 1,
+          "anti_air_missile attacks sectors normally");
+
+    // Direct LaunchMissile blocked against tank/car, allowed against flyer/robo/gun/sector.
+    bact_arg79 launch{};
+    launch.weapon = 40;
+    launch.g_time = 2000;
+    launch.tgType = BACT_TGT_TYPE_UNIT;
+    launch.target.pbact = &enemyTank;
+    launch.direction = vec3d(0, 0, 1);
+    const int preEnergy = aaTank._energy;
+    Check(aaTank.LaunchMissile(&launch) == 0 && aaTank._energy == preEnergy && aaTank._missiles_list.empty(),
+          "AI LaunchMissile blocks anti_air_missile against tank");
+    launch.target.pbact = &enemyCar;
+    Check(aaTank.LaunchMissile(&launch) == 0 && aaTank._energy == preEnergy,
+          "AI LaunchMissile blocks anti_air_missile against car");
+    launch.target.pbact = &enemyFlyer;
+    Check(aaTank.LaunchMissile(&launch) != 0 && !aaTank._missiles_list.empty(),
+          "AI LaunchMissile fires anti_air_missile at flyer");
+    // Unguided anti_air_missile (homing_time = 0) creates missile with zero homing.
+    aaTank._weapon_time = 0;
+    launch.weapon = 41;
+    launch.g_time = 5000;
+    Check(aaTank.LaunchMissile(&launch) != 0,
+          "unguided anti_air_missile launches at flyer");
+    NC_STACK_ypamissile *unguided = dynamic_cast<NC_STACK_ypamissile *>(aaTank._missiles_list.back());
+    Check(unguided && unguided->GetHomingTimeRemaining() == 0 && unguided->GetHomingForce() == 0.0f,
+          "homing_time = 0 missile spawns with zero homing time and zero homing force");
+
+    // Mounted turret with a normal weapon remains completely independent on an AA carrier.
+    w._vhclProtos[20].weapon = 43; // rocket
+    w._vhclProtos[20].job_fighttank = 10;
+    GunProbe mountedTurret;
+    mountedTurret.Bind(w, w._vhclProtos[20], 1, 801, aaTank._position);
+    mountedTurret._parent = &aaTank;
+    mountedTurret._isUnitGunChild = true;
+    enemyFlyer._owner = 1;
+    Check(mountedTurret.GetSectorTarget(aaTank._cellId) == &enemyTank,
+          "mounted turret with normal weapon targets ground tank independently");
+    bact_arg101 turretFire{};
+    turretFire.unkn = 2;
+    turretFire.radius = 20;
+    turretFire.weapon = 43;
+    turretFire.target = &enemyTank;
+    turretFire.pos = enemyTank._position;
+    Check(mountedTurret.CheckFireAI(&turretFire) == 1,
+          "mounted turret fires its normal weapon at ground tank");
+
+    // Standalone AA gun turret without MGun skips ground tank/car in target search.
+    w._vhclProtos[21].weapon = 40;
+    w._vhclProtos[21].mgun_shot_time = 0;
+    w._vhclProtos[21].job_fighttank = 10;
+    GunProbe aaGun;
+    aaGun.Bind(w, w._vhclProtos[21], 1, 802, aaTank._position);
+    aaGun._vehicleID = 21;
+    aaGun._mgun_set = false;
+    aaGun._mgun = -1;
+    Check(aaGun.GetSectorTarget(aaTank._cellId) == nullptr,
+          "standalone anti_air_missile turret without MGun ignores tank/car");
+
+    // Multi-weapon carrier skips anti_air_missile slot when targeting a tank.
+    aaTank._extra_weapons = {43};
+    for (auto mode : {World::TVhclProto::WEAPON_AI_SWITCH_MODE_SEQUENCE,
+                      World::TVhclProto::WEAPON_AI_SWITCH_MODE_RANDOM,
+                      World::TVhclProto::WEAPON_AI_SWITCH_MODE_SMART}) {
+        aaTank._weapon_ai_switch_mode = mode;
+        int slot = -1;
+        Check(ypabact_SelectAIPrimaryWeaponSlot(&aaTank, &enemyTank, &slot) == 43,
+              "multi-weapon AI skips anti_air_missile slot against ground tank");
+    }
+
+    // Multi-target fan-out and TAB cycling exclude tank/car.
+    enemyFlyer._owner = 2;
+    aaTank._extra_weapons.fill(0);
+    aaTank._weapon = aaTank._current_weapon_id = 40;
+    aaTank._num_targets = 4;
+    bact_arg79 multiArg{};
+    multiArg.tgType = BACT_TGT_TYPE_DRCT;
+    multiArg.direction = vec3d(0, 0, 1);
+    auto multiTargets = ypabact_CollectMissileMultiTargets(&aaTank, &multiArg, wp[40], 4);
+    bool hasForbidden = false, hasFlyer = false;
+    for (NC_STACK_ypabact *t : multiTargets) {
+        if (t == &enemyTank || t == &enemyCar) hasForbidden = true;
+        if (t == &enemyFlyer) hasFlyer = true;
+    }
+    Check(!hasForbidden && hasFlyer,
+          "anti_air_missile multi-target collects flyer and excludes tank/car");
+    bact_arg106 cycleArg{};
+    cycleArg.field_4 = vec3d(0, 0, 1);
+    NC_STACK_ypabact *cycled = ypabact_SelectNextHomingCycleTarget(&aaTank, &cycleArg, wp[40], &enemyTank);
+    Check(cycled == &enemyFlyer,
+          "TAB target cycling skips tank/car and selects flyer");
+    enemyRobo._owner = 2;
+    NC_STACK_ypabact *firstCycle = ypabact_SelectNextHomingCycleTarget(&aaTank, &cycleArg, wp[40], nullptr);
+    NC_STACK_ypabact *secondCycle = ypabact_SelectNextHomingCycleTarget(&aaTank, &cycleArg, wp[40], firstCycle);
+    Check((firstCycle == &enemyFlyer || firstCycle == &enemyRobo) &&
+          (secondCycle == &enemyFlyer || secondCycle == &enemyRobo) &&
+          firstCycle != secondCycle,
+          "TAB target cycling rotates only between valid AA targets (flyer and robo)");
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && std::string(argv[1]) == "--scope-priority") {
         TestScopeTargetPriority();
+        TestAntiAirMissileBehavior();
         std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
         return failures ? 1 : 0;
     }
@@ -2127,6 +2364,7 @@ int main(int argc, char **argv) {
         std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
         return failures ? 1 : 0;
     }
+    TestAntiAirMissileBehavior();
     TestSpawnVisual();
     TestSpawnerCountdown();
     TestSpawnVehicleList();

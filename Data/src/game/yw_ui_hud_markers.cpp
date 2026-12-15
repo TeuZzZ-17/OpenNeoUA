@@ -779,7 +779,9 @@ void yw_RenderHUDWeaponLockMarker(NC_STACK_ypaworld *yw, sklt_wis *wis, UAskelet
             func = nullptr;
     }
 
-    if ( yw->_userUnit && !yw->_userUnit->IsPlayerPrimaryWeaponElevationAllowed() )
+    if ( yw->_userUnit &&
+         (!yw->_userUnit->IsPlayerPrimaryWeaponElevationAllowed() ||
+          yw->_userUnit->IsPlayerPrimaryWeaponBlockedByAntiAir()) )
     {
         primaryColor = SDL_Color{255, 0, 0, 255};
         secondaryColor = primaryColor;

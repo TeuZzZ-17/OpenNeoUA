@@ -868,6 +868,7 @@ NC_STACK_ypamissile * NC_STACK_ypaworld::ypaworld_func147(ypaworld_arg146 *arg)
         break;
 
     case World::TWeapProto::WEAPON_FLAGS_MISSILE:
+    case World::TWeapProto::WEAPON_FLAGS_ANTI_AIR_MISSILE:
         missileType = NC_STACK_ypamissile::MISL_TARGETED;
         break;
 
@@ -899,9 +900,14 @@ NC_STACK_ypamissile * NC_STACK_ypaworld::ypaworld_func147(ypaworld_arg146 *arg)
     wobj->SetDriveTime(wproto.drive_time);
     wobj->SetGuidedBombDriveLimit(wproto.IsGuidedBomb() && wproto.drive_time_explicit);
     wobj->SetVerticalBomb(wproto.IsVerticalBomb());
-    const bool canHome = wproto._weaponFlags == World::TWeapProto::WEAPON_FLAGS_MISSILE || wproto.IsBombClass();
-    wobj->SetHomingTime(canHome ? wproto.homing_time : 0);
-    wobj->SetHomingForce(canHome ? wproto.homing_force : 0.0f);
+    const bool canHome = wproto.IsMissileClass() || wproto.IsBombClass();
+    if ( wproto.HasDisabledHoming() )
+        wobj->DisableHoming();
+    else
+    {
+        wobj->SetHomingTime(canHome ? wproto.homing_time : 0);
+        wobj->SetHomingForce(canHome ? wproto.homing_force : 0.0f);
+    }
     wobj->SetMissileType(missileType);
     wobj->SetPowerHeli(wproto.energy_heli * 1000.0);
     wobj->SetPowerTank(wproto.energy_tank * 1000.0);

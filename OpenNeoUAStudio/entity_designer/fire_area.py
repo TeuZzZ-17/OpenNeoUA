@@ -66,7 +66,7 @@ def usable_family(model: str) -> str | None:
         return "vertical"
     if model == "laser":
         return "both"
-    if model in ("rocket", "missile", "grenade", "arc_grenade"):
+    if model in ("rocket", "missile", "anti_air_missile", "grenade", "arc_grenade"):
         return "forward"
     return None
 

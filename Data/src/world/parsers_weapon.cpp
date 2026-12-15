@@ -252,6 +252,8 @@ bool WeaponProtoParser::IsScope(ScriptParser::Parser &parser, const std::string 
         _wpn->ramp_up_overheat_icon.clear();
         _wpn->salve_delay = 0;
         _wpn->salve_shots = 0;
+        _wpn->homing_time = 0;
+        _wpn->homing_time_explicit = false;
         // OpenNeoUA custom: model = laser defaults (vanilla-safe / disabled by default)
         _wpn->laser_energy_tick_time = 250;
         _wpn->laser_energy_tick_time_user = 150;
@@ -416,6 +418,8 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
             _wpn->_weaponFlags = TWeapProto::WEAPON_FLAGS_ROCKET;
         else if ( !StriCmp(p2, "missile") )
             _wpn->_weaponFlags = TWeapProto::WEAPON_FLAGS_MISSILE;
+        else if ( !StriCmp(p2, "anti_air_missile") )
+            _wpn->_weaponFlags = TWeapProto::WEAPON_FLAGS_ANTI_AIR_MISSILE;
         else if ( !StriCmp(p2, "vertical_bomb") )
             _wpn->_weaponFlags = TWeapProto::WEAPON_FLAGS_VERTICAL_BOMB;
         else if ( !StriCmp(p2, "artillery_shell") )
@@ -1018,7 +1022,22 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "homing_time") )
     {
-        _wpn->homing_time = ParsePositiveIntOrZero(p2);
+        const int positiveTime = ParsePositiveIntOrZero(p2);
+        if ( positiveTime > 0 )
+        {
+            _wpn->homing_time = positiveTime;
+            _wpn->homing_time_explicit = true;
+        }
+        else
+        {
+            char *end = nullptr;
+            errno = 0;
+            const long value = std::strtol(p2.c_str(), &end, 0);
+            const bool exactZero =
+                errno == 0 && end != p2.c_str() && *end == '\0' && value == 0;
+            _wpn->homing_time = 0;
+            _wpn->homing_time_explicit = exactZero;
+        }
     }
     else if ( !StriCmp(p1, "homing_force") )
     {

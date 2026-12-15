@@ -302,7 +302,7 @@ MGUN is the shared hit-scan machine-gun path. Its range is `game.mgun_range`. MG
 - 🟢 `weapon_spread_xyz = 20|20|20` — Random spread of each projectile, in degrees (`x|y|z`): X horizontal, Y vertical, Z forward/back (bombs and homing bombs only). See the note above for what each weapon class uses. 0, absent or invalid = none. Also applied to player fire.
 - 🟢 `weapon_arc_xy = 0|0` — Fixed arc offset for each projectile (format `x|y`): X horizontal, Y vertical. Applied the same way for the player.
 - 🟢 `weapon_cone_xy = 0` — XY cone width for each generated projectile, using a uniform conical distribution.
-- 🟢 `scope_angle_min_max = -100|100` — Tank/car only: inclusive `min|max` limits of vanilla aim travel (-100 down, 0 parallel, 100 up). Absent = vanilla. Player: outside range, red reticle and firing/lock blocked. AI: units outside it are left to the MG and rank after units inside it; your attack orders keep their target. Sector shots leave at the nearest allowed pitch; lasers stay blocked.
+- 🟢 `scope_angle_min_max = -100|100` — Tank/car only: inclusive `min|max` limits of vanilla aim travel (-100 down, 0 parallel, 100 up). Absent = vanilla. Player: outside range, red reticle and firing/lock blocked. AI: primary weapons never fire outside this range at units or sectors (MGun unaffected).
 
 `fire_x_*` controls a virtual firing rack. It is useful for weapons that should visibly walk across multiple muzzle positions or alternate entire salvos.
 
@@ -613,6 +613,7 @@ Radial Shot is an autonomous secondary Weapon system that fires projectiles in a
 
 OpenNeoUA adds projectile classes through the existing `model` field.
 
+- 🟢 `model = anti_air_missile` — Missile class that inherits all `model = missile` parameters and flight, while specializing carrier behavior against non-ground targets: AI prioritizes flying units over Host Stations/turrets and both over ground `tank`/`car` units, and never fires this weapon at `tank` or `car` (using MGun instead; mounted turrets stay independent). Player: red reticle and primary fire/lock blocked when aiming at enemy `tank` or `car` (MGun free). Sectors, buildings, Host Stations and turrets are attacked normally. Set `homing_time = 0` to disable target tracking.
 - 🟢 `model = vertical_bomb` — Guided bomb fired up or down: it flies toward its target, even one above the carrier, and detonates on contact. Without a valid target it applies `force` downward, including after `homing_time` expires, until an explicit `drive_time` ends. It uses normal gravity and needs `force` greater than its weight to climb. Its AI volume is the vertical cone in both directions; aircraft carrying it do not apply `game.ai_bomber_extra_altitude`.
 - 🟢 `model = arc_grenade` — True ballistic arc grenade: flight uses `start_speed`, `grenade_arc_angle` and `grenade_arc_gravity`; `force` is ignored. Player aim is mortar-style: the shell lands where the crosshair meets the terrain; sky or beyond maximum range = 45 degrees, maximum distance. Dispersion = the Vehicle's `weapon_spread_xyz` (X left/right, Y shorter/longer).
 - 🟢 `grenade_arc_angle = 60` — Initial vertical launch angle in degrees. With player aiming it is the preferred angle when choosing between the high and the low trajectory.
@@ -758,7 +759,7 @@ Chain Weapon propagation continues a hit from one enemy unit to another nearby t
 - 🔵🟢 `life_time = 1300` — Maximum lifetime in milliseconds of a projectile fired at a target; it detonates when it expires. Accepts `min~max`, rolled independently for each projectile. For `model = laser` it also limits the beam duration and length, and it is the player's lock reach: the primary lock and every multi-lock target appear at the same distance (other weapons lock up to 2000).
 - 🔵🟢 `life_time_nt = 1300` — Same as `life_time`, used when the projectile is fired without a unit target (free fire, or a num_targets missile or guided bomb slot with no target). Accepts `min~max`. 0 or absent = `life_time` is used.
 - 🔵🟢 `delay_time = 500` — Delay in milliseconds between impact and detonation (time-fused bombs); 0 = explodes on contact. Against units the projectile attaches to the target and explodes when the timer ends; if the target dies or is removed first, the projectile disappears at once without exploding.
-- 🟢 `homing_time = 3000` — Missile, bomb, vertical_bomb and launched orbiter only: guidance duration in ms. On expiry, a powered missile keeps thrusting along its last direction until `drive_time` expires. A guided bomb stops steering and thrusting. A vertical_bomb without a valid target continues applying `force` downward until an explicit `drive_time` ends. 0, absent or invalid = no guidance time limit.
+- 🟢 `homing_time = 3000` — Missile, anti_air_missile, bomb, vertical_bomb and launched orbiter only: guidance duration in ms. On expiry, a powered missile keeps thrusting along its last direction until `drive_time` expires. On `missile` and `anti_air_missile`, an explicit `0` disables target tracking completely; absent or invalid = no guidance time limit. A guided bomb stops steering and thrusting. A vertical_bomb without a valid target continues applying `force` downward until an explicit `drive_time` ends.
 - 🟢 `homing_force = 4` — missile, bomb, vertical_bomb and launched orbiter only: extra turn speed toward the target in radians per second (about 1 gentle, 4 firm, 10 almost locked), added to normal tracking while the target is alive and `homing_time` has not expired, also after `drive_time`. Player shots: only with a locked (red) crosshair; AI unchanged. 0-10; 0, absent or invalid = vanilla.
 
 Spiral and Chaos are alternative projectile-motion modifiers. If both are configured and valid, Chaos takes priority.
@@ -786,11 +787,11 @@ Spiral and Chaos are alternative projectile-motion modifiers. If both are config
 - **Muzzles:** volumes span the whole `fire_x` interval (vanilla, sequence, random, salve modes and racks) without advancing slots or consuming random values.
 - **Distance:** the depth sets the acquisition distance independently of `ai_attack_range` and the retreat ranges, which keep steering approach, retreat and re-engagement.
 - **Vertical cone:** finite depth; acquisition, secondary-target choice and continuous vertical-laser retention share the volume (actual beam reach still applies).
-- **Ground units:** tanks and cars use forward volumes within the vanilla reticle travel, narrowed by `scope_angle_min_max` only for lasers; a broad volume cannot authorize a vertical shot, and a unit outside `scope_angle_min_max` never triggers it. Guns keep their own mechanical stops.
+- **Ground units:** tanks and cars use forward volumes within the vanilla reticle travel, narrowed by `scope_angle_min_max`; a broad volume cannot authorize a shot outside those limits (for units or sectors). Guns keep their own mechanical stops.
 - **Scope:** volumes apply to AI attacks, including guns firing normal Weapons. Manual fire, MGUN, kamikaze and artillery_shell are unchanged. Debug: F9 draws the volume of the selected Weapon slot in orange.
 
 - 🟢 `ai_fire_trigger_cone_vertical_xyz = 45|45|2500` — AI only: vertical elliptical cone for bomb, vertical_bomb and downward laser, `lateral_angle|fore_aft_angle|vertical_depth`. Full angles in degrees, strictly between 0 and 180; finite depth. Stays vertical despite pitch or roll, follows the heading, origin at the muzzle, covers the whole `fire_x` interval. Bomb and downward laser use the lower half; vertical_bomb uses both halves (F9 draws both).
-- 🟢 `ai_fire_trigger_cone_forward_xyz = 30|20|1200` — AI only: forward elliptical cone, `horizontal_angle|vertical_angle|axial_depth`. Both full angles are in degrees, strictly between 0 and 180; `30|20` means +/-15 horizontally and +/-10 vertically. Depth ends at a flat cap. Follows pitch and roll. Models: rocket, missile, grenade, arc_grenade and non-downward laser.
+- 🟢 `ai_fire_trigger_cone_forward_xyz = 30|20|1200` — AI only: forward elliptical cone, `horizontal_angle|vertical_angle|axial_depth`. Both full angles are in degrees, strictly between 0 and 180; `30|20` means +/-15 horizontally and +/-10 vertically. Depth ends at a flat cap. Follows pitch and roll. Models: rocket, missile, anti_air_missile, grenade, arc_grenade and non-downward laser.
 - 🟢 `ai_fire_trigger_forward_max_inclination = 25` — Per Weapon with a forward cone: maximum downward tilt toward ground targets, degrees, 0 to below 90. Helicopters, fixed-wing aircraft and UFOs only: against a ground target ahead of the nose the volume tilts down (never up) toward the aim point up to this angle, so a plane over its target does not fire straight down. Tanks, cars, guns and the vertical cone do not tilt. 0 or absent = vanilla (volume on the hull axes).
 - 🟢 `ai_fire_trigger_dead_zone = 150` — Per Weapon with any cone: minimum axial distance from the muzzle. Targets inside this near dead zone do not trigger fire; Z remains the far limit. A large unit can trigger when its collision sphere touches the near limit. Zero or absent disables the dead zone.
 - 🟢 `ai_debuff_retarget_chance = 80%` — Single-player AI chance to switch from a target with active stacks that it can still attack to a valid enemy with no stacks or reservations for that debuff. Requires a percent sign. Values above `100%` clamp. Missing, invalid or `0%` disables the early switch.
@@ -1314,7 +1315,7 @@ SuperItem profiles are defined with `new_superitem <id>` in scripts loaded by St
 
 ## Special Abilities (SpecialAbilities.cfg)
 
-Special Abilities are Host Station powers. With `game.special_abilities = yes`, a button between Genesis and Map opens a Genesis-style list (name, icon, cost, remaining cooldown); opening it closes Genesis and the other way round. Pick an ability, then click a target in the 3D view or on the map: a round area preview follows the cursor (faction colour = valid, red = not allowed). Right click cancels. A target must be inside the caster's radar view. The AI uses abilities marked `ai_cast` on visible enemy groups, Host Stations and power stations.
+Special Abilities are Host Station powers. With `game.special_abilities = yes`, a button between Genesis and Map opens a Genesis-style list (name, icon, cost, remaining cooldown) in the same position; opening it closes Genesis and the other way round. Pick an ability, then click a target in the 3D view or on the map: a round area preview follows the cursor (faction colour = valid, red = not allowed). Right click cancels. A target must be inside the caster's radar view. The AI uses abilities marked `ai_cast` on visible enemy groups, Host Stations and power stations.
 
 After a cast every side gets a message, the countdown appears under the SuperItem timers and the area stays on the map; then the effect opens, releases its waves and closes. A level gives an ability to a faction with `ability = <id>` in `begin_enable`. Profiles live in `new_ability <id>` blocks of scripts loaded by Startup.cfg. Cooldowns and running effects are not saved in savegames. Times are in milliseconds.
 
@@ -1329,6 +1330,16 @@ After a cast every side gets a message, the countdown appears under the SuperIte
 - 🟢 `radius = 700` — Radius of the area preview and map marker. 0 or absent = no area drawn.
 - 🟢 `ai_cast = 1` — 1 lets AI Host Stations use it; they keep about a third of their maximum energy in reserve. 0 or absent = player only.
 - 🟢 `spore_vortex = 1` — Draws the native animated vortex at `spawn_offset_xyz`. The first wave waits about 1.2 seconds for the aperture to open. The vortex pulses when a wave is released and collapses when the cast ends. With `spawn_instant = 1`, units appear in staggered slots and flyers leave the aperture in an upward spiral. 0 or absent = standard spawn and FX behavior.
+- 🟢 `laser_storm = 1` — Enables an orbital ionization lattice above the target zone that rains rapid, devastating sky laser strikes (`laser_*`). 0 or absent = off.
+- 🟢 `laser_energy = 7500` — Raw damage per Laser Storm strike (falls off across `laser_blast_radius` and applies to sectors/buildings). 0 or absent = visual strikes only.
+- 🟢 `laser_blast_radius = 145` — Impact splash radius in world units for each Laser Storm strike. 0 or absent = default 135.
+- 🟢 `laser_count = 2~4` — Strikes fired per Laser Storm volley, fixed or `min~max` (max 32). Invalid = none.
+- 🟢 `laser_interval = 110` — Milliseconds between Laser Storm volleys (minimum 50). 0 or absent = default 120.
+- 🟢 `laser_height = 1350` — Height of the sky orbital emitter above the target ground. 0 or absent = default 1350.
+- 🟢 `laser_robo_mult = 0.25` — Damage multiplier applied when a Laser Storm strike hits a Host Station. 0 = no Host Station damage; absent = 0.25.
+- 🟢 `ground_decal_id = 3` — Optional `new_decal` ID stamped on terrain/buildings by Laser Storm strikes. Absent or invalid = none.
+- 🟢 `ground_decal_size = 38~72` — Diameter (or `min~max`) override for Laser Storm impact decals.
+- 🟢 `crater_radius = 22~34` / `crater_depth = 18~28` / `crater_rim = 10~16` — Terrain crater geometry carved by Laser Storm strikes. Absent or invalid = no craters.
 - 🟢 `spawn_vehicle = 92|51|97` — Vehicles released by the effect; each unit picks one at random, repeat an ID to raise its odds. Invalid IDs are skipped; none valid = no units.
 - 🟢 `spawn_count = 12~16` — Units per wave, fixed or `min~max` (max 64). Invalid = no units.
 - 🟢 `spawn_interval = 2000` — Time between waves (minimum 100). 0 or absent = one wave.
@@ -1338,7 +1349,7 @@ After a cast every side gets a message, the countdown appears under the SuperIte
 - 🟢 `spawn_offset_xyz = 0|-320|0` — `x|y|z` offset of the spawn point from the target (negative y = up). Absent = target point.
 - 🟢 `spawn_instant = 0` — 1 = units appear without the Genesis build-up. 0 or absent = normal Genesis appearance.
 - 🟢 `voice_cast = 21111` / `voice_open` / `voice_close` — Speech clips played at the cast, opening and closing, one after the other when the Host Station voice is free; join several with `|`. A plain name is a clip of the installed speech language; a name with `/` is a data path. Missing clips are skipped.
-- Sounds, palette flashes and shakes use the common `snd_<event>_*`, `pal_<event>_*` and `shk_<event>_*` families with the events `cast`, `open`, `loop` (repeats while the effect is open) and `close`, placed at the target.
+- Sounds, palette flashes and shakes use the common `snd_<event>_*`, `pal_<event>_*` and `shk_<event>_*` families with the events `cast`, `open`, `loop` (repeats while the effect is open), `strike` (each Laser Storm volley) and `close`, placed at the target.
 - 🟢 `begin_fx` — Visual effect block (`mode = visual` only) with the triggers `cast` (target marker during the countdown), `open`, `pulse` (every wave) and `close`. It accepts `count`, `offset_xyz`, the timed sizes, `duration`, `fade_inout`, `spin_xyz`, `tint` and VP/BASE/3DS models.
 
 ```
@@ -1472,7 +1483,9 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 
 ### AI
 
-- 🟢 `game.new_ai = yes` — Enables Host Station construction timing and strategy, direct-fire visibility checks including forward cones, tactical retreat, close-attacker switching and flyer recovery. Ground vehicles seek a clear shot, steer around walls and parked allies, resume tracking enemies if blocked after a turn, and spread out at friendly destinations. Absent or no keeps vanilla AI.
+- 🟢 `game.new_ai = yes` — Enables Host Station strategy and build timing, direct-fire visibility checks including forward cones, retreat, close-attacker switching and flyer recovery. Ground vehicles seek clear shots, avoid walls and parked allies, resume tracking after blocked turns and spread out at friendly goals. Absent or `no` keeps vanilla AI.
+  - In single player, the Host Station routes both new and reassigned ground squads around blocked corners. Each tank or car follows its own turns before rejoining formation. If no route exists from the dock, the squad waits for another order.
+  - Near friendly destinations, ground vehicles in single player adjust steering and throttle to pass parked allies and turn back toward the goal. They can abandon a blocked straight maneuver and steer again toward the ordered sector.
 - 🟢 `game.ai_robo_player_behavior = yes` — Enables manual movement behavior for the player's Host Station instead of teleport-style movement. Also enables the optional flux and twist parameters for the player's Host Station.
 - 🟢 `game.ai_target_acquisition_range = 2160` — Maximum automatic target-acquisition distance for AI. 0 = vanilla behavior. Positive values are also applied to the player-side acquisition path. Maximum: 2160.
 - 🟢 `game.ai_mgun_fire_alignment = 0.80` — Global forward-alignment requirement for AI MGUN fire. Lower values are more permissive. Default: 0.85.

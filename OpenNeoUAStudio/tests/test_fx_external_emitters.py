@@ -90,3 +90,21 @@ def test_a_particle_born_while_its_visual_has_no_size_is_full_size():
     # Births every 102 ms. The one at 0 ms has no size, which the engine
     # (ParticleSystem::Frak) turns into scale 1; the next one is scaled.
     assert [round(sprite.size, 1) for sprite in sprites] == [250.0, 42.5]
+
+
+def test_a_weapon_given_only_by_a_base_runs_that_base_emitters():
+    # base_normal without vp_normal: VP 0, but the BASE still draws and emits.
+    ref = fx.VisualRef(vp=0, base_path="Data/a.BASE")
+    unit = fx.UnitPhases(normal=ref, main_visuals=(ref,), weapon=True)
+    simulation = fx.PreviewSimulation(fx.FxDocument(), fx.CONTEXT_WEAPON,
+                                      fx.WEAPON_HIT_GROUND, unit=unit)
+    assert ("Data/a.BASE", 0) in simulation.emitter_keys()
+
+
+def test_a_visual_with_neither_vp_nor_base_has_no_emitters(viewport):
+    ref = fx.VisualRef(vp=0)
+    unit = fx.UnitPhases(normal=ref, main_visuals=(ref,), weapon=True)
+    simulation = fx.PreviewSimulation(fx.FxDocument(), fx.CONTEXT_WEAPON,
+                                      fx.WEAPON_HIT_GROUND, unit=unit)
+    assert simulation.emitter_keys() == set()
+    assert viewport.fx_vp_emitter_specs(("Data/a.BASE", 0)) == []

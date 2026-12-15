@@ -145,6 +145,92 @@ struct GroundWorld : TestWorld {
         arg->skel=&floorData; arg->polyID=0;
     }
 };
+void MountainRouteRegression() {
+    // L0101, Set 3, (26,12)..(27,13) translated to (3,3)..(4,4).
+    // NW is GS_BIG (collision mode 2). The other three sectors are open.
+    GroundWorld w;
+    for (int y=0;y<8;++y) for (int x=0;x<8;++x) {
+        auto &cell=w._cells(x,y);
+        cell.CellId=Common::Point(x,y);
+        cell.height=0;
+        cell.SectorType=0;
+    }
+    w._cells(4,4).height=200;
+    w._cells(3,3).SectorType=1;
+    w._legoArray[0].UseCollisionSkelet=&w.side;
+    struct Station : Actor<NC_STACK_yparobo> {
+        using NC_STACK_yparobo::AllocForce;
+        using NC_STACK_yparobo::sub_4A9F24;
+    } host;
+    struct Leader : Actor<NC_STACK_ypatank> {
+        void EnergyInteract(update_msg *) override {}
+        void AI_layer2(update_msg *) override {}
+    } tank;
+    Actor<NC_STACK_ypacar> car;
+    const auto centre=[](int x,int y){return World::SectorIDToCenterPos3(Common::Point(x,y));};
+    tank.Bind(w,1,centre(4,3)-vec3d(400,0,0));
+    tank._wrldSize=vec2d(9600,-9600);
+    tank._bact_type=BACT_TYPES_TANK;
+    host.AddSubject(&tank);
+    tank._host_station=&host;
+    car.Bind(w,2,tank._position);
+    car._bact_type=BACT_TYPES_CAR;
+    car._wrldSize=tank._wrldSize;
+    tank.AddSubject(&car);
+    bact_arg124 path{};
+    path.field_12=1;
+    path.from=tank._position.XZ();
+    path.to=(centre(3,4)+vec3d(0,0,400)).XZ();
+    for (bool enabled : {false,true}) {
+        System::IniConf::GameNewAI.Value=enabled;
+        path.steps_cnt=32;
+        Check(tank.PathFinder(&path) && path.steps_cnt==(enabled?2:1),"mountain corner route vs vanilla");
+        if (enabled)
+            Check((path.waypoints[0].XZ()-centre(4,4).XZ()).length()<1,"turn in centre of open sector");
+    }
+    path.steps_cnt=32;
+    path.to=centre(2,3).XZ();
+    Check(tank.SetPath(&path) && path.steps_cnt>1,"accept mountain detour");
+    update_msg tick{};
+    tank._clock=500;
+    tank.AI_layer1(&tick);
+    Check(car._primTtype==BACT_TGT_TYPE_CELL && (car._primTpos.XZ()-path.waypoints[0].XZ()).length()<1,
+          "formation update preserves outstanding ground turn");
+    path.steps_cnt=32;
+    path.to=centre(4,4).XZ();
+    Check(tank.SetPath(&path) && !(tank._status_flg & BACT_STFLAG_WAYPOINT),"direct order replaces detour");
+    Check(!(car._status_flg & BACT_STFLAG_WAYPOINT),"direct order clears squad route");
+    path.steps_cnt=32;
+    path.to=centre(3,4).XZ();
+    w._cells(4,4).addit_cost=100;
+    Check(tank.PathFinder(&path) && path.steps_cnt>2,"route around two blocked flanks");
+    w._cells(4,4).addit_cost=0;
+    w._cells(3,3).SectorType=0;
+    path.steps_cnt=32;
+    Check(tank.PathFinder(&path) && path.steps_cnt==1,"open diagonal remains direct");
+    w._cells(3,3).SectorType=1;
+    w._vhclProtos.resize(4);
+    w._weaponProtos.resize(1);
+    w._vhclProtos[3].weapon=0;
+    w._vhclProtos[3].job_conquer=100;
+    host.Bind(w,3,centre(4,3));
+    host._roboNewAI=1;
+    host._roboState=NC_STACK_yparobo::ROBOSTATE_DOCKINUSE;
+    tank._vehicleID=3;
+    tank._status=BACT_STATUS_IDLE;
+    tank._status_flg=BACT_STFLAG_LAND;
+    robo_loct1 wish{};
+    wish.job=6; wish.aggr=60; wish.tgType=BACT_TGT_TYPE_CELL; wish.tgt_pos=centre(3,4);
+    Check(host.AllocForce(&wish)==&tank,"station reuses idle tank");
+    Check((tank._status_flg & BACT_STFLAG_WAYPOINT) && tank._waypoints_count==2,"reused squad takes detour");
+    host._roboState=NC_STACK_yparobo::ROBOSTATE_SETDOCKTARGET;
+    host._roboDockTargetType=BACT_TGT_TYPE_CELL;
+    host._roboDockTargetPos=centre(3,4);
+    w._cells(3,4).addit_cost=100;
+    host.sub_4A9F24(&tank);
+    Check(tank._primTtype==BACT_TGT_TYPE_NONE && car._primTtype==BACT_TGT_TYPE_NONE,
+          "unreachable dock order does not send the squad straight through a wall");
+}
 void RoboUpdateRegression(const std::shared_ptr<Collision::Shape> &profile) {
     auto *savedDriver = SFXEngine::SFXe.digDriver;
     if (!savedDriver) SFXEngine::SFXe.digDriver = new waldev();
@@ -584,6 +670,108 @@ void SquadTrackingRegression() {
     SquadTrackingCase<NC_STACK_ypabact>(BACT_TYPES_BACT);
 }
 
+template<class Base>
+void MountainDriveRegression(bool car) {
+    auto hull=Collision::Load("Data/Collisions/Tiger.collision");
+    auto *sk=Nucleus::CInit<NC_STACK_sklt>({{NC_STACK_rsrc::RSRC_ATT_NAME,std::string("skeleton/GS_BIG.sklt")}});
+    Check(hull && sk && sk->GetSkelet(),"Set 3 mountain and Tiger hull loaded");
+    if (!sk || !sk->GetSkelet() || !hull) {
+        if (sk) sk->Delete();
+        return;
+    }
+    struct Ridge : BuildingWorld {
+        size_t GetSectorInfo(yw_130arg *a) override { return NC_STACK_ypaworld::GetSectorInfo(a); }
+        void ypaworld_func149(ypaworld_arg136 *a) override { NC_STACK_ypaworld::ypaworld_func149(a); }
+    };
+    const auto oldPrefix=Common::Env.SetPrefix("rsrc","data:mc2res");
+    auto *sub=Nucleus::CInit<NC_STACK_sklt>({{NC_STACK_rsrc::RSRC_ATT_NAME,std::string("skeleton/colsub.sklt")}});
+    Common::Env.SetPrefix("rsrc",oldPrefix);
+    Check(sub && sub->GetSkelet(),"steep terrain corner collision loaded");
+    if (!sub || !sub->GetSkelet()) {
+        if (sub) sub->Delete();
+        sk->Delete();
+        return;
+    }
+    struct Driver : Actor<Base> {
+        void EnergyInteract(update_msg *) override {}
+        void AI_layer2(update_msg *msg) override { this->AI_layer3(msg); } // No autonomous enemy search.
+    };
+    for (int rise : {0,100,-100,200,-200,300,-300,400,-400})
+    for (int dt : {16,20,50}) for (bool reverse : {false,true}) {
+        Ridge w;
+        w._colsubSkeleton=sub;
+        w._collisionScene.reset();
+        w.buildingData=*sk->GetSkelet();
+        w._legoArray[1].UseCollisionSkelet=&w.side;
+        w.floorData.POO=w.sideData.POO;
+        // sub_44E07C writes corner heights in NW, NE, SE, SW order.
+        w.sideData.POO={vec3d(-150,0,150),vec3d(150,0,150),vec3d(150,0,-150),vec3d(-150,0,-150)};
+        w.crossData.POO=w.sideData.POO;
+        w.crossData.POO.push_back(vec3d());
+        for (int y=0;y<8;++y) for (int x=0;x<8;++x) {
+            auto &c=w._cells(x,y);
+            c.owner=1;
+            c.SectorType=c.type_id==1 ? 1 : 0;
+            c.height=x>=3 && y>=3 ? rise : 0;
+            c.CellId=Common::Point(x,y);
+            c.CenterPos=World::SectorIDToCenterPos3(c.CellId);
+            c.CenterPos.y=c.height;
+            if (x && y)
+                c.averg_height=(c.height+w._cells(x-1,y).height+w._cells(x,y-1).height+w._cells(x-1,y-1).height)*.25;
+        }
+        w._collisionScene.reset(new Collision::Scene(w));
+        w.world145=1;
+        w._frameTime=dt;
+        Actor<NC_STACK_yparobo> host;
+        Driver team[4];
+        vec3d start(3800,-13,-3000),goal(3000,-13,-3800);
+        if (reverse) std::swap(start,goal);
+        for (int i=0;i<4;i++) {
+            auto &t=team[i];
+            PrepareAITank(t,w,800+i,start+(reverse?vec3d(-120*i,0,0):vec3d(0,0,120*i)),goal,car?nullptr:hull);
+            t._pSector=w.GetSector(World::PositionToSectorID(t._position));
+            if (car) {
+                t._bact_type=BACT_TYPES_CAR;
+                t._radius=35; // Radius fallback with Rock Sled movement parameters.
+                t._mass=400; t._force=15000; t._maxrot=1.2; t._airconst=t._airconst_static=200; t._overeof=9;
+            } else {
+                t._mass=800; t._force=14000; t._maxrot=.6; t._airconst=t._airconst_static=1000;
+            }
+            t._energy=t._energy_max=100000; t._fly_dir_length=0;
+            t._host_station=&host;
+            if (i) team[0].AddSubject(&t); else host.AddSubject(&t);
+        }
+        bact_arg124 order{};
+        order.from=start.XZ(); order.to=goal.XZ(); order.field_12=1; order.steps_cnt=32;
+        Check(team[0].SetPath(&order) && order.steps_cnt==2,"ground squad receives turn");
+        int arrived=0;
+        for (;w._timeStamp<120000 && arrived<4;) {
+            arrived=0;
+            w._timeStamp+=dt;
+            for (auto &t:team) {
+                const auto old=t._position;
+                const auto rot=t._rotation;
+                t._cellId=World::PositionToSectorID(old);
+                t._pSector=w.GetSector(t._cellId);
+                t._cellRef.Detach();
+                t._cellRef=t._pSector->unitsList.push_back(&t);
+                t._clock=w._timeStamp;
+                update_msg msg{}; msg.frameTime=dt; msg.gTime=t._clock;
+                t.AI_layer1(&msg);
+                t.ResolveShapeMovement(old,rot,dt);
+                if ((t._position-goal).XZ().length()<=300) ++arrived;
+            }
+        }
+        std::printf("RIDGE car=%d rise=%d dt=%d reverse=%d arrived=%d/4 ms=%d\n",car,rise,dt,reverse,arrived,w._timeStamp);
+        if (arrived<4) for (auto &t:team)
+            std::printf("pos %.0f %.0f target %d %.0f %.0f wp %d/%d status %d\n",t._position.x,t._position.z,t._primTtype,t._primTpos.x,t._primTpos.z,t._current_waypoint,t._waypoints_count,t._status);
+        Check(arrived==4,"ground squad rounds Set 3 mountain");
+        w._collisionScene.reset();
+        w._colsubSkeleton=nullptr;
+    }
+    sub->Delete();
+    sk->Delete();
+}
 void TankStationRegression() {
     auto shape=Collision::Load("Data/Collisions/Rhino.collision");
     Check(bool(shape),"Rhino profile loads");
@@ -4079,6 +4267,23 @@ int main(int argc,char **argv) {
     if(argc>1&&std::string(argv[1])=="--tank-squad") {
         FSMgr::iDir::setBaseDir("");
         SquadTrackingRegression();
+        std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
+        return failures ? 1 : 0;
+    }
+    if(argc>1&&std::string(argv[1])=="--tank-mountain") {
+        MountainRouteRegression();
+        extern int RegisterNucleusClasses();
+        FSMgr::iDir::setBaseDir("");
+        Common::Env.SetPrefix("data","Data");
+        Common::Env.SetPrefix("rsrc","data:sets/set3");
+        RegisterNucleusClasses();
+        auto *set=load_set_base();
+        Check(set!=nullptr,"Set 3 loaded");
+        if (set) {
+            MountainDriveRegression<NC_STACK_ypatank>(false);
+            MountainDriveRegression<NC_STACK_ypacar>(true);
+            set->Delete();
+        }
         std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
         return failures ? 1 : 0;
     }

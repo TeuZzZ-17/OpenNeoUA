@@ -209,12 +209,17 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
     if ( weaponTarget && ypabact_GetDebuffTargetLoad(this, weaponTarget, &cooldownProto, false) < 0 )
         return 0;
 
-    // AI: a unit outside the scope is never shelled; sector shots of a scoped projectile
-    // leave at the nearest allowed pitch (clamped below).
-    if ( !getBACT_inputting() &&
-         (!IsAIWeaponElevationAllowed(scopeAim, &cooldownProto,
-                                      cooldownProto.HasAIFireTriggerArea() && !cooldownProto.IsBombLike()) ||
-          IsUnitOutsideAIScope(weaponTarget, &cooldownProto)) )
+    if ( weaponTarget && !ypabact_CanWeaponTargetUnit(cooldownProto, weaponTarget) )
+        return 0;
+
+    if ( !weaponTarget && getBACT_inputting() && IsPlayerPrimaryWeaponBlockedByAntiAir(&cooldownProto) )
+        return 0;
+
+    // AI: scope_angle_min_max is a hard primary-weapon elevation gate for all targets
+    // (units and sectors); artillery solves its own arc.
+    if ( !getBACT_inputting() && !cooldownProto.IsArtilleryShell() &&
+         !IsPrimaryWeaponElevationAllowed(scopeAim,
+                                          cooldownProto.HasAIFireTriggerArea() && !cooldownProto.IsBombLike()) )
         return 0;
 
     // Central safety gate: a Kamikaze Weapon is a mounted carrier payload,
@@ -312,7 +317,9 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
     }
 
     World::TWeapProto &wproto = _world->GetWeaponsProtos().at(selectedWeapon);
-    if ( wproto.IsKamikaze() )
+    if ( wproto.IsKamikaze() ||
+         (weaponTarget && !ypabact_CanWeaponTargetUnit(wproto, weaponTarget)) ||
+         (!weaponTarget && getBACT_inputting() && IsPlayerPrimaryWeaponBlockedByAntiAir(&wproto)) )
     {
         ResetProgressiveWeaponFireRate();
         return 0;
@@ -465,7 +472,7 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
                 missileArg.direction = targetDir / targetDirLen;
         }
         else if ( missileMultiTarget && missileArg.tgType == BACT_TGT_TYPE_UNIT &&
-                  !ypabact_IsValidMissileMultiTarget(this, missileArg.target.pbact) )
+                  !ypabact_IsValidMissileMultiTarget(this, missileArg.target.pbact, &wproto) )
         {
             missileArg.tgType = BACT_TGT_TYPE_DRCT;
         }
@@ -593,10 +600,6 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
             }
         }
 
-        // The base shot leaves inside scope_angle_min_max; pattern and spread still apply.
-        if ( UsesAIScopeClamp(&wproto) )
-            wobj->_fly_dir = ClampAIScopeDirection(wobj->_fly_dir);
-
         wobj->_fly_dir = ypabact_ApplyWeaponDirectionPattern(_rotation, wobj->_fly_dir,
                                                                i, v13,
                                                                _weapon_arc_x, _weapon_arc_y,
@@ -675,6 +678,9 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
             wobj->_rotation.SetY( forward * right );
             wobj->_rotation.SetZ( forward );
         }
+
+        if ( wproto.HasDisabledHoming() )
+            wobj->SetHomingExitDirection(wobj->_fly_dir);
 
         if ( wproto.recoil > 0.0f )
         {

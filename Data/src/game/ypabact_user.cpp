@@ -719,6 +719,8 @@ size_t NC_STACK_ypabact::UserTargeting(bact_arg106 *arg)
     int targetingWeaponFlags = targetingProto
         ? targetingProto->_weaponFlags
         : (HasMinigun() ? World::TWeapProto::WEAPON_FLAG_DIRECT : 0);
+    if ( targetingProto && targetingProto->HasDisabledHoming() )
+        targetingWeaponFlags &= ~World::TWeapProto::WEAPON_FLAG_TARGETED;
     const bool usesMissileTargeting =
         targetingProto && ypabact_UsesMissileTargeting(*targetingProto);
     int a3a = !(targetingWeaponFlags & 2) && !(targetingWeaponFlags & 0x10);
@@ -802,6 +804,8 @@ size_t NC_STACK_ypabact::UserTargeting(bact_arg106 *arg)
                         if ( bct != this )
                         {
                             if ( !IsPrimaryWeaponElevationAllowed(bct->_position - _position) )
+                                continue;
+                            if ( !ypabact_CanWeaponTargetUnit(*targetingProto, bct) )
                                 continue;
                             if ( bct->_bact_type != BACT_TYPES_MISSLE && bct->_status != BACT_STATUS_DEAD )
                             {
@@ -948,7 +952,8 @@ size_t NC_STACK_ypabact::UserTargeting(bact_arg106 *arg)
     }
 
     if ( _secndTtype == BACT_TGT_TYPE_UNIT && _secndT.pbact &&
-         !IsPrimaryWeaponElevationAllowed(_secndT.pbact->_position - _position) )
+         (!IsPrimaryWeaponElevationAllowed(_secndT.pbact->_position - _position) ||
+          (targetingProto && !ypabact_CanWeaponTargetUnit(*targetingProto, _secndT.pbact))) )
     {
         setTarget_msg clearTarget = {};
         clearTarget.tgt_type = BACT_TGT_TYPE_NONE;

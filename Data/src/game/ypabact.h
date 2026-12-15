@@ -884,10 +884,12 @@ public:
     virtual void setBACT_extraViewer(bool);
     virtual void setBACT_alwaysRender(bool);
 
-    NC_STACK_ypabact * GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, std::pair<int, int> *spreadLoad, bool requireFresh, bool spreadAttacks, int *scopeTier) const;
+    NC_STACK_ypabact * GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, std::pair<int, int> *spreadLoad, bool requireFresh, bool spreadAttacks, int *priorityTier) const;
     NC_STACK_ypabact *FindDebuffRetarget(NC_STACK_ypabact *current);
 
     virtual NC_STACK_ypaworld *getBACT_pWorld()
+    { return _world; }
+    const NC_STACK_ypaworld *getBACT_pWorld() const
     { return _world; }
 
     int GetCurrentWeaponId();
@@ -902,13 +904,7 @@ public:
     void GetPrimaryWeaponElevationLimits(double *minPitch, double *maxPitch, bool applyScope = true) const;
     virtual bool IsPrimaryWeaponElevationAllowed(const vec3d &direction, bool useNativeLimits = false) const;
     bool IsPlayerPrimaryWeaponElevationAllowed() const;
-    // AI projectile fire with scope_angle_min_max: the scope limits the barrel, not the target.
-    // weapon == nullptr means a missile-targeting projectile.
-    bool UsesAIScopeClamp(const World::TWeapProto *weapon) const;
-    bool IsAIWeaponElevationAllowed(const vec3d &direction, const World::TWeapProto *weapon, bool useNativeLimits) const;
-    vec3d ClampAIScopeDirection(const vec3d &direction) const;
-    // AI ground unit: an enemy unit outside scope_angle_min_max is left to the MGUN.
-    bool IsUnitOutsideAIScope(const NC_STACK_ypabact *unit, const World::TWeapProto *weapon) const;
+    bool IsPlayerPrimaryWeaponBlockedByAntiAir(const World::TWeapProto *weaponOverride = nullptr) const;
 
     virtual TF::TForm3D *getBACT_pTransform()
     { return &_tForm; }
@@ -1598,5 +1594,6 @@ protected:
 
 void sb_0x4874c4(NC_STACK_ypabact *bact, int a2, int a3, float a4);
 bool ypabact_IsNewAiEnabled();
+bool ypabact_CanWeaponTargetUnit(const World::TWeapProto &wproto, const NC_STACK_ypabact *target);
 
 #endif // YBACT_H_INCLUDED

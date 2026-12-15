@@ -648,6 +648,29 @@ def test_launch_trigger_is_a_weapon_only_begin_fx_at_the_muzzle():
     assert not [i for i in simulation.items_at(1005) if i.kind == "visual"]
 
 
+def test_launch_offset_follows_the_projectile_heading_like_the_engine():
+    # SpawnChainFX: pos + rot.Transform(offset). "0|0|-90" is 90 units behind
+    # the projectile, not 90 units along the world Z axis.
+    text = LAUNCH_WEAPON.replace("offset_xyz = 0|0|0", "offset_xyz = 0|0|-90")
+    document = fx.extract_fx_document(text, 0, text.count("\n") - 1)
+    unit = fx.UnitPhases(normal=fx.VisualRef(60), weapon=True)
+    simulation = fx.PreviewSimulation(document, fx.CONTEXT_WEAPON,
+                                      fx.WEAPON_HIT_UNIT, unit=unit)
+    flash = next(i for i in simulation.items_at(500) if i.kind == "visual")
+    # The preview weapon falls straight down (+Y): behind it is up (-Y).
+    assert flash.position == pytest.approx(
+        (0.0, -fx.DEFAULT_PROJECTILE_ALTITUDE - 90.0, 0.0))
+
+    side = text.replace("offset_xyz = 0|0|-90", "offset_xyz = 40|0|0")
+    document = fx.extract_fx_document(side, 0, side.count("\n") - 1)
+    simulation = fx.PreviewSimulation(document, fx.CONTEXT_WEAPON,
+                                      fx.WEAPON_HIT_UNIT, unit=unit)
+    flash = next(i for i in simulation.items_at(500) if i.kind == "visual")
+    # A side offset stays on the horizontal plane, at the muzzle height.
+    assert flash.position[1] == pytest.approx(-fx.DEFAULT_PROJECTILE_ALTITUDE)
+    assert math.hypot(flash.position[0], flash.position[2]) == pytest.approx(40.0)
+
+
 def test_removed_spiral_keys_do_not_create_motion():
     assert fx.parse_motion({}) is None
     assert fx.parse_motion({"spiral_speed": "2", "spiral_radius": "30"}) is None

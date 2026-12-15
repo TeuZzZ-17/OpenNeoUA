@@ -138,13 +138,18 @@ void yw_RenderPriorityGameplayWindows(NC_STACK_ypaworld *yw,
             yw_RenderGameplayGuiWindow(yw, window, uiAccent);
     }
 
-    // The expandable Genesis/Creation list is intentionally managed outside
-    // _guiActive. Keep its historical foreground position relative to Map and
-    // Squadron Manager, but render it in the same occluding pass so HUD/world
-    // UI beneath its translucent panel cannot bleed through.
+    // The expandable Genesis/Creation list (shared with Special Abilities) is
+    // intentionally managed outside _guiActive. Keep its historical foreground
+    // position relative to Map and Squadron Manager, but render it in the same
+    // occluding pass so HUD/world UI beneath its translucent panel cannot bleed
+    // through.
     if ( yw_IsVisiblePriorityGameplayWindow(&gui_lstvw) )
+    {
         GFX::Engine.ProcessDrawSeq(gui_lstvw.cmdCommands, &gui_lstvw.cmdInclude,
                                    uiAccent);
+        yw_ResetVirtualUiClipToFullScreen(yw);
+        yw_RenderSpecialAbilityListIcons(yw);
+    }
 }
 
 void yw_ResetVirtualUiClipToFullScreen(NC_STACK_ypaworld *yw)
@@ -213,7 +218,11 @@ void yw_RenderAlwaysVisibleGameplayBars(NC_STACK_ypaworld *yw,
     yw_RenderPlasmaCurrencyHudIcon(yw);
 
     if ( bzda.IsOpen() )
+    {
         GFX::Engine.ProcessDrawSeq(bzda.cmdCommands, &bzda.cmdInclude, uiAccent);
+        yw_ResetVirtualUiClipToFullScreen(yw);
+        yw_RenderSpecialAbilityToolbarButton(yw);
+    }
 }
 
 void yw_RenderForegroundGameplayGuiWindows(NC_STACK_ypaworld *yw,
@@ -421,6 +430,70 @@ void NC_STACK_ypaworld::GUI_Close()
     }
 }
 
+void yw_SyncGameplayClickBoxOrder(NC_STACK_ypaworld *yw)
+{
+    if ( !yw || !yw->_guiLoaded )
+        return;
+
+    auto promote = [](GuiBase *win)
+    {
+        if ( win && win->IsOpen() && !(win->flags & GuiBase::FLAG_ICONIFED) )
+        {
+            Input::Engine.RemClickBox(win);
+            Input::Engine.AddClickBoxFront(win);
+        }
+    };
+
+    const bool priorityOpen = yw_IsPriorityGameplayUiOcclusionOpen();
+    const bool upPanelActive = !yw->IsSpectatorControlled() &&
+                               yw->_userRobo &&
+                               yw->_userRobo->_status != BACT_STATUS_DEAD;
+    const bool bzdaActive = (bzda.field_1D8 & 1) != 0 && bzda.IsOpen();
+
+    if ( priorityOpen )
+    {
+        for ( GuiBase *window : yw->_guiActive )
+        {
+            if ( yw_IsVisiblePriorityGameplayWindow(window) )
+                promote(window);
+        }
+
+        if ( bzda.IsOpen() )
+            promote(&gui_lstvw);
+
+        if ( upPanelActive )
+            promote(&up_panel);
+        if ( bzdaActive )
+            promote(&bzda);
+
+        for ( GuiBase *window : yw->_guiActive )
+        {
+            if ( yw_IsVisiblePriorityGameplayWindow(window) ||
+                 window == &exit_menu ||
+                 window == &lstvw2 )
+                continue;
+            promote(window);
+        }
+    }
+    else
+    {
+        for ( GuiBase *window : yw->_guiActive )
+        {
+            if ( window == &exit_menu || window == &lstvw2 )
+                continue;
+            promote(window);
+        }
+
+        if ( upPanelActive )
+            promote(&up_panel);
+        if ( bzdaActive )
+            promote(&bzda);
+    }
+
+    promote(&exit_menu);
+    promote(&lstvw2);
+}
+
 void NC_STACK_ypaworld::GuiWinToFront(GuiBase *win)
 {
     if ( !(win->flags & GuiBase::FLAG_CLOSED) )
@@ -429,6 +502,8 @@ void NC_STACK_ypaworld::GuiWinToFront(GuiBase *win)
         win->Attach(_guiActive);
         Input::Engine.RemClickBox(win);
         Input::Engine.AddClickBoxFront(win);
+        if ( _guiLoaded )
+            yw_SyncGameplayClickBoxOrder(this);
     }
 }
 

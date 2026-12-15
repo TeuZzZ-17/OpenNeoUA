@@ -423,10 +423,11 @@ NC_STACK_ypabact *NC_STACK_ypabact::FindDebuffRetarget(NC_STACK_ypabact *current
          activeStacks == 0 )
         return nullptr;
 
+    const bool hasAntiAir = ypabact_HasAntiAirMissileWeapon(this);
     auto *fresh = GetSectorTarget(_cellId, true);
     if ( !fresh || fresh == current || !SupportAllowsEnemyTarget(fresh) ||
          ypabact_GetDebuffTargetLoad(this, fresh, weapon) != 0 ||
-         (IsUnitOutsideAIScope(fresh, weapon) && !IsUnitOutsideAIScope(current, weapon)) )
+         (hasAntiAir && ypabact_GetAntiAirTargetTier(fresh) < ypabact_GetAntiAirTargetTier(current)) )
         return nullptr;
 
     _debuffRetargetGid = current->_gid;
@@ -451,12 +452,17 @@ static int ypabact_GetAttackLoad(const NC_STACK_ypabact *unit, const NC_STACK_yp
     return load;
 }
 
-NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, std::pair<int, int> *spreadLoad, bool requireFresh, bool spreadAttacks, int *scopeTier) const
+NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &cell, float *radius, char *job, std::pair<int, int> *spreadLoad, bool requireFresh, bool spreadAttacks, int *priorityTier) const
 {
     NC_STACK_ypabact *lastSelectedUnit = nullptr;
     const TAiTargetRangeConfig &aiTargetRange = ypabact_GetAiTargetRangeConfig();
 
     const World::TVhclProto &proto = _world->GetVhclProtos().at( GetRuntimeVehicleID() );
+
+    const bool hasAntiAir = ypabact_HasAntiAirMissileWeapon(this);
+    const bool gunAntiAirOnly =
+        _bact_type == BACT_TYPES_GUN && !HasMinigun() &&
+        ypabact_HasOnlyAntiAirMissileWeapons(this);
 
     bool isDirectFireGun = false;
     const World::TWeapProto *gunWeapon = _world ? _world->FindWeaponProto(_weapon) : nullptr;
@@ -492,6 +498,9 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &c
 
         const int debuffLoad = ypabact_GetDebuffTargetLoad(this, cel_unit);
         if ( debuffLoad < 0 || (requireFresh && debuffLoad != 0) )
+            continue;
+
+        if ( gunAntiAirOnly && ypabact_IsAntiAirForbiddenUnit(cel_unit) )
             continue;
 
         int jobLevel;
@@ -532,12 +541,12 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &c
             jobLevel = std::min(127, jobLevel + 20);
         }
 
-        // scope_angle_min_max: enemies the primary Weapon can hit rank above the rest,
-        // whatever their job, load or distance. Without a scope every enemy is tier 2.
-        const int tier = gunWeapon && IsUnitOutsideAIScope(cel_unit, gunWeapon) ? 1 : 2;
-        if ( tier < *scopeTier )
+        // anti_air_missile carriers prioritize aircraft over non-ground targets and
+        // non-ground targets over ground units (tank/car, MGun only).
+        const int tier = hasAntiAir ? ypabact_GetAntiAirTargetTier(cel_unit) : 1;
+        if ( tier < *priorityTier )
             continue;
-        const bool betterTier = *scopeTier && tier > *scopeTier;
+        const bool betterTier = *priorityTier && tier > *priorityTier;
 
         // do not target if job for this unit is less of previous
         if ( !betterTier && jobLevel < *job )
@@ -628,7 +637,7 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &c
 
             *radius = radivs;
             *job = jobLevel;
-            *scopeTier = tier;
+            *priorityTier = tier;
             if ( spreadLoad )
                 *spreadLoad = load;
             lastSelectedUnit = cel_unit;

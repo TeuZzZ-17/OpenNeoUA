@@ -177,9 +177,274 @@ void BuildLight(TMesh &mesh, float size, float time, float opacity, float waveAg
                time, jade, 72, true);
 }
 
+void AddGlowRibbonPoint(TMesh &mesh, const vec3f &pos, const vec3f &perp, float halfWidth,
+                        const TColorF &hue, float intensity, bool additive)
+{
+    constexpr int ROW_WIDTH = 5;
+    const float edges[ROW_WIDTH] = {-1.0f, -0.25f, 0.0f, 0.25f, 1.0f};
+    const float glow[ROW_WIDTH] = {0.0f, 0.35f, 1.0f, 0.35f, 0.0f};
+    for (int j = 0; j < ROW_WIDTH; ++j)
+    {
+        const vec3f p = pos + perp * (edges[j] * halfWidth);
+        const float a = std::max(0.0f, std::min(1.0f, intensity * glow[j]));
+        const float colorLight = additive ? a : 1.0f;
+        const float core = j == 2 ? a * colorLight * 0.45f : 0.0f;
+        mesh.Vertexes.emplace_back(p, tUtV{},
+                                   TColorF(std::min(1.0f, hue.r * colorLight + core),
+                                           std::min(1.0f, hue.g * colorLight + core * 0.85f),
+                                           std::min(1.0f, hue.b * colorLight + core * 0.65f),
+                                           a));
+    }
+}
+
+void AddBeamSegment(TMesh &mesh, const vec3f &p0, const vec3f &p1, float halfWidth,
+                    const TColorF &hue, float alpha0, float alpha1, bool additive, int planes = 3)
+{
+    vec3f dir = p1 - p0;
+    const float len = dir.normalise();
+    if ( len <= 0.001f )
+        return;
+
+    vec3f ref = std::fabs(dir.y) < 0.92f ? vec3f(0.0f, 1.0f, 0.0f) : vec3f(1.0f, 0.0f, 0.0f);
+    vec3f u = dir * ref;
+    if ( u.normalise() <= 0.001f )
+        return;
+    vec3f v = dir * u;
+
+    for (int p = 0; p < planes; ++p)
+    {
+        const float phi = (3.14159265f * p) / planes;
+        const vec3f perp = u * std::cos(phi) + v * std::sin(phi);
+        AddGlowRibbonPoint(mesh, p0, perp, halfWidth, hue, alpha0, additive);
+        const auto row = static_cast<GFX::IndexType>(mesh.Vertexes.size());
+        AddGlowRibbonPoint(mesh, p1, perp, halfWidth, hue, alpha1, additive);
+        JoinRows(mesh, row, 5);
+    }
+}
+
+void AddLaserRing(TMesh &mesh, const vec3f &center, float radius, float halfWidth,
+                  int sides, float rotAngle, float tiltX, float tiltZ,
+                  const TColorF &hue, float intensity, bool additive, float arcSkip = 0.0f)
+{
+    if ( radius <= 0.5f || halfWidth <= 0.1f || intensity <= 0.005f )
+        return;
+
+    for (int i = 0; i <= sides; ++i)
+    {
+        const float u = static_cast<float>(i) / sides;
+        const float angle = rotAngle + u * TAU;
+        const float c = std::cos(angle);
+        const float s = std::sin(angle);
+        const vec3f radial(c, tiltX * c + tiltZ * s, s);
+        const vec3f pos = center + vec3f(c * radius, (tiltX * c + tiltZ * s) * radius, s * radius);
+        const float segMask = (arcSkip > 0.0f && (i % 2 == 1)) ? 0.25f : 1.0f;
+        const auto row = static_cast<GFX::IndexType>(mesh.Vertexes.size());
+        AddGlowRibbonPoint(mesh, pos, radial, halfWidth, hue, intensity * segMask, additive);
+        if ( i > 0 )
+            JoinRows(mesh, row, 5);
+    }
+}
+
+void BuildLaserStormCore(TMesh &mesh, float zoneR, float skyH, float time, float opacity)
+{
+    constexpr int SECTORS = 48;
+    constexpr int ROW_WIDTH = 5;
+    const float radii[ROW_WIDTH] = {0.0f, 0.35f, 0.68f, 0.96f, 1.22f};
+    const float heights[ROW_WIDTH] = {-skyH - 85.0f, -skyH - 65.0f, -skyH - 35.0f, -skyH - 12.0f, -skyH};
+    const float alphas[ROW_WIDTH] = {0.80f, 0.72f, 0.48f, 0.20f, 0.0f};
+
+    for (int i = 0; i <= SECTORS; ++i)
+    {
+        const float angle = TAU * i / SECTORS;
+        const float ripple = 1.0f + 0.05f * std::sin(4.0f * angle - 2.1f * time)
+                                  + 0.03f * std::cos(7.0f * angle + 1.5f * time);
+        const auto row = static_cast<GFX::IndexType>(mesh.Vertexes.size());
+        for (int j = 0; j < ROW_WIDTH; ++j)
+        {
+            const float r = zoneR * radii[j] * ripple;
+            const vec3f pt(r * std::cos(angle), heights[j], r * std::sin(angle));
+            mesh.Vertexes.emplace_back(pt, tUtV{}, TColorF(0.05f, 0.008f, 0.008f, opacity * alphas[j]));
+        }
+        if ( i > 0 )
+            JoinRows(mesh, row, ROW_WIDTH);
+    }
+}
+
+void BuildLaserStormLight(TMesh &mesh, const Cast &cast, const World::TSpecialAbilityProfile &ability,
+                          float zoneR, float skyH, float time, float opacity,
+                          float charge, float openAmt, float collapse, bool additive)
+{
+    const TColorF crimson(1.0f, 0.10f, 0.04f);
+    const TColorF molten(1.0f, 0.42f, 0.08f);
+    const TColorF scarlet(1.0f, 0.22f, 0.05f);
+    const TColorF whiteHot(1.0f, 0.94f, 0.86f);
+
+    const float skyScale = cast.phase == Cast::PHASE_COUNTDOWN
+        ? (0.35f + 0.65f * charge)
+        : (cast.phase == Cast::PHASE_OPEN ? (0.85f + 0.15f * openAmt) : (1.0f - collapse * 0.7f));
+    const float skyOpacity = opacity * (cast.phase == Cast::PHASE_COUNTDOWN ? (0.35f + 0.65f * charge) : 1.0f);
+
+    const vec3f skyCenter(0.0f, -skyH, 0.0f);
+    const float tiltA = 0.07f * std::sin(time * 1.4f);
+    const float tiltB = 0.07f * std::cos(time * 1.1f);
+
+    // Sky orbital ionization lattice: counter-rotating hexagonal & octagonal rings.
+    AddLaserRing(mesh, skyCenter, zoneR * 0.36f * skyScale, 28.0f, 6, time * 1.35f,
+                 tiltA, tiltB, molten, skyOpacity * 0.85f, additive);
+    AddLaserRing(mesh, skyCenter + vec3f(0.0f, 18.0f, 0.0f), zoneR * 0.70f * skyScale, 36.0f, 8, -time * 0.90f,
+                 -tiltB, tiltA, crimson, skyOpacity * 0.75f, additive);
+    AddLaserRing(mesh, skyCenter + vec3f(0.0f, 34.0f, 0.0f), zoneR * 1.00f * skyScale, 42.0f, 12, time * 0.45f,
+                 tiltA * 0.6f, -tiltB * 0.6f, scarlet, skyOpacity * 0.55f, additive, 1.0f);
+
+    // Crackling jagged plasma arcs bridging across the orbital canopy.
+    for (int i = 0; i < 12; ++i)
+    {
+        const float baseA = (TAU * i) / 12.0f + time * (i % 2 == 0 ? 0.55f : -0.45f);
+        const float r0 = zoneR * 0.34f * skyScale;
+        const float r1 = zoneR * 0.96f * skyScale;
+        const float flicker = 0.45f + 0.55f * std::fabs(std::sin(time * 9.5f + i * 2.17f));
+        const float arcAlpha = skyOpacity * flicker * (cast.phase == Cast::PHASE_OPEN ? 0.88f : 0.48f);
+
+        vec3f prev(r0 * std::cos(baseA), -skyH + 8.0f, r0 * std::sin(baseA));
+        constexpr int ARC_STEPS = 4;
+        for (int s = 1; s <= ARC_STEPS; ++s)
+        {
+            const float u = static_cast<float>(s) / ARC_STEPS;
+            const float ang = baseA + u * 0.65f * ((i % 2 == 0) ? 1.0f : -1.0f);
+            const float r = r0 + (r1 - r0) * u;
+            const float jag = s < ARC_STEPS ? std::sin(time * 18.0f + i * 3.7f + s * 2.3f) : 0.0f;
+            const vec3f next(r * std::cos(ang) + jag * 42.0f,
+                             -skyH + 8.0f + u * 26.0f + jag * 34.0f,
+                             r * std::sin(ang) - jag * 36.0f);
+            AddBeamSegment(mesh, prev, next, 12.0f, (i % 3 == 0) ? molten : crimson,
+                           arcAlpha, arcAlpha * (1.0f - 0.2f * u), additive, 2);
+            prev = next;
+        }
+    }
+
+    // Ground tactical targeting matrix at ground level.
+    const vec3f groundCenter(0.0f, -18.0f, 0.0f);
+    if ( cast.phase == Cast::PHASE_COUNTDOWN )
+    {
+        const float lockR = zoneR * (0.95f - 0.68f * charge);
+        AddLaserRing(mesh, groundCenter, zoneR, 18.0f, 48, 0.0f, 0.0f, 0.0f,
+                     crimson, opacity * (0.35f + 0.30f * charge), additive, 1.0f);
+        AddLaserRing(mesh, groundCenter, lockR, 24.0f, 6, time * 1.8f, 0.0f, 0.0f,
+                     molten, opacity * (0.45f + 0.50f * charge), additive);
+
+        // Four converging orbital designator beams sweeping inward onto the target lock.
+        for (int i = 0; i < 4; ++i)
+        {
+            const float a = (TAU * i) / 4.0f + time * (1.1f + 2.2f * charge);
+            const vec3f topPt(zoneR * 0.78f * std::cos(a), -skyH + 20.0f, zoneR * 0.78f * std::sin(a));
+            const vec3f botPt(lockR * std::cos(a + 0.25f), -14.0f, lockR * std::sin(a + 0.25f));
+            AddBeamSegment(mesh, topPt, botPt, 14.0f + 10.0f * charge, scarlet,
+                           opacity * (0.28f + 0.45f * charge), opacity * (0.42f + 0.55f * charge), additive, 2);
+        }
+    }
+    else if ( cast.phase == Cast::PHASE_OPEN )
+    {
+        const float pulseR = zoneR * (0.26f + 0.08f * std::sin(time * 6.0f));
+        AddLaserRing(mesh, groundCenter, zoneR, 20.0f, 48, time * 0.35f, 0.0f, 0.0f,
+                     crimson, opacity * 0.52f, additive, 1.0f);
+        AddLaserRing(mesh, groundCenter, pulseR, 18.0f, 6, -time * 2.1f, 0.0f, 0.0f,
+                     molten, opacity * 0.65f, additive);
+
+        // Short vertical ion-rain tendrils crackling below the sky canopy.
+        for (int i = 0; i < 16; ++i)
+        {
+            const float lane = static_cast<float>(i) / 16.0f;
+            const float a = i * 2.39996323f + time * 0.8f;
+            const float r = zoneR * (0.22f + 0.72f * lane);
+            const float drop = 130.0f + 150.0f * std::fabs(std::sin(time * 5.2f + i * 1.7f));
+            const float flicker = 0.35f + 0.65f * std::fabs(std::sin(time * 12.0f + i * 3.1f));
+            const vec3f p0(r * std::cos(a), -skyH + 15.0f, r * std::sin(a));
+            const vec3f p1(r * std::cos(a), -skyH + 15.0f + drop, r * std::sin(a));
+            AddBeamSegment(mesh, p0, p1, 9.0f, crimson,
+                           opacity * openAmt * flicker * 0.72f, 0.0f, additive, 2);
+        }
+    }
+    else if ( collapse > 0.0f )
+    {
+        // Final radial plasma discharge expanding outward as the storm shuts down.
+        AddLaserRing(mesh, skyCenter, zoneR * (0.60f + 1.45f * collapse), 48.0f * (1.0f - 0.5f * collapse),
+                     48, -time, 0.0f, 0.0f, molten, opacity * std::sin(3.14159265f * collapse) * 0.85f, additive);
+    }
+
+    // Active laser storm strikes: blinding white-hot cores, crimson bloom columns, shockwaves & sparks.
+    for (const Cast::TLaserStrike &strike : cast.laserStrikes)
+    {
+        if ( strike.life <= 0 )
+            continue;
+        const float t = std::max(0.0f, std::min(1.0f, static_cast<float>(strike.age) / strike.life));
+        const vec3f localStart = strike.start - cast.pos;
+        const vec3f localEnd = strike.end - cast.pos;
+
+        // Instantaneous sky-to-ground slam in the first 7% of lifetime, then blazing fade.
+        const float reachFrac = Smooth(t / 0.07f);
+        const vec3f tip = localStart + (localEnd - localStart) * reachFrac;
+        const float beamFade = t < 0.14f ? 1.0f : (1.0f - Smooth((t - 0.14f) / 0.86f));
+        const float aBeam = opacity * beamFade;
+        if ( aBeam <= 0.01f )
+            continue;
+
+        const float wBase = std::max(8.0f, strike.width);
+        // Outer crimson bloom sheath.
+        AddBeamSegment(mesh, localStart, tip, wBase * 2.15f * (1.0f - 0.40f * t),
+                       crimson, aBeam * 0.62f, aBeam * 0.75f, additive, 3);
+        // Mid molten orange-scarlet sheath.
+        AddBeamSegment(mesh, localStart, tip, wBase * 1.05f * (1.0f - 0.35f * t),
+                       molten, aBeam * 0.82f, aBeam * 0.95f, additive, 3);
+        // Razor white-hot laser core.
+        const float coreFade = t < 0.55f ? (1.0f - Smooth(t / 0.55f)) : 0.0f;
+        if ( coreFade > 0.01f )
+            AddBeamSegment(mesh, localStart, tip, wBase * 0.42f * (1.0f - 0.55f * t),
+                           whiteHot, opacity * coreFade * 0.95f, opacity * coreFade, additive, 3);
+
+        if ( reachFrac >= 0.95f )
+        {
+            // Expanding ground shockwave ring at impact point.
+            const float shockR = 18.0f + 130.0f * Smooth(t);
+            const float shockW = std::max(4.0f, 24.0f * (1.0f - t));
+            AddLaserRing(mesh, localEnd - vec3f(0.0f, 10.0f, 0.0f), shockR, shockW, 20,
+                         static_cast<float>(strike.seed % 19), 0.0f, 0.0f,
+                         t < 0.3f ? whiteHot : molten, aBeam * 0.85f, additive);
+
+            // Impact flash flare + 6 ballistic molten spark streaks.
+            if ( t < 0.45f )
+            {
+                const float flareFade = 1.0f - Smooth(t / 0.45f);
+                const vec3f flareTop = localEnd - vec3f(0.0f, 75.0f * (0.4f + 0.6f * flareFade), 0.0f);
+                AddBeamSegment(mesh, flareTop, localEnd, wBase * 2.6f * flareFade,
+                               whiteHot, 0.0f, opacity * flareFade, additive, 3);
+            }
+
+            const float sparkT = Smooth(t / 0.75f);
+            if ( sparkT < 1.0f )
+            {
+                const float sparkAlpha = opacity * (1.0f - sparkT) * 0.9f;
+                for (int k = 0; k < 6; ++k)
+                {
+                    const float sa = (TAU * k) / 6.0f + static_cast<float>(strike.seed % 31) * 0.21f;
+                    const float dist = 12.0f + (95.0f + 25.0f * (k % 2)) * sparkT;
+                    const float arcY = -12.0f - 110.0f * std::sin(3.14159265f * sparkT * 0.7f);
+                    const vec3f sp0 = localEnd + vec3f(dist * 0.55f * std::cos(sa), arcY * 0.6f, dist * 0.55f * std::sin(sa));
+                    const vec3f sp1 = localEnd + vec3f(dist * std::cos(sa), arcY, dist * std::sin(sa));
+                    AddBeamSegment(mesh, sp0, sp1, 6.5f * (1.0f - 0.5f * sparkT),
+                                   k % 2 == 0 ? molten : whiteHot, sparkAlpha * 0.35f, sparkAlpha, additive, 2);
+                }
+            }
+        }
+    }
+    (void)ability;
+}
+
 void QueueVortexMesh(TMesh &mesh, baseRender_msg &arg, const mat4x4 &transform, float distance,
                      bool additive)
 {
+    if ( mesh.Vertexes.empty() || mesh.Indixes.empty() )
+        return;
+
     GFX::Engine.MeshMakeVBO(&mesh);
     auto &node = GFX::Engine.AllocRenderNode();
     node = GFX::TRenderNode(GFX::TRenderNode::TYPE_MESH);
@@ -206,67 +471,129 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
     for (Cast &cast : _specialAbilityCasts)
     {
         const auto *ability = FindSpecialAbility(cast.abilityId);
-        if ( !ability || !ability->spore_vortex )
+        if ( !ability )
             continue;
 
-        const vec3d center = cast.pos + ability->spawn_offset;
-        const vec3d viewPos = view->CalcSclRot.Transform(center - view->CalcPos);
-        const float distance = viewPos.length();
-        const float reach = PORTAL_RADIUS * 2.2f;
-        if ( distance >= limit || !GFX::Engine.IsViewSphereVisible(viewPos, reach) )
-            continue;
-
-        float size;
-        float opacity;
-        float collapse = 0.0f;
-        float waveAge = WAVE_SECONDS;
-        float age;
-        if ( cast.phase == Cast::PHASE_COUNTDOWN )
+        if ( ability->spore_vortex )
         {
-            age = ability->countdown - cast.timer;
-            const float charge = Smooth(1.0f - static_cast<float>(cast.timer) / std::max(1, ability->countdown));
-            size = 0.11f + 0.12f * charge;
-            opacity = Smooth(age / 650.0f) * (0.37f + 0.31f * charge);
-        }
-        else if ( cast.phase == Cast::PHASE_OPEN )
-        {
-            age = static_cast<float>(ability->countdown) + cast.timer;
-            const float opening = Smooth(static_cast<float>(cast.timer) / World::SPORE_VORTEX_OPENING);
-            size = 0.23f + 0.77f * opening;
-            opacity = 0.68f + 0.32f * opening;
-            if ( cast.lastSpawnWave >= 0 )
-                waveAge = (cast.timer - cast.lastSpawnWave) / 1024.0f;
-        }
-        else
-        {
-            const float closingAge = Cast::CLOSING_TAIL - cast.timer;
-            if ( cast.vortexCloseFrom < 0 || closingAge >= 1550.0f )
+            const vec3d center = cast.pos + ability->spawn_offset;
+            const vec3d viewPos = view->CalcSclRot.Transform(center - view->CalcPos);
+            const float distance = viewPos.length();
+            const float reach = PORTAL_RADIUS * 2.2f;
+            if ( distance >= limit || !GFX::Engine.IsViewSphereVisible(viewPos, reach) )
                 continue;
-            collapse = Smooth(closingAge / 1550.0f);
-            age = static_cast<float>(ability->countdown) + cast.vortexCloseFrom + closingAge;
-            const float opening = Smooth(static_cast<float>(cast.vortexCloseFrom) / World::SPORE_VORTEX_OPENING);
-            size = (0.23f + 0.77f * opening) * (1.0f - collapse);
-            opacity = (0.68f + 0.32f * opening) * (1.0f - collapse * collapse);
+
+            float size;
+            float opacity;
+            float collapse = 0.0f;
+            float waveAge = WAVE_SECONDS;
+            float age;
+            if ( cast.phase == Cast::PHASE_COUNTDOWN )
+            {
+                age = ability->countdown - cast.timer;
+                const float charge = Smooth(1.0f - static_cast<float>(cast.timer) / std::max(1, ability->countdown));
+                size = 0.11f + 0.12f * charge;
+                opacity = Smooth(age / 650.0f) * (0.37f + 0.31f * charge);
+            }
+            else if ( cast.phase == Cast::PHASE_OPEN )
+            {
+                age = static_cast<float>(ability->countdown) + cast.timer;
+                const float opening = Smooth(static_cast<float>(cast.timer) / World::SPORE_VORTEX_OPENING);
+                size = 0.23f + 0.77f * opening;
+                opacity = 0.68f + 0.32f * opening;
+                if ( cast.lastSpawnWave >= 0 )
+                    waveAge = (cast.timer - cast.lastSpawnWave) / 1024.0f;
+            }
+            else
+            {
+                const float closingAge = Cast::CLOSING_TAIL - cast.timer;
+                if ( cast.vortexCloseFrom < 0 || closingAge >= 1550.0f )
+                    continue;
+                collapse = Smooth(closingAge / 1550.0f);
+                age = static_cast<float>(ability->countdown) + cast.vortexCloseFrom + closingAge;
+                const float opening = Smooth(static_cast<float>(cast.vortexCloseFrom) / World::SPORE_VORTEX_OPENING);
+                size = (0.23f + 0.77f * opening) * (1.0f - collapse);
+                opacity = (0.68f + 0.32f * opening) * (1.0f - collapse * collapse);
+            }
+            opacity *= Smooth((limit - distance) / std::max(1.0f, static_cast<float>(_normalFadeLength)));
+            if ( opacity <= 0.0f )
+                continue;
+
+            const float time = age / 1024.0f + cast.serial % 17;
+            const float radius = PORTAL_RADIUS * size;
+            mat4x4 transform(view->CalcSclRot);
+            transform.m03 = viewPos.x;
+            transform.m13 = viewPos.y;
+            transform.m23 = viewPos.z;
+
+            // Same topology every frame, so the GPU buffers are reused until the cast expires.
+            cast.vortexCore.Vertexes.clear();
+            cast.vortexCore.Indixes.clear();
+            BuildCore(cast.vortexCore, radius, time, opacity);
+            cast.vortexLight.Vertexes.clear();
+            cast.vortexLight.Indixes.clear();
+            BuildLight(cast.vortexLight, radius, time, opacity, waveAge, collapse);
+            QueueVortexMesh(cast.vortexCore, *arg, transform, distance, false);
+            QueueVortexMesh(cast.vortexLight, *arg, transform, distance, GFX::Engine.can_destblend != 0);
         }
-        opacity *= Smooth((limit - distance) / std::max(1.0f, static_cast<float>(_normalFadeLength)));
-        if ( opacity <= 0.0f )
-            continue;
+        else if ( ability->laser_storm )
+        {
+            const float skyH = ability->laser_height > 0.0f ? ability->laser_height : World::LASER_STORM_DEFAULT_HEIGHT;
+            const float zoneR = ability->radius > 0.0f ? ability->radius : 700.0f;
+            const vec3d cullCenter = cast.pos - vec3d::OY(skyH * 0.45f);
+            const vec3d cullViewPos = view->CalcSclRot.Transform(cullCenter - view->CalcPos);
+            const float distance = cullViewPos.length();
+            const float reach = std::max(zoneR, skyH) * 1.45f;
+            if ( distance >= limit || !GFX::Engine.IsViewSphereVisible(cullViewPos, reach) )
+                continue;
 
-        const float time = age / 1024.0f + cast.serial % 17;
-        const float radius = PORTAL_RADIUS * size;
-        mat4x4 transform(view->CalcSclRot);
-        transform.m03 = viewPos.x;
-        transform.m13 = viewPos.y;
-        transform.m23 = viewPos.z;
+            float charge = 0.0f;
+            float openAmt = 0.0f;
+            float collapse = 0.0f;
+            float opacity = 0.0f;
+            float age = 0.0f;
+            if ( cast.phase == Cast::PHASE_COUNTDOWN )
+            {
+                age = static_cast<float>(ability->countdown - cast.timer);
+                charge = Smooth(1.0f - static_cast<float>(cast.timer) / std::max(1, ability->countdown));
+                opacity = Smooth(age / 550.0f) * (0.45f + 0.55f * charge);
+            }
+            else if ( cast.phase == Cast::PHASE_OPEN )
+            {
+                age = static_cast<float>(ability->countdown) + cast.timer;
+                openAmt = Smooth(static_cast<float>(cast.timer) / 350.0f);
+                opacity = 0.85f + 0.15f * openAmt;
+            }
+            else
+            {
+                const float closingAge = Cast::CLOSING_TAIL - cast.timer;
+                if ( cast.vortexCloseFrom < 0 || closingAge >= 1600.0f )
+                    continue;
+                collapse = Smooth(closingAge / 1600.0f);
+                age = static_cast<float>(ability->countdown) + cast.vortexCloseFrom + closingAge;
+                opacity = 1.0f - collapse * collapse;
+            }
+            opacity *= Smooth((limit - distance) / std::max(1.0f, static_cast<float>(_normalFadeLength)));
+            if ( opacity <= 0.0f )
+                continue;
 
-        // Same topology every frame, so the GPU buffers are reused until the cast expires.
-        cast.vortexCore.Vertexes.clear();
-        cast.vortexCore.Indixes.clear();
-        BuildCore(cast.vortexCore, radius, time, opacity);
-        cast.vortexLight.Vertexes.clear();
-        cast.vortexLight.Indixes.clear();
-        BuildLight(cast.vortexLight, radius, time, opacity, waveAge, collapse);
-        QueueVortexMesh(cast.vortexCore, *arg, transform, distance, false);
-        QueueVortexMesh(cast.vortexLight, *arg, transform, distance, GFX::Engine.can_destblend != 0);
+            const vec3d anchorViewPos = view->CalcSclRot.Transform(cast.pos - view->CalcPos);
+            const float time = age / 1024.0f + cast.serial % 17;
+            mat4x4 transform(view->CalcSclRot);
+            transform.m03 = anchorViewPos.x;
+            transform.m13 = anchorViewPos.y;
+            transform.m23 = anchorViewPos.z;
+
+            const bool additive = GFX::Engine.can_destblend != 0;
+            cast.vortexCore.Vertexes.clear();
+            cast.vortexCore.Indixes.clear();
+            BuildLaserStormCore(cast.vortexCore, zoneR, skyH, time, opacity);
+            cast.vortexLight.Vertexes.clear();
+            cast.vortexLight.Indixes.clear();
+            BuildLaserStormLight(cast.vortexLight, cast, *ability, zoneR, skyH, time, opacity,
+                                 charge, openAmt, collapse, additive);
+            QueueVortexMesh(cast.vortexCore, *arg, transform, distance, false);
+            QueueVortexMesh(cast.vortexLight, *arg, transform, distance, additive);
+        }
     }
 }

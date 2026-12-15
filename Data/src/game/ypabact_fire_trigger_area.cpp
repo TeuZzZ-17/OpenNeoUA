@@ -80,7 +80,7 @@ double ConeDistanceSquared(double x, double y, double z, const TFireTriggerArea 
 bool CanAcquire(NC_STACK_ypabact *shooter, const World::TWeapProto &wproto,
                 const TFireTriggerArea &box, const vec3d &pos, float radius)
 {
-    if ( !shooter->IsAIWeaponElevationAllowed(pos - shooter->_position, &wproto, !box.IsVertical()) )
+    if ( !shooter->IsPrimaryWeaponElevationAllowed(pos - shooter->_position, !box.IsVertical()) )
         return false;
     // The configured volume controls acquisition distance. Physical weapon
     // limits remain authoritative; movement thresholds do not shorten it.
@@ -128,7 +128,7 @@ void ForEachFireTriggerAreaEnemy(NC_STACK_ypabact *shooter, const TFireTriggerAr
             {
                 if ( !ypabact_IsLaserSecondaryTargetCandidate(shooter, bct, false) )
                     continue;
-                if ( wproto && shooter->IsUnitOutsideAIScope(bct, wproto) )
+                if ( wproto && !ypabact_CanWeaponTargetUnit(*wproto, bct) )
                     continue;
 
                 if ( wproto ? !CanAcquire(shooter, *wproto, box, bct->_position, bct->GetCollisionBroadRadius())
@@ -192,12 +192,11 @@ bool NC_STACK_ypabact::GetAIFireTriggerArea(const World::TWeapProto &wproto, TFi
             }
             if ( aimPos )
             {
-                // Ground units follow the target within the vanilla reticle travel, narrowed by
-                // scope_angle_min_max only for Weapons that cannot clamp their shot (lasers);
-                // the weapon's ai_fire_trigger_forward_max_inclination does not apply.
-                // Aircraft keep the volume on the hull axes. Only with that key does a
-                // ground target (sector or ground unit) ahead of them tilt the volume
-                // downward toward it, up to the limit. They never tilt upward.
+                // Ground units follow the target within the vanilla reticle travel, narrowed
+                // by scope_angle_min_max; the weapon's ai_fire_trigger_forward_max_inclination
+                // does not apply. Aircraft keep the volume on the hull axes. Only with that
+                // key does a ground target (sector or ground unit) ahead of them tilt the
+                // volume downward toward it, up to the limit. They never tilt upward.
                 const double maxTilt = wproto.GetAIFireTriggerMaxInclination() * C_PI / 180.0;
                 const bool aerialGroundAim = aerial && groundTarget && maxTilt > 0.0;
                 const vec3d local = _rotation.Transform(*aimPos - out->top);
@@ -207,7 +206,7 @@ bool NC_STACK_ypabact::GetAIFireTriggerArea(const World::TWeapProto &wproto, TFi
                     if ( IsGroundUnit() )
                     {
                         double minPitch, maxPitch;
-                        GetPrimaryWeaponElevationLimits(&minPitch, &maxPitch, !UsesAIScopeClamp(&wproto));
+                        GetPrimaryWeaponElevationLimits(&minPitch, &maxPitch, true);
                         pitch = std::max(minPitch, std::min(pitch, maxPitch));
                     }
                     else
@@ -323,7 +322,7 @@ bool NC_STACK_ypabact::CheckAIFireTriggerArea(const World::TWeapProto &wproto, b
 
     // unkn 2 = unit target with its broad radius, otherwise a sector point.
     const float radius = arg->unkn == 2 ? arg->radius : 0.0f;
-    if ( !(arg->unkn == 2 && IsUnitOutsideAIScope(arg->target, &wproto)) &&
+    if ( !(arg->unkn == 2 && !ypabact_CanWeaponTargetUnit(wproto, arg->target)) &&
          CanAcquire(this, wproto, box, arg->pos, radius) )
     {
         *outFire = 1;

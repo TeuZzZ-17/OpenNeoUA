@@ -182,7 +182,7 @@ void NC_STACK_ypamissile::AI_layer3(update_msg *arg)
                 arg74.field_0 = v38;
                 arg74.flag = 0;
                 if ( _mislHomingTimeRemaining == 0 )
-                    arg74.vec = _mislHomingExitDirection;
+                    arg74.vec = _mislHomingExitDirection.length() > 0.001f ? _mislHomingExitDirection : _fly_dir;
                 else
                 {
                     ApplyHomingForce(v38);
@@ -483,6 +483,7 @@ void NC_STACK_ypamissile::Renew()
     _mislFlags  = 0;
     _mislDelayTime = 0;
     _mislHomingTimeRemaining = -1;
+    _mislHomingExitDirection = vec3d(0.0, 0.0, 0.0);
     _mislGuidedBombDriveLimit = false;
     _mislVerticalBomb = false;
     _mislHomingForce = 0.0f;

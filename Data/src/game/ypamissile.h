@@ -115,6 +115,10 @@ public:
     void SetVerticalBomb(bool enabled) { _mislVerticalBomb = enabled; }
     void SetHomingTime(int time);
     void SetHomingForce(float turnRate);
+    void DisableHoming();
+    void SetHomingExitDirection(const vec3d &dir) { _mislHomingExitDirection = dir; }
+    int GetHomingTimeRemaining() const { return _mislHomingTimeRemaining; }
+    float GetHomingForce() const { return _mislHomingForce; }
     virtual void SetIgnoreBuilds(int);
     virtual void SetPowerHeli(int);
     virtual void SetPowerTank(int);

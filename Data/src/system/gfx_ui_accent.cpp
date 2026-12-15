@@ -44,9 +44,11 @@ bool GFXEngine::IsUiAccentTileset(uint8_t id)
 {
     // Gameplay UI atlases use one vanilla source image. Non-Resistance factions
     // receive their owner colour at runtime, so no faction-specific copies are needed.
+    // The tactical-map content atlases (40..44: terrain, grid and elevation glyphs)
+    // are deliberately absent: the map interior keeps its Resistance look for every
+    // faction, only the frame, buttons and scrollbars follow the faction accent.
     return id == 0 || id == 2 || id == 3 || id == 4 || id == 5 || id == 6 || id == 8 ||
-           (id >= 9 && id <= 15) || (id >= 21 && id <= 25) || id == 30 ||
-           (id >= 40 && id <= 44);
+           (id >= 9 && id <= 15) || (id >= 21 && id <= 25) || id == 30;
 }
 
 bool GFXEngine::IsUiAccentNeutralHighlightTileset(uint8_t id)

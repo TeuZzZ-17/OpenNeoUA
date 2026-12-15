@@ -1396,10 +1396,12 @@ struct TWeapProto
         WEAPON_FLAG_KAMIKAZE = 512, // OpenNeoUA custom: carrier-mounted detonation payload
         WEAPON_FLAG_ARC_GRENADE = 1024, // OpenNeoUA custom: dedicated ballistic arc-grenade identity
         WEAPON_FLAG_ORBITER = 2048, // OpenNeoUA custom: guardian projectiles (model = orbiter)
+        WEAPON_FLAG_ANTI_AIR = 4096, // OpenNeoUA custom: anti-air missile class (model = anti_air_missile)
 
         WEAPON_FLAGS_BOMB = WEAPON_FLAG_PROJECTILE,
         WEAPON_FLAGS_ROCKET = WEAPON_FLAG_PROJECTILE | WEAPON_FLAG_DIRECT,
         WEAPON_FLAGS_MISSILE = WEAPON_FLAG_PROJECTILE | WEAPON_FLAG_DIRECT | WEAPON_FLAG_TARGETED,
+        WEAPON_FLAGS_ANTI_AIR_MISSILE = WEAPON_FLAGS_MISSILE | WEAPON_FLAG_ANTI_AIR,
         WEAPON_FLAGS_OBSAVOID = WEAPON_FLAG_PROJECTILE | WEAPON_FLAG_DIRECT | WEAPON_FLAG_OBSAVOID,
         WEAPON_FLAGS_GRENADE = WEAPON_FLAG_PROJECTILE | WEAPON_FLAG_GRENADE,
         WEAPON_FLAGS_ARC_GRENADE = WEAPON_FLAG_PROJECTILE | WEAPON_FLAG_GRENADE | WEAPON_FLAG_ARC_GRENADE,
@@ -1416,6 +1418,25 @@ struct TWeapProto
     int8_t unitID = 0;
     uint8_t enable_mask = 0;
     int16_t _weaponFlags = 0;
+
+    // OpenNeoUA custom: true only for weapons declared as "model = anti_air_missile".
+    bool IsAntiAirMissile() const
+    {
+        return (_weaponFlags & WEAPON_FLAG_ANTI_AIR) != 0;
+    }
+
+    // Both guided/unguided missile models (missile and anti_air_missile).
+    bool IsMissileClass() const
+    {
+        return _weaponFlags == WEAPON_FLAGS_MISSILE ||
+               _weaponFlags == WEAPON_FLAGS_ANTI_AIR_MISSILE;
+    }
+
+    // Explicit homing_time = 0 disables target tracking for missile classes.
+    bool HasDisabledHoming() const
+    {
+        return IsMissileClass() && homing_time_explicit && homing_time == 0;
+    }
 
     // OpenNeoUA custom: Arc Grenade has a dedicated Weapon identity while
     // retaining the shared grenade bit for compatible grenade-family behavior.
@@ -1508,10 +1529,10 @@ struct TWeapProto
 
     int GetFireControlFlags() const
     {
-        // Arc Grenade keeps the legacy grenade-family fire-control semantics;
-        // its dedicated identity bit is runtime-only and must not alter AI aim.
+        // Arc Grenade and Anti-Air Missile keep the legacy fire-control semantics;
+        // their dedicated identity bits are runtime-only and must not alter AI aim.
         return IsBombLike() ? 0 :
-            (_weaponFlags & ~(WEAPON_FLAG_PROJECTILE | WEAPON_FLAG_ARC_GRENADE));
+            (_weaponFlags & ~(WEAPON_FLAG_PROJECTILE | WEAPON_FLAG_ARC_GRENADE | WEAPON_FLAG_ANTI_AIR));
     }
 
     uint32_t type_icon = 0;
@@ -1641,7 +1662,8 @@ struct TWeapProto
     std::string ramp_up_overheat_icon;
     int salve_shots = 0;
     int salve_delay = 0;
-    int homing_time = 0; // ms of guidance for missile/bomb/vertical_bomb; 0 keeps existing behavior
+    int homing_time = 0; // ms of guidance for missile/anti_air_missile/bomb/vertical_bomb; explicit 0 on missiles disables tracking
+    bool homing_time_explicit = false;
     // OpenNeoUA custom: extra turn speed (rad/s) toward a live target for missile/bomb/vertical_bomb,
     // active while guidance lasts. 0 = vanilla.
     float homing_force = 0.0f;

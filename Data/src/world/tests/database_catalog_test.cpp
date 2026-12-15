@@ -69,7 +69,9 @@ void TestLifeTimeNtRange() {
     Check(w._weaponProtos[4].RollLifeTimeNt() == 0, "missing life_time_nt keeps the vanilla behavior");
     WorldProbe g;
     Check(Parse(g, {"new_weapon 1", "model = missile", "homing_time = 450", "end"}, World::Database::Weapon), "homing_time weapon parses");
-    Check(g._weaponProtos[1].homing_time == 450, "homing_time is stored");
+    Check(g._weaponProtos[1].homing_time == 450 && g._weaponProtos[1].homing_time_explicit, "homing_time is stored");
+    Check(Parse(g, {"new_weapon 2", "model = anti_air_missile", "homing_time = 0", "homing_force = 0", "end"}, World::Database::Weapon), "anti_air_missile with homing_time = 0 parses");
+    Check(g._weaponProtos[2].IsAntiAirMissile() && g._weaponProtos[2].HasDisabledHoming(), "anti_air_missile homing_time = 0 disables homing");
     Check(Parse(g, {"new_weapon 1", "model = missile", "homing_force = 4", "end"}, World::Database::Weapon), "homing_force weapon parses");
     Check(g._weaponProtos[1].homing_force == 4.0f, "homing_force is stored");
     Check(Parse(g, {"new_weapon 1", "model = missile", "homing_force = -3", "end"}, World::Database::Weapon) && g._weaponProtos[1].homing_force == 0.0f, "negative homing_force is disabled");
@@ -256,8 +258,57 @@ void TestForcedHitOffense()
     Check(dps() == 3000, "kamikaze deals exactly one hit over the 20 second interval");
 }
 
+void TestAntiAirCatalogReach()
+{
+    using namespace World::Database;
+    WorldProbe world;
+    for (int id : {1, 2, 3})
+    {
+        auto &v = world._vhclProtos[id];
+        v.Index = id;
+        v.name = "Probe " + std::to_string(id);
+        v.energy = 20000;
+        v.shield = 50;
+        v.weapon = id;
+
+        auto &w = world._weaponProtos[id];
+        w.energy = 5000;
+        w.shot_time = 1000;
+        w.energy_heli = w.energy_tank = w.energy_flyer = w.energy_robo = 1;
+    }
+    world._weaponProtos[1]._weaponFlags = World::TWeapProto::WEAPON_FLAGS_MISSILE;
+    world._weaponProtos[2]._weaponFlags = World::TWeapProto::WEAPON_FLAGS_ANTI_AIR_MISSILE;
+    world._weaponProtos[3]._weaponFlags = World::TWeapProto::WEAPON_FLAGS_ANTI_AIR_MISSILE;
+    world._weaponProtos[3].homing_time = 0;
+    world._weaponProtos[3].homing_time_explicit = true;
+
+    Catalog catalog;
+    catalog.Build(world);
+    const auto c1 = catalog.Describe(world, Vehicle, 1);
+    const auto c2 = catalog.Describe(world, Vehicle, 2);
+    const auto c3 = catalog.Describe(world, Vehicle, 3);
+    const auto *r1 = FindRating(c1, Metric::Attack);
+    const auto *r2 = FindRating(c2, Metric::Attack);
+    const auto *r3 = FindRating(c3, Metric::Attack);
+    Check(r1 && r2 && r3, "attack ratings exist for missile, guided anti_air_missile, and unguided anti_air_missile");
+    if (r1 && r2 && r3)
+    {
+        Check(r1->precise > r2->precise, "guided anti_air_missile rates below standard missile due to zero reach vs tank and car");
+        Check(r2->precise > r3->precise, "unguided anti_air_missile rates below guided anti_air_missile");
+        Check(r3->precise > 0.0, "unguided anti_air_missile retains positive catalog attack rating");
+    }
+
+    const Workshop::VehicleLevels vehicleLevels;
+    const Workshop::BuildingLevels buildingLevels;
+    Check(MeasureOffense(world, Vehicle, 2, vehicleLevels, buildingLevels) == 5000,
+          "guided anti_air_missile measures expected forced-hit Workshop DPS");
+    Check(MeasureOffense(world, Vehicle, 3, vehicleLevels, buildingLevels) == 5000,
+          "unguided anti_air_missile measures expected forced-hit Workshop DPS");
+}
+
 int main() {
     TestForcedHitOffense();
+    TestAntiAirCatalogReach();
     TestClassNeutralCatalog();
     TestStaticCatalog();
     TestDisplayEnergy();

@@ -116,6 +116,11 @@ def test_snapshot_restore_keeps_the_area():
     assert project.fire_area.cone_vertical == (1.0, 2.0, 3.0)
 
 
+def test_usable_family_includes_anti_air_missile():
+    assert fa.usable_family("anti_air_missile") == "forward"
+    assert fa.usable_family("ANTI_AIR_MISSILE") == "forward"
+
+
 def test_vertical_cone_goes_down_and_vertical_bomb_mirrors_it_up():
     segments = fa.volume_segments(fa.CONE_VERTICAL, (90, 90, 1000), 0, (0.0, -300.0, 0.0))
     assert max(p[1] for s in segments for p in s) == 700.0

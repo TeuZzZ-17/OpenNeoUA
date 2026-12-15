@@ -221,13 +221,19 @@ int main() {
         ai.weapon = 1;
         for (double reference : {-20.0, 20.0}) {
             ai.pos = actor->_position + Aim(reference) * 400;
-            Check(actor->CheckFireAI(&ai) == 1, "AI primary projectile beyond either scope limit fires at the nearest allowed pitch");
+            Check(actor->CheckFireAI(&ai) == 0, "AI primary projectile beyond either scope limit is blocked");
+            ai.unkn = 1;
+            Check(actor->CheckFireAI(&ai) == 0, "AI sector query beyond either scope limit is also blocked");
+            ai.unkn = 2;
             ai.weapon = 0;
             Check(actor->CheckFireAI(&ai) == 1, "AI MG fallback ignores scope and keeps normal firing checks");
             ai.weapon = 1;
         }
         ai.pos = actor->_position + Aim(5) * 400;
         Check(actor->CheckFireAI(&ai) == 1, "AI primary still approves an in-scope enemy");
+        ai.unkn = 1;
+        Check(actor->CheckFireAI(&ai) == 1, "AI primary approves an in-scope sector point");
+        ai.unkn = 2;
         flyer._position = actor->_position + Aim(-20) * 400;
         bact_arg79 below{};
         below.tgType = BACT_TGT_TYPE_UNIT;
@@ -236,6 +242,12 @@ int main() {
         const int aiEnergy = actor->_energy;
         Check(actor->LaunchMissile(&below) == 0 && actor->_energy == aiEnergy &&
               actor->_missiles_list.size() == 0, "AI cannon never launches at a unit outside the scope");
+        bact_arg79 sectorOut{};
+        sectorOut.tgType = BACT_TGT_TYPE_CELL;
+        sectorOut.tgt_pos = actor->_position + Aim(-20) * 400;
+        sectorOut.direction = Aim(-20);
+        Check(actor->LaunchMissile(&sectorOut) == 0 && actor->_energy == aiEnergy &&
+              actor->_missiles_list.size() == 0, "AI cannon never launches at a sector outside the scope");
         actor->_oflags = BACT_OFLAG_USERINPT;
         flyer._position = actor->_position + Aim(20) * 400;
         bact_arg79 blocked{};
@@ -274,6 +286,120 @@ int main() {
         Check(lockAt(2, 2500), "laser lock reach follows a longer beam range");
         Check(!lockAt(2, 3200), "laser does not lock beyond a longer beam range");
         Check(lockAt(1, 1500) && !lockAt(1, 2500), "non-laser weapons keep the classic 2000 lock reach");
+    }
+    // model = anti_air_missile: player cannot lock or fire primary at tank/car and gets red reticle.
+    {
+        world.GetWeaponsProtos().resize(5);
+        ScriptParser::HandlersList wh{new World::Parsers::WeaponProtoParser(&world)};
+        Check(ScriptParser::ParseStringList({
+            "new_weapon 3", "model = anti_air_missile", "radius = 20", "end",
+            "new_weapon 4", "model = anti_air_missile", "radius = 20", "homing_time = 0", "homing_force = 0", "end"
+        }, wh, 0), "anti_air_missile player test weapons parsed");
+        Check(world.GetWeaponsProtos()[3].IsAntiAirMissile() && !world.GetWeaponsProtos()[3].HasDisabledHoming(),
+              "guided anti_air_missile retains missile targeting");
+        Check(world.GetWeaponsProtos()[4].IsAntiAirMissile() && world.GetWeaponsProtos()[4].HasDisabledHoming(),
+              "explicit homing_time = 0 disables tracking on anti_air_missile");
+
+        proto.scope_angle_min_max_set = false;
+        TestActor<NC_STACK_ypatank> enemyTank;
+        TestActor<NC_STACK_ypacar> enemyCar;
+        TestActor<NC_STACK_ypabact> enemyRobo;
+        Configure(enemyTank, world, BACT_TYPES_TANK);
+        Configure(enemyCar, world, BACT_TYPES_CAR);
+        Configure(enemyRobo, world, BACT_TYPES_ROBO);
+        for (auto *u : {static_cast<NC_STACK_ypabact*>(&enemyTank), static_cast<NC_STACK_ypabact*>(&enemyCar), static_cast<NC_STACK_ypabact*>(&enemyRobo)}) {
+            u->_status = BACT_STATUS_NORMAL;
+            u->_status_flg = 0;
+            u->_owner = 2;
+            u->_energy = u->_energy_max = 1000;
+            u->_radius = 30;
+            u->_cellRef = world.targetCell.unitsList.push_back(u);
+        }
+        gun._status = BACT_STATUS_NORMAL;
+        gun._status_flg = 0;
+        gun._owner = 2;
+        gun._energy = gun._energy_max = 1000;
+        gun._radius = 30;
+        gun._cellRef = world.targetCell.unitsList.push_back(&gun);
+
+        NC_STACK_ypabact *player = &tank;
+        player->_rotation = mat3x3::Ident();
+        player->_gun_leftright = player->_gun_angle_user = 0;
+        player->_owner = 1;
+        player->_old_pos = player->_position;
+        player->_oflags = BACT_OFLAG_USERINPT;
+        player->_mgun_set = true;
+        player->_mgun = 0;
+
+        for (int weaponId : {3, 4}) {
+            player->_weapon = player->_current_weapon_id = weaponId;
+            bact_arg106 targeting{};
+            targeting.field_0 = 5;
+            targeting.field_4 = player->GetUserWeaponAimDirection();
+
+            // Place all non-target units far away, test one target ahead at a time.
+            flyer._position = player->_position + vec3d(0, 0, -500);
+            enemyTank._position = player->_position + vec3d(0, 0, 400);
+            enemyCar._position = player->_position + vec3d(0, 0, -500);
+            enemyRobo._position = player->_position + vec3d(0, 0, -500);
+            gun._position = player->_position + vec3d(0, 0, -500);
+
+            Check(player->UserTargeting(&targeting) == 0 && world._guiVisor.field_18 == nullptr,
+                  "anti_air_missile player targeting never locks onto an enemy tank");
+            Check(player->IsPlayerPrimaryWeaponBlockedByAntiAir(),
+                  "anti_air_missile flags red reticle when aiming at an enemy tank");
+
+            bact_arg79 directShot{};
+            directShot.tgType = BACT_TGT_TYPE_DRCT;
+            directShot.direction = player->GetUserWeaponAimDirection();
+            directShot.weapon = weaponId;
+            const int preEnergy = player->_energy;
+            const int preTime = player->_weapon_time;
+            Check(player->LaunchMissile(&directShot) == 0 && player->_energy == preEnergy &&
+                  player->_weapon_time == preTime && player->_missiles_list.empty(),
+                  "anti_air_missile direct fire is blocked when aimed at an enemy tank");
+
+            bact_arg79 unitShot{};
+            unitShot.tgType = BACT_TGT_TYPE_UNIT;
+            unitShot.target.pbact = &enemyTank;
+            unitShot.direction = player->GetUserWeaponAimDirection();
+            unitShot.weapon = weaponId;
+            Check(player->LaunchMissile(&unitShot) == 0 && player->_energy == preEnergy &&
+                  player->_weapon_time == preTime,
+                  "anti_air_missile unit-targeted fire is blocked against an enemy tank");
+
+            enemyTank._position = player->_position + vec3d(0, 0, -500);
+            enemyCar._position = player->_position + vec3d(0, 0, 400);
+            Check(player->UserTargeting(&targeting) == 0 && player->IsPlayerPrimaryWeaponBlockedByAntiAir(),
+                  "anti_air_missile flags red reticle and skips lock on an enemy car");
+            unitShot.target.pbact = &enemyCar;
+            Check(player->LaunchMissile(&unitShot) == 0,
+                  "anti_air_missile unit-targeted fire is blocked against an enemy car");
+
+            // Stale _secndT from prior flyer lock must not suppress red reticle when aiming at a car.
+            flyer._position = player->_position + vec3d(0, 0, 400);
+            enemyCar._position = player->_position + vec3d(0, 0, -500);
+            Check(player->UserTargeting(&targeting) == 1 && world._guiVisor.field_18 == &flyer &&
+                  !player->IsPlayerPrimaryWeaponBlockedByAntiAir(),
+                  "anti_air_missile locks onto flyer without red reticle block");
+            flyer._position = player->_position + vec3d(0, 0, -500);
+            enemyCar._position = player->_position + vec3d(0, 0, 400);
+            Check(player->UserTargeting(&targeting) == 0 && world._guiVisor.field_18 == nullptr &&
+                  player->IsPlayerPrimaryWeaponBlockedByAntiAir(),
+                  "aiming away from flyer onto car clears visor lock and restores red reticle");
+
+            enemyCar._position = player->_position + vec3d(0, 0, -500);
+            enemyRobo._position = player->_position + vec3d(0, 0, 400);
+            Check(player->UserTargeting(&targeting) == 1 && world._guiVisor.field_18 == &enemyRobo &&
+                  !player->IsPlayerPrimaryWeaponBlockedByAntiAir(),
+                  "anti_air_missile locks onto Host Station without red reticle block");
+
+            enemyRobo._position = player->_position + vec3d(0, 0, -500);
+            gun._position = player->_position + vec3d(0, 0, 400);
+            Check(player->UserTargeting(&targeting) == 1 && world._guiVisor.field_18 == &gun &&
+                  !player->IsPlayerPrimaryWeaponBlockedByAntiAir(),
+                  "anti_air_missile locks onto gun/turret without red reticle block");
+        }
     }
     std::printf("CHECKS %d FAILURES %d\n", checks, failures);
     return failures ? 1 : 0;

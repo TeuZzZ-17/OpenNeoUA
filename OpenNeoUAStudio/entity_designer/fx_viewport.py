@@ -446,6 +446,9 @@ class FxPreviewViewportMixin:
                 return [entry for obj in family.all_objects()
                         for entry in self._fx_emitters(
                             getattr(obj, "owner_path", None), family)]
+        if int(vp) <= 0:
+            # A BASE-only model has no VP to fall back on.
+            return []
         source = self._fx_vp_source(vp)
         return self._fx_emitters(source[1], source[0]) if source else []
 

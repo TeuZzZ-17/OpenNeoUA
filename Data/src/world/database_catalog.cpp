@@ -120,7 +120,15 @@ double Connection(const TWeapProto &w, VehicleCombatClass c)
     if (w.IsVerticalBomb()) return .85;
     if (w.IsBombClass() || w.IsArtilleryShell() || w.IsDownwardLaser())
         return air ? 0.0 : (w.IsGuidedBomb() ? .85 : .7);
-    if (w.IsOrbiter() || w.IsLaser() || (w._weaponFlags & TWeapProto::WEAPON_FLAG_TARGETED)) return .9;
+    if (w.IsAntiAirMissile())
+    {
+        if (c == VEHICLE_COMBAT_CLASS_TANK || c == VEHICLE_COMBAT_CLASS_CAR)
+            return 0.0;
+        return w.HasDisabledHoming() ? (air ? .55 : .8) : .9;
+    }
+    if (w.IsOrbiter() || w.IsLaser()) return .9;
+    if (w._weaponFlags & TWeapProto::WEAPON_FLAG_TARGETED)
+        return w.HasDisabledHoming() ? (air ? .55 : .8) : .9;
     if (w._weaponFlags & TWeapProto::WEAPON_FLAG_GRENADE) return air ? .25 : .65;
     return air ? .55 : .8;
 }
@@ -209,7 +217,8 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
             out.clusterCount = Average(lo, hi);
             out.clusterGenerations = w.cluster.generations;
             out.clusterRetargets = w.cluster.target_radius > 0 &&
-                (weapons[w.cluster.weapon_id]._weaponFlags & TWeapProto::WEAPON_FLAG_TARGETED);
+                (weapons[w.cluster.weapon_id]._weaponFlags & TWeapProto::WEAPON_FLAG_TARGETED) &&
+                !weapons[w.cluster.weapon_id].HasDisabledHoming();
             // Timed splits replace the parent. Impact-triggered splits can occur
             // after the initial impact and retain a direct hit contribution.
             out.clusterReplacesParent = w.cluster.trigger_time > 0;

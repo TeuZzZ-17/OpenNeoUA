@@ -122,6 +122,36 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
         a.ai_cast = StrGetBool(p2);
     else if ( !StriCmp(p1, "spore_vortex") )
         a.spore_vortex = StrGetBool(p2);
+    else if ( !StriCmp(p1, "laser_storm") )
+        a.laser_storm = StrGetBool(p2);
+    else if ( !StriCmp(p1, "laser_energy") )
+        a.laser_energy = NonNegativeInt(parser, p2);
+    else if ( !StriCmp(p1, "laser_blast_radius") )
+        a.laser_blast_radius = NonNegativeFloat(parser, p2);
+    else if ( !StriCmp(p1, "laser_count") )
+    {
+        if ( !ParsePositiveIntRangeValue(p2, 32, a.laser_wave_min, a.laser_wave_max) )
+            ypa_log_out("WARNING: invalid laser_count '%s' in new_ability %d; no strikes are fired.\n",
+                        p2.c_str(), a.id);
+    }
+    else if ( !StriCmp(p1, "laser_interval") )
+    {
+        const int interval = NonNegativeInt(parser, p2);
+        a.laser_interval = interval > 0 ? std::max(interval, 50) : 0;
+    }
+    else if ( !StriCmp(p1, "laser_height") )
+        a.laser_height = NonNegativeFloat(parser, p2);
+    else if ( !StriCmp(p1, "laser_robo_mult") )
+        a.laser_robo_mult = NonNegativeFloat(parser, p2);
+    else if ( !StriCmp(p1, "ground_decal_id") )
+    {
+        const long id = parser.stol(p2, nullptr, 0);
+        a.ground_decal_id = id > 0 ? (int32_t)id : -1;
+    }
+    else if ( !StriCmp(p1, "ground_decal_size") )
+        ParseDecalSizeOverride("ground_decal_size", p2, a.ground_decal_size);
+    else if ( ParseCraterParam(p1, p2, a.crater) )
+    {}
     else if ( !StriCmp(p1, "spawn_vehicle") )
     {
         // Repeating an id raises its odds; invalid entries are skipped.
@@ -171,7 +201,8 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
     else if ( ParseSoundEventParam(parser, "cast", p1, p2, a.cast_snd) ||
               ParseSoundEventParam(parser, "open", p1, p2, a.open_snd) ||
               ParseSoundEventParam(parser, "loop", p1, p2, a.loop_snd) ||
-              ParseSoundEventParam(parser, "close", p1, p2, a.close_snd) )
+              ParseSoundEventParam(parser, "close", p1, p2, a.close_snd) ||
+              ParseSoundEventParam(parser, "strike", p1, p2, a.strike_snd) )
     {}
     else
         return ScriptParser::RESULT_UNKNOWN;

@@ -411,6 +411,21 @@ void NC_STACK_ypaworld::ResolveDecalProfileLinks()
             proto.chain_fx.push_back(World::ResolveGroundDecal(
                 *profile, World::TChainFXConfig::TRIGGER_IMPACT_WORLD, proto.ground_decal_size));
     }
+
+    for (auto &entry : _specialAbilityDefs)
+    {
+        World::TSpecialAbilityProfile &ability = entry.second;
+        ability.ground_decal_enable = false;
+        ability.ground_decal = World::TChainFXConfig();
+
+        if ( const World::TGroundDecalProfile *profile = findProfile(ability.ground_decal_id, "ability",
+                                                                       (size_t)ability.id, "ground_decal_id") )
+        {
+            ability.ground_decal = World::ResolveGroundDecal(
+                *profile, World::TChainFXConfig::TRIGGER_IMPACT_WORLD, ability.ground_decal_size);
+            ability.ground_decal_enable = true;
+        }
+    }
 }
 
 void NC_STACK_ypaworld::SwapMissionPrototypes(MissionPrototypes &protos)

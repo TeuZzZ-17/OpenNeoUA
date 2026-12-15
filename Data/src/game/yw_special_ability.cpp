@@ -24,8 +24,19 @@ constexpr int AI_THINK_MAX = 7000;
 constexpr int AI_FIRST_CAST_DELAY = 60000;
 constexpr float AI_RESERVE = 0.35f;     // AI keeps this share of its energy after casting
 constexpr int AI_MIN_SCORE = 12;
+constexpr int AI_BATTERY_DIVISOR = 4;  // player Host Station gets roboInf.Energy / 4 per battery (yw_game_level.cpp)
 
-enum SoundSlot { SLOT_CAST = 0, SLOT_OPEN, SLOT_LOOP, SLOT_CLOSE, SLOT_COUNT };
+enum SoundSlot
+{
+    SLOT_CAST = 0,
+    SLOT_OPEN,
+    SLOT_LOOP,
+    SLOT_CLOSE,
+    SLOT_STRIKE_0,
+    SLOT_STRIKE_1,
+    SLOT_STRIKE_2,
+    SLOT_COUNT
+};
 
 std::string DisplayName(const World::TSpecialAbilityProfile &ability)
 {
@@ -52,6 +63,16 @@ int &EnergyPool(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo)
     if ( robo == yw->_userRobo )
         return robo->_roboEnergyLife;
     return robo->_energy;
+}
+
+// Player Host Stations have 1/4 the raw energy of an AI Host Station
+// (yw_game_level.cpp), so scale AI energy to the same Genesis-cost units
+// before checking whether the AI can afford an ability.
+int AvailableEnergy(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo)
+{
+    if ( robo == yw->_userRobo )
+        return robo->_roboEnergyLife;
+    return robo->_energy / AI_BATTERY_DIVISOR;
 }
 
 void PlayPhaseSound(TSndCarrier &carrier, size_t slot, World::TVhclSound &snd, bool loop)
@@ -137,7 +158,7 @@ NC_STACK_ypaworld::CanCastSpecialAbility(int owner, int32_t id, const vec3d &tar
 
     const int cost = GetSpecialAbilityEnergyCost(*ability);
     const bool free = robo == _userRobo && IsDebugHostStationCheatEnabled();
-    if ( !free && EnergyPool(this, robo) < cost )
+    if ( !free && AvailableEnergy(this, robo) < cost )
         return ABILITY_CAST_NO_ENERGY;
 
     // Only where the caster's radar sees: never into dark sectors.
@@ -162,9 +183,9 @@ bool NC_STACK_ypaworld::CastSpecialAbility(int owner, int32_t id, const vec3d &t
     const Common::Point cellId = World::PositionToSectorID(target);
     vec3d ground = target;
     ground.y = SectorAt(cellId).height;
-    if ( ability.spore_vortex )
+    if ( ability.spore_vortex || ability.laser_storm )
     {
-        // Keep the mouth above the actual surface on slopes and over tall buildings.
+        // Keep the mouth / target anchor on the actual surface on slopes and over tall buildings.
         ypaworld_arg136 ray{};
         ray.stPos = ground - vec3d::OY(4096);
         ray.vect = vec3d::OY(8192);
@@ -364,14 +385,214 @@ void SpawnWave(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
         dword_5B1128++;
 }
 
+void SpawnLaserStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
+                           World::TSpecialAbilityProfile &ability,
+                           NC_STACK_ypaworld::TSpecialAbilityCast &cast)
+{
+    const int minCount = std::max(1, ability.laser_wave_min);
+    const int maxCount = std::max(minCount, ability.laser_wave_max);
+    const int count = yw_RandomInRange(minCount, maxCount);
+
+    const float zoneR = ability.radius > 0.0f ? ability.radius : 700.0f;
+    const float blastR = ability.laser_blast_radius > 0.0f ? ability.laser_blast_radius : 135.0f;
+    const float skyH = ability.laser_height > 0.0f ? ability.laser_height : World::LASER_STORM_DEFAULT_HEIGHT;
+
+    std::vector<NC_STACK_ypabact *> hostiles;
+    const Common::Point centerCell = World::PositionToSectorID(cast.pos);
+    const int zoneSpan = (int)std::ceil(zoneR / World::CVSectorLength) + 1;
+    const int zx0 = std::max(0, centerCell.x - zoneSpan);
+    const int zx1 = std::min(yw->_mapSize.x - 1, centerCell.x + zoneSpan);
+    const int zy0 = std::max(0, centerCell.y - zoneSpan);
+    const int zy1 = std::min(yw->_mapSize.y - 1, centerCell.y + zoneSpan);
+    for (int sy = zy0; sy <= zy1; ++sy)
+    {
+        for (int sx = zx0; sx <= zx1; ++sx)
+        {
+            for (NC_STACK_ypabact *u : yw->SectorAt(sx, sy).unitsList)
+            {
+                if ( !IsLiveUnit(u) || u->_owner == cast.owner || u->_owner == 0 ||
+                     u->_bact_type == BACT_TYPES_MISSLE )
+                    continue;
+                const float dx = u->_position.x - cast.pos.x;
+                const float dz = u->_position.z - cast.pos.z;
+                if ( dx * dx + dz * dz <= zoneR * zoneR )
+                    hostiles.push_back(u);
+            }
+        }
+    }
+
+    bool flashEmitted = false;
+    bool firedAny = false;
+
+    for (int i = 0; i < count; ++i)
+    {
+        float tx = cast.pos.x;
+        float tz = cast.pos.z;
+        if ( !hostiles.empty() && (rand() % 100) < 58 )
+        {
+            NC_STACK_ypabact *pick = hostiles[rand() % hostiles.size()];
+            const float jAngle = ((float)rand() / (float)RAND_MAX) * 2.0f * C_PI;
+            const float jDist = ((float)rand() / (float)RAND_MAX) * 65.0f;
+            tx = pick->_position.x + cosf(jAngle) * jDist;
+            tz = pick->_position.z + sinf(jAngle) * jDist;
+            const float dx = tx - cast.pos.x;
+            const float dz = tz - cast.pos.z;
+            const float d2 = dx * dx + dz * dz;
+            if ( d2 > zoneR * zoneR && d2 > 1.0f )
+            {
+                const float inv = zoneR / sqrtf(d2);
+                tx = cast.pos.x + dx * inv;
+                tz = cast.pos.z + dz * inv;
+            }
+        }
+        else
+        {
+            const float angle = ((float)rand() / (float)RAND_MAX) * 2.0f * C_PI;
+            const float dist = sqrtf((float)rand() / (float)RAND_MAX) * zoneR;
+            tx = cast.pos.x + cosf(angle) * dist;
+            tz = cast.pos.z + sinf(angle) * dist;
+        }
+
+        const Common::Point hitCell = World::PositionToSectorID(vec3d(tx, 0.0f, tz));
+        if ( !yw->IsSector(hitCell) || !yw->IsGamePlaySector(hitCell) )
+            continue;
+
+        const float sxJit = (((float)rand() / (float)RAND_MAX) * 2.0f - 1.0f) * 110.0f;
+        const float syJit = (((float)rand() / (float)RAND_MAX) * 2.0f - 1.0f) * 60.0f;
+        const float szJit = (((float)rand() / (float)RAND_MAX) * 2.0f - 1.0f) * 110.0f;
+        const vec3d start(tx + sxJit, cast.pos.y - skyH + syJit, tz + szJit);
+
+        ypaworld_arg136 ray{};
+        ray.stPos = start;
+        ray.vect = vec3d(tx - start.x, (cast.pos.y + 1200.0f) - start.y, tz - start.z);
+        yw->ypaworld_func136(&ray);
+
+        vec3d hitPos(tx, yw->SectorAt(hitCell).height, tz);
+        if ( ray.isect )
+            hitPos = ray.isectPos;
+
+        bool directAirHit = false;
+        const float airCatchR2 = (blastR * 0.45f) * (blastR * 0.45f);
+        for (NC_STACK_ypabact *u : hostiles)
+        {
+            if ( !IsLiveUnit(u) )
+                continue;
+            const float dx = u->_position.x - tx;
+            const float dz = u->_position.z - tz;
+            if ( dx * dx + dz * dz <= airCatchR2 &&
+                 u->_position.y > start.y + 40.0f && u->_position.y < hitPos.y - 12.0f )
+            {
+                hitPos = u->_position;
+                directAirHit = true;
+                break;
+            }
+        }
+
+        if ( cast.laserStrikes.size() >= 64 )
+            cast.laserStrikes.erase(cast.laserStrikes.begin());
+        cast.laserStrikes.push_back({
+            start,
+            hitPos,
+            0,
+            yw_RandomInRange(330, 460),
+            (float)yw_RandomInRange(15, 25),
+            (uint32_t)rand()
+        });
+        firedAny = true;
+
+        if ( ability.laser_energy > 0 )
+        {
+            std::vector<NC_STACK_ypabact *> victims;
+            const Common::Point impactCell = World::PositionToSectorID(hitPos);
+            const int blastSpan = std::max(1, (int)std::ceil(blastR / World::CVSectorLength));
+            const int bx0 = std::max(0, impactCell.x - blastSpan);
+            const int bx1 = std::min(yw->_mapSize.x - 1, impactCell.x + blastSpan);
+            const int by0 = std::max(0, impactCell.y - blastSpan);
+            const int by1 = std::min(yw->_mapSize.y - 1, impactCell.y + blastSpan);
+
+            for (int sy = by0; sy <= by1; ++sy)
+            {
+                for (int sx = bx0; sx <= bx1; ++sx)
+                {
+                    for (NC_STACK_ypabact *u : yw->SectorAt(sx, sy).unitsList)
+                        victims.push_back(u);
+                }
+            }
+
+            for (NC_STACK_ypabact *u : victims)
+            {
+                if ( !IsLiveUnit(u) || u == robo || u->_owner == cast.owner ||
+                     u->_bact_type == BACT_TYPES_MISSLE )
+                    continue;
+
+                float dist = (u->_position - hitPos).length();
+                if ( dist > blastR &&
+                     u->_position.y >= start.y && u->_position.y <= hitPos.y )
+                {
+                    const float horiz = hypotf(u->_position.x - hitPos.x, u->_position.z - hitPos.z);
+                    if ( horiz <= blastR * 0.55f )
+                        dist = horiz;
+                }
+
+                if ( dist <= blastR )
+                {
+                    const float falloff = 1.0f - 0.55f * (dist / blastR);
+                    const float roboMult = u->_bact_type == BACT_TYPES_ROBO ? ability.laser_robo_mult : 1.0f;
+                    const int rawDamage = (int)std::lround((float)ability.laser_energy * falloff * roboMult);
+                    if ( rawDamage > 0 )
+                        ypabact_ApplyConfiguredDamage(robo, u, rawDamage);
+                }
+            }
+
+            if ( !directAirHit )
+            {
+                yw_arg129 dmg{};
+                dmg.pos = hitPos;
+                dmg.field_10 = ability.laser_energy;
+                dmg.unit = robo;
+                robo->ChangeSectorEnergy(&dmg);
+            }
+        }
+
+        if ( !flashEmitted )
+        {
+            yw->AddFlashLight(hitPos - vec3d::OY(26.0f), 460.0f, 1.0f, 0.26f, 0.07f, 300);
+            flashEmitted = true;
+        }
+        if ( ray.isect && !directAirHit )
+        {
+            if ( ability.ground_decal_enable && (rand() % 100) < 40 )
+                yw->SpawnGroundDecal(ability.ground_decal, ray);
+            if ( ability.crater.defined && !ability.crater.invalid && (rand() % 100) < 30 )
+                yw->SpawnTerrainCrater(ability.crater, ray);
+        }
+    }
+
+    if ( firedAny )
+    {
+        const size_t slot = SLOT_STRIKE_0 + (cast.nextStrikeSoundSlot++ % 3);
+        PlayPhaseSound(*cast.carrier, slot, ability.strike_snd, false);
+    }
+}
+
 void OpenCast(NC_STACK_ypaworld *yw, World::TSpecialAbilityProfile &ability,
               NC_STACK_ypaworld::TSpecialAbilityCast &cast)
 {
     cast.phase = NC_STACK_ypaworld::TSpecialAbilityCast::PHASE_OPEN;
     cast.timer = 0;
-    cast.nextWave = ability.spore_vortex ? World::SPORE_VORTEX_OPENING : 0;
-    if ( ability.spore_vortex )
-        yw->AddFlashLight(cast.pos + ability.spawn_offset, 880, 0.08f, 1.2f, 0.40f, 1450);
+    if ( ability.laser_storm )
+    {
+        cast.nextWave = 220;
+        const float skyH = ability.laser_height > 0.0f ? ability.laser_height : World::LASER_STORM_DEFAULT_HEIGHT;
+        yw->AddFlashLight(cast.pos - vec3d::OY(skyH * 0.35f), 1400.0f, 1.0f, 0.20f, 0.06f, 950);
+        yw->AddFlashLight(cast.pos - vec3d::OY(40.0f), 900.0f, 1.0f, 0.30f, 0.10f, 700);
+    }
+    else
+    {
+        cast.nextWave = ability.spore_vortex ? World::SPORE_VORTEX_OPENING : 0;
+        if ( ability.spore_vortex )
+            yw->AddFlashLight(cast.pos + ability.spawn_offset, 880, 0.08f, 1.2f, 0.40f, 1450);
+    }
     TriggerFX(yw, ability, World::TChainFXConfig::TRIGGER_ABILITY_OPEN, cast.pos);
     PlayPhaseSound(*cast.carrier, SLOT_OPEN, ability.open_snd, false);
     PlayPhaseSound(*cast.carrier, SLOT_LOOP, ability.loop_snd, true);
@@ -491,8 +712,10 @@ void UpdateAi(NC_STACK_ypaworld *yw)
         const World::TSpecialAbilityProfile *pick = nullptr;
         for (const World::TSpecialAbilityProfile *ability : yw->GetSpecialAbilitiesFor(owner))
         {
+            const int cost = yw->GetSpecialAbilityEnergyCost(*ability);
             if ( ability->ai_cast && yw->GetSpecialAbilityCooldown(owner, ability->id) <= 0 &&
-                 robo->_energy - yw->GetSpecialAbilityEnergyCost(*ability) >= robo->_energy_max * AI_RESERVE )
+                 AvailableEnergy(yw, robo) >= cost &&
+                 robo->_energy - cost >= robo->_energy_max * AI_RESERVE )
             {
                 pick = ability;
                 break;
@@ -532,6 +755,19 @@ void NC_STACK_ypaworld::UpdateSpecialAbilities()
         }
         World::TSpecialAbilityProfile &ability = def->second;
 
+        if ( !cast.laserStrikes.empty() )
+        {
+            for (TSpecialAbilityCast::TLaserStrike &strike : cast.laserStrikes)
+                strike.age += _frameTime;
+            cast.laserStrikes.erase(
+                std::remove_if(cast.laserStrikes.begin(), cast.laserStrikes.end(),
+                               [](const TSpecialAbilityCast::TLaserStrike &strike)
+                               {
+                                   return strike.age >= strike.life;
+                               }),
+                cast.laserStrikes.end());
+        }
+
         switch ( cast.phase )
         {
         case TSpecialAbilityCast::PHASE_COUNTDOWN:
@@ -563,16 +799,27 @@ void NC_STACK_ypaworld::UpdateSpecialAbilities()
             }
             if ( cast.nextWave <= 0 )
             {
-                cast.nextWave += ability.spawn_interval > 0 ? ability.spawn_interval : ability.duration + 1;
-                TriggerFX(this, ability, World::TChainFXConfig::TRIGGER_ABILITY_PULSE, cast.pos);
-                const int spawnedBeforeWave = cast.spawned;
-                if ( ability.spawn_total <= 0 || cast.spawned < ability.spawn_total )
-                    SpawnWave(this, robo, ability, cast);
-                if ( cast.spawned > spawnedBeforeWave )
+                if ( ability.laser_storm )
                 {
+                    const int interval = ability.laser_interval > 0 ? ability.laser_interval : 120;
+                    cast.nextWave += std::max(50, interval);
+                    TriggerFX(this, ability, World::TChainFXConfig::TRIGGER_ABILITY_PULSE, cast.pos);
+                    SpawnLaserStormVolley(this, robo, ability, cast);
                     cast.lastSpawnWave = cast.timer;
-                    if ( ability.spore_vortex )
-                        AddFlashLight(cast.pos + ability.spawn_offset, 680, 0.12f, 0.95f, 0.45f, 460);
+                }
+                else
+                {
+                    cast.nextWave += ability.spawn_interval > 0 ? ability.spawn_interval : ability.duration + 1;
+                    TriggerFX(this, ability, World::TChainFXConfig::TRIGGER_ABILITY_PULSE, cast.pos);
+                    const int spawnedBeforeWave = cast.spawned;
+                    if ( ability.spawn_total <= 0 || cast.spawned < ability.spawn_total )
+                        SpawnWave(this, robo, ability, cast);
+                    if ( cast.spawned > spawnedBeforeWave )
+                    {
+                        cast.lastSpawnWave = cast.timer;
+                        if ( ability.spore_vortex )
+                            AddFlashLight(cast.pos + ability.spawn_offset, 680, 0.12f, 0.95f, 0.45f, 460);
+                    }
                 }
             }
             break;

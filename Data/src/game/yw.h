@@ -3420,9 +3420,20 @@ public:
         int lastSec = -1;
         int lastTenSec = -1;
         std::vector<int32_t> unitGids;
+        struct TLaserStrike
+        {
+            vec3d start;
+            vec3d end;
+            int32_t age = 0;
+            int32_t life = 0;
+            float width = 0.0f;
+            uint32_t seed = 0;
+        };
+        std::vector<TLaserStrike> laserStrikes;
+        uint8_t nextStrikeSoundSlot = 0;
         GFX::TMesh vortexCore;
         GFX::TMesh vortexLight;
-        std::unique_ptr<TSndCarrier> carrier; // slots: cast, open, loop, close
+        std::unique_ptr<TSndCarrier> carrier; // slots: cast, open, loop, close, strike 0..2
     };
     std::list<TSpecialAbilityCast> _specialAbilityCasts;
     // Cooldown left per owner and ability id, in engine ticks.

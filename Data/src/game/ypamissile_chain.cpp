@@ -219,6 +219,8 @@ bool NC_STACK_ypamissile::TryClusterSplit(bool impactOrDetonation)
             child->_rotation.SetX(_rotation.AxisX());
             child->_rotation.SetY(child->_rotation.AxisZ() * child->_rotation.AxisX());
         }
+        if ( childProto.HasDisabledHoming() )
+            child->_mislHomingExitDirection = child->_fly_dir;
         child->StartWeaponTracer();
 
         child->StartChainFXByTrigger(World::TChainFXConfig::TRIGGER_LAUNCH, nullptr,
@@ -273,7 +275,7 @@ bool NC_STACK_ypamissile::TryClusterSplit(bool impactOrDetonation)
         BactTarget thisTarget = childTarget;
         vec3d thisTargetPos = childTargetPos;
 
-        if ( child->GetMissileType() == MISL_TARGETED && !clusterTargets.empty() )
+        if ( child->GetMissileType() == MISL_TARGETED && !childProto.HasDisabledHoming() && !clusterTargets.empty() )
         {
             int pick = World::PickClusterChildTarget(_position, childDir, clusterTargetPos, clusterTargetLoad);
             if ( pick >= 0 )

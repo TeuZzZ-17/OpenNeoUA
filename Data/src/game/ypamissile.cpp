@@ -700,6 +700,13 @@ void NC_STACK_ypamissile::SetHomingForce(float turnRate)
     _mislHomingForce = turnRate;
 }
 
+void NC_STACK_ypamissile::DisableHoming()
+{
+    _mislHomingTimeRemaining = 0;
+    _mislHomingForce = 0.0f;
+    _mislHomingExitDirection = vec3d(0.0, 0.0, 0.0);
+}
+
 void NC_STACK_ypamissile::SetIgnoreBuilds(int ign)
 {
     if ( ign )

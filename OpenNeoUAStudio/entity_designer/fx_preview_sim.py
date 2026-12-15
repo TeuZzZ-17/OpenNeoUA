@@ -142,6 +142,16 @@ def _base_key(ref: VisualRef | None) -> str:
     return ref.base_path if ref is not None and ref.base_path and not ref.mesh3ds else ""
 
 
+def _is_drawn(ref: VisualRef | None, vp: int | None = None) -> bool:
+    """True when a visual shows something: a VP, or a BASE that replaces it.
+
+    A model given only by ``base_*`` has VP 0 but still runs its own emitters.
+    """
+
+    vp = ref.vp if vp is None and ref is not None else (vp or 0)
+    return vp > 0 or bool(_base_key(ref))
+
+
 def _external_paths(ref: VisualRef | None) -> tuple[str, ...]:
     if ref is None:
         return ()
@@ -340,10 +350,13 @@ class PreviewSimulation:
 
     def _build_event(self, trigger: str, start: float, origin,
                      prefix: str = "", decals_only: bool = False,
-                     definition: "_Def | None" = None) -> None:
+                     definition: "_Def | None" = None,
+                     heading: Matrix3 = IDENTITY) -> None:
         """Spawn every enabled item listening to ``trigger`` at ``start``.
 
         ``decals_only`` skips the document and spawns just the ground decal.
+        ``heading`` is the orientation of the emitter (the projectile at its
+        launch): visual offsets and models are turned with it, like the engine.
         """
 
         definition = definition or self._root
@@ -359,7 +372,8 @@ class PreviewSimulation:
                 if not spec.active or trigger not in spec.trigger.split("|"):
                     continue
                 if spec.mode == MODE_VISUAL:
-                    self._build_visual(source, spec, rng, start, origin, prefix)
+                    self._build_visual(source, spec, rng, start, origin, prefix,
+                                       heading)
                 elif spec.mode == MODE_BRUCH:
                     self._build_bruch(source, spec, rng, start, origin, prefix)
                 else:
@@ -857,7 +871,8 @@ class PreviewSimulation:
             self._unit_event(unit.normal, start, stop, path, "normal", look,
                              main=True, motion=unit.motion, speed=speed,
                              unit=unit, fade_in=unit.artillery_transfer_fade[0])
-        self._build_event("launch", start, launch, "Launch · ", definition=definition)
+        self._build_event("launch", start, launch, "Launch · ", definition=definition,
+                          heading=look)
         self._add_sound(unit.sounds, "launch", start, label=who, salt=definition.salt)
         if root:
             self._add_sound(unit.sounds, "launch_player", start, label=who,
@@ -1166,13 +1181,18 @@ class PreviewSimulation:
             self._tracks.append(PreviewTrack(
                 -4, f"Cluster × {spawned} · weapon {spec.weapon_id}", at, last))
 
-    def _build_visual(self, source, spec, rng, start, origin, prefix) -> None:
+    def _build_visual(self, source, spec, rng, start, origin, prefix,
+                      heading: Matrix3 = IDENTITY) -> None:
         count = _randint(rng, *spec.count)
         for _ in range(count):
             offset = tuple(_uniform(rng, low, high)
                            for low, high in zip(spec.offset_min, spec.offset_max))
+            if heading is not IDENTITY:
+                # SpawnChainFX: pos + rot.Transform(offset), model turned by rot.
+                offset = tuple(sum(heading[row][k] * offset[k] for k in range(3))
+                               for row in range(3))
             position = tuple(o + d for o, d in zip(origin, offset))
-            rotation = _random_rotation(rng, spec.random_rotation)
+            rotation = _mat_mul(heading, _random_rotation(rng, spec.random_rotation))
             self._events.append((source, MODE_VISUAL, start,
                                  start + spec.duration,
                                  (spec, position, rotation)))
@@ -1880,10 +1900,10 @@ def _instances_for_event(source, kind, start, end, payload, unit=None):
         ref, position, heading = payload
         return [VpInstance(source, ref.vp, start, end, position=position,
                            scale=(1.0, 1.0, 1.0), rotation=heading,
-                           base_path=_base_key(ref))] if ref.vp > 0 else []
+                           base_path=_base_key(ref))] if _is_drawn(ref) else []
     if kind == "plasma":
         ref, position, total, _maxrot = payload
-        if ref.vp <= 0:
+        if not _is_drawn(ref):
             return []
         return [VpInstance(
             source, ref.vp, start, end, position=position,
@@ -1907,7 +1927,7 @@ def _instances_for_event(source, kind, start, end, payload, unit=None):
                            start + (index + 1) * slice_ms, position=position,
                            scale=scale_at, rotation=rotation, tint=visual.tint,
                            alpha=alpha_at, base_path=_base_key(visual))
-                for index, visual in enumerate(spec.visuals) if visual.vp > 0]
+                for index, visual in enumerate(spec.visuals) if _is_drawn(visual)]
     if kind == MODE_PHYSICAL:
         spec, vp, path, rotation = payload
         scale = (spec.visual_scale,) * 3
@@ -1916,7 +1936,8 @@ def _instances_for_event(source, kind, start, end, payload, unit=None):
             position=lambda time_ms, path=path, start=start:
                 _path_position(path, time_ms - start),
             scale=scale, rotation=rotation, tint=spec.physical_tint,
-            base_path=_base_key(spec.physical_model))] if vp > 0 else []
+            base_path=_base_key(spec.physical_model))] \
+            if _is_drawn(spec.physical_model, vp) else []
     if kind == "impact":
         vp, position, scale, tint = payload
         return [VpInstance(source, vp, start, end, position=position,
@@ -1960,7 +1981,7 @@ def _instances_for_event(source, kind, start, end, payload, unit=None):
         return [VpInstance(
             source, vp, start, end, position=position,
             scale=(1.0, 1.0, 1.0), rotation=rotation, tint=tint,
-            trail=trail, base_path=base_path)] if vp > 0 else []
+            trail=trail, base_path=base_path)] if vp > 0 or base_path else []
     return []
 
 

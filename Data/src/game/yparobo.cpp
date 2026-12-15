@@ -334,17 +334,23 @@ void NC_STACK_yparobo::sub_4A9F24(NC_STACK_ypabact *unit)
             arg124.field_12 = 1;
             arg124.steps_cnt = 32;
 
-            if ( unit->IsNeedsWaypoints() && unit->PathFinder(&arg124) )
+            const bool routeGround = unit->IsGroundUnit() && !_world->_isNetGame && ypabact_IsNewAiEnabled();
+            if ( unit->IsNeedsWaypoints() && unit->SetPath(&arg124) )
             {
-                arg124.steps_cnt = 32;
-
-                unit->SetPath(&arg124);
-
                 if ( arg67.tgt_type == BACT_TGT_TYPE_UNIT )
                 {
                     unit->_m_cmdID = arg67.tgt.pbact->_commandID;
                     unit->_m_owner = arg67.tgt.pbact->_owner;
                 }
+            }
+            else if (routeGround)
+            {
+                // No route from the dock. Release the squad for another order.
+                arg67.tgt_type = BACT_TGT_TYPE_NONE;
+                unit->SetTarget(&arg67);
+                for (auto *kid : unit->_kidList)
+                    if (kid->IsGroundUnit())
+                        kid->SetTarget(&arg67);
             }
             else
             {

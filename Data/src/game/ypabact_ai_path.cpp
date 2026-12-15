@@ -689,6 +689,21 @@ size_t NC_STACK_ypabact::PathFinder(bact_arg124 *arg)
 
     cellArea *target_pcell = _world->GetSector( World::PositionToSectorID( arg->to ) );
     cellArea *start_pcell = _world->GetSector( World::PositionToSectorID( arg->from ) );
+    if (!start_pcell || !target_pcell || maxsteps <= 0)
+    {
+        arg->steps_cnt = 0;
+        return 0;
+    }
+
+    const bool safeTurns = !_world->_isNetGame && ypabact_IsNewAiEnabled();
+    const auto blocked = [&](const cellArea *cell) {
+        if (cell->addit_cost >= 100)
+            return true;
+        if (cell->SectorType != 1 || cell == target_pcell)
+            return false;
+        const auto &lego = _world->_legoArray[_world->GetLegoBld(cell, 0, 0)];
+        return lego.UseCollisionSkelet != lego.CollisionSkelet;
+    };
 
     if ( target_pcell == start_pcell )
     {
@@ -737,24 +752,20 @@ size_t NC_STACK_ypabact::PathFinder(bact_arg124 *arg)
                     if ( cell_tzx->pf_flags & CELL_PFLAGS_IN_CLST )
                         continue;
 
-                    if ( cell_tzx->addit_cost >= 100 )
-                        continue;
-
                     if (fabs(current_pcell->height - cell_tzx->height) >= 500.0 )
                         continue;
 
-                    if (cell_tzx->SectorType == 1 && cell_tzx != target_pcell)
-                    {
-                        int32_t hlth = _world->GetLegoBld(cell_tzx, 0, 0);
-
-                        if (_world->_legoArray[hlth].UseCollisionSkelet != _world->_legoArray[hlth].CollisionSkelet)
-                            continue;
-                    }
+                    if (blocked(cell_tzx))
+                        continue;
 
                     if ( dx != 0 && dz != 0)
                     {
                         cellArea *cell_tz = _world->GetSector(currentSec.x, t.y);
                         cellArea *cell_tx = _world->GetSector(t.x, currentSec.y);
+
+                        // An off-centre hull can enter either flank of a diagonal.
+                        if (safeTurns && (blocked(cell_tz) || blocked(cell_tx)))
+                            continue;
 
                         if ( fabs(current_pcell->height - cell_tzx->height) > 300.0
                                 || fabs(current_pcell->height - cell_tz->height) > 300.0
@@ -878,7 +889,9 @@ size_t NC_STACK_ypabact::PathFinder(bact_arg124 *arg)
             v61 = nextcell->CellId.x - curcell->CellId.x;
             v62 = nextcell->CellId.y - curcell->CellId.y;
 
-            arg->waypoints[ step_id ] = World::SectorIDToCenterPos3(curcell->CellId) + vec3d(tx, 0.0, tz);
+            arg->waypoints[ step_id ] = World::SectorIDToCenterPos3(curcell->CellId);
+            if (!safeTurns)
+                arg->waypoints[ step_id ] += vec3d(tx, 0.0, tz);
             maxsteps--;
             step_id++;
         }
@@ -922,6 +935,14 @@ size_t NC_STACK_ypabact::SetPath(bact_arg124 *arg)
 
     if ( !PathFinder(arg) )
         return 0;
+
+    if (IsGroundUnit() && !_world->_isNetGame && ypabact_IsNewAiEnabled())
+    {
+        // A replacement order must not resume a previous patrol or unit chase.
+        _status_flg &= ~(BACT_STFLAG_WAYPOINT | BACT_STFLAG_WAYPOINTCCL);
+        _current_waypoint = _waypoints_count = 0;
+        _m_cmdID = _m_owner = 0;
+    }
 
     setTarget_msg arg67;
     if ( arg->steps_cnt <= 1 )

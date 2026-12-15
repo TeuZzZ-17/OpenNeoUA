@@ -792,6 +792,7 @@ void NC_STACK_ypaworld::ypaworld_func64__sub7(TInputState *inpt)
 
         yw_WorldSelectionDragInput(this, inpt);
         ypaworld_func64__sub7__sub2(this, inpt);
+        yw_SyncGameplayClickBoxOrder(this);
     }
     else
     {

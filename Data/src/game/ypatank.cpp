@@ -221,16 +221,35 @@ void SteerPastParkedUnits(NC_STACK_ypatank &tank, vec3d &direction)
             if (ahead <= 0 || ahead > 4 * width || ahead > distance - 300 + width) continue;
             const double offset = delta.dot(side);
             if (fabs(offset) >= width) continue;
-            left = std::max(left, width + offset);
-            right = std::max(right, width - offset);
-            clearance = std::max(clearance, 1.25 * width / ahead);
+            if (world->_isNetGame)
+            {
+                left = std::max(left, width + offset);
+                right = std::max(right, width - offset);
+                clearance = std::max(clearance, 1.25 * width / ahead);
+                continue;
+            }
+            // Aim along the tangent to the clearance circle. A vehicle barely
+            // clipping our path needs a small correction, not a full sidestep.
+            const double bearing = std::atan2(offset, ahead);
+            const double halfAngle = std::asin(std::min(1.0, width / delta.length()));
+            left = std::max(left, halfAngle + bearing);
+            right = std::max(right, halfAngle - bearing);
         }
     }
-    if (clearance <= 0) return;
-    const double turn = tank._rotation.AxisZ().XZ().dot(side);
+    if (left <= 0 && right <= 0) return;
+    vec2d heading = tank._rotation.AxisZ().XZ();
+    if (!world->_isNetGame) heading.normalise();
+    const double turn = heading.dot(side);
     const bool positive = fabs(turn) > .35 ? turn > 0 : left < right;
-    vec2d steer = forward * std::max(0.0, 1.0 - clearance) + side * (positive ? clearance : -clearance);
-    steer.normalise();
+    const double angle = positive ? left : -right;
+    vec2d steer;
+    if (world->_isNetGame)
+    {
+        steer = forward * std::max(0.0, 1.0 - clearance) + side * (positive ? clearance : -clearance);
+        steer.normalise();
+    }
+    else
+        steer = forward * std::cos(angle) + side * std::sin(angle);
     direction = vec3d(steer.x, 0, steer.y);
 }
 }
@@ -553,6 +572,20 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
 
                     if ( _thraction > _force )
                         _thraction = _force;
+
+                    // A tangent around parked allies can point straight ahead while
+                    // the destination is beside us. Leave room to turn back in.
+                    if (approachingFriendlyCell && !_world->_isNetGame && _maxrot > 0 && _airconst > 0)
+                    {
+                        const double distance = _target_vec.XZ().length();
+                        const auto heading = _rotation.AxisZ();
+                        if (distance > 300 && heading.XZ().dot(_target_vec.XZ()) < .8 * distance)
+                        {
+                            const double turnSpeed = _maxrot * std::max(2.0 * _radius, distance - 300) / 6.0;
+                            const double uphill = std::max(0.0, -heading.y * _mass * 9.80665);
+                            _thraction = std::min(_thraction, float(_airconst * turnSpeed + uphill));
+                        }
+                    }
                 }
 
                 if ( !(_tankCollisionFlag & (COLL_WALL_L | COLL_WALL_R | COLL_HILL_L | COLL_HILL_R)) &&
@@ -597,7 +630,8 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
                         else if ( ypabact_IsNewAiEnabled() && _tankCollisionAngle <= 0.001 &&
                                   !kamikazeRamming && !IsActiveDebuffStunning() &&
                                   !(_status_flg & (BACT_STFLAG_ESCAPE | BACT_STFLAG_APPROACH)) &&
-                                  (_secndTtype == BACT_TGT_TYPE_UNIT ||
+                                  ((!_world->_isNetGame && !_secndTtype && _primTtype == BACT_TGT_TYPE_CELL) ||
+                                   _secndTtype == BACT_TGT_TYPE_UNIT ||
                                    (!_secndTtype && _primTtype == BACT_TGT_TYPE_UNIT)) )
                             _tankCollisionWay = 0;
                     }

@@ -1,7 +1,8 @@
 // Special Abilities HUD: bottom bar button between Genesis and Map, a
-// Genesis-style list (shares the Genesis window, so only one is open), world
-// and map targeting with the round area preview. Hidden while the feature is
-// off, in network games or when the level gives the player no ability.
+// Genesis-style list (shares gui_lstvw with Genesis so only one is open in the
+// exact same position), world and map targeting with the round area preview.
+// Hidden while the feature is off, in network games or when the level gives
+// the player no ability.
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -55,123 +56,12 @@ void DisarmAbility(NC_STACK_ypaworld *yw)
     yw->_specialAbilityTargetState = -1;
 }
 
-NC_STACK_bitmap *LoadAbilityIcon(const std::string &path, int size)
+NC_STACK_bitmap *LoadAbilityIcon(const std::string &path, int width, int height)
 {
     if ( path.empty() || !StatusIconResourceExists(path) )
         return nullptr;
-    NC_STACK_bitmap *bitmap = StatusIconLoad(path, size, size);
+    NC_STACK_bitmap *bitmap = StatusIconLoad(path, width, height);
     return bitmap && bitmap->GetBitmap() ? bitmap : nullptr;
-}
-
-void RenderToolbarButton(NC_STACK_ypaworld *yw)
-{
-    const ButtonBox &box = bzda.buttons[ABILITY_BUTTON];
-    if ( !box )
-        return;
-
-    const int owner = PlayerOwner(yw);
-    const bool active = bzda.field_1D0 == ABILITY_MODE;
-    const int size = std::min(box.w, box.h);
-    const int left = bzda.x + box.x + (box.w - size) / 2;
-    const int top = bzda.y + box.y + (box.h - size) / 2;
-
-    // Owner-authored art first (Graphics/Abilities/owner_<n>/button[_active]),
-    // then the shared button tinted with the faction colour.
-    YwLoadedUiBitmap icon = yw_LoadFactionToolbarIcon(owner, "Graphics/Abilities", "button", active, size);
-    if ( icon.bitmap && icon.bitmap->GetBitmap() )
-    {
-        StatusIconRenderBitmap(yw, icon.bitmap, left, top, size, 255);
-        return;
-    }
-
-    NC_STACK_bitmap *shared = active ? LoadAbilityIcon("Graphics/Abilities/button_active.svg", size) : nullptr;
-    if ( !shared )
-        shared = LoadAbilityIcon("Graphics/Abilities/button.svg", size);
-    if ( !shared )
-        return;
-
-    const SDL_Color tint = yw_GetUiOwnerTintColor(yw, owner);
-    StatusIconRenderBitmapTinted(yw, shared, left, top, size, &tint, 255);
-}
-
-void RenderListIcons(NC_STACK_ypaworld *yw)
-{
-    if ( bzda.field_1D0 != ABILITY_MODE || gui_lstvw.IsClosed() )
-        return;
-
-    const int size = std::max(4, std::min((int)squadron_manager.field_2CC, (int)gui_lstvw.entryHeight));
-    int top = gui_lstvw.y + gui_lstvw.upperVborder;
-    if ( gui_lstvw.listFlags & GuiList::GLIST_FLAG_WITH_TITLEBAR )
-        top += yw->_fontH;
-    const int left = gui_lstvw.x + yw->_guiTiles[0]->map[123].w +
-                     (squadron_manager.field_2CC - size) / 2;
-
-    for (int i = 0; i < gui_lstvw.shownEntries; i++)
-    {
-        const int index = i + gui_lstvw.firstShownEntries;
-        if ( index < 0 || index >= (int)g_listIds.size() )
-            break;
-
-        const World::TSpecialAbilityProfile *ability = yw->FindSpecialAbility(g_listIds[index]);
-        if ( !ability )
-            continue;
-
-        NC_STACK_bitmap *bitmap = LoadAbilityIcon(ability->icon, size);
-        if ( !bitmap )
-            continue;
-
-        const bool ready = yw->GetSpecialAbilityCooldown(PlayerOwner(yw), ability->id) <= 0 &&
-                           CanAfford(yw, *ability);
-        StatusIconRenderBitmap(yw, bitmap, left, top + i * gui_lstvw.entryHeight +
-                               (gui_lstvw.entryHeight - size) / 2, size, ready ? 255 : 110);
-    }
-}
-
-// Round area under the cursor in the 3D view, drawn on the ground like the
-// map marker: faction colour when the cast is valid, red otherwise.
-void RenderWorldRing(NC_STACK_ypaworld *yw)
-{
-    if ( bzda.field_1D0 != ABILITY_MODE || yw->_specialAbilityTargetState < 0 ||
-         (yw->_guiActFlags & 8) )
-        return;
-
-    const World::TSpecialAbilityProfile *ability = yw->FindSpecialAbility(yw->_specialAbilityArmed);
-    if ( !ability || ability->radius <= 0.0f )
-        return;
-
-    const SDL_Color color = yw->_specialAbilityTargetState > 0
-        ? yw->GetColor(PlayerOwner(yw))
-        : SDL_Color{255, 48, 48, 255};
-
-    yw_SetFullScreenUiClip(yw);
-    GFX::Engine.raster_func217(color);
-
-    const int halfW = yw->_screenSize.x / 2;
-    const int halfH = yw->_screenSize.y / 2;
-    const float pulse = 0.35f + 0.65f * (float)(yw->_timeStamp % 1200) / 1200.0f;
-    const float radii[2] = {ability->radius, ability->radius * pulse};
-
-    for (float radius : radii)
-    {
-        Common::Point prev;
-        bool havePrev = false;
-        for (int i = 0; i <= RING_SEGMENTS; i++)
-        {
-            const float angle = (float)i * 2.0f * C_PI / (float)RING_SEGMENTS;
-            vec3d p = yw->_specialAbilityTarget;
-            p.x += cosf(angle) * radius;
-            p.z += sinf(angle) * radius;
-            const Common::Point cellId = World::PositionToSectorID(p);
-            p.y = (yw->IsSector(cellId) ? yw->SectorAt(cellId).height : yw->_specialAbilityTarget.y) - 8.0f;
-
-            Common::Point cur;
-            const bool visible = yw_ProjectWorldSelectionPoint(yw, p, &cur);
-            if ( visible && havePrev )
-                yw_DrawMapToolbarStroke(prev.x - halfW, prev.y - halfH, cur.x - halfW, cur.y - halfH, 2);
-            prev = cur;
-            havePrev = visible;
-        }
-    }
 }
 }
 
@@ -217,7 +107,7 @@ void yw_SelectSpecialAbilityListEntry(NC_STACK_ypaworld *yw, int entry)
 }
 
 // Called with the bottom bar layout every frame: places the button in the gap
-// between Genesis and Map and refreshes the list rows while it is open.
+// between Genesis and Map and refreshes the shared list rows while active.
 void yw_UpdateSpecialAbilityToolbar(NC_STACK_ypaworld *yw)
 {
     if ( (int)bzda.buttons.size() <= ABILITY_BUTTON )
@@ -246,6 +136,14 @@ void yw_UpdateSpecialAbilityToolbar(NC_STACK_ypaworld *yw)
         return;
 
     const auto list = yw->GetSpecialAbilitiesFor(PlayerOwner(yw));
+    if ( list.empty() )
+    {
+        bzda.field_1D0 = bzda.field_1CC & 1;
+        yw->GuiWinClose(&gui_lstvw);
+        DisarmAbility(yw);
+        return;
+    }
+
     g_listIds.clear();
     int selected = -1;
     for (const World::TSpecialAbilityProfile *ability : list)
@@ -253,6 +151,11 @@ void yw_UpdateSpecialAbilityToolbar(NC_STACK_ypaworld *yw)
         if ( ability->id == yw->_specialAbilityArmed )
             selected = (int)g_listIds.size();
         g_listIds.push_back(ability->id);
+    }
+    if ( selected < 0 && !g_listIds.empty() )
+    {
+        selected = 0;
+        yw->_specialAbilityArmed = g_listIds[0];
     }
 
     gui_lstvw.itemBlock.clear();
@@ -300,14 +203,167 @@ bool yw_CancelSpecialAbilityOnRmb(NC_STACK_ypaworld *yw, TInputState *arg)
     return true;
 }
 
-void yw_RenderSpecialAbilityHud(NC_STACK_ypaworld *yw)
+void yw_RenderSpecialAbilityToolbarButton(NC_STACK_ypaworld *yw)
 {
-    if ( !yw->SpecialAbilitiesActive() || !bzda.IsOpen() || (int)bzda.buttons.size() <= ABILITY_BUTTON )
+    if ( !yw || !yw->SpecialAbilitiesActive() || !bzda.IsOpen() ||
+         (int)bzda.buttons.size() <= ABILITY_BUTTON || yw->IsSpectatorControlled() )
         return;
 
-    RenderWorldRing(yw);
-    RenderToolbarButton(yw);
-    RenderListIcons(yw);
+    const int gapLeft = bzda.field_904 + yw->_iconOrderW;
+    const int gapWidth = bzda.field_908 - gapLeft;
+    if ( gapWidth < yw->_iconOrderW || yw->GetSpecialAbilitiesFor(PlayerOwner(yw)).empty() )
+        return;
+
+    const ButtonBox &box = bzda.buttons[ABILITY_BUTTON];
+    const bool enabled = (bool)box && (bzda.field_1CC & ABILITY_MODE) != 0;
+    const int drawX = enabled ? (bzda.x + box.x) : (bzda.x + gapLeft + (gapWidth - yw->_iconOrderW) / 2);
+    const int drawY = enabled ? (bzda.y + box.y) : (bzda.y + bzda.field_918);
+    const int drawW = enabled ? box.w : yw->_iconOrderW;
+    const int drawH = enabled ? box.h : yw->_iconOrderH;
+    const uint8_t opacity = enabled ? 255 : 120;
+
+    const int owner = PlayerOwner(yw);
+    const bool active = enabled && bzda.field_1D0 == ABILITY_MODE;
+
+    yw_SetFullScreenUiClip(yw);
+
+    // Owner-authored override first (Graphics/Abilities/owner_<n>/button[_active]),
+    // then the shared native-style button recolored with the faction's exact UI accent.
+    YwLoadedUiBitmap ownerIcon = yw_LoadFactionToolbarIcon(owner, "Graphics/Abilities", "button",
+                                                           active, std::min(drawW, drawH));
+    if ( ownerIcon.bitmap && ownerIcon.bitmap->GetBitmap() )
+    {
+        ResBitmap *pbitm = ownerIcon.bitmap->GetBitmap();
+        GFX::Engine.BlitPixelRect(pbitm,
+                                  Common::Rect(0, 0, pbitm->width, pbitm->height),
+                                  Common::Rect(drawX, drawY, drawX + drawW, drawY + drawH),
+                                  opacity);
+        return;
+    }
+
+    NC_STACK_bitmap *shared = active ? LoadAbilityIcon("Graphics/Abilities/button_active.svg", drawW, drawH) : nullptr;
+    if ( !shared )
+        shared = LoadAbilityIcon("Graphics/Abilities/button.svg", drawW, drawH);
+    if ( !shared || !shared->GetBitmap() )
+        return;
+
+    ResBitmap *pbitm = shared->GetBitmap();
+    SDL_Color accentColor;
+    const SDL_Color *uiAccent = yw_GetFactionUiAccent(yw, &accentColor);
+    if ( uiAccent && pbitm->swTex )
+    {
+        SDL_Surface *themed = GFX::Engine.GetUiAccentSurface(pbitm->swTex, *uiAccent, 21);
+        if ( themed )
+        {
+            SDL_SetSurfaceBlendMode(themed, SDL_BLENDMODE_BLEND);
+            ResBitmap tmp = *pbitm;
+            tmp.swTex = themed;
+            GFX::Engine.BlitPixelRect(&tmp,
+                                      Common::Rect(0, 0, tmp.width, tmp.height),
+                                      Common::Rect(drawX, drawY, drawX + drawW, drawY + drawH),
+                                      opacity);
+            return;
+        }
+    }
+
+    GFX::Engine.BlitPixelRect(pbitm,
+                              Common::Rect(0, 0, pbitm->width, pbitm->height),
+                              Common::Rect(drawX, drawY, drawX + drawW, drawY + drawH),
+                              opacity);
+}
+
+void yw_RenderSpecialAbilityListIcons(NC_STACK_ypaworld *yw)
+{
+    if ( !yw || !yw->SpecialAbilitiesActive() || !bzda.IsOpen() ||
+         bzda.field_1D0 != ABILITY_MODE || gui_lstvw.IsClosed() )
+        return;
+
+    yw_SetFullScreenUiClip(yw);
+
+    const int size = std::max(4, std::min((int)squadron_manager.field_2CC, (int)gui_lstvw.entryHeight));
+    int top = gui_lstvw.y + gui_lstvw.upperVborder;
+    if ( gui_lstvw.listFlags & GuiList::GLIST_FLAG_WITH_TITLEBAR )
+        top += yw->_fontH;
+    const int left = gui_lstvw.x + yw->_guiTiles[0]->map[123].w +
+                     (squadron_manager.field_2CC - size) / 2;
+
+    for (int i = 0; i < gui_lstvw.shownEntries; i++)
+    {
+        const int index = i + gui_lstvw.firstShownEntries;
+        if ( index < 0 || index >= (int)g_listIds.size() )
+            break;
+
+        const World::TSpecialAbilityProfile *ability = yw->FindSpecialAbility(g_listIds[index]);
+        if ( !ability )
+            continue;
+
+        NC_STACK_bitmap *bitmap = LoadAbilityIcon(ability->icon, size, size);
+        if ( !bitmap )
+            continue;
+
+        const bool ready = yw->GetSpecialAbilityCooldown(PlayerOwner(yw), ability->id) <= 0 &&
+                           CanAfford(yw, *ability);
+        StatusIconRenderBitmap(yw, bitmap, left, top + i * gui_lstvw.entryHeight +
+                               (gui_lstvw.entryHeight - size) / 2, size, ready ? 255 : 110);
+    }
+}
+
+// Round area under the cursor in the 3D view, drawn on the ground like the
+// map marker: faction colour when the cast is valid, red otherwise.
+void yw_RenderSpecialAbilityWorldRing(NC_STACK_ypaworld *yw)
+{
+    if ( !yw || !yw->SpecialAbilitiesActive() || !bzda.IsOpen() ||
+         bzda.field_1D0 != ABILITY_MODE || yw->_specialAbilityTargetState < 0 ||
+         (yw->_guiActFlags & 8) )
+        return;
+
+    const World::TSpecialAbilityProfile *ability = yw->FindSpecialAbility(yw->_specialAbilityArmed);
+    if ( !ability || ability->radius <= 0.0f )
+        return;
+
+    const SDL_Color color = yw->_specialAbilityTargetState > 0
+        ? yw->GetColor(PlayerOwner(yw))
+        : SDL_Color{255, 48, 48, 255};
+
+    yw_SetFullScreenUiClip(yw);
+    GFX::Engine.raster_func217(color);
+
+    const int halfW = yw->_screenSize.x / 2;
+    const int halfH = yw->_screenSize.y / 2;
+    const float pulse = 0.35f + 0.65f * (float)(yw->_timeStamp % 1200) / 1200.0f;
+    const float radii[2] = {ability->radius, ability->radius * pulse};
+
+    for (float radius : radii)
+    {
+        Common::Point prev;
+        bool havePrev = false;
+        for (int i = 0; i <= RING_SEGMENTS; i++)
+        {
+            const float angle = (float)i * 2.0f * C_PI / (float)RING_SEGMENTS;
+            vec3d p = yw->_specialAbilityTarget;
+            p.x += cosf(angle) * radius;
+            p.z += sinf(angle) * radius;
+            const Common::Point cellId = World::PositionToSectorID(p);
+            p.y = (yw->IsSector(cellId) ? yw->SectorAt(cellId).height : yw->_specialAbilityTarget.y) - 8.0f;
+
+            Common::Point cur;
+            const bool visible = yw_ProjectWorldSelectionPoint(yw, p, &cur);
+            if ( visible && havePrev )
+                yw_DrawMapToolbarStroke(prev.x - halfW, prev.y - halfH, cur.x - halfW, cur.y - halfH, 2);
+            prev = cur;
+            havePrev = visible;
+        }
+    }
+}
+
+void yw_RenderSpecialAbilityHud(NC_STACK_ypaworld *yw)
+{
+    if ( !yw || !yw->SpecialAbilitiesActive() || !bzda.IsOpen() || (int)bzda.buttons.size() <= ABILITY_BUTTON )
+        return;
+
+    yw_RenderSpecialAbilityWorldRing(yw);
+    yw_RenderSpecialAbilityToolbarButton(yw);
+    yw_RenderSpecialAbilityListIcons(yw);
 }
 
 void NC_STACK_ypaworld::UpdateSpecialAbilityTargeting(int &mousePointer, int &tooltip, int &doAction)

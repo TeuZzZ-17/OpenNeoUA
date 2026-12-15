@@ -22,14 +22,17 @@
 #include "system/inivals.h"
 #include "game/yw_game_ui_internal.h"
 
-void sb_0x4d7c08__sub0__sub1(const SDL_Color *uiAccent)
+void sb_0x4d7c08__sub0__sub1(NC_STACK_ypaworld *yw, const SDL_Color *uiAccent)
 {
     if ( bzda.IsOpen() )
     {
         GFX::Engine.ProcessDrawSeq(bzda.cmdCommands, &bzda.cmdInclude, uiAccent);
 
         if ( gui_lstvw.IsOpen() )
+        {
             GFX::Engine.ProcessDrawSeq(gui_lstvw.cmdCommands, &gui_lstvw.cmdInclude, uiAccent);
+            yw_RenderSpecialAbilityListIcons(yw);
+        }
     }
 }
 
@@ -46,7 +49,7 @@ void sb_0x4d7c08__sub0(NC_STACK_ypaworld *yw)
         const bool priorityWindowOpen = yw_IsPriorityGameplayUiOcclusionOpen();
 
         // Render the complete ordinary gameplay UI first. When Map/Squadron or
-        // the Genesis list is open, only the pixels under the actual window
+        // the Genesis/Ability list is open, only the pixels under the actual window
         // rectangle are removed later; nothing outside the overlap is globally
         // suppressed.
         yw_RenderWorldSelectionDrag(yw);
@@ -54,6 +57,7 @@ void sb_0x4d7c08__sub0(NC_STACK_ypaworld *yw)
         yw_RenderAttackOrderFeedback(yw);
         yw_RenderRoboRelocationMarker(yw);
         yw_RenderCustomWorldMapMarkers(yw);
+        yw_RenderSpecialAbilityWorldRing(yw);
         sb_0x4d7c08__sub0__sub4(yw);
 
         if ( yw->_userUnit->_status != BACT_STATUS_DEAD )
@@ -81,8 +85,8 @@ void sb_0x4d7c08__sub0(NC_STACK_ypaworld *yw)
             // Fixed gameplay bars and creation UI remain above ordinary windows.
             GFX::Engine.ProcessDrawSeq(up_panel.cmdCommands, &up_panel.cmdInclude, uiAccent);
             yw_RenderPlasmaCurrencyHudIcon(yw);
-            sb_0x4d7c08__sub0__sub1(uiAccent);
-            yw_RenderSpecialAbilityHud(yw);
+            sb_0x4d7c08__sub0__sub1(yw, uiAccent);
+            yw_RenderSpecialAbilityToolbarButton(yw);
 
             // Unlike ordinary windows, the complete Exit Menu flow is
             // finalized after every gameplay overlay so nothing from the

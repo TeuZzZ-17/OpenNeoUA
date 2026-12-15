@@ -196,10 +196,10 @@ size_t NC_STACK_ypatank::CheckFireAI(bact_arg101 *arg)
     if ( usesArea )
         return triggerAreaFire;
 
-    // Only the primary Weapon uses this window. Keep the existing MGUN
-    // fallback and independent AI minigun firing conditions unchanged.
-    if ( v22 && (!IsAIWeaponElevationAllowed(v34, v22, false) ||
-                 (arg->unkn == 2 && IsUnitOutsideAIScope(arg->target, v22))) )
+    // Only the primary Weapon uses this window and anti-air unit filter. Keep the
+    // existing MGUN fallback and independent AI minigun firing conditions unchanged.
+    if ( v22 && ((arg->unkn == 2 && !ypabact_CanWeaponTargetUnit(*v22, arg->target)) ||
+                 !IsPrimaryWeaponElevationAllowed(v34, false)) )
         return 0;
 
     if ( !_tankExpectTgt && !(v22 && v22->IsArcGrenade()) )

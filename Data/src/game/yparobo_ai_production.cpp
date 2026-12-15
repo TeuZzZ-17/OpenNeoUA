@@ -226,6 +226,30 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
     int v82 = -2;
     float v76 = 153600.0;
     NC_STACK_ypabact *selectedCommander = nullptr;
+    const auto dispatchIdle = [&]() -> NC_STACK_ypabact * {
+        if (!selectedCommander)
+            return nullptr;
+        if (selectedCommander->IsGroundUnit() && !_world->_isNetGame && ypabact_IsNewAiEnabled() &&
+            (arg->tgType == BACT_TGT_TYPE_CELL || arg->tgType == BACT_TGT_TYPE_UNIT))
+        {
+            const bool routed = arg->tgType == BACT_TGT_TYPE_CELL
+                ? sub_4A5A08(selectedCommander, arg->tgt_pos.x, arg->tgt_pos.z)
+                : arg->tgt_bact && sub_4A58C0(selectedCommander, arg->tgt_bact);
+            if (!routed)
+                return nullptr;
+        }
+        else
+        {
+            setTarget_msg order;
+            order.tgt_pos = arg->tgt_pos;
+            order.priority = 0;
+            order.tgt.pbact = arg->tgt_bact;
+            order.tgt_type = arg->tgType;
+            selectedCommander->SetTarget(&order);
+        }
+        selectedCommander->setBACT_aggression(arg->aggr);
+        return selectedCommander;
+    };
 
     // Support wishes (job 7) already verified supports < squads; always produce a new
     // support unit instead of reusing or recalling an existing idle support.
@@ -402,21 +426,7 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
         }
 
         if ( _world->IsVehicleProductionLimitReached(_owner, v33) )
-        {
-            if ( selectedCommander )
-            {
-                setTarget_msg arg67_2;
-                arg67_2.tgt_pos = arg->tgt_pos;
-                arg67_2.priority = 0;
-                arg67_2.tgt.pbact = arg->tgt_bact;
-                arg67_2.tgt_type = arg->tgType;
-
-                selectedCommander->SetTarget(&arg67_2);
-                selectedCommander->setBACT_aggression(arg->aggr);
-            }
-
-            return selectedCommander;
-        }
+            return dispatchIdle();
 
         ypaworld_arg146 arg146;
         arg146.vehicle_id = v33;
@@ -527,17 +537,7 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
             _roboDockTargetPos = arg->tgt_bact->_position;
     }
     else
-    {
-        setTarget_msg arg67_2;
-        arg67_2.tgt_pos = arg->tgt_pos;
-        arg67_2.priority = 0;
-        arg67_2.tgt.pbact = arg->tgt_bact;
-        arg67_2.tgt_type = arg->tgType;
-
-        selectedCommander->SetTarget(&arg67_2);
-
-        selectedCommander->setBACT_aggression(arg->aggr);
-    }
+        return dispatchIdle();
 
     return selectedCommander;
 }

@@ -801,6 +801,10 @@ size_t NC_STACK_ypabact::CheckFireAI(bact_arg101 *arg)
         return triggerAreaFire;
     }
 
+    if ( v8 && ((arg->unkn == 2 && !ypabact_CanWeaponTargetUnit(*v8, arg->target)) ||
+                !IsPrimaryWeaponElevationAllowed(arg->pos - _position, false)) )
+        return 0;
+
     if ( v8 && v8->IsArcGrenade() )
     {
         const vec3d launchPos = arg->has_launch_pos
@@ -1008,11 +1012,13 @@ void NC_STACK_ypabact::sub_4843BC(NC_STACK_ypabact *bact2, int a3)
 
     int hudWeaponId = GetCurrentWeaponId();
     const bool hasHudWeapon = ypabact_IsValidWeaponId(this, hudWeaponId);
-    const int hudWeaponFlags = hasHudWeapon
-        ? _world->GetWeaponsProtos().at(hudWeaponId)._weaponFlags : _weapon_flags;
+    const World::TWeapProto *hudWeaponProto = hasHudWeapon
+        ? &_world->GetWeaponsProtos().at(hudWeaponId) : nullptr;
+    int hudWeaponFlags = hudWeaponProto ? hudWeaponProto->_weaponFlags : _weapon_flags;
+    if ( hudWeaponProto && hudWeaponProto->HasDisabledHoming() )
+        hudWeaponFlags &= ~World::TWeapProto::WEAPON_FLAG_TARGETED;
     const bool hudUsesMissileTargeting =
-        hasHudWeapon &&
-        ypabact_UsesMissileTargeting(_world->GetWeaponsProtos().at(hudWeaponId));
+        hudWeaponProto && ypabact_UsesMissileTargeting(*hudWeaponProto);
 
     if ( !hasHudWeapon || a3 )
     {
