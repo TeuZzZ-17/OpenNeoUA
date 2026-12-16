@@ -340,7 +340,7 @@ std::string yw_OrderTemplateCanonicalPath(YwOrderTemplateId templateId)
         return "Graphics/Actions/MoveOrder/robo_move_order.svg";
 
     case YW_ORDER_TEMPLATE_MAP_MARKER:
-        return "Graphics/Actions/MapMarker/map_marker.svg";
+        return "Graphics/Map/Markers/map_marker.svg";
 
     case YW_ORDER_TEMPLATE_MOVE:
     default:
