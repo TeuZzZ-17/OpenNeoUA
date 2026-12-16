@@ -18,7 +18,7 @@ struct TSpecialAbilityProfile
     int32_t id = -1;            // new_ability <id>, 1..255
     std::string name;           // display name; underscores are shown as spaces
     std::string icon;           // SVG/PNG under Graphics/Abilities, tinted with the owner colour
-    std::string marker;         // SVG under Graphics/Map/Markers for the area preview
+    std::string marker_path;    // SVG/PNG area marker (map and 3D), like artillery_shell_marker_path
     uint32_t enable_mask = 0;   // owners enabled by the level (begin_enable <owner> / ability = <id>)
 
     int energy_cost = 0;        // Host Station energy, in the units shown by the Genesis list

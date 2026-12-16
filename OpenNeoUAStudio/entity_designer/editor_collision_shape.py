@@ -217,6 +217,12 @@ class _CollisionShapeMixin:
         return (self.project.target_category == WEAPON
                 and getattr(self, "_active_vehicle_model", "").strip().casefold() == "laser")
 
+    def _is_mortar_weapon(self) -> bool:
+        """Mortars are only commanded, never boarded: no HUD wireframe, no fire volume."""
+        return (self.project.target_category == WEAPON
+                and getattr(self, "_active_vehicle_model", "").strip().casefold()
+                == "artillery_shell")
+
     def _sync_collision_shape_status(self) -> None:
         shape = self._get_shape_slot()
         shape_path = self._get_shape_slot("_path")

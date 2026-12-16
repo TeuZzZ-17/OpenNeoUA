@@ -141,6 +141,7 @@ enum RFLAGS
     RFLAGS_SHADOW_ONLY = (1 << 15),
     RFLAGS_SMOOTH_COLOR = (1 << 16), // interpolated vertex colors, including additive meshes
     RFLAGS_TWO_SIDED =      (1 << 17),
+    RFLAGS_NO_DEPTH_TEST =  (1 << 18), // ground area markers: drawn over the scene
 };
 
 // OpenNeoUA extended projection limits.

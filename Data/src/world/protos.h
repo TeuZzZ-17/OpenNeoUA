@@ -1466,6 +1466,13 @@ struct TWeapProto
         return (_weaponFlags & WEAPON_FLAG_ARTILLERY_SHELL) != 0;
     }
 
+    // Ground decal and crater: an airburst artillery shell explodes at unit height and
+    // never marks the ground, even if Deflect knocks it off course.
+    bool LeavesGroundMarks() const
+    {
+        return !IsArtilleryShell() || !artillery_shell_airburst;
+    }
+
     // OpenNeoUA custom: true only for weapons declared as "model = laser".
     bool IsLaser() const
     {
@@ -1726,6 +1733,8 @@ struct TWeapProto
     float energy_ufo = 0.0;
     float energy_car = 0.0;
     float energy_gun = 0.0;
+    // OpenNeoUA: applied on top of every class multiplier, so it covers any unit type.
+    float energy_all = 1.0f;
     bool energy_heli_defined = false;
     bool energy_tank_defined = false;
     bool energy_flyer_defined = false;

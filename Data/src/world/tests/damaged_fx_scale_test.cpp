@@ -1,5 +1,7 @@
 #include "game/ypabact_internal.h"
 #include "../parsers.h"
+#include "nucleus/particle.h"
+#include "nucleus/skeleton.h"
 #include <cmath>
 #include <cstdio>
 #undef main
@@ -12,6 +14,10 @@ void Check(bool ok, const char *label)
     if (!ok) { ++failures; std::printf("FAIL %s\n", label); }
 }
 bool Near(float a, float b) { return std::fabs(a - b) < 0.001f; }
+struct Skeleton : NC_STACK_skeleton {
+    UAskeleton::Data data;
+    UAskeleton::Data *GetSkelet() override { return &data; }
+};
 struct Unit : NC_STACK_ypabact {
     void Bind(NC_STACK_ypaworld &world) { _world = &world; }
 };
@@ -91,6 +97,31 @@ int main()
     Check(world._transientVPs.size() == 3, "absent scale creates three effects");
     for (const auto &fx : world._transientVPs)
         Check(Near(fx.axisScale.x, 1.0f), "absent scale defaults to one");
+    // Particle-only visual: the authored birth point (10 units up) must not be
+    // multiplied away from the sampled body point.
+    Skeleton skeleton;
+    skeleton.data.POO.push_back(UAskeleton::Vertex(vec3d(1.0, -10.0, 0.0)));
+    NC_STACK_particle emitter;
+    NC_STACK_base puff;
+    puff._skeleton = &skeleton;
+    puff._ADES.push_back(&emitter);
+    world._vhclModels[138] = world._vhclModels[130] = &puff;
+    world._transientVPs.clear();
+    ypabact_SpawnDamagedFXEvent(&unit);
+    Check(world._transientVPs.size() == 3, "particle visuals spawn");
+    for (const auto &fx : world._transientVPs)
+        Check(Near(fx.emitterAnchor.x, 1.0f) && Near(fx.emitterAnchor.y, -10.0f),
+              "particle-only visual anchors its emitter on the body point");
+    world._transientVPs.clear();
+    puff.Meshes.emplace_back();
+    ypabact_SpawnDamagedFXEvent(&unit);
+    for (const auto &fx : world._transientVPs)
+        Check(Near(fx.emitterAnchor.y, 0.0f), "visual with geometry keeps its origin");
+    world._transientVPs.clear();
+    puff.Meshes.clear();
+    puff._ADES.clear();
+    puff._skeleton = nullptr;
+
     std::printf("CHECKS %d FAILURES %d\n", checks, failures);
     return failures ? 1 : 0;
 }

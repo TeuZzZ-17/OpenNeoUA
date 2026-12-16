@@ -91,6 +91,7 @@ public:
             for (auto &sound : weapon.sndFXes)
                 mute(sound);
             weapon.energy_heli = weapon.energy_tank = weapon.energy_flyer = weapon.energy_robo = 1.0f;
+            weapon.energy_all = 1.0f;
             weapon.energy_heli_defined = weapon.energy_tank_defined = weapon.energy_flyer_defined = weapon.energy_robo_defined = true;
             weapon.energy_plane = weapon.energy_cruiser = weapon.energy_glider = weapon.energy_zeppelin =
                 weapon.energy_ufo = weapon.energy_car = weapon.energy_gun = 1.0f;
@@ -330,7 +331,8 @@ struct OffenseSimulation
     double Lethality(const TWeapProto &weapon) const
     {
         return (std::max(0.0f, weapon.energy_heli) + std::max(0.0f, weapon.energy_tank) +
-                std::max(0.0f, weapon.energy_flyer) + std::max(0.0f, weapon.energy_robo)) / 4.0;
+                std::max(0.0f, weapon.energy_flyer) + std::max(0.0f, weapon.energy_robo)) / 4.0 *
+            std::max(0.0f, weapon.energy_all);
     }
 
     double Hit(int id)

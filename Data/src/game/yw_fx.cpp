@@ -18,6 +18,8 @@
 #include "game/yw_net.h"
 #include "platform/windp.h"
 #include "nucleus/loaders.h"
+#include "nucleus/particle.h"
+#include "nucleus/skeleton.h"
 #include "game/yparobo.h"
 #include "gui/font.h"
 #include "gui/uacommon.h"
@@ -476,6 +478,34 @@ int32_t NC_STACK_ypaworld::SpawnAttachedTransientVP(int32_t modelId, NC_STACK_yp
     return fx.id;
 }
 
+// Sums the particle birth points of a visual; false when it also draws geometry.
+static bool yw_CollectEmitterPoints(NC_STACK_base *base, const mat3x3 &rot, const vec3d &pos,
+                                    vec3d &sum, int &count)
+{
+    if ( !base || !base->Meshes.empty() )
+        return false;
+
+    NC_STACK_skeleton *skeleton = base->GetSkeleton();
+    UAskeleton::Data *data = skeleton ? skeleton->GetSkelet() : nullptr;
+    for (NC_STACK_ade *ade : base->_ADES)
+    {
+        if ( data && dynamic_cast<NC_STACK_particle *>(ade) && ade->_pointID >= 0 &&
+             (size_t)ade->_pointID < data->POO.size() )
+        {
+            sum += pos + rot.Transform(vec3d(data->POO[ade->_pointID]));
+            ++count;
+        }
+    }
+
+    for (NC_STACK_base *kid : base->GetKidList())
+    {
+        TF::TForm3D &transform = kid->TForm();
+        if ( !yw_CollectEmitterPoints(kid, rot * transform.SclRot, pos + rot.Transform(transform.Pos), sum, count) )
+            return false;
+    }
+    return true;
+}
+
 int32_t NC_STACK_ypaworld::SpawnAttachedStatusTransientVP(int32_t modelId, NC_STACK_ypabact *owner,
                                                           const vec3d &localOffset, int32_t lifeTime,
                                                           bool trailOnly, bool rotateOffsetWithOwner,
@@ -495,6 +525,15 @@ int32_t NC_STACK_ypaworld::SpawnAttachedStatusTransientVP(int32_t modelId, NC_ST
         return id;
 
     fx.followRotateOffset = rotateOffsetWithOwner;
+
+    // Status FX are born where the body was sampled. A particle-only visual authors
+    // its emitter away from the origin, and the effect scale would multiply that gap.
+    vec3d emitterSum(0.0, 0.0, 0.0);
+    int emitterCount = 0;
+    if ( fx.vp && yw_CollectEmitterPoints(fx.vp->Bas, mat3x3::Ident(), vec3d(0.0, 0.0, 0.0),
+                                          emitterSum, emitterCount) && emitterCount > 0 )
+        fx.emitterAnchor = emitterSum * (1.0 / emitterCount);
+
     if ( trailOnly && fx.vp )
         fx.vp->skipGeometry = true;
 
@@ -732,6 +771,8 @@ void yw_RenderTransientVPs(NC_STACK_ypaworld *world, std::list<NC_STACK_ypaworld
                 if ( it->followRotateOffset )
                     offset = owner->_rotation.Transpose().Transform(offset);
                 it->pos = owner->GetBodyPosition() + offset;
+                // Terrain suspension and landing only move the drawn hull: follow it.
+                it->pos.y += owner->_heliLandingVisualOffsetY + owner->_groundVisualOffsetY;
                 it->rot = mat3x3::Ident();
             }
         }
@@ -795,8 +836,9 @@ void yw_RenderTransientVPs(NC_STACK_ypaworld *world, std::list<NC_STACK_ypaworld
         if ( World::Spin::HasStrength(it->spin) )
             renderRot *= World::Spin::BuildMatrix(it->spin, it->age);
 
-        it->vp->Bas->TForm().Pos = it->pos;
-        it->vp->Bas->TForm().SclRot = renderRot * mat3x3::Scale(renderScale);
+        const mat3x3 renderForm = renderRot * mat3x3::Scale(renderScale);
+        it->vp->Bas->TForm().Pos = it->pos - renderForm.Transform(it->emitterAnchor);
+        it->vp->Bas->TForm().SclRot = renderForm;
 
         World::TVisualTint renderTint = it->tint;
         float fadeFactor = 1.0f;

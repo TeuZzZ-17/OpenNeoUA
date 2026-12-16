@@ -5,6 +5,8 @@ project(OpenNeoUA)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 set(CMAKE_CXX_STANDARD 14)
+# clangd (editor e assistenti) legge Data/Build/compile_commands.json.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # The shipped Data/OpenNeoUA.ini is embedded as the built-in default configuration.
 # It is read again every time CMake configures; a missing file embeds nothing.

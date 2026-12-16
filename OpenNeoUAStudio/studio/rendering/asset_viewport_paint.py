@@ -855,7 +855,9 @@ class _PaintingMixin:
                 brush = QBrush(image)
                 brush.setTransform(transform)
                 painter.setBrush(brush)
-                painter.drawConvexPolygon(polygon)
+                # Not drawConvexPolygon: on the OpenGL canvas its shortcut
+                # smears edge-on slivers into huge wedges across the view.
+                painter.drawPolygon(polygon)
             painter.restore()
         painter.restore()
 

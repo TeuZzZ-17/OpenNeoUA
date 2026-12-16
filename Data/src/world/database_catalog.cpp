@@ -179,6 +179,7 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
         out.orbiter = w.IsOrbiter();
         out.artillery = w.IsArtilleryShell();
         out.baseDamage = Positive(w.energy);
+        out.energyScale = Positive(w.energy_all);
         const bool blast = !out.laser && w.blast_radius > 0 && w.blast_energy > 0;
         // Catalog power is intrinsic: per-class energy modifiers belong to combat only.
         // Direct victim is excluded from the blast pass; splash counts nearby units.

@@ -152,3 +152,23 @@ def test_weapon_shape_import_export_use_the_shared_controls(window, tmp_path, mo
     assert window.project.collision_shape is None
     window.undo()
     assert window.project.collision_shape == changed
+
+
+def test_mortar_weapons_have_no_fire_area_or_wireframe_tab(window):
+    """Mortars are only commanded, never boarded."""
+
+    window.project.target_category = WEAPON
+    window._active_vehicle_model = "artillery_shell"
+    for tab in (window.fire_area_tab_index, window.wireframe_tab_index):
+        window._active_vehicle_model = "missile"
+        window._sync_all()
+        window.properties_tabs.setCurrentIndex(tab)
+        window._active_vehicle_model = "artillery_shell"
+        window._sync_all()
+        assert not window.properties_tabs.isTabEnabled(tab)
+        assert window.properties_tabs.currentIndex() == window.collision_tab_index
+
+    window._active_vehicle_model = "missile"
+    window._sync_all()
+    assert window.properties_tabs.isTabEnabled(window.fire_area_tab_index)
+    assert window.properties_tabs.isTabEnabled(window.wireframe_tab_index)

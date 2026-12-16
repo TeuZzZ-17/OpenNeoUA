@@ -526,9 +526,12 @@ void NC_STACK_ypaworld::ypaworld_func64__sub21(TInputState *arg)
     // OpenNeoUA custom: while the white artillery targeting preview is active,
     // RMB is first and foremost "cancel artillery aiming". Do this before the
     // vanilla FLAG_OK/viewer gate so the map-marker RMB binding cannot swallow it.
+    // The map and the 3D world accept artillery targeting; other GUI parts do not.
+    const bool artillerySurface = (_guiActFlags & 8) || (!(_guiActFlags & 4) && !_mouseGrabbed);
+
     if ( _userRobo && !IsSpectatorControlled() &&
          bzda.field_1D0 == 1 &&
-         (_guiActFlags & 8) &&
+         artillerySurface &&
          _artilleryShellManualGid &&
          (arg->ClickInf.flag & TClickBoxInf::FLAG_RM_DOWN) )
     {
@@ -567,9 +570,12 @@ void NC_STACK_ypaworld::ypaworld_func64__sub21(TInputState *arg)
             return;
         }
 
+        if ( !IsSpectatorControlled() )
+            yw_CancelSpecialAbilityOnArtilleryPick(this, arg);
+
         if ( !IsSpectatorControlled() &&
              bzda.field_1D0 == 1 &&
-             (_guiActFlags & 8) &&
+             ((_guiActFlags & 8) || (!(_guiActFlags & 4) && !_mouseGrabbed)) &&
              (arg->ClickInf.flag & TClickBoxInf::FLAG_LM_DOWN) &&
              HandleArtilleryShellMapClick() )
         {
@@ -932,11 +938,9 @@ void NC_STACK_ypaworld::ypaworld_func64__sub21(TInputState *arg)
             }
 
             // OpenNeoUA custom: artillery shell cursor feedback.
-            //  - In the 3D world, hovering one of our artillery shells shows the "can't enter"
-            //    cursor (it can't be possessed).
-            //  - On the strategic map it must instead read as USABLE: a "target here"
-            //    cursor while aiming a selected artillery shell, and a "selectable" cursor when
-            //    hovering one. (The blue "your unit" marker overlay is unaffected.)
+            //  - On the map and in the 3D world: a "target here" cursor while aiming a
+            //    selected artillery shell, a "selectable" cursor when hovering a manual one.
+            //  - In the 3D world an automatic one shows "can't enter" (no possession).
             if ( !IsSpectatorControlled() )
             {
                 bool onMap = (_guiActFlags & 8) != 0;
@@ -944,17 +948,21 @@ void NC_STACK_ypaworld::ypaworld_func64__sub21(TInputState *arg)
                                       _bactOnMouse->_owner == _userRobo->_owner &&
                                       _bactOnMouse->IsArtilleryShellPlatform();
 
-                if ( onMap && _artilleryShellManualGid )
+                bool onWorld = !(_guiActFlags & 4) && (_guiActFlags & (0x10 | 0x20));
+
+                if ( (onMap || onWorld) && _artilleryShellManualGid )
                 {
                     mousePointer = 3;   // aiming the bombardment zone: "target here"
+                    doAction = World::DOACTION_0;
                     tooltip = 0;
                 }
-                else if ( onMap && hoverOwnArtilleryShell )
+                else if ( hoverOwnArtilleryShell &&
+                          (onMap || (!_isNetGame && _bactOnMouse->IsManualArtilleryShellPlatform())) )
                 {
-                    mousePointer = 2;   // hovering our artillery shell on the map: "selectable"
+                    mousePointer = 2;   // hovering our artillery shell: "selectable"
                     tooltip = 0;
                 }
-                else if ( !onMap && hoverOwnArtilleryShell )
+                else if ( hoverOwnArtilleryShell )
                 {
                     mousePointer = 1;   // 3D world: can't be entered
                     tooltip = 0;

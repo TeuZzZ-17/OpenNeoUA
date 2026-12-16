@@ -593,14 +593,16 @@ class _EditorSyncMixin:
         # Side/Up/Down turret limits here instead. Non-gun vehicles disable it.
         vehicle_loaded = building_mode or (
             vehicle_mode and self._active_script_kind == "new_vehicle")
-        fire_area_tab_enabled = (not vehicle_loaded) or self_gun
+        mortar = self._is_mortar_weapon()
+        fire_area_tab_enabled = ((not vehicle_loaded) or self_gun) and not mortar
         if not fire_area_tab_enabled and self.properties_tabs.currentIndex() == self.fire_area_tab_index:
             self.properties_tabs.setCurrentIndex(self.collision_tab_index)
         self.properties_tabs.setTabEnabled(self.fire_area_tab_index, fire_area_tab_enabled)
         self.properties_tabs.setTabToolTip(
             self.fire_area_tab_index,
             "Turret Side/Up/Down limits for this gun/module vehicle."
-            if self_gun else "")
+            if self_gun else
+            "Mortar weapons never use a fire volume." if mortar else "")
         if hasattr(self, "fire_area_turret_page"):
             self.fire_area_panel.setVisible(not self_gun)
             self.fire_area_turret_page.setVisible(self_gun)
@@ -639,6 +641,14 @@ class _EditorSyncMixin:
                 if self.properties_tabs.currentIndex() == self.collision_shape_tab_index:
                     self.properties_tabs.setCurrentIndex(self.collision_tab_index)
                 self.properties_tabs.setTabEnabled(self.collision_shape_tab_index, False)
+            if mortar:
+                if self.properties_tabs.currentIndex() == self.wireframe_tab_index:
+                    self.properties_tabs.setCurrentIndex(self.collision_tab_index)
+                self.properties_tabs.setTabEnabled(self.wireframe_tab_index, False)
+        self.properties_tabs.setTabToolTip(
+            self.wireframe_tab_index,
+            "Mortar weapons are only commanded: they have no HUD wireframe."
+            if mortar else "")
         self.properties_tabs.setTabToolTip(
             self.collision_shape_tab_index,
             "Laser weapons use collision spheres, not collision shapes."

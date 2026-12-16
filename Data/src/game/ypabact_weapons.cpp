@@ -190,7 +190,7 @@ bool ypabact_GetWeaponEnergyForTarget(const World::TWeapProto &wproto,
         return false;
 
     if ( outEnergy )
-        *outEnergy = energy;
+        *outEnergy = energy * wproto.energy_all;
     if ( outDefined )
         *outDefined = defined;
     return true;

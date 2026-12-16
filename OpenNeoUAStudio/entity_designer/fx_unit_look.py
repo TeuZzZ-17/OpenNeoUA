@@ -430,10 +430,9 @@ def unit_look(values: dict[str, str], *, weapon: bool) -> dict:
         "fixed_speed": (_stof(values.get("artillery_shell_speed", "0"))
                         if vertical_barrage else 0.0),
         "artillery_transfer_fade": transfer_fade,
-        "altitude": (min(3000.0, _stof(values.get("artillery_shell_vertical_height", "2500")
-                                            if vertical_barrage else values.get("artillery_shell_arc_height", "0")))
-                     if weapon and values.get("model", "").casefold() == "artillery_shell"
-                     else 0.0),
+        # An airburst artillery shell never marks the ground (TWeapProto::LeavesGroundMarks).
+        "ground_marks": not (weapon and values.get("model", "").casefold() == "artillery_shell"
+                             and parse_bool(values.get("artillery_shell_airburst", "1")) is True),
         "start_speed": max(0.0, _stof(values.get("start_speed", "0"))),
         "genesis": VisualRef() if weapon else VisualRef(
             vp=script_int(values.get("vp_genesis"), 5),
@@ -894,6 +893,7 @@ class UnitPhases:
     blast_debuff_name: str = ""
     fixed_speed: float = 0.0
     artillery_transfer_fade: tuple[int, int] = (0, 0)
+    ground_marks: bool = True
     start_speed: float = 0.0
     # snd_* packages of the definition, by event name.
     sounds: dict = field(default_factory=dict)

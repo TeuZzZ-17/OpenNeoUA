@@ -1221,16 +1221,18 @@ def test_laser_spatial_fades_apply_to_both_ends():
     assert laser.unit.laser.fade_in == 200 and laser.unit.laser.fade_out == 200
 
 
-def test_artillery_barrage_falls_from_its_vertical_height_at_the_shell_speed():
+def test_artillery_preview_starts_at_the_common_height_and_keeps_shell_speed():
     shell = fx.weapon_def_from_text(118, (
         "new_weapon 118\n    model = artillery_shell\n"
         "    artillery_shell_mode = vertical_barrage\n"
         "    artillery_shell_arc_height = 700\n"
         "    artillery_shell_vertical_height = 3300\n    artillery_shell_speed = 1800\n"
         "    vp_normal = 60\nend\n"))
-    assert shell.unit.altitude == 3000 and shell.unit.fixed_speed == 1800
+    # The script fall height is a game value; the preview starts like any shot.
+    assert shell.unit.altitude == 0 and shell.unit.fixed_speed == 1800
     simulation = _weapon_simulation(shell.unit)
-    assert simulation.tracks[0].end == pytest.approx(3000 / 1.8)
+    # 300 units at 1800/s is under the 300 ms floor of the preview.
+    assert simulation.tracks[0].end == pytest.approx(300)
 
 
 def test_artillery_transfer_fade_previews_fade_in_on_descent():
@@ -1240,10 +1242,15 @@ def test_artillery_transfer_fade_previews_fade_in_on_descent():
         "artillery_shell_transfer_fade_inout = 900|1200\nvp_normal = 60\nend\n")
     shell = fx.weapon_def_from_text(118, script)
     assert shell.unit.artillery_transfer_fade == (900, 1200)
-    simulation = _weapon_simulation(shell.unit)
-    for elapsed, expected_alpha in ((0, 0.0), (450, 0.5), (900, 1.0), (1200, 1.0)):
-        projectile = next(item for item in simulation.items_at(elapsed) if item.kind == "unit")
-        assert projectile.alpha == pytest.approx(expected_alpha)
+    def alphas(unit, moments):
+        simulation = _weapon_simulation(unit)
+        return [next(item for item in simulation.items_at(moment) if item.kind == "unit").alpha
+                for moment in moments]
+
+    high = __import__("dataclasses").replace(shell.unit, altitude=3000)
+    assert alphas(high, (0, 450, 900, 1200)) == pytest.approx([0.0, 0.5, 1.0, 1.0])
+    # The common preview height falls in 300 ms: the fade ends with the fall.
+    assert alphas(shell.unit, (0, 150, 299)) == pytest.approx([0.0, 0.5, 1.0], abs=0.01)
     for unsupported in (script.replace("900|1200", "900|bad"),
                         script.replace("vertical_barrage", "ballistic")):
         assert fx.weapon_def_from_text(118, unsupported).unit.artillery_transfer_fade == (0, 0)

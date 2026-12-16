@@ -228,7 +228,7 @@ private:
             connection[i] = chance;
             const double direct = laserMean >= 0 ? Pos(laserMean) : Pos(w.direct);
             const double base = replaces ? 0.0 : direct * (1.0 + chain + .35 * Clip(w.penetration, 8)) + Pos(w.splash) * blastShare;
-            out.damage[i] = Pos(base * chance * hits * damageMult);
+            out.damage[i] = Pos(base * chance * hits * damageMult * w.energyScale);
         }
         out.cost = Pos(w.energyCost * events);
         if (!replaces)

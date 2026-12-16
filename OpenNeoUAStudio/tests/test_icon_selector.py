@@ -329,12 +329,6 @@ def test_icon_tab_picks_cells_and_blocks_taken_symbols(app, data, monkeypatch):
         controls._symbol_edited("U+0173")                   # not one byte
         assert window.project.type_icon == picked
         assert "one-byte" in controls.status_label.text()
-        controls._random_symbol()
-        assert window.project.type_icon not in (0, ord("A"), ord("B"))
-        assert vanilla_readable(window.project.type_icon)
-        assert window.project.type_icon_cell == (4, 4)
-        window.undo()
-        assert window.project.type_icon == picked
         window.undo()
         assert window.project.type_icon == ord("B")
         # Switching to a weapon closes the icon page and disables its tab.

@@ -1,4 +1,5 @@
 #include "game/yw.h"
+#include "game/ypamissile.h"
 #include "world/parsers.h"
 #include "world/grounddecal_smoke.h"
 #include <cstdio>
@@ -109,6 +110,25 @@ int main()
         check(inside&&varies,"retrigger interval rolls inside min~max per decal");
         retrigger.retrigger_max=0;
         check(World::GroundDecalSmoke::RetriggerInterval(retrigger,77)==0,"zero retrigger keeps one activation");
+    }
+    {
+        // Artillery: decal and crater only for ground bursts (artillery_shell_airburst = 0).
+        struct Shell : NC_STACK_ypamissile {
+            bool Crater(NC_STACK_ypaworld *w,int id){_world=w;_vehicleID=id;return HasImpactCrater();}
+        };
+        const auto decals=[&](int id){int n=0;for(const auto &f:world->_weaponProtos[id].chain_fx)
+            n+=f.mode==World::TChainFXConfig::MODE_GROUND_DECAL;return n;};
+        check(parse({"new_weapon 3","model = artillery_shell","ground_decal_id = 2","ground_decal_size = 25~40",
+            "crater_radius = 15","crater_depth = 5","end",
+            "new_weapon 4","model = artillery_shell","artillery_shell_airburst = 0","ground_decal_id = 2",
+            "ground_decal_size = 25~40","crater_radius = 15","crater_depth = 5","end",
+            "new_weapon 5","model = grenade","ground_decal_id = 2","ground_decal_size = 25~40",
+            "crater_radius = 15","crater_depth = 5","end"}),"artillery mark weapons parse");
+        world->ResolveStatusProfileLinks();
+        Shell shell;
+        check(decals(3)==0&&!shell.Crater(world.get(),3),"airburst artillery leaves no decal or crater");
+        check(decals(4)==1&&shell.Crater(world.get(),4),"ground-burst artillery leaves decal and crater");
+        check(decals(5)==1&&shell.Crater(world.get(),5),"other weapons keep decal and crater");
     }
     std::printf("DECAL PROFILE CHECKS %d FAILURES %d\n",checks,failures);
     return failures?1:0;

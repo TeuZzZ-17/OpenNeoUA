@@ -72,6 +72,7 @@ size_t NC_STACK_ypamissile::Init(IDVList &stak)
     _mislEmitter = nullptr;
     _mislSpecificEnergy.fill(1.0f);
     _mislSpecificEnergyDefined.fill(false);
+    _mislEnergyAll = 1.0f;
     _mislLifeTime = 5000;
     _mislHomingTimeRemaining = -1;
     _mislDelayTime = 0;
@@ -518,7 +519,7 @@ World::TWeapProto *NC_STACK_ypamissile::GetWeaponProto() const
 bool NC_STACK_ypamissile::HasImpactCrater() const
 {
     const World::TWeapProto *wproto = GetWeaponProto();
-    return wproto && wproto->crater.defined;
+    return wproto && wproto->crater.defined && wproto->LeavesGroundMarks();
 }
 
 // OpenNeoUA custom: crater_radius / crater_depth dig the ground at a real

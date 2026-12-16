@@ -312,7 +312,7 @@ int NC_STACK_ypamissile::CalcEnergyForBact(NC_STACK_ypabact *bct, int baseEnergy
     if ( TryGetSpecificEnergyForTarget(bct, &specificEnergy) )
         damage = (int)((float)baseEnergy * specificEnergy);
 
-    float shieldedDamage = damage * (100.0f - bct->GetEffectiveShield());
+    float shieldedDamage = damage * _mislEnergyAll * (100.0f - bct->GetEffectiveShield());
     float divisor = ( bct->getBACT_inputting() || bct->getBACT_viewer() ) ? 250.0 : 100.0;
 
     return ceil(shieldedDamage / divisor);
@@ -1099,6 +1099,7 @@ void NC_STACK_ypamissile::ConfigureSpecificEnergyMultipliers(const World::TWeapP
 {
     _mislSpecificEnergy.fill(1.0f);
     _mislSpecificEnergyDefined.fill(false);
+    _mislEnergyAll = proto.energy_all;
 
     for (int i = (int)World::VEHICLE_COMBAT_CLASS_UNKNOWN + 1;
          i < (int)World::VEHICLE_COMBAT_CLASS_COUNT; ++i)

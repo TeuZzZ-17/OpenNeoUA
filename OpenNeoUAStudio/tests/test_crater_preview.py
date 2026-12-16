@@ -449,3 +449,14 @@ def test_the_crater_row_exists_for_vehicles_too(tmp_path):
     session.save([fx_visuals.CRATER_INDEX])
     text = script.read_text(encoding="utf-8")
     assert "crater_radius = 90" in text and "name = Tank" in text and text.endswith("end\n")
+
+
+@pytest.mark.parametrize("airburst, expected", [({}, 0), ({"artillery_shell_airburst": "1"}, 0),
+                                                ({"artillery_shell_airburst": "0"}, 1)])
+def test_artillery_digs_only_with_ground_bursts(airburst, expected):
+    values = {**PIKE, "model": "artillery_shell", **airburst}
+    unit = _weapon(ground_marks=fx.unit_look(values, weapon=True)["ground_marks"])
+    simulation = fx.PreviewSimulation(fx.FxDocument(), fx.CONTEXT_WEAPON,
+                                      fx.WEAPON_HIT_GROUND, unit=unit)
+    assert len(_craters(simulation, simulation.tracks[0].end + 50)) == expected
+    assert fx.unit_look(PIKE, weapon=True)["ground_marks"]

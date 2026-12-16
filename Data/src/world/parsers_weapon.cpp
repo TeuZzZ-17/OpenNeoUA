@@ -226,6 +226,7 @@ bool WeaponProtoParser::IsScope(ScriptParser::Parser &parser, const std::string 
         _wpn->energy_ufo = 1.0;
         _wpn->energy_car = 1.0;
         _wpn->energy_gun = 1.0;
+        _wpn->energy_all = 1.0;
         _wpn->radius_heli = 0;
         _wpn->radius_tank = 0;
         _wpn->radius_flyer = 0;
@@ -552,6 +553,22 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     {
         _wpn->energy_gun = parser.stof(p2, 0);
         _wpn->energy_gun_defined = true;
+    }
+    else if ( !StriCmp(p1, "energy_all") )
+    {
+        _wpn->energy_all = 1.0f;
+        bool valid = false;
+        try
+        {
+            size_t used = 0;
+            const float value = std::stof(p2, &used);
+            valid = used == p2.size() && std::isfinite(value) && value >= 0.0f;
+            if ( valid )
+                _wpn->energy_all = std::min(value, 1000.0f);
+        }
+        catch (const std::exception &) {}
+        if ( !valid )
+            ypa_log_out("WARNING: weapon %d energy_all='%s' is invalid; using 1.\n", _wpnID, p2.c_str());
     }
     else if ( !StriCmp(p1, "mass") )
     {

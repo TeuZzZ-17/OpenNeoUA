@@ -38,6 +38,8 @@ def main() -> int:
     try:
         app = QApplication.instance() or QApplication([])  # noqa: F841 - must stay alive
         _no_dialogs()
+        from studio_mcp import core
+        os.environ.setdefault("NME_GAME_DATA", str(core.data_root()))
         from entity_designer.editor import CollisionEditorWindow
         from entity_designer.script_model import _collision_shape_export_filename
         from entity_designer.shape import _worker_response, parse_collision_shape, write_collision_shape

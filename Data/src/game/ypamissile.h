@@ -304,6 +304,7 @@ protected:
     float _mislEnergyTank   = 0.0;
     float _mislEnergyFlyer  = 0.0;
     float _mislEnergyRobo   = 0.0;
+    float _mislEnergyAll    = 1.0;
     // Fine-grained target multipliers are snapshotted at projectile creation,
     // matching the legacy energy_* copy semantics even if a GEM modifies the
     // Weapon prototype while this projectile is already in flight. Enum-indexed

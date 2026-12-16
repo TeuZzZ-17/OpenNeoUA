@@ -57,7 +57,6 @@ void sb_0x4d7c08__sub0(NC_STACK_ypaworld *yw)
         yw_RenderAttackOrderFeedback(yw);
         yw_RenderRoboRelocationMarker(yw);
         yw_RenderCustomWorldMapMarkers(yw);
-        yw_RenderSpecialAbilityWorldRing(yw);
         sb_0x4d7c08__sub0__sub4(yw);
 
         if ( yw->_userUnit->_status != BACT_STATUS_DEAD )

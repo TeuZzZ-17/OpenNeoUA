@@ -407,7 +407,8 @@ void NC_STACK_ypaworld::ResolveDecalProfileLinks()
         proto.chain_fx.erase(std::remove_if(proto.chain_fx.begin(), proto.chain_fx.end(), isGroundDecal),
                              proto.chain_fx.end());
 
-        if ( const World::TGroundDecalProfile *profile = findProfile(proto.ground_decal_id, "weapon", i, "ground_decal_id") )
+        const World::TGroundDecalProfile *profile = findProfile(proto.ground_decal_id, "weapon", i, "ground_decal_id");
+        if ( profile && proto.LeavesGroundMarks() )
             proto.chain_fx.push_back(World::ResolveGroundDecal(
                 *profile, World::TChainFXConfig::TRIGGER_IMPACT_WORLD, proto.ground_decal_size));
     }

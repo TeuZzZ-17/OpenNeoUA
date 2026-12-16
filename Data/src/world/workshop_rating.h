@@ -31,6 +31,7 @@ struct Weapon
 {
     bool valid = false, suicide = false, laser = false, orbiter = false, artillery = false;
     double direct = 0, splash = 0; // intrinsic per-hit damage, never scaled by target class
+    double energyScale = 1; // energy_all: real power against every target
     Damage reach{}; // expected fraction connecting in each reference scenario
     double interval = 0, rampInterval = 0, rampTime = 0, burstDelay = 0;
     int burstShots = 0;

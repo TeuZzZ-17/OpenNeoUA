@@ -197,8 +197,7 @@ class _FxPreviewMixin:
         if unit.flies:
             unit = replace(unit, altitude=fx.DEFAULT_FLIGHT_ALTITUDE)
         elif weapon:
-            # Artillery shells fall from their arc height; other projectiles use the preview default.
-            unit = replace(unit, altitude=unit.altitude or fx.DEFAULT_PROJECTILE_ALTITUDE)
+            unit = replace(unit, altitude=fx.DEFAULT_PROJECTILE_ALTITUDE)
         return unit
 
     def wireframe_export_name(self) -> str:

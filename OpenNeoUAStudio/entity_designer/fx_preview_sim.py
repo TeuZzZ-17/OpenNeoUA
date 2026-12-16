@@ -401,7 +401,7 @@ class PreviewSimulation:
         unit = definition.unit
         if (not self.craters or (definition.source is None and not self.root_craters)
                 or (definition.source is not None and not self.child_craters)
-                or unit.crater is None
+                or unit.crater is None or not unit.ground_marks
                 or trigger != ("impact_world" if unit.weapon else "destroyed")):
             return
         rng = self._rng(CRATER_SOURCE, trigger + definition.salt + repr(tuple(origin)))
@@ -422,7 +422,8 @@ class PreviewSimulation:
 
         unit = definition.unit
         profile = self.decals.get(unit.ground_decal_id)
-        if profile is None or trigger != ("impact_world" if unit.weapon else "destroyed"):
+        if (profile is None or not unit.ground_marks
+                or trigger != ("impact_world" if unit.weapon else "destroyed")):
             return
         spec = profile.resolve(trigger, unit.decal_size)
         if spec.size[1] <= 0:
@@ -870,7 +871,9 @@ class PreviewSimulation:
         else:
             self._unit_event(unit.normal, start, stop, path, "normal", look,
                              main=True, motion=unit.motion, speed=speed,
-                             unit=unit, fade_in=unit.artillery_transfer_fade[0])
+                             unit=unit,
+                             # A short preview fall still ends fully faded in.
+                             fade_in=min(unit.artillery_transfer_fade[0], int(end - start)))
         self._build_event("launch", start, launch, "Launch · ", definition=definition,
                           heading=look)
         self._add_sound(unit.sounds, "launch", start, label=who, salt=definition.salt)

@@ -123,8 +123,9 @@ int TWeapProto::GetDisplayEnergy(const std::vector<TWeapProto> *weapons) const
     const bool blastActive = !displayWeapon->IsLaser() &&
                              std::isfinite(displayWeapon->blast_radius) &&
                              displayWeapon->blast_radius > 0.0f && displayWeapon->blast_energy > 0;
-    return blastActive ? std::max(displayWeapon->energy, displayWeapon->blast_energy)
-                       : displayWeapon->energy;
+    const int shown = blastActive ? std::max(displayWeapon->energy, displayWeapon->blast_energy)
+                                  : displayWeapon->energy;
+    return (int)(shown * displayWeapon->energy_all);
 }
 
 // Shared by life_time and life_time_nt: picks one value in the inclusive range.

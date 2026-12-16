@@ -420,6 +420,8 @@ void GFXEngine::RenderingMesh(TRenderNode *nod)
     GPU::DrawState state = StdDrawState(layout);
     if (flags & RFLAGS_TWO_SIDED)
         state.cullBack = false;
+    if (flags & RFLAGS_NO_DEPTH_TEST)
+        state.depthTest = false;
     if (_shadowCasterPass)
     {
         // Depth and the ground height under the caster, both faces: the sun sees the

@@ -2769,6 +2769,8 @@ public:
     void ExpireArtilleryShellMarkers();
     void ClearArtilleryShellMarkers();
     void RenderArtilleryShellMapMarkers();
+    void RenderGroundAreaMarkers(baseRender_msg *arg);
+    bool GetArtilleryShellAimPreview(vec3d *target, SDL_Color *color, std::string *markerPath);
     void RenderLaserMapBeams(int mapTilesetId);
     bool HandleArtilleryShellMapClick(); // 2D-map: select an artillery shell, then click a target zone
 
@@ -2935,6 +2937,7 @@ public:
     // HUD hooks.
     void UpdateSpecialAbilityTargeting(int &mousePointer, int &tooltip, int &doAction);
     void RenderSpecialAbilityMapPreview();
+    bool GetSpecialAbilityAimPreview(vec3d *target, float *radius, SDL_Color *color, std::string *markerPath);
     void CastArmedSpecialAbility();
     void FillSpecialAbilityCountdownLines(std::vector<std::pair<std::string, int>> &lines) const;
     bool IsCustomSuperItem(const TMapSuperItem &sitem) const;
@@ -3228,6 +3231,7 @@ public:
         vec3d followLocalOffset;
         bool followUseOwnerTransform = false;
         bool followRotateOffset = false;
+        vec3d emitterAnchor; // particle-only status FX: authored birth point, model units
         bool followOwnerVisualTransform = false;
         bool playerFirstPersonOnly = false;
         vec3d localRotation = vec3d(0.0, 0.0, 0.0);
@@ -3697,6 +3701,8 @@ public:
     // Bombardment radius of the selected artillery shell, cached so the authored SVG
     // preview scales to the real target zone while it follows the cursor.
     float _artilleryShellManualRadius = 0.0f;
+    // Terrain-laid copies of the area marker art for the 3D view (GPU buffers reused).
+    std::list<GFX::TMesh> _groundAreaMarkerMeshes;
 
     int32_t _polysCount = 0;
     int32_t _polysDraw = 0;

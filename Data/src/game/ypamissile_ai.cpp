@@ -479,6 +479,7 @@ void NC_STACK_ypamissile::Renew()
     // ypaworld_func147() reconfigures it.
     _mislSpecificEnergy.fill(1.0f);
     _mislSpecificEnergyDefined.fill(false);
+    _mislEnergyAll = 1.0f;
 
     _mislFlags  = 0;
     _mislDelayTime = 0;

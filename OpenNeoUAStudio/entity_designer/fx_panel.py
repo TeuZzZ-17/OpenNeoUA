@@ -402,7 +402,15 @@ class FxEffectsView(QWidget):
         self.list.itemChanged.connect(self._item_toggled)
         self.list.currentRowChanged.connect(self._row_selected)
         self.list.itemSelectionChanged.connect(self._row_selected)
-        add_list_sort(layout, self.list, label="Effect", stretch=1)
+        header = QHBoxLayout()
+        header.setSpacing(8)
+        layout.addLayout(header)
+        add_list_sort(layout, self.list, label="Effect", stretch=1, button_layout=header)
+        save_note = QLabel("No Overwrite needed: this tab writes the script itself. "
+                           "Ctrl+S saves edited code, Delete is saved at once.", self)
+        save_note.setWordWrap(True)
+        save_note.setStyleSheet("color: #f0b25a; font-size: 11px;")
+        header.addWidget(save_note, 1)
         buttons = QGridLayout()
         self.actions = []
         definitions = (

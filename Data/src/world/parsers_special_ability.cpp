@@ -106,8 +106,8 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
         a.name = p2;
     else if ( !StriCmp(p1, "icon") )
         a.icon = p2;
-    else if ( !StriCmp(p1, "marker") )
-        a.marker = p2;
+    else if ( !StriCmp(p1, "marker_path") )
+        a.marker_path = p2;
     else if ( !StriCmp(p1, "energy_cost") )
         a.energy_cost = NonNegativeInt(parser, p2);
     else if ( !StriCmp(p1, "cooldown") )

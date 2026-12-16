@@ -218,7 +218,7 @@ bool NC_STACK_ypaworld::CastSpecialAbility(int owner, int32_t id, const vec3d &t
     // The area stays drawn on the map (radar permitting) until the effect ends.
     if ( ability.radius > 0.0f )
         AddArtilleryShellMarker(ground, ability.radius, owner, 0xA0000000u | cast.serial,
-                                ability.marker, false,
+                                ability.marker_path, false,
                                 (int)((int64_t)(ability.countdown + ability.duration) * 1000 / 1024));
 
     // Top-left alert for every side, with the original Host Station voice.

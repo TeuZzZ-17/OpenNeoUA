@@ -1,4 +1,4 @@
-// Artillery shell elements of the map and HUD (markers, cooldown bars, map click).
+// Artillery shell elements of the map, 3D view and HUD (markers, cooldown bars, target click).
 #include <inttypes.h>
 #include <string.h>
 #include <math.h>
@@ -288,6 +288,175 @@ bool yw_GetArtilleryShellMapCursorTarget(NC_STACK_ypaworld *yw, vec3d *outTarget
     return false;
 }
 
+// Aim preview under the cursor, shared by the map and the 3D view:
+//   valid + ready now   -> selected platform faction colour
+//   valid + queued      -> disabled grey
+//   invalid target      -> bright red
+bool NC_STACK_ypaworld::GetArtilleryShellAimPreview(vec3d *target, SDL_Color *color,
+                                                    std::string *markerPath)
+{
+    if ( !_artilleryShellManualGid || _artilleryShellManualRadius <= 0.01f ||
+         !yw_GetArtilleryShellMapCursorTarget(this, target) )
+        return false;
+
+    NC_STACK_ypabact *artilleryShell = FindLiveBactByGid(_artilleryShellManualGid);
+    bool validTarget = false;
+    bool readyNow = false;
+
+    if ( artilleryShell && _userRobo && artilleryShell->_owner == _userRobo->_owner &&
+         artilleryShell->IsManualArtilleryShellPlatform() )
+    {
+        validTarget = artilleryShell->CanManualArtilleryShell(*target, nullptr, &readyNow);
+    }
+
+    if ( !validTarget )
+        *color = SDL_Color{255, 48, 48, 255};
+    else if ( !readyNow )
+        *color = SDL_Color{128, 128, 128, 255};
+    else
+        *color = GetColor(artilleryShell->_owner);
+
+    *markerPath = artilleryShell ? artilleryShell->GetArtilleryShellMarkerPath() : std::string();
+    return true;
+}
+
+// Height of the bare terrain from the sector grid: every sector is flat and two
+// neighbours are joined by a 300 wide ramp. Buildings and units are ignored.
+static double yw_BareTerrainHeight(NC_STACK_ypaworld *world, double x, double z, double fallback)
+{
+    auto axis = [](double value, int &first, int &second, double &blend)
+    {
+        const int boundary = (int)std::floor(value / World::CVSectorLength + 0.5);
+        const double offset = value - boundary * World::CVSectorLength;
+        if ( std::fabs(offset) < 150.0 )
+        {
+            first = boundary - 1;
+            second = boundary;
+            blend = (offset + 150.0) / 300.0;
+        }
+        else
+        {
+            first = second = (int)std::floor(value / World::CVSectorLength);
+            blend = 0.0;
+        }
+    };
+
+    int x0, x1, y0, y1;
+    double blendX, blendY;
+    axis(x, x0, x1, blendX);
+    axis(-z, y0, y1, blendY);
+
+    auto height = [&](int sectorX, int sectorY) -> double
+    {
+        const Common::Point id(sectorX, sectorY);
+        return world->IsSector(id) ? world->SectorAt(id).height : fallback;
+    };
+
+    const double top = height(x0, y0) + (height(x1, y0) - height(x0, y0)) * blendX;
+    const double bottom = height(x0, y1) + (height(x1, y1) - height(x0, y1)) * blendX;
+    return top + (bottom - top) * blendY;
+}
+
+// Flat grid over the marked area, laid on the bare terrain.
+static void yw_BuildGroundAreaMesh(NC_STACK_ypaworld *world, GFX::TMesh &mesh,
+                                   const vec3d &center, float radius)
+{
+    constexpr int CELLS = 24;
+    constexpr double LIFT = 8.0; // +Y is down
+
+    mesh.Vertexes.clear();
+    mesh.Indixes.clear();
+
+    for (int row = 0; row <= CELLS; row++)
+    {
+        for (int column = 0; column <= CELLS; column++)
+        {
+            const float u = (float)column / CELLS;
+            const float v = (float)row / CELLS;
+            // Same orientation as the map: the top of the art points to +Z.
+            vec3d point(center.x + (u * 2.0f - 1.0f) * radius, center.y,
+                        center.z + (1.0f - v * 2.0f) * radius);
+            point.y = yw_BareTerrainHeight(world, point.x, point.z, center.y) - LIFT;
+            mesh.Vertexes.emplace_back(vec3f(point - center), tUtV(u, v),
+                                       GFX::TColorF(1.0, 1.0, 1.0, 1.0));
+        }
+    }
+
+    for (int row = 0; row < CELLS; row++)
+    {
+        for (int column = 0; column < CELLS; column++)
+        {
+            const int first = row * (CELLS + 1) + column;
+            const int below = first + CELLS + 1;
+            for (int index : {first, first + 1, below, first + 1, below + 1, below})
+                mesh.Indixes.push_back(index);
+        }
+    }
+}
+
+// The one 3D presentation of area markers (artillery and Special Abilities):
+// the marker_path art laid on the bare terrain and drawn over the scene, so it
+// never climbs buildings or units and hills never swallow it. Only the area the
+// player is aiming is shown: accepted orders stay on the map and radar.
+void NC_STACK_ypaworld::RenderGroundAreaMarkers(baseRender_msg *arg)
+{
+    const auto *view = TF::Engine.GetViewPoint();
+    if ( !arg || !view || _mouseGrabbed || IsSpectatorControlled() )
+        return;
+
+    auto mesh = _groundAreaMarkerMeshes.begin();
+    auto queue = [&](const vec3d &pos, float radius, const std::string &path, const SDL_Color &color)
+    {
+        if ( radius <= 0.01f )
+            return;
+
+        const vec3d viewPos = view->CalcSclRot.Transform(pos - view->CalcPos);
+        if ( viewPos.length() - radius > GetEffectDrawDistance() ||
+             !GFX::Engine.IsViewSphereVisible(viewPos, radius * 1.5f) )
+            return;
+
+        NC_STACK_bitmap *bitmap = yw_LoadArtilleryShellMarkerBitmap(path, 512, 512);
+        if ( !bitmap || !bitmap->GetBitmap() || !GFX::Engine.AllocTexture(bitmap->GetBitmap()) )
+            return;
+
+        if ( mesh == _groundAreaMarkerMeshes.end() )
+            mesh = _groundAreaMarkerMeshes.emplace(mesh);
+
+        yw_BuildGroundAreaMesh(this, *mesh, pos, radius);
+        GFX::Engine.MeshMakeVBO(&*mesh);
+
+        mat4x4 transform(view->CalcSclRot);
+        transform.m03 = viewPos.x;
+        transform.m13 = viewPos.y;
+        transform.m23 = viewPos.z;
+
+        GFX::TRenderNode &node = GFX::Engine.AllocRenderNode();
+        node = GFX::TRenderNode(GFX::TRenderNode::TYPE_MESH);
+        node.Mesh = &*mesh;
+        node.Tex = bitmap->GetBitmap();
+        node.Flags = GFX::RFLAGS_TEXTURED | GFX::RFLAGS_ALPHABLEND | GFX::RFLAGS_DISABLE_ZWRITE |
+                     GFX::RFLAGS_NO_DEPTH_TEST | GFX::RFLAGS_SMOOTH_COLOR | GFX::RFLAGS_TWO_SIDED;
+        node.Color = GFX::TColorF(1.0, 1.0, 1.0, 1.0);
+        node.ColorMul = GFX::TColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f, 1.0f);
+        node.TForm = transform;
+        node.Distance = 0.0; // after every other transparent surface
+        node.TimeStamp = arg->globTime;
+        node.FrameTime = arg->frameTime;
+        arg->adeCount += mesh->Indixes.size() / 3;
+        GFX::Engine.QueueRenderMesh(&node);
+        ++mesh;
+    };
+
+    vec3d target;
+    SDL_Color color;
+    std::string path;
+    float radius = 0.0f;
+    if ( GetArtilleryShellAimPreview(&target, &color, &path) )
+        queue(target, _artilleryShellManualRadius, path, color);
+    if ( GetSpecialAbilityAimPreview(&target, &radius, &color, &path) )
+        queue(target, radius, path, color);
+}
+
 void NC_STACK_ypaworld::RenderArtilleryShellMapMarkers()
 {
     ExpireArtilleryShellMarkers();
@@ -316,46 +485,18 @@ void NC_STACK_ypaworld::RenderArtilleryShellMapMarkers()
                                          marker.markerPath, clr);
     }
 
-    // Cursor-following aiming preview on the opened map:
-    //   valid + ready now   -> selected platform faction colour
-    //   valid + queued      -> disabled grey
-    //   invalid target      -> bright red
-    // The small radar only shows accepted barrage/pending markers, never this preview.
-    if ( robo_map.IsOpen() && _artilleryShellManualGid && _artilleryShellManualRadius > 0.01f )
-    {
-        vec3d previewTarget;
-        if ( yw_GetArtilleryShellMapCursorTarget(this, &previewTarget) )
-        {
-            NC_STACK_ypabact *artilleryShell = FindLiveBactByGid(_artilleryShellManualGid);
-            bool validTarget = false;
-            bool readyNow = false;
-
-            if ( artilleryShell && _userRobo && artilleryShell->_owner == _userRobo->_owner &&
-                 artilleryShell->IsManualArtilleryShellPlatform() )
-            {
-                validTarget = artilleryShell->CanManualArtilleryShell(previewTarget, nullptr, &readyNow);
-            }
-
-            SDL_Color previewColor;
-            if ( !validTarget )
-                previewColor = SDL_Color{255, 48, 48, 255};
-            else if ( !readyNow )
-                previewColor = SDL_Color{128, 128, 128, 255};
-            else
-                previewColor = GetColor(artilleryShell->_owner);
-
-            const std::string markerPath = artilleryShell
-                ? artilleryShell->GetArtilleryShellMarkerPath()
-                : std::string();
-            yw_RenderArtilleryShellMarkerBitmap(this, previewTarget,
-                                              _artilleryShellManualRadius,
-                                              markerPath, previewColor);
-        }
-    }
+    // Cursor-following aiming preview on the opened map. The small radar only
+    // shows accepted barrage/pending markers, never this preview.
+    vec3d previewTarget;
+    SDL_Color previewColor;
+    std::string previewPath;
+    if ( robo_map.IsOpen() && GetArtilleryShellAimPreview(&previewTarget, &previewColor, &previewPath) )
+        yw_RenderArtilleryShellMarkerBitmap(this, previewTarget, _artilleryShellManualRadius,
+                                            previewPath, previewColor);
     RenderSpecialAbilityMapPreview();
 }
 
-// OpenNeoUA custom: ultra-simple manual artillery shell control on the 2D strategic map.
+// OpenNeoUA custom: ultra-simple manual artillery shell control on the strategic map and in the 3D view.
 // Flow (no extra key, no energy cost):
 //   1. Player clicks one of their own manual-capable artillery shell platforms -> selected.
 //   2. Player clicks a target area (empty cell or a visible enemy) -> that single

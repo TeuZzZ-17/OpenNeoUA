@@ -1,6 +1,7 @@
 // Include this production unit to exercise its private Smart selector directly.
 #include "game/ypabact.cpp"
 #include "game/ypamissile.h"
+#include "game/ypabact_internal.h"
 #include "../parsers.h"
 #include <cstdio>
 #include <fstream>
@@ -43,6 +44,7 @@ struct Unit : NC_STACK_ypabact {
 };
 struct Missile : NC_STACK_ypamissile {
     using NC_STACK_ypamissile::ApplyBlastToUnits;
+    using NC_STACK_ypamissile::CalcEnergyForBact;
     using NC_STACK_ypamissile::ApplyBlastToBuildings;
     using NC_STACK_ypamissile::ApplyBlastToSectors;
     using NC_STACK_ypamissile::ApplyEnergyToBact;
@@ -72,6 +74,56 @@ bool Parse(TestWorld &world, const Engine::StringList &lines) {
         new World::Parsers::WeaponProtoParser(&world)
     };
     return ScriptParser::ParseStringList(lines, handlers, 0);
+}
+
+// energy_all scales every unit class on top of the per-class multipliers,
+// without listing classes, so a future unit type is covered too.
+void CheckEnergyAll()
+{
+    auto fixture = std::make_unique<TestWorld>();
+    auto &world = *fixture;
+    auto read = [&](const char *line) {
+        Engine::StringList lines {"new_weapon 7", "model = missile", "energy = 1000"};
+        if (line) lines.push_back(line);
+        lines.push_back("end");
+        Check(Parse(world, lines), "energy_all weapon parses");
+        return world._weaponProtos[7].energy_all;
+    };
+    Check(read(nullptr) == 1.0f, "absent energy_all is neutral");
+    Check(read("energy_all = 0.5") == 0.5f, "energy_all reads a multiplier");
+    Check(read("energy_all = 0") == 0.0f, "energy_all accepts zero");
+    Check(read("energy_all = -2") == 1.0f, "negative energy_all is ignored");
+    Check(read("energy_all = 2x") == 1.0f, "malformed energy_all is ignored");
+    Check(read("energy_all = inf") == 1.0f, "non-finite energy_all is ignored");
+
+    Unit source, target;
+    const vec3d launch = World::SectorIDToCenterPos3({2, 3});
+    source.Bind(world, 1, 1, launch);
+    target.Bind(world, 2, 2, World::SectorIDToCenterPos3({3, 3}));
+    World::TWeapProto weapon = world._weaponProtos[7];
+    weapon.energy_heli = 0.5f;
+    weapon.energy_heli_defined = true;
+    weapon.energy_tank = weapon.energy_flyer = weapon.energy_robo = 1.0f;
+    // Every bact type, including ones without a class key and ones added later.
+    for (int type = 0; type < 16; ++type)
+    {
+        target._bact_type = static_cast<decltype(target._bact_type)>(type);
+        float plain = 0.0f, scaled = 0.0f;
+        int plainHit = 0, scaledHit = 0;
+        for (float all : {1.0f, 3.0f})
+        {
+            weapon.energy_all = all;
+            Missile shell;
+            shell.Bind(world, source, launch);
+            shell.ConfigureSpecificEnergyMultipliers(weapon);
+            shell.SetPowerHeli(500);
+            const bool ok = ypabact_GetWeaponEnergyForTarget(weapon, &target, all == 1.0f ? &plain : &scaled, nullptr);
+            Check(ok, "every unit type has an energy");
+            (all == 1.0f ? plainHit : scaledHit) = shell.CalcEnergyForBact(&target, 1000);
+        }
+        Check(plain > 0 && scaled == plain * 3.0f, "laser and AI energy include energy_all");
+        Check(plainHit > 0 && scaledHit == plainHit * 3, "projectile damage includes energy_all");
+    }
 }
 
 void CheckArtilleryRules()
@@ -194,6 +246,7 @@ void CheckArtilleryRules()
 
 int main() {
     System::IniConf::Init();
+    CheckEnergyAll();
     CheckArtilleryRules();
     TestWorld world;
     Check(Parse(world, {"new_weapon 1", "model = rocket", "energy = 100", "Blast_radius = 1500",

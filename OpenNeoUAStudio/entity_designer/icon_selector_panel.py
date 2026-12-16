@@ -1,8 +1,8 @@
 """Icon Selector tab: pick an entity's type_icon from the H_FINDER font page.
 
 The page is shown in place of the 3D viewport. Arrows, WASD or a click move the
-selection; the Symbol field and Random choose the TYPE_NS.FON key written to
-``type_icon``. A key bound to another cell is refused.
+selection; the Symbol field chooses the TYPE_NS.FON key written to
+``type_icon``, Browse an image file instead. A key bound to another cell is refused.
 """
 
 from __future__ import annotations
@@ -306,7 +306,14 @@ class IconSelectorControls(QWidget):
         self.keys_label.setToolTip("TYPE_NS.FON symbols that already draw this cell.")
         group_layout.addWidget(self.keys_label, 1, 1, 2, 2)
 
-        group_layout.addWidget(QLabel("Page"), 3, 0)
+        # Own grid: the label column must not be as wide as the preview above.
+        fields = QGridLayout()
+        fields.setHorizontalSpacing(8)
+        fields.setVerticalSpacing(5)
+        fields.setColumnStretch(1, 1)
+        fields.setContentsMargins(0, 0, 10, 0)  # air before the box border
+        group_layout.addLayout(fields, 3, 0, 1, 3)
+        fields.addWidget(QLabel("Page"), 0, 0)
         self.page_combo = QComboBox()
         self.page_combo.addItem("Original", "base")
         self.page_combo.addItem("OpenNeoUA", "extra")
@@ -314,10 +321,11 @@ class IconSelectorControls(QWidget):
             "Original: the H_FINDER page of the game. OpenNeoUA: the page of new icons "
             "(Graphics/UnitIcons); its keys replace the same keys of the original.")
         self.page_combo.activated.connect(self._page_chosen)
-        group_layout.addWidget(self.page_combo, 3, 1, 1, 2)
+        fields.addWidget(self.page_combo, 0, 1)
 
-        group_layout.addWidget(QLabel("Symbol"), 4, 0)
+        fields.addWidget(QLabel("Symbol"), 1, 0)
         symbol_row = QHBoxLayout()
+        symbol_row.setSpacing(10)
         self.symbol_edit = QLineEdit()
         self.symbol_edit.setPlaceholderText("A, U+00E9 or Graphics/UnitIcons/x.svg")
         self.symbol_edit.setMaxLength(260)
@@ -328,26 +336,21 @@ class IconSelectorControls(QWidget):
             "Plain ASCII symbols also work in vanilla; image files only in OpenNeoUA.")
         self.symbol_edit.textEdited.connect(self._symbol_edited)
         symbol_row.addWidget(self.symbol_edit, 1)
-        self.random_button = QPushButton("Random")
-        self.random_button.setToolTip(
-            "Pick a symbol that TYPE_NS.FON does not use yet: a vanilla-readable "
-            "ASCII symbol while any is left.")
-        self.random_button.clicked.connect(self._random_symbol)
-        symbol_row.addWidget(self.random_button)
-        self.file_button = QPushButton("File")
-        self.file_button.setToolTip(
+        self.browse_button = QPushButton("Browse")
+        self.browse_button.setToolTip(
             "Use an image file below Data (.svg, .png, .ilbm, .iff) as type_icon "
             "instead of a cell of the font page.")
-        self.file_button.clicked.connect(self._choose_file)
-        symbol_row.addWidget(self.file_button)
-        group_layout.addLayout(symbol_row, 4, 1, 1, 2)
+        self.browse_button.setFixedWidth(76)
+        self.browse_button.clicked.connect(self._choose_file)
+        symbol_row.addWidget(self.browse_button)
+        fields.addLayout(symbol_row, 1, 1)
 
         self.status_label = QLabel()
         self.status_label.setWordWrap(True)
-        group_layout.addWidget(self.status_label, 5, 0, 1, 3)
+        group_layout.addWidget(self.status_label, 4, 0, 1, 3)
         self.output = QLabel()
         self.output.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        group_layout.addWidget(self.output, 6, 0, 1, 3)
+        group_layout.addWidget(self.output, 5, 0, 1, 3)
         group_layout.setColumnStretch(2, 1)
 
         # The font page file itself: open it, find it, convert PNG <-> ILBM.
@@ -482,8 +485,7 @@ class IconSelectorControls(QWidget):
         vehicle = self._vehicle()
         # The page can always be browsed, even without an editable entity.
         self.symbol_edit.setEnabled(vehicle)
-        self.random_button.setEnabled(vehicle)
-        self.file_button.setEnabled(vehicle)
+        self.browse_button.setEnabled(vehicle)
         cell = self._selected_cell()
         self.view.set_selected(cell)
         if self._pending_cell is None and not self.symbol_edit.hasFocus():
@@ -628,7 +630,7 @@ class IconSelectorControls(QWidget):
         if self.atlas is None or cell is None:
             return
         if code is None:
-            self._hold(cell, "info", "Type a symbol or press Random.")
+            self._hold(cell, "info", "Type a symbol.")
             return
         status, glyph = self.atlas.check(code, cell)
         if status == TAKEN:
@@ -663,8 +665,8 @@ class IconSelectorControls(QWidget):
             # Clicking the cell that already holds the new symbol keeps it.
             code = project.type_icon
         else:
-            # A cell without a symbol gets a random free one at once; Random or the
-            # Symbol field can change it afterwards.
+            # A cell without a symbol gets a random free one at once; the Symbol
+            # field can change it afterwards.
             code = self.atlas.random_free_key()
             if code is None:
                 self._hold(cell, "error", "No free one-byte symbol is left.")
@@ -690,21 +692,8 @@ class IconSelectorControls(QWidget):
         if code is None:
             self._hold(cell, "error" if text.strip() else "info",
                        "Use one character or U+XXXX." if text.strip()
-                       else "Type a symbol or press Random.")
+                       else "Type a symbol.")
             return
-        self._try(code, cell)
-
-    def _random_symbol(self) -> None:
-        cell = self._selected_cell()
-        if self.atlas is None or cell is None:
-            self._show_status("info", "Select a cell first.")
-            return
-        code = self.atlas.random_free_key()
-        if code is None:
-            self._show_status("error", "No free one-byte symbol is left.")
-            return
-        with QSignalBlocker(self.symbol_edit):
-            self.symbol_edit.setText(symbol_text(code))
         self._try(code, cell)
 
     def activate(self) -> None:

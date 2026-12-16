@@ -19,7 +19,6 @@ namespace
 {
 constexpr int ABILITY_MODE = 0x40;
 constexpr int ABILITY_BUTTON = 11;
-constexpr int RING_SEGMENTS = 48;
 
 // Ability ids in list order, rebuilt with the list every frame it is open.
 std::vector<int32_t> g_listIds;
@@ -87,6 +86,10 @@ void yw_ToggleSpecialAbilityMode(NC_STACK_ypaworld *yw)
 
     if ( !(bzda.field_1CC & ABILITY_MODE) )
         return;
+
+    // Ability aim and artillery aim exclude each other.
+    yw->_artilleryShellManualGid = 0;
+    yw->_artilleryShellManualRadius = 0.0f;
 
     bzda.field_1D0 = ABILITY_MODE;
     gui_lstvw.firstShownEntries = 0;
@@ -185,6 +188,22 @@ void yw_UpdateSpecialAbilityToolbar(NC_STACK_ypaworld *yw)
     }
     gui_lstvw.ItemsPostLayout(yw, &gui_lstvw.itemBlock, 0, "xyz");
     FontUA::set_end(&gui_lstvw.itemBlock);
+}
+
+// Picking an own artillery platform (3D or map) drops the armed ability, so the
+// same click selects the platform instead of casting on it.
+void yw_CancelSpecialAbilityOnArtilleryPick(NC_STACK_ypaworld *yw, const TInputState *arg)
+{
+    NC_STACK_ypabact *unit = yw->_bactOnMouse;
+    if ( bzda.field_1D0 != ABILITY_MODE || !(arg->ClickInf.flag & TClickBoxInf::FLAG_LM_DOWN) ||
+         yw->_isNetGame || !yw->_userRobo || !(yw->_guiActFlags & 0x20) || !unit ||
+         unit->_owner != yw->_userRobo->_owner || !unit->IsManualArtilleryShellPlatform() ||
+         ((yw->_guiActFlags & 4) && !(yw->_guiActFlags & 8)) )
+        return;
+
+    bzda.field_1D0 = bzda.field_1CC & 1;
+    yw->GuiWinClose(&gui_lstvw);
+    DisarmAbility(yw);
 }
 
 bool yw_CancelSpecialAbilityOnRmb(NC_STACK_ypaworld *yw, TInputState *arg)
@@ -307,60 +326,11 @@ void yw_RenderSpecialAbilityListIcons(NC_STACK_ypaworld *yw)
     }
 }
 
-// Round area under the cursor in the 3D view, drawn on the ground like the
-// map marker: faction colour when the cast is valid, red otherwise.
-void yw_RenderSpecialAbilityWorldRing(NC_STACK_ypaworld *yw)
-{
-    if ( !yw || !yw->SpecialAbilitiesActive() || !bzda.IsOpen() ||
-         bzda.field_1D0 != ABILITY_MODE || yw->_specialAbilityTargetState < 0 ||
-         (yw->_guiActFlags & 8) )
-        return;
-
-    const World::TSpecialAbilityProfile *ability = yw->FindSpecialAbility(yw->_specialAbilityArmed);
-    if ( !ability || ability->radius <= 0.0f )
-        return;
-
-    const SDL_Color color = yw->_specialAbilityTargetState > 0
-        ? yw->GetColor(PlayerOwner(yw))
-        : SDL_Color{255, 48, 48, 255};
-
-    yw_SetFullScreenUiClip(yw);
-    GFX::Engine.raster_func217(color);
-
-    const int halfW = yw->_screenSize.x / 2;
-    const int halfH = yw->_screenSize.y / 2;
-    const float pulse = 0.35f + 0.65f * (float)(yw->_timeStamp % 1200) / 1200.0f;
-    const float radii[2] = {ability->radius, ability->radius * pulse};
-
-    for (float radius : radii)
-    {
-        Common::Point prev;
-        bool havePrev = false;
-        for (int i = 0; i <= RING_SEGMENTS; i++)
-        {
-            const float angle = (float)i * 2.0f * C_PI / (float)RING_SEGMENTS;
-            vec3d p = yw->_specialAbilityTarget;
-            p.x += cosf(angle) * radius;
-            p.z += sinf(angle) * radius;
-            const Common::Point cellId = World::PositionToSectorID(p);
-            p.y = (yw->IsSector(cellId) ? yw->SectorAt(cellId).height : yw->_specialAbilityTarget.y) - 8.0f;
-
-            Common::Point cur;
-            const bool visible = yw_ProjectWorldSelectionPoint(yw, p, &cur);
-            if ( visible && havePrev )
-                yw_DrawMapToolbarStroke(prev.x - halfW, prev.y - halfH, cur.x - halfW, cur.y - halfH, 2);
-            prev = cur;
-            havePrev = visible;
-        }
-    }
-}
-
 void yw_RenderSpecialAbilityHud(NC_STACK_ypaworld *yw)
 {
     if ( !yw || !yw->SpecialAbilitiesActive() || !bzda.IsOpen() || (int)bzda.buttons.size() <= ABILITY_BUTTON )
         return;
 
-    yw_RenderSpecialAbilityWorldRing(yw);
     yw_RenderSpecialAbilityToolbarButton(yw);
     yw_RenderSpecialAbilityListIcons(yw);
 }
@@ -378,11 +348,8 @@ void NC_STACK_ypaworld::UpdateSpecialAbilityTargeting(int &mousePointer, int &to
         return;
     }
 
-    if ( _guiActFlags & 0x10 )
-        _specialAbilityTarget = _cellMouseIsectPos;
-    else if ( (_guiActFlags & 0x20) && _bactOnMouse )
-        _specialAbilityTarget = _bactOnMouse->_position;
-    else
+    // Same cursor resolver as the artillery aim.
+    if ( !yw_GetArtilleryShellMapCursorTarget(this, &_specialAbilityTarget) )
     {
         mousePointer = 1;
         return;
@@ -415,21 +382,31 @@ void NC_STACK_ypaworld::UpdateSpecialAbilityTargeting(int &mousePointer, int &to
 
 void NC_STACK_ypaworld::RenderSpecialAbilityMapPreview()
 {
-    if ( bzda.field_1D0 != ABILITY_MODE || !robo_map.IsOpen() || !_userRobo )
-        return;
+    vec3d target;
+    float radius = 0.0f;
+    SDL_Color color;
+    std::string markerPath;
+    if ( robo_map.IsOpen() && GetSpecialAbilityAimPreview(&target, &radius, &color, &markerPath) )
+        yw_RenderArtilleryShellMarkerBitmap(this, target, radius, markerPath, color);
+}
+
+// Aim preview of the armed ability, shared by the map and the 3D view.
+bool NC_STACK_ypaworld::GetSpecialAbilityAimPreview(vec3d *target, float *radius,
+                                                    SDL_Color *color, std::string *markerPath)
+{
+    if ( !SpecialAbilitiesActive() || !bzda.IsOpen() || bzda.field_1D0 != ABILITY_MODE ||
+         _specialAbilityTargetState < 0 || !_userRobo )
+        return false;
 
     const World::TSpecialAbilityProfile *ability = FindSpecialAbility(_specialAbilityArmed);
     if ( !ability || ability->radius <= 0.0f )
-        return;
+        return false;
 
-    vec3d target;
-    if ( !yw_GetArtilleryShellMapCursorTarget(this, &target) )
-        return;
-
-    const SDL_Color color = CanCastSpecialAbility(_userRobo->_owner, ability->id, target) == ABILITY_CAST_OK
-        ? GetColor(_userRobo->_owner)
-        : SDL_Color{255, 48, 48, 255};
-    yw_RenderArtilleryShellMarkerBitmap(this, target, ability->radius, ability->marker, color);
+    *target = _specialAbilityTarget;
+    *radius = ability->radius;
+    *color = _specialAbilityTargetState > 0 ? GetColor(_userRobo->_owner) : SDL_Color{255, 48, 48, 255};
+    *markerPath = ability->marker_path;
+    return true;
 }
 
 void NC_STACK_ypaworld::CastArmedSpecialAbility()

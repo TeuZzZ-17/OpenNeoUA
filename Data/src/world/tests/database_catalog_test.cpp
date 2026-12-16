@@ -91,6 +91,8 @@ void TestDisplayEnergy() {
     Check(weapon.GetDisplayEnergy() == 100, "missing blast_energy keeps energy");
     weapon.blast_energy = 300; weapon.blast_radius = std::nanf("");
     Check(weapon.GetDisplayEnergy() == 100, "invalid blast_radius is not shown");
+    weapon.energy_all = 2.0f;
+    Check(weapon.GetDisplayEnergy() == 200, "shown damage includes energy_all");
 }
 // Duel mechanics that would otherwise change the score silently.
 
@@ -185,6 +187,39 @@ void TestClassNeutralCatalog()
               upgraded.scoreValue == changedUpgrade.scoreValue,
               "base price score and upgraded score ignore class energy modifiers");
     }
+}
+
+// Unlike the per-class keys, energy_all is real weapon power: the score counts it.
+void TestEnergyAllScore()
+{
+    using namespace World::Database;
+    WorldProbe world;
+    auto &v = world._vhclProtos[1];
+    v.Index = 1; v.name = "Energy probe"; v.weapon = 1; v.energy = 20000; v.shield = 50;
+    auto &w = world._weaponProtos[1];
+    w.energy = 5000; w.shot_time = 1000;
+    w.energy_heli = w.energy_tank = w.energy_flyer = w.energy_robo = 1;
+    w._weaponFlags = World::TWeapProto::WEAPON_FLAGS_MISSILE;
+    const Workshop::VehicleLevels vehicle;
+    const Workshop::BuildingLevels building;
+    const auto dps = [&] { return MeasureOffense(world, Vehicle, 1, vehicle, building); };
+    const double plainDps = dps();
+    for (auto flags : {World::TWeapProto::WEAPON_FLAGS_MISSILE, World::TWeapProto::WEAPON_FLAGS_LASER})
+    {
+        w._weaponFlags = flags;
+        w.laser_energy_tick_time = 1000;
+        const auto attack = [&](float all) {
+            w.energy_all = all;
+            Catalog catalog; catalog.Build(world);
+            return FindRating(catalog.Describe(world, Vehicle, 1), Metric::Attack)->precise;
+        };
+        const double plain = attack(1.0f);
+        Check(attack(3.0f) > plain, "energy_all above 1 raises offense");
+        Check(attack(0.25f) < plain, "energy_all below 1 lowers offense");
+    }
+    w._weaponFlags = World::TWeapProto::WEAPON_FLAGS_MISSILE;
+    w.energy_all = 2.0f;
+    Check(dps() == plainDps * 2, "diagnostic damage includes energy_all");
 }
 
 void TestForcedHitOffense()
@@ -308,6 +343,7 @@ void TestAntiAirCatalogReach()
 
 int main() {
     TestForcedHitOffense();
+    TestEnergyAllScore();
     TestAntiAirCatalogReach();
     TestClassNeutralCatalog();
     TestStaticCatalog();

@@ -1,0 +1,31 @@
+begin_collision_shape
+version = 1
+source = VP_FLSML.sklt
+source_hash = 7fc5b2902232173abb57b6b4dcebe7d96364784bf1fdd58b172a4f6009413fe7
+scale = 1|1|1
+rotation = 0|0|0
+asset_set = 1
+; studio_metadata = {"quality":"low","components":["root/kid[0]/kid[48]#component:0d5f781795408e1b"],"disabled_hulls":[]}
+begin_hull
+vertex = 10|5|20
+vertex = -10|5|20
+vertex = 8.9996087551116943|-5|10
+vertex = 6.9988256692886353|-2.9992169141769409|-18.997651338577271
+vertex = 6.9988256692886353|5|-20
+vertex = -6.9988256692886353|5|-20
+vertex = -6.9988256692886353|-2.9992169141769409|-18.997651338577271
+vertex = -8.9996087551116943|-5|10
+face = 0|1|7
+face = 0|7|2
+face = 0|2|3
+face = 0|3|4
+face = 0|4|5
+face = 0|5|1
+face = 1|5|6
+face = 1|6|7
+face = 2|7|6
+face = 2|6|3
+face = 3|6|5
+face = 3|5|4
+end
+end
