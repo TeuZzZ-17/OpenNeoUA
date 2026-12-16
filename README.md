@@ -78,7 +78,7 @@ The engine uses SDL3 and draws through `SDL_GPU` on **Vulkan** (a Vulkan-capable
    ```bash
    pacman -S --needed mingw-w64-x86_64-toolchain mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-sdl3 mingw-w64-x86_64-sdl3-image mingw-w64-x86_64-sdl3-ttf mingw-w64-x86_64-shaderc mingw-w64-x86_64-openal mingw-w64-x86_64-libvorbis mingw-w64-x86_64-ffmpeg mingw-w64-x86_64-lua
    ```
-   Optional speedups: `pacman -S --needed mingw-w64-x86_64-ccache mingw-w64-x86_64-lld`.
+   Install **LLVM with Clang and LLD** in `C:\Program Files\LLVM` or on the MSYS2 PATH. The Windows build uses Clang (tested with 23.1.7), C++20 and the MinGW64 libraries. Use CMake 3.24+ to migrate an existing GCC build cache. Optional speedup: `pacman -S --needed mingw-w64-x86_64-ccache`.
 2. Install **Python 3.10+** for Windows (with *"Add python.exe to PATH"*) if you want to build or run **OpenNeoUA Studio** from source.
 3. Double-click **`OpenNeoUA_Tools.bat`** in the `OpenNeoUA\` root folder (or run it from a terminal):
    - `OpenNeoUA_Tools.bat all` — builds Launcher + Engine (Ninja), syncs required DLLs into `bin/`, and builds `OpenNeoUAStudio\OpenNeoUAStudio.exe` (PyInstaller).
@@ -90,7 +90,7 @@ The Launcher (`OpenNeoUA.exe`) is statically linked against the C++ runtime and 
 
 ### Linux
 
-1. Install CMake, Ninja, C++17 compiler, SDL3 (`sdl3`, `sdl3-image`, `sdl3-ttf`), `shaderc`, `openal`, `libvorbis`, FFmpeg (`libavformat`, `libavcodec`, `libavutil`, `libswscale`, `libswresample`), and `lua`.
+1. Install CMake, Ninja, a C++20 compiler and standard library, SDL3 (`sdl3`, `sdl3-image`, `sdl3-ttf`), `shaderc`, `openal`, `libvorbis`, FFmpeg (`libavformat`, `libavcodec`, `libavutil`, `libswscale`, `libswresample`), and `lua`.
 2. Build and deploy both Launcher and Engine from the `OpenNeoUA/` root:
    ```bash
    cmake -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -S Data/src -B Data/Build

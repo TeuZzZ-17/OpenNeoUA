@@ -2,6 +2,8 @@
 #define ZNDNET_SENDSTORAGE_H_INCLUDED
 
 #include <deque>
+#include <vector>
+#include <algorithm>
 #include <list>
 #include <string.h>
 
@@ -36,24 +38,13 @@ protected:
 class RefDataStatic: public RefData
 {
 public:
-    inline uint8_t * get()
-    {
-        return _data;
-    };
+    uint8_t *get() { return _data.data(); }
 
-    virtual void copy(void *dst, size_t pos, size_t nbytes) override
+    void copy(void *dst, size_t pos, size_t nbytes) override
     {
-        if (!dst || pos + nbytes > _datasz)
-            return;
-
-        memcpy(dst, &_data[pos], nbytes);
-    };
-
-    ~RefDataStatic()
-    {
-        if (_data)
-            delete[] _data;
-    };
+        if (dst && nbytes && pos <= _datasz && nbytes <= _datasz - pos)
+            memcpy(dst, _data.data() + pos, nbytes);
+    }
 
     static RefDataStatic *create(size_t sz)
     {
@@ -65,73 +56,38 @@ public:
     };
 protected:
 
-    RefDataStatic(uint8_t *data, size_t sz)
+    RefDataStatic(uint8_t *data, size_t sz) : RefDataStatic(sz)
     {
-        _data = new uint8_t[sz];
-        memcpy(_data, data, sz);
+        if (data && sz)
+            memcpy(_data.data(), data, sz);
+    }
 
-        _datasz = sz;
-    };
+    explicit RefDataStatic(size_t sz) : _data(sz) { _datasz = sz; }
 
-    RefDataStatic(size_t sz)
-    {
-        _data = new uint8_t[sz];
-        _datasz = sz;
-    };
-
-protected:
-    uint8_t * _data;
+private:
+    std::vector<uint8_t> _data;
 };
-
-
 
 class RefDataWStream: public RefData
 {
 public:
-    void write(const void *_src, size_t nbytes)
+    void write(const void *src, size_t nbytes)
     {
-        if (!_src)
+        if (!src || !nbytes || nbytes > _data.max_size() - _pos)
             return;
-
-        checkfree(nbytes);
-
-        const uint8_t *src = (const uint8_t *)_src;
-
-        while(nbytes > 0)
-        {
-            size_t blkid  = _pos / _blksize;
-            size_t blkpos = _pos % _blksize;
-
-            size_t blkfree = _blksize - blkpos;
-            size_t tocopy = nbytes;
-
-            if (tocopy > blkfree)
-                tocopy = blkfree;
-
-            uint8_t *dst = _blocks[blkid];
-            memcpy(&dst[blkpos], src, tocopy);
-
-            src += tocopy;
-            _pos += tocopy;
-            if (_pos > _datasz)
-                _datasz = _pos;
-            nbytes -= tocopy;
-        }
+        const auto end = _pos + nbytes;
+        if (_data.empty())
+            _data.reserve(std::max(end, _initialCapacity));
+        if (end > _data.size())
+            _data.resize(end);
+        memcpy(_data.data() + _pos, src, nbytes);
+        _pos = end;
+        _datasz = _data.size();
     }
 
     void writeU8(uint8_t bt)
     {
-        checkfree(1);
-
-        size_t blkid  = _pos / _blksize;
-        size_t blkpos = _pos % _blksize;
-
-        _blocks[blkid][blkpos] = bt;
-
-        _pos++;
-
-        if (_pos > _datasz)
-            _datasz = _pos;
+        write(&bt, sizeof(bt));
     }
 
     void writeU32(uint32_t dw)
@@ -152,71 +108,29 @@ public:
 
     void writeSzStr(const std::string &str)
     {
-        writeU8(str.size());
-        if (str.size())
-            write(str.c_str(), str.size());
+        const auto length = std::min<size_t>(str.size(), UINT8_MAX);
+        writeU8(static_cast<uint8_t>(length));
+        write(str.data(), length);
     }
 
     bool seek(int32_t pos, uint8_t mode)
     {
-        switch(mode)
-        {
-            case 0:
-                break;
-            case 1:
-                pos += _pos;
-                break;
-            case 2:
-                pos += _datasz;
-                break;
-            default:
-                return false;
-                break;
-        }
-
-        if (pos < 0 || pos > (int32_t)_datasz)
+        if (mode > 2)
             return false;
-
-        _pos = pos;
+        const size_t base = mode == 0 ? 0 : (mode == 1 ? _pos : _datasz);
+        const auto next = static_cast<int64_t>(base) + pos;
+        if (next < 0 || static_cast<size_t>(next) > _datasz)
+            return false;
+        _pos = static_cast<size_t>(next);
         return true;
     }
 
-    size_t tell()
+    size_t tell() const { return _pos; }
+
+    void copy(void *dst, size_t pos, size_t nbytes) override
     {
-        return _pos;
-    }
-
-    virtual void copy(void *_dst, size_t pos, size_t nbytes) override
-    {
-        if (!_dst || pos + nbytes > _datasz)
-            return;
-
-        uint8_t *dst = (uint8_t *)_dst;
-
-        while(nbytes > 0)
-        {
-            size_t blkid  = pos / _blksize;
-            size_t blkpos = pos % _blksize;
-
-            size_t blkafter = _blksize - blkpos;
-            size_t tocopy = nbytes;
-
-            if (tocopy > blkafter)
-                tocopy = blkafter;
-
-            uint8_t *src = _blocks[blkid];
-            memcpy(dst, &src[blkpos], tocopy);
-
-            dst += tocopy;
-            nbytes -= tocopy;
-            pos += tocopy;
-        }
-    }
-
-    ~RefDataWStream()
-    {
-        for(_tBlockList::iterator it = _blocks.begin(); it != _blocks.end(); it++)
-            delete [] *it;
+        if (dst && nbytes && pos <= _datasz && nbytes <= _datasz - pos)
+            memcpy(dst, _data.data() + pos, nbytes);
     }
 
     static RefDataWStream *create(uint32_t blocksize = 0x4000)
@@ -228,45 +142,18 @@ public:
         return new RefDataWStream(data, sz, blocksize);
     };
 protected:
-    RefDataWStream(uint32_t blocksize)
-    : _blksize(blocksize)
-    {
-        _pos = 0;
-    }
+    explicit RefDataWStream(uint32_t blocksize) : _initialCapacity(blocksize) {}
 
-    RefDataWStream(uint8_t *data, size_t sz, uint32_t blocksize)
-    : _blksize(blocksize)
+    RefDataWStream(uint8_t *data, size_t sz, uint32_t blocksize) : RefDataWStream(blocksize)
     {
-        _pos = 0;
         write(data, sz);
     }
 
-    void checkfree(size_t nbytes)
-    {
-        int32_t needed = nbytes - (_datasz - _pos);
-        if (needed > 0)
-        {
-            int32_t free = _blksize * _blocks.size() - _datasz;
-            while (free < needed)
-            {
-                _blocks.push_back(new uint8_t[_blksize]);
-                free += _blksize;
-            }
-        }
-    }
-
-
-protected:
-    typedef std::deque<uint8_t *> _tBlockList;
-
-    _tBlockList    _blocks;
-    size_t         _pos;
-
-    const uint32_t _blksize;
+private:
+    std::vector<uint8_t> _data;
+    size_t _pos = 0;
+    const size_t _initialCapacity;
 };
-
-
-
 
 struct SendingData
 {

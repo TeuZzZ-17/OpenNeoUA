@@ -215,13 +215,14 @@ bool NC_STACK_image::SavePng(ResBitmap *bitm, const std::string &fname)
     if (!bitm->swTex)
         return false;
 
-    FSMgr::FileHandle *fil = uaOpenFileAlloc(fname, "wb");
+    std::unique_ptr<FSMgr::FileHandle> fil(uaOpenFileAlloc(fname, "wb"));
     if (!fil || !fil->OK())
         return false;
 
-    SDL_IOStream *rwops = OpenRWops(fil);
+    SDL_IOStream *rwops = OpenRWops(fil.get());
     if (!rwops)
         return false;
+    fil.release(); // FileIOClose owns it after SDL_OpenIO succeeds.
 
     return IMG_SavePNG_IO(bitm->swTex, rwops, true);
 }

@@ -212,12 +212,18 @@ void create_info_log(NC_STACK_ypaworld *yw)
         {
             std::string tmp = fmt::sprintf("<%02d:%02d:%02d>", (yw->_timeStamp >> 10) / 60 / 60 % 24, (yw->_timeStamp >> 10) / 60 % 60, (yw->_timeStamp >> 10) % 60);
             std::string tmp2 = Locale::Text::Common(Locale::CMN_MISNCONT);
-            sprintf(info_log.msgs[0].txt, tmp2.c_str(), tmp.c_str());
+            try
+            {
+                info_log.msgs[0].txt = fmt::sprintf(tmp2, tmp);
+            }
+            catch (const fmt::format_error &)
+            {
+                info_log.msgs[0].txt = tmp;
+            }
         }
         else
         {
-            std::string tmp = Locale::Text::Common(Locale::CMN_WELCOME);
-            strcpy(info_log.msgs[0].txt, tmp.c_str());
+            info_log.msgs[0].txt = Locale::Text::Common(Locale::CMN_WELCOME);
         }
 
         info_log.msgs[0].field_4 = yw->_timeStamp + 1;

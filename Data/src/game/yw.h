@@ -559,7 +559,7 @@ enum UPGRADE_TYPES
 class AssignParser : public ScriptParser::DataHandler
 {
 public:
-	virtual int Handle(ScriptParser::Parser &parser, const std::string &p1, const std::string &p2);
+	virtual int Handle(ScriptParser::Parser &parser, const std::string &p1, const std::string &p2) override;
 	virtual bool IsScope(ScriptParser::Parser &parser, const std::string &word, const std::string &opt) override { return !StriCmp(word, "begin_assign"); };
 
 	static ScriptParser::DataHandler *MakeParser() {return new AssignParser;};

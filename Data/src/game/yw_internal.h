@@ -213,7 +213,7 @@ struct inflog_msg
     int id = 0;
     int field_4 = 0;
     int field_8 = 0;
-    char txt[128] = {0};
+    std::string txt;
 };
 
 class yw_infolog : public GuiList

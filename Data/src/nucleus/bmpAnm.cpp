@@ -6,6 +6,7 @@
 #include "nucleus/bmpAnm.h"
 #include "common/utils.h"
 
+#include <memory>
 #include <utility>
 
 
@@ -122,44 +123,31 @@ size_t NC_STACK_bmpanim::SavingIntoIFF(IFFile **file)
     return mfile->popChunk() == IFFile::IFF_ERR_OK;
 }
 
+static bool ReadNameBlock(FSMgr::iFileHandle *fil, std::string &buf)
+{
+    const auto size = fil->readS16B();
+    if (fil->readErr() || size <= 0)
+        return false;
+
+    buf.resize(size);
+    return fil->read(buf.data(), buf.size()) == buf.size();
+}
+
 bool NC_STACK_bmpanim::ReadClassName(FSMgr::iFileHandle *fil, ResBmpAnm *arg)
 {
-    int16_t sz = fil->readS16B();
-
-    if ( fil->readErr() )
+    std::string buf;
+    if (!ReadNameBlock(fil, buf))
         return false;
 
-    char *tmp = new char[sz]();
-
-    if ( fil->read(tmp, sz) != (size_t)sz )
-    {
-        delete[] tmp;
-        return false;
-    }
-
-    arg->ClassName.assign(tmp);
-    delete[] tmp;
-
-    return true;
+    arg->ClassName = buf.substr(0, buf.find('\0'));
+    return !arg->ClassName.empty();
 }
 
 bool NC_STACK_bmpanim::ReadBitmapNames(FSMgr::iFileHandle *fil, ResBmpAnm *arg)
 {
-    int16_t sz = fil->readS16B();
-
-    if ( fil->readErr() )
+    std::string buf;
+    if (!ReadNameBlock(fil, buf))
         return false;
-
-    char *tmp = new char[sz]();
-
-    if ( fil->read(tmp, sz) != (size_t)sz )
-    {
-        delete[] tmp;
-        return false;
-    }
-
-    std::string buf(tmp, sz);
-    delete[] tmp;
 
     arg->BitmapNames = Stok::Split(buf, std::string("\0", 1));
 
@@ -183,9 +171,9 @@ bool NC_STACK_bmpanim::ReadBitmapNames(FSMgr::iFileHandle *fil, ResBmpAnm *arg)
 
 bool NC_STACK_bmpanim::ReadTexCoords(FSMgr::iFileHandle *fil, ResBmpAnm *arg)
 {
-    int16_t cnt = fil->readS16B();
+    const auto cnt = fil->readS16B();
 
-    if ( fil->readErr() )
+    if (fil->readErr() || cnt < 0)
         return false;
 
     if (arg->Bitmaps.size())
@@ -196,13 +184,13 @@ bool NC_STACK_bmpanim::ReadTexCoords(FSMgr::iFileHandle *fil, ResBmpAnm *arg)
         arg->TexCoords.emplace_back();
         std::vector<tUtV> &coords = arg->TexCoords.back();
 
-        uint16_t ttmp = fil->readS16B();
+        const auto ttmp = fil->readS16B();
 
-        if ( fil->readErr() )
+        if (fil->readErr() || ttmp < 0)
             return false;
 
         coords.resize(ttmp);
-        for (size_t j = 0; j < ttmp; j++)
+        for (size_t j = 0; j < coords.size(); j++)
         {
             uint8_t uv[2];
             if (fil->read(uv, 2) != 2)
@@ -217,11 +205,23 @@ bool NC_STACK_bmpanim::ReadTexCoords(FSMgr::iFileHandle *fil, ResBmpAnm *arg)
     return true;
 }
 
+static bool BindFrame(ResBmpAnm &anim, BAnmFrameCache &frame)
+{
+    if (frame.FrameID < 0 || frame.TexCoordsID < 0 ||
+        std::cmp_greater_equal(frame.FrameID, anim.Bitmaps.size()) ||
+        std::cmp_greater_equal(frame.TexCoordsID, anim.TexCoords.size()))
+        return false;
+
+    frame.pTexCoords = &anim.TexCoords[frame.TexCoordsID];
+    frame.pBitmap = anim.Bitmaps[frame.FrameID];
+    return frame.pBitmap != nullptr;
+}
+
 bool NC_STACK_bmpanim::ReadFrameData(FSMgr::iFileHandle *fil, ResBmpAnm *arg)
 {
-    int16_t cnt = fil->readS16B();
+    const auto cnt = fil->readS16B();
 
-    if ( fil->readErr() )
+    if (fil->readErr() || cnt <= 0)
         return false;
 
     arg->FrameData.resize(cnt);
@@ -234,8 +234,8 @@ bool NC_STACK_bmpanim::ReadFrameData(FSMgr::iFileHandle *fil, ResBmpAnm *arg)
         frm.FrameID = fil->readS16B();
         frm.TexCoordsID = fil->readS16B();
 
-        frm.pTexCoords = &arg->TexCoords.at( frm.TexCoordsID );
-        frm.pBitmap = arg->Bitmaps.at(frm.FrameID);
+        if (fil->readErr() || !BindFrame(*arg, frm))
+            return false;
     }
     return true;
 }
@@ -251,29 +251,12 @@ static ResBmpAnm *bmpanim_read_stream(FSMgr::iFileHandle *pfile, IFFile *iff)
     if ( !pfile->OK() )
         return nullptr;
 
-    ResBmpAnm *pdata = new ResBmpAnm();
-    if ( pdata )
-    {
-        bool ReadOK = false;
-
-        if ( NC_STACK_bmpanim::ReadClassName(pfile, pdata) )
-        {
-            if ( NC_STACK_bmpanim::ReadBitmapNames(pfile, pdata) )
-            {
-                if ( NC_STACK_bmpanim::ReadTexCoords(pfile, pdata) )
-                {
-                    if ( NC_STACK_bmpanim::ReadFrameData(pfile, pdata) )
-                        ReadOK = true;
-                }
-            }
-        }
-
-        if ( !ReadOK )
-        {
-            delete pdata;
-            pdata = nullptr;
-        }
-    }
+    auto pdata = std::make_unique<ResBmpAnm>();
+    if (!NC_STACK_bmpanim::ReadClassName(pfile, pdata.get()) ||
+        !NC_STACK_bmpanim::ReadBitmapNames(pfile, pdata.get()) ||
+        !NC_STACK_bmpanim::ReadTexCoords(pfile, pdata.get()) ||
+        !NC_STACK_bmpanim::ReadFrameData(pfile, pdata.get()))
+        pdata.reset();
 
     if (iff)
     {
@@ -281,7 +264,7 @@ static ResBmpAnm *bmpanim_read_stream(FSMgr::iFileHandle *pfile, IFFile *iff)
         iff->parse();
     }
 
-    return pdata;
+    return pdata.release();
 }
 
 static ResBmpAnm *bmpanim_load_from_file_handle(FSMgr::FileHandle fil)
@@ -344,10 +327,10 @@ ResBmpAnm *NC_STACK_bmpanim::LoadFromFile(const std::string &name, IFFile *iff)
 
 ResBmpAnm * NC_STACK_bmpanim::ConstructBAnm(const std::string &className, std::vector<std::string> *a2, std::vector< std::vector<tUtV> >*a3, int num, BAnmFrame *frames)
 {
-    ResBmpAnm *banm = new ResBmpAnm();
-
-    if ( !banm )
+    if (!a2 || !a3 || !frames || num <= 0)
         return nullptr;
+
+    auto banm = std::make_unique<ResBmpAnm>();
 
     banm->ClassName = className;
     banm->BitmapNames = *a2;
@@ -361,10 +344,7 @@ ResBmpAnm * NC_STACK_bmpanim::ConstructBAnm(const std::string &className, std::v
             {NC_STACK_rsrc::RSRC_ATT_DONTCOPY, (int32_t)1}} );
 
         if ( !banm->Bitmaps[i] )
-        {
-            delete banm;
             return nullptr;
-        }
     }
 
     banm->TexCoords = *a3;
@@ -380,12 +360,11 @@ ResBmpAnm * NC_STACK_bmpanim::ConstructBAnm(const std::string &className, std::v
         out.FrameID = in.FrameID;
         out.TexCoordsID = in.TexCoordsID;
 
-        out.pTexCoords = &banm->TexCoords[ out.TexCoordsID ];
-        out.pBitmap = banm->Bitmaps[ out.FrameID ];
-
+        if (!BindFrame(*banm, out))
+            return nullptr;
     }
 
-    return banm;
+    return banm.release();
 }
 
 // Create bmpanim resource node and fill rsrc field data

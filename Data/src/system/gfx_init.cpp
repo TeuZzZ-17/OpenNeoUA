@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <climits>
 #include <cstdlib>
 #include <cstring>
 #include <utility>
@@ -28,13 +29,12 @@
 namespace GFX {
 std::string read_guid(const std::string &filename)
 {
-    FSMgr::FileHandle *fil = uaOpenFileAlloc(filename, "r");
-    if ( !fil )
+    auto fil = uaOpenFile(filename, "r");
+    if (!fil.OK())
         return "";
 
     std::string guid;
-    fil->ReadLine(&guid);
-    delete fil;
+    fil.ReadLine(&guid);
     return guid;
 }
 
@@ -66,9 +66,9 @@ void GFXEngine::LoadCursorSet(bool retro)
 
 SDL_Cursor *GFXEngine::LoadCursor(const std::string &name, bool retro)
 {
-    FSMgr::iFileHandle *fil = uaOpenFileAlloc(
+    auto fil = uaOpenFile(
         fmt::sprintf(retro ? "Res/Cursors/Retro/%s.cur" : "Res/Cursors/Classic/%s.cur", name), "rb");
-    if (!fil && !retro)
+    if (!fil.OK() && !retro)
     {
         const std::string previousPrefix = Common::Env.SetPrefix("rsrc", "data:mc2res");
         std::string originalName = name;
@@ -89,88 +89,75 @@ SDL_Cursor *GFXEngine::LoadCursor(const std::string &name, bool retro)
         return original;
     }
 
-    UA_PALETTE pal;
-
-    if (!fil)
+    if (!fil.OK() || fil.readU16L() != 0 || fil.readU16L() != 2 || !fil.readU16L())
         return nullptr;
 
-    fil->readU16L();
-    if (fil->readU16L() != 2)
-    {
-        delete fil;
+    // First CUR directory entry. A zero width/height represents 256.
+    const int entryW = fil.readU8();
+    const int entryH = fil.readU8();
+    fil.readU16L();
+    const int hotX = fil.readU16L();
+    const int hotY = fil.readU16L();
+    fil.readU32L();
+    const auto offset = fil.readU32L();
+    if (fil.readErr() || offset > LONG_MAX || fil.seek(offset, SEEK_SET) != 0 ||
+        fil.readU32L() != 40)
         return nullptr;
-    }
 
-    fil->readU16L(); //count
+    const int width = fil.readS32L();
+    const int bmpHeight = fil.readS32L();
+    const int height = entryH ? entryH : 256;
+    const auto planes = fil.readU16L();
+    const int bitcount = fil.readU16L();
+    const auto compression = fil.readU32L();
+    fil.readU32L();
+    fil.readU32L();
+    fil.readU32L();
+    const auto colors = fil.readU32L();
+    fil.readU32L();
+    if (fil.readErr() || planes != 1 || compression != 0 ||
+        width != (entryW ? entryW : 256) || (bmpHeight != 2 * height && bmpHeight != -2 * height) ||
+        hotX >= width || hotY >= height ||
+        (bitcount != 1 && bitcount != 2 && bitcount != 4 && bitcount != 8 &&
+         bitcount != 16 && bitcount != 24 && bitcount != 32))
+        return nullptr;
 
-    //Only first entry
-    fil->readU8(); //w
-    fil->readU8(); //h
-    fil->readU8(); //color count
-    fil->readU8(); //reserved
-    int hotX = fil->readU16L();
-    int hotY = fil->readU16L();
-    fil->readU32L(); //size
-    int off = fil->readU32L();
-
-    //seek to cursor
-    fil->seek(off, SEEK_SET);
-
-    //read InfoHeader
-    fil->readU32L(); //header size
-    int bmpw = fil->readS32L();
-    int bmph = fil->readS32L();
-    fil->readU16L(); //planes
-    int bitcount = fil->readU16L();
-    fil->readU32L(); //compression
-    fil->readU32L(); //imagesize
-    fil->readU32L(); //XpixelsPerM
-    fil->readU32L(); //YpixelsPerM
-    int clrused = fil->readU32L(); //ColorsUsed
-    fil->readU32L(); //ColorsImportant
-
-    // read pallete
-    int palcnt = 0;
-    if (clrused == 0 || bitcount < 16)
+    UA_PALETTE pal{};
+    const auto palcnt = bitcount <= 8 ? (colors ? colors : 1u << bitcount) : 0u;
+    if (colors > pal.size() || palcnt > pal.size())
+        return nullptr;
+    for (unsigned i = 0; i < (palcnt ? palcnt : colors); ++i)
     {
-        palcnt = clrused != 0 ? clrused : 1 << bitcount;
-
-        for (int i = 0; i < palcnt; i++)
-        {
-            pal[i].r = fil->readU8();
-            pal[i].g = fil->readU8();
-            pal[i].b = fil->readU8();
-            fil->readU8(); //reserved
-        }
+        pal[i].r = fil.readU8();
+        pal[i].g = fil.readU8();
+        pal[i].b = fil.readU8();
+        fil.readU8();
     }
 
-    int width = bmpw;
-    int height = abs(bmph)/2;
-
-    int imgsz = height * width * bitcount / 8;
-    int mask_size = height * width / 8;
-
-    uint8_t *data = (uint8_t *)malloc(imgsz);
-    uint8_t *mask = (uint8_t *)malloc(mask_size);
-
-    fil->read(data, imgsz);
-    fil->read(mask, mask_size);
-
-    delete fil;
+    // Both bitmap planes are padded to whole 32-bit rows.
+    const int stride = ((width * bitcount + 31) / 32) * 4;
+    const int maskStride = ((width + 31) / 32) * 4;
+    std::vector<uint8_t> data(stride * height), mask(maskStride * height);
+    if (fil.readErr() || fil.read(data.data(), data.size()) != data.size() ||
+        fil.read(mask.data(), mask.size()) != mask.size())
+        return nullptr;
 
     SDL_Surface *cursr = SDL_CreateSurface(width, height, SDL_GetPixelFormatForMasks(32, 0xFF, 0xFF00, 0xFF0000, 0xFF000000));
 
+    if (!cursr)
+        return nullptr;
+
     for (int y = 0; y < height; y++)
     {
-        int invY = height - 1 - y;
+        const int invY = bmpHeight < 0 ? y : height - 1 - y;
         uint8_t *row = (uint8_t *)cursr->pixels + y * cursr->pitch;
 
         for (int x = 0; x < width; x++)
         {
             if (palcnt > 0)
             {
-                int idx = CursPix(data, invY * width + x, bitcount);
-                int alph = CursPix(mask, invY * width + x, 1);
+                int idx = CursPix(data.data() + invY * stride, x, bitcount);
+                int alph = CursPix(mask.data() + invY * maskStride, x, 1);
                 row[x * 4 + 0] = pal[ idx ].r;
                 row[x * 4 + 1] = pal[ idx ].g;
                 row[x * 4 + 2] = pal[ idx ].b;
@@ -178,8 +165,8 @@ SDL_Cursor *GFXEngine::LoadCursor(const std::string &name, bool retro)
             }
             else
             {
-                uint32_t clr = CursPix(data, invY * width + x, bitcount);
-                int alph = CursPix(mask, invY * width + x, 1);
+                uint32_t clr = CursPix(data.data() + invY * stride, x, bitcount);
+                int alph = CursPix(mask.data() + invY * maskStride, x, 1);
                 row[x * 4 + 0] = clr & 0xFF;
                 row[x * 4 + 1] = (clr >> 8) & 0xFF;
                 row[x * 4 + 2] = (clr >> 16) & 0xFF;
@@ -187,9 +174,6 @@ SDL_Cursor *GFXEngine::LoadCursor(const std::string &name, bool retro)
             }
         }
     }
-
-    free(data);
-    free(mask);
 
     SDL_Cursor* cursor = SDL_CreateColorCursor(cursr, hotX, hotY);
 
@@ -653,31 +637,6 @@ bool GFXEngine::LoadPalette(const std::string &palette_ilbm)
     ilbm->Delete();
 
     return true;
-}
-
-uint8_t *GFXEngine::MakeScreenCopy(int *ow, int *oh)
-{
-    Common::Point res = System::GetResolution();
-
-    // power of 2
-    res.x &= ~1;
-    res.y &= ~1;
-
-    // RGB of the last shown frame, bottom row first.
-    std::vector<uint8_t> rgb;
-    int w = res.x, h = res.y;
-    if (!GPU::ReadLastFrameRGB(&rgb, &w, &h) || w <= 0 || h <= 0)
-    {
-        *ow = 0;
-        *oh = 0;
-        return nullptr;
-    }
-
-    uint8_t *buf = (uint8_t *)malloc(rgb.size());
-    std::memcpy(buf, rgb.data(), rgb.size());
-    *ow = w;
-    *oh = h;
-    return buf;
 }
 
 SDL_Surface *GFXEngine::Screen()

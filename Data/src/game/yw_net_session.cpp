@@ -447,7 +447,7 @@ int yw_NetCheckPlayers(NC_STACK_ypaworld *yw)
                             uamessage_kick msgKk;
                             msgKk.owner = plr->Owner;
                             msgKk.msgID = UAMSG_KICK;
-                            strcpy(msgKk.text, plr->Name.c_str());
+                            std::snprintf(msgKk.text, sizeof(msgKk.text), "%s", plr->Name.c_str());
 
                             yw_cleanPlayer(yw, plr->Name, 0, 0);
 
@@ -561,7 +561,7 @@ int yw_NetCheckPlayersInGame(NC_STACK_ypaworld *yw)
         if ( yw->_netStartTimer <= 0 && usr->isHost )
         {
             uamessage_kick msgKk;
-            strcpy(msgKk.text, pl->Name.c_str());
+            std::snprintf(msgKk.text, sizeof(msgKk.text), "%s", pl->Name.c_str());
             msgKk.msgID = UAMSG_KICK;
             msgKk.owner = pl->Owner;
 

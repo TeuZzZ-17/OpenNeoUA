@@ -123,12 +123,12 @@ static void FontLoadOpenUASheet(TileMap *tileset)
     if ( !uaFileExist(sheetPath) )
         return;
 
-    FSMgr::FileHandle *fil = uaOpenFileAlloc(sheetPath, "r");
-    if ( !fil )
+    auto fil = uaOpenFile(sheetPath, "r");
+    if (!fil.OK())
         return;
 
     std::string buf, bitmap_name, fntHeight;
-    if ( fil->ReadLine(&buf) )
+    if ( fil.ReadLine(&buf) )
     {
         if (buf.compare(0, 3, "\xef\xbb\xbf") == 0) buf.erase(0, 3);
         Utils::StringSetEnd(&buf, ";\n\r");
@@ -147,7 +147,7 @@ static void FontLoadOpenUASheet(TileMap *tileset)
             SDL_SetSurfaceColorKey(tileset->extraImg->GetSwTex(), true, SDL_MapSurfaceRGB(tileset->extraImg->GetSwTex(), 255, 255, 0));
 
             const int h = (int)std::stol(fntHeight, nullptr, 0);
-            FontReadGlyphs(fil, [&](uint32_t chr, int x, int y, int w)
+            FontReadGlyphs(&fil, [&](uint32_t chr, int x, int y, int w)
             {
                 Common::PointRect &glyph = tileset->extraGlyphs[chr];
                 glyph.x = x;
@@ -160,28 +160,25 @@ static void FontLoadOpenUASheet(TileMap *tileset)
             ypa_log_out("yw_LoadFont(): OpenNeoUA icon sheet %s not loaded, vanilla icons only.\n", bitmap_name.c_str());
     }
 
-    delete fil;
 }
 
 TileMap * NC_STACK_ypaworld::yw_LoadFont(const std::string &fontname)
 {
-    FSMgr::FileHandle *fil = uaOpenFileAlloc("rsrc:hfonts/" + fontname, "r");
-    if ( !fil )
+    auto fil = uaOpenFile("rsrc:hfonts/" + fontname, "r");
+    if (!fil.OK())
         return nullptr;
 
     TileMap *tileset = new TileMap;
     if ( !tileset )
     {
-        delete fil;
         return nullptr;
     }
 
     std::string buf;
-    if ( !fil->ReadLine(&buf) )
+    if ( !fil.ReadLine(&buf) )
     {
         ypa_log_out("yw_LoadFont(): font %s, font definition file corrupt.\n", fontname.c_str());
         delete tileset;
-        delete fil;
         return nullptr;
     }
 
@@ -196,7 +193,6 @@ TileMap * NC_STACK_ypaworld::yw_LoadFont(const std::string &fontname)
     {
         delete tileset;
         ypa_log_out("yw_LoadFont(): font %s, font definition file corrupt.\n", fontname.c_str());
-        delete fil;
         return nullptr;
     }
 
@@ -205,7 +201,6 @@ TileMap * NC_STACK_ypaworld::yw_LoadFont(const std::string &fontname)
     {
         delete tileset;
         ypa_log_out("yw_LoadFont(): font %s, couldn't load fontpage %s.\n", fontname.c_str(), bitmap_name.c_str());
-        delete fil;
         return nullptr;
     }
 
@@ -214,7 +209,7 @@ TileMap * NC_STACK_ypaworld::yw_LoadFont(const std::string &fontname)
 
     tileset->h = std::stol(fntHeight, nullptr, 0);
 
-    FontReadGlyphs(fil, [&](uint32_t chr, int x, int y, int w)
+    FontReadGlyphs(&fil, [&](uint32_t chr, int x, int y, int w)
     {
         Common::PointRect &glyph = chr < 256 ? tileset->map[chr] : tileset->extendedGlyphs[chr];
         glyph.x = x;
@@ -242,7 +237,6 @@ TileMap * NC_STACK_ypaworld::yw_LoadFont(const std::string &fontname)
             break;
         }
     }
-    delete fil;
     return tileset;
 }
 

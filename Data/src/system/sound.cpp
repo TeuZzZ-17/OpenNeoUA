@@ -121,7 +121,7 @@ void wrapper_playSound(waldev *driver, walsmpl *hSample, void (*funceos)(void *)
 
 int SFXEngine::init()
 {
-    digDriver = nullptr;
+    deinit();
     audio_volume = 0;
     audio_channels = 0;
     audio_num_palfx = 0;
@@ -180,7 +180,7 @@ int SFXEngine::init()
 
     digDriver = new waldev(); //miles_init(audio_channels);
 
-    if ( digDriver->inited() )
+    if ( digDriver && digDriver->inited() )
     {
         // Reserve music and movie stream sources before SFX channels so a driver
         // source ceiling can never starve music or video playback.
@@ -203,6 +203,7 @@ int SFXEngine::init()
     }
     else
     {
+        audio_channels = 0;
         ypa_log_out("Couldn't initialize audio!\n");
     }
 
@@ -212,11 +213,15 @@ int SFXEngine::init()
 void SFXEngine::deinit()
 {
 
-    if (digDriver)
-    {
-        delete digDriver;
-        digDriver = nullptr;
-    }
+    delete digDriver;
+    digDriver = nullptr;
+    musPlayer = nullptr;
+    AudioStream = nullptr;
+    audio_channels = 0;
+    snd_channels.fill({});
+    soundSources.fill(nullptr);
+    palFXs.fill(nullptr);
+    ShakeFXs.fill(nullptr);
 }
 
 void SFXEngine::setMasterVolume(int vol)
@@ -555,7 +560,7 @@ void SFXEngine::audio_InsertSoundSource(TSoundSource *smpl)
     int min_i = -1;
     int v3 = 1000000;
 
-    if ( digDriver->inited() )
+    if ( digDriver && digDriver->inited() )
     {
         for (int i = 0; i < audio_channels; i++)
         {
@@ -917,7 +922,7 @@ void SFXEngine::UpdateSoundCarrier(TSndCarrier *smpls)
 {
     float distance = (smpls->Position - stru_547018).length();
 
-    if ( digDriver->inited() )
+    if ( digDriver && digDriver->inited() )
         SoundCarrierProcessSounds(smpls, distance);
 
     if ( audio_num_palfx )
@@ -1380,7 +1385,7 @@ void SFXEngine::UpdateMusic()
 
 const mat3x3 &SFXEngine::sb_0x424c74()
 {
-    if ( digDriver->inited() )
+    if ( digDriver && digDriver->inited() )
     {
         sb_0x424c74__sub0();
         sb_0x424c74__sub1();

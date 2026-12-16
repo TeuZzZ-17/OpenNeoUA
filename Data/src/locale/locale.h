@@ -164,12 +164,12 @@ public:
 
     static std::string Font()
     {
-        return Get(LBL_COMMON + CMN_FONT, DefaultStrings::Commons[CMN_FONT]);
+        return Get(LBL_COMMON + static_cast<uint32_t>(CMN_FONT), DefaultStrings::Commons[CMN_FONT]);
     }
 
     static std::string SmallFont()
     {
-        return Get(LBL_COMMON + CMN_SMALLFONT, DefaultStrings::Commons[CMN_SMALLFONT]);
+        return Get(LBL_COMMON + static_cast<uint32_t>(CMN_SMALLFONT), DefaultStrings::Commons[CMN_SMALLFONT]);
     }
 
     static const std::string &GetLocaleName()

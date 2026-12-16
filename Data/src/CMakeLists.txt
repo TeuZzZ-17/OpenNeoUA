@@ -4,7 +4,6 @@ project(OpenNeoUA)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-set(CMAKE_CXX_STANDARD 14)
 # clangd (editor e assistenti) legge Data/Build/compile_commands.json.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -262,6 +261,9 @@ find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
 add_subdirectory(third_party/bullet)
 
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
 pkg_search_module(SDL3 REQUIRED sdl3)
 link_directories(${SDL3_LIBRARY_DIRS})
 
@@ -388,6 +390,7 @@ if(WIN32)
         OpenNeoUA
         -municode -static -static-libgcc -static-libstdc++
         comctl32 shell32 ole32 uuid gdi32 user32 advapi32
+        $<$<CXX_COMPILER_ID:Clang>:-pthread>
     )
 else()
     add_executable(

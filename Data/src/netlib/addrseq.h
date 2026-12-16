@@ -28,7 +28,7 @@ struct AddrSeq
         seq = _seq;
     }
 
-    inline bool operator== (const AddrSeq& b)
+    inline bool operator== (const AddrSeq& b) const noexcept
     {
         return addr.host == b.addr.host && addr.port == b.addr.port && seq == b.seq;
     };

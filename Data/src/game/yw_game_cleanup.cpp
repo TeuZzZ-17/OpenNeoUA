@@ -389,20 +389,6 @@ void ypaworld_func163__sub2__sub0(NC_STACK_ypaworld *yw, float fperiod, TInputSt
     }
 }
 
-void sub_445654(NC_STACK_ypaworld *yw, CmdStream *in, char *buf, const char *fmt, ...)
-{
-    FontUA::copy_position(in);
-
-    va_list va;
-    va_start(va, fmt);
-
-    vsprintf(buf, fmt, va);
-
-    va_end(va);
-
-    FontUA::add_txt(in, yw->_screenSize.x, 1, buf);
-}
-
 void NC_STACK_ypaworld::HistoryAktCreate(NC_STACK_ypabact *bact)
 {
     HistoryEventAdd( World::History::VhclCreate(bact->_owner, bact->_vehicleID, bact->_position.x * 256.0 / bact->_wrldSize.x, bact->_position.z * 256.0 / bact->_wrldSize.y) );

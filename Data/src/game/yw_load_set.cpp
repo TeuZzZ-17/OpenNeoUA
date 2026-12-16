@@ -179,12 +179,11 @@ static BaseListLoadResult LoadBaseList(FSMgr::FileHandle *fil, BaseListParsePoli
 
 NC_STACK_base * sub_44AD8C(const std::string &fname)
 {
-    FSMgr::FileHandle *fil = uaOpenFileAlloc(fname, "r");
-    if ( !fil )
+    auto fil = uaOpenFile(fname, "r");
+    if (!fil.OK())
         return nullptr;
 
-    BaseListLoadResult result = LoadBaseList(fil, BaseListParsePolicy::LEGACY);
-    delete fil;
+    BaseListLoadResult result = LoadBaseList(&fil, BaseListParsePolicy::LEGACY);
 
     if ( !result.base && !result.errorToken.empty() && result.errorToken[0] != '<' )
     {
@@ -851,8 +850,8 @@ int NC_STACK_ypaworld::yw_LoadSet(int setID)
     {
         // Same SET already cleared above on mismatch: preserve loaded sector BASEs across reloads.
         ClearExternalSectors(true);
-        FSMgr::FileHandle* fil = uaOpenFileAlloc("rsrc:scripts/set.sdf", "r");
-        if ( !fil )
+        auto fil = uaOpenFile("rsrc:scripts/set.sdf", "r");
+        if (!fil.OK())
         {
             ypa_log_out("Couldn't open set description file, set %d!\n", setID);
             return 0;
@@ -866,27 +865,23 @@ int NC_STACK_ypaworld::yw_LoadSet(int setID)
             {
                 if ( !sub_44A12C(this, bs) )
                 {
-                    delete fil;
                     return 0;
                 }
             }
             else if ( kid_id == 1 )
             {
-                if ( !yw_parse_lego(this, fil, bs) )
+                if ( !yw_parse_lego(this, &fil, bs) )
                 {
-                    delete fil;
                     return 0;
                 }
 
-                if ( !yw_parse_subSect(this, fil) )
+                if ( !yw_parse_subSect(this, &fil) )
                 {
-                    delete fil;
                     return 0;
                 }
 
-                if ( !yw_parse_sektor(this, fil) )
+                if ( !yw_parse_sektor(this, &fil) )
                 {
-                    delete fil;
                     return 0;
                 }
             }
@@ -894,7 +889,6 @@ int NC_STACK_ypaworld::yw_LoadSet(int setID)
             {
                 if ( !sub_44A97C(this, bs) )
                 {
-                    delete fil;
                     return 0;
                 }
             }
@@ -902,7 +896,6 @@ int NC_STACK_ypaworld::yw_LoadSet(int setID)
             kid_id++;
         }
 
-        delete fil;
 
         LoadOverrideModels();
         LoadExternalSectors();

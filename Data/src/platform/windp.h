@@ -247,8 +247,6 @@ public:
     std::string _sesName;
     std::string version_ident;
     int version_check;
-    char *norm_block;
-    int norm_size;
     std::vector<uint8_t> broadcastBuff;
     int broadcastBuff_off = 0;
 

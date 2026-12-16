@@ -185,7 +185,8 @@ bool Parser::ParseFile(const std::string &filename, HandlersList &callbacks, int
 {
     Parser parser(filename);
     parser._line = 0;
-    parser._file = uaOpenFileAlloc(filename, "r");
+    auto file = uaOpenFile(filename, "r");
+    parser._file = file.OK() ? &file : nullptr;
     parser._mode = MODE_FILE;
 
     if (!parser._file)
@@ -195,7 +196,6 @@ bool Parser::ParseFile(const std::string &filename, HandlersList &callbacks, int
     while (res == RESULT_SCOPE_END)
         res = parser.ParseRoutine(filename, callbacks, flags);
 
-    delete parser._file;
     parser._file = nullptr;
 
     if ( res == RESULT_UNKNOWN || res == RESULT_BAD_DATA || res == RESULT_UNEXP_EOF )

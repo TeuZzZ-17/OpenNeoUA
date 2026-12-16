@@ -1,3 +1,4 @@
+#include <array>
 // General helpers: string handling, byte swapping, file helpers used all over the engine.
 #include <algorithm>
 #include <cctype>
@@ -57,21 +58,12 @@ int dround(double val)
 uint32_t fileCrc32(const std::string &filename, uint32_t _crc)
 {
     uint32_t crc = _crc;
-
-    FSMgr::FileHandle *fil = uaOpenFileAlloc(filename, "rb");
-    if (fil)
+    auto file = uaOpenFile(filename, "rb");
+    if (file.OK())
     {
-        const size_t BUFSZ = 4 * 1024;
-        void *tmp = malloc(BUFSZ); //4K block
-
-        size_t readed = fil->read(tmp, BUFSZ);
-        while(readed != 0)
-        {
-            crc = crc32(crc, tmp, readed);
-            readed = fil->read(tmp, BUFSZ);
-        }
-        free(tmp);
-        delete fil;
+        std::array<uint8_t, 4096> buffer;
+        while (const auto count = file.read(buffer.data(), buffer.size()))
+            crc = crc32(crc, buffer.data(), count);
     }
     return crc;
 }

@@ -1,3 +1,4 @@
+#include <array>
 // NC_STACK_wav: WAV sample loader.
 #include <inttypes.h>
 #include <cstring>
@@ -252,11 +253,28 @@ static bool wav_is_legacy_pcm8_mono(const PCM_fmt &fmt)
     return fmt.AudioFormat == WAVE_FORMAT_PCM && fmt.NumChannels == 1 && fmt.BitsPerSample == 8;
 }
 
+static size_t wav_file_size(FSMgr::FileHandle &file)
+{
+    if (file.seek(0, SEEK_END) != 0)
+        return 0;
+    const auto size = file.tell();
+    return file.seek(0, SEEK_SET) == 0 && size != SIZE_MAX ? size : 0;
+}
+
+static bool wav_read_chunk(FSMgr::FileHandle &file, size_t size, RIFF_SUBCHUNK &chunk)
+{
+    if (file.read(&chunk, sizeof(chunk)) != sizeof(chunk))
+        return false;
+    const auto offset = file.tell();
+    chunk.SubchunkID = SWAP32(chunk.SubchunkID);
+    return offset <= size && chunk.SubchunkSize <= size - offset && chunk.SubchunkSize <= INT32_MAX;
+}
+
 static rsrc * wav_load_pcm_wav(NC_STACK_wav *obj, IDVList &stak, const std::string &filname, std::string *reason)
 {
-    FSMgr::FileHandle *fil = uaOpenFileAlloc(fmt::sprintf("rsrc:%s", filname), "rb");
+    auto file = uaOpenFile("rsrc:" + filname, "rb");
 
-    if ( !fil )
+    if (!file.OK())
     {
         if ( reason )
             *reason = "file not found";
@@ -264,17 +282,16 @@ static rsrc * wav_load_pcm_wav(NC_STACK_wav *obj, IDVList &stak, const std::stri
         return nullptr;
     }
 
-    RIFF_HDR rff;
+    const auto fileSize = wav_file_size(file);
+    RIFF_HDR rff{};
     bool haveFmt = false;
-    PCM_fmt fmt;
-    memset(&fmt, 0, sizeof(fmt));
+    PCM_fmt fmt{};
 
-    if ( fil->read(&rff, sizeof(RIFF_HDR)) != sizeof(RIFF_HDR) )
+    if ( file.read(&rff, sizeof(RIFF_HDR)) != sizeof(RIFF_HDR) )
     {
         if ( reason )
             *reason = "file too small for RIFF header";
 
-        delete fil;
         return nullptr;
     }
 
@@ -286,35 +303,32 @@ static rsrc * wav_load_pcm_wav(NC_STACK_wav *obj, IDVList &stak, const std::stri
         if ( reason )
             *reason = "not RIFF/WAVE";
 
-        delete fil;
         return nullptr;
     }
 
     while ( 1 )
     {
-        RIFF_SUBCHUNK sbchunk;
-
-        if ( fil->read(&sbchunk, sizeof(RIFF_SUBCHUNK)) != sizeof(RIFF_SUBCHUNK) )
+        RIFF_SUBCHUNK sbchunk{};
+        if (!wav_read_chunk(file, fileSize, sbchunk))
             break;
-
-        sbchunk.SubchunkID = SWAP32(sbchunk.SubchunkID);
 
         if ( sbchunk.SubchunkID == TAG_fmt )
         {
             if ( sbchunk.SubchunkSize >= sizeof(PCM_fmt) )
             {
-                fil->read(&fmt, sizeof(PCM_fmt));
+                if (file.read(&fmt, sizeof(fmt)) != sizeof(fmt))
+                    return nullptr;
                 haveFmt = true;
 
                 if ( sbchunk.SubchunkSize > sizeof(PCM_fmt) )
                 {
-                    uint32_t extraSize = sbchunk.SubchunkSize - sizeof(PCM_fmt);
-                    std::vector<uint8_t> extra(extraSize);
+                    const auto extraSize = sbchunk.SubchunkSize - sizeof(PCM_fmt);
+                    std::array<uint8_t, 24> extra{};
+                    const auto prefix = std::min<size_t>(extraSize, extra.size());
+                    if (file.read(extra.data(), prefix) != prefix)
+                        return nullptr;
 
-                    if ( !extra.empty() )
-                        fil->read(extra.data(), extra.size());
-
-                    if ( fmt.AudioFormat == WAVE_FORMAT_EXTENSIBLE && extra.size() >= 24 )
+                    if (fmt.AudioFormat == WAVE_FORMAT_EXTENSIBLE && prefix == extra.size())
                     {
                         uint32_t subFormat = wav_read_u32le(extra.data() + 8);
 
@@ -322,13 +336,13 @@ static rsrc * wav_load_pcm_wav(NC_STACK_wav *obj, IDVList &stak, const std::stri
                             fmt.AudioFormat = (uint16_t)subFormat;
                     }
 
-                    if ( extraSize & 1 )
-                        fil->seek(1, SEEK_CUR);
+                    if (file.seek(extraSize - prefix + (extraSize & 1), SEEK_CUR) != 0)
+                        return nullptr;
                 }
             }
             else
             {
-                wav_skip_chunk(fil, sbchunk.SubchunkSize);
+                wav_skip_chunk(&file, sbchunk.SubchunkSize);
             }
         }
         else if ( sbchunk.SubchunkID == TAG_data )
@@ -339,7 +353,7 @@ static rsrc * wav_load_pcm_wav(NC_STACK_wav *obj, IDVList &stak, const std::stri
             {
                 std::vector<uint8_t> rawPcm(sbchunk.SubchunkSize);
 
-                if ( !rawPcm.empty() && fil->read(rawPcm.data(), rawPcm.size()) == rawPcm.size() )
+                if ( !rawPcm.empty() && file.read(rawPcm.data(), rawPcm.size()) == rawPcm.size() )
                 {
                     std::vector<uint8_t> pcm;
                     std::string convertReason;
@@ -349,11 +363,9 @@ static rsrc * wav_load_pcm_wav(NC_STACK_wav *obj, IDVList &stak, const std::stri
                         if ( reason )
                             *reason = convertReason;
 
-                        delete fil;
                         return nullptr;
                     }
 
-                    delete fil;
                     rsrc *res = wav_alloc_sample(obj, stak, pcm, fmt.SampleRate, alFormat);
 
                     if ( res )
@@ -373,7 +385,6 @@ static rsrc * wav_load_pcm_wav(NC_STACK_wav *obj, IDVList &stak, const std::stri
                                            fmt.BitsPerSample,
                                            wav_al_format_name(alFormat));
 
-                delete fil;
                 return nullptr;
             }
 
@@ -395,15 +406,14 @@ static rsrc * wav_load_pcm_wav(NC_STACK_wav *obj, IDVList &stak, const std::stri
                                            fmt.BitsPerSample);
             }
 
-            wav_skip_chunk(fil, sbchunk.SubchunkSize);
+            wav_skip_chunk(&file, sbchunk.SubchunkSize);
         }
         else
         {
-            wav_skip_chunk(fil, sbchunk.SubchunkSize);
+            wav_skip_chunk(&file, sbchunk.SubchunkSize);
         }
     }
 
-    delete fil;
     if ( reason )
         *reason = "missing supported PCM data chunk";
 
@@ -413,9 +423,9 @@ static rsrc * wav_load_pcm_wav(NC_STACK_wav *obj, IDVList &stak, const std::stri
 static rsrc * wav_load_legacy_raw_wav(NC_STACK_wav *obj, IDVList &stak, const std::string &filname, std::string *reason)
 {
     rsrc *res = nullptr;
-    FSMgr::FileHandle *fil = uaOpenFileAlloc(fmt::sprintf("rsrc:%s", filname), "rb");
+    auto file = uaOpenFile("rsrc:" + filname, "rb");
 
-    if ( !fil )
+    if (!file.OK())
     {
         if ( reason )
             *reason = "file not found";
@@ -423,26 +433,24 @@ static rsrc * wav_load_legacy_raw_wav(NC_STACK_wav *obj, IDVList &stak, const st
         return nullptr;
     }
 
-    RIFF_HDR rff;
+    const auto fileSize = wav_file_size(file);
+    RIFF_HDR rff{};
 
-    fil->read(&rff, sizeof(RIFF_HDR));
+    if (file.read(&rff, sizeof(rff)) != sizeof(rff))
+        return nullptr;
 
     rff.ChunkID = SWAP32(rff.ChunkID);
     rff.Format = SWAP32(rff.Format);
 
     if ( rff.ChunkID == TAG_RIFF && rff.Format == TAG_WAVE )
     {
-        PCM_fmt fmt;
-        memset(&fmt, 0, sizeof(fmt));
+        PCM_fmt fmt{};
 
         while ( 1 )
         {
-            RIFF_SUBCHUNK sbchunk;
-
-            if ( fil->read(&sbchunk, sizeof(RIFF_SUBCHUNK)) != sizeof(RIFF_SUBCHUNK) )
+            RIFF_SUBCHUNK sbchunk{};
+            if (!wav_read_chunk(file, fileSize, sbchunk))
                 break;
-
-            sbchunk.SubchunkID = SWAP32(sbchunk.SubchunkID);
 
             if (sbchunk.SubchunkID == TAG_data)
             {
@@ -455,7 +463,7 @@ static rsrc * wav_load_legacy_raw_wav(NC_STACK_wav *obj, IDVList &stak, const st
                                                fmt.SampleRate,
                                                fmt.BitsPerSample);
 
-                    fil->seek(sbchunk.SubchunkSize, SEEK_CUR);
+                    file.seek(sbchunk.SubchunkSize, SEEK_CUR);
                     continue;
                 }
 
@@ -471,7 +479,6 @@ static rsrc * wav_load_legacy_raw_wav(NC_STACK_wav *obj, IDVList &stak, const st
                     if ( !smpl )
                     {
                         obj->rsrc_func65(res);
-                        delete fil;
 
                         if ( reason )
                             *reason = "legacy raw WAV sample allocation failed";
@@ -479,13 +486,16 @@ static rsrc * wav_load_legacy_raw_wav(NC_STACK_wav *obj, IDVList &stak, const st
                         return nullptr;
                     }
 
-                    fil->read(smpl->Data, sbchunk.SubchunkSize);
+                    if (!smpl->Data || file.read(smpl->Data, sbchunk.SubchunkSize) != sbchunk.SubchunkSize)
+                    {
+                        obj->rsrc_func65(res);
+                        return nullptr;
+                    }
                     smpl->SampleRate = fmt.SampleRate;
                     smpl->Format = AL_FORMAT_MONO8;
 
                     // Successful legacy WAV load logging disabled; keep failure logs only.
 
-                    delete fil;
                     return res;
                 }
             }
@@ -493,19 +503,20 @@ static rsrc * wav_load_legacy_raw_wav(NC_STACK_wav *obj, IDVList &stak, const st
             {
                 if (sbchunk.SubchunkSize >= sizeof(PCM_fmt))
                 {
-                    fil->read(&fmt, sizeof(PCM_fmt));
+                    if (file.read(&fmt, sizeof(fmt)) != sizeof(fmt))
+                        return nullptr;
 
                     if ( sbchunk.SubchunkSize > sizeof(PCM_fmt) )
-                        fil->seek(sbchunk.SubchunkSize - sizeof(PCM_fmt), SEEK_CUR);
+                        file.seek(sbchunk.SubchunkSize - sizeof(PCM_fmt), SEEK_CUR);
                 }
                 else
                 {
-                    fil->seek(sbchunk.SubchunkSize, SEEK_CUR);
+                    file.seek(sbchunk.SubchunkSize, SEEK_CUR);
                 }
             }
             else
             {
-                fil->seek(sbchunk.SubchunkSize, SEEK_CUR);
+                file.seek(sbchunk.SubchunkSize, SEEK_CUR);
             }
         }
     }
@@ -514,7 +525,6 @@ static rsrc * wav_load_legacy_raw_wav(NC_STACK_wav *obj, IDVList &stak, const st
         *reason = "not RIFF/WAVE";
     }
 
-    delete fil;
 
     if ( reason && reason->empty() )
         *reason = "legacy raw WAV data chunk not loaded";
@@ -656,9 +666,9 @@ static SwrContext * wav_create_resampler(AVCodecContext *codecCtx, int outChanne
 
 static rsrc * wav_load_modern_audio(NC_STACK_wav *obj, IDVList &stak, const std::string &filname, std::string *reason)
 {
-    FSMgr::FileHandle *fil = uaOpenFileAlloc(fmt::sprintf("rsrc:%s", filname), "rb");
+    auto file = uaOpenFile("rsrc:" + filname, "rb");
 
-    if ( !fil )
+    if (!file.OK())
     {
         if ( reason )
             *reason = "file not found";
@@ -695,7 +705,7 @@ static rsrc * wav_load_modern_audio(NC_STACK_wav *obj, IDVList &stak, const std:
         goto cleanup;
     }
 
-    avioCtx = avio_alloc_context(avioBuffer, avioBufferSize, 0, fil, wav_ffmpeg_read, nullptr, wav_ffmpeg_seek);
+    avioCtx = avio_alloc_context(avioBuffer, avioBufferSize, 0, &file, wav_ffmpeg_read, nullptr, wav_ffmpeg_seek);
 
     if ( !avioCtx )
     {
@@ -917,7 +927,6 @@ cleanup:
     if ( avioBuffer )
         av_free(avioBuffer);
 
-    delete fil;
     return res;
 }
 

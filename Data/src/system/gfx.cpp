@@ -388,7 +388,11 @@ void GFXEngine::ProcessDrawSeq(const CmdStream &drawSeq, const CmdIncludes *incl
 
     int v11;
 
-    int bytesPerColor = SDL_BYTESPERPIXEL(Screen()->format);
+    if (!Screen())
+        return;
+    const int bytesPerColor = SDL_BYTESPERPIXEL(Screen()->format);
+    if (bytesPerColor <= 0)
+        return;
 
     int32_t curPos = 0;
     const CmdStream *curStream = &drawSeq;
@@ -426,10 +430,14 @@ void GFXEngine::ProcessDrawSeq(const CmdStream &drawSeq, const CmdIncludes *incl
 
     while ( 1 )
     {
+        if (static_cast<size_t>(curPos) >= curStream->size())
+            return;
         uint32_t v13 = FontUA::get_u8(*curStream, &curPos);
         // Opcode 25 carries a wide glyph without changing legacy byte commands.
         if (!v13 && curPos < (int32_t)curStream->size() && (*curStream)[curPos] == 25)
         {
+            if (curStream->size() - curPos < 5)
+                return;
             ++curPos;
             v13 = (uint32_t)FontUA::get_u16(*curStream, &curPos) << 16;
             v13 |= FontUA::get_u16(*curStream, &curPos);
@@ -437,6 +445,8 @@ void GFXEngine::ProcessDrawSeq(const CmdStream &drawSeq, const CmdIncludes *incl
 
         if ( v13 )
         {
+            if (!tile || !tile->img)
+                return;
             const Common::PointRect &chrr = tile->Glyph(v13);
 
             int cpy_width;
@@ -481,7 +491,17 @@ void GFXEngine::ProcessDrawSeq(const CmdStream &drawSeq, const CmdIncludes *incl
         }
         else // 0
         {
-            int opcode = FontUA::get_u8(*curStream, &curPos);
+            if (static_cast<size_t>(curPos) >= curStream->size())
+                return;
+            const auto opcode = FontUA::get_u8(*curStream, &curPos);
+            // Fixed payload bytes per opcode. Text has a separate length below.
+            static constexpr uint8_t payload[] = {
+                0, 2, 2, 2, 2, 2, 2, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 6, 0, 2, 2, 6, 0, 2
+            };
+            if (opcode >= std::size(payload) || curStream->size() - curPos < payload[opcode])
+                return;
+            if (!tile && ((opcode >= 1 && opcode <= 4) || opcode == 7 || opcode == 18))
+                return;
 
             switch ( opcode )
             {
@@ -567,10 +587,13 @@ void GFXEngine::ProcessDrawSeq(const CmdStream &drawSeq, const CmdIncludes *incl
 
             case 9: // Include another cmdlist source
             {
-                int azaza = FontUA::get_u8(*curStream, &curPos);
+                const auto index = FontUA::get_u8(*curStream, &curPos);
+                if (!includes || index >= includes->size() || !(*includes)[index] ||
+                    Stack.size() >= includes->size())
+                    return;
                 Stack.push( {*curStream, curPos} );
                 curPos = 0;
-                curStream = includes->at(azaza);
+                curStream = (*includes)[index];
             }
             break;
 
@@ -611,6 +634,8 @@ void GFXEngine::ProcessDrawSeq(const CmdStream &drawSeq, const CmdIncludes *incl
             case 16: // Full reset tileset
                 tileId = FontUA::get_u8(*curStream, &curPos);
                 tile = _tiles[tileId];
+                if (!tile)
+                    return;
                 line_height = tile->h;
                 y_off = 0;
                 break;
@@ -627,7 +652,9 @@ void GFXEngine::ProcessDrawSeq(const CmdStream &drawSeq, const CmdIncludes *incl
                 int block_width = FontUA::get_s16(*curStream, &curPos);
                 int flag = txt_flag | FontUA::get_u16(*curStream, &curPos);
 
-                int32_t sz = FontUA::get_u16(*curStream, &curPos);
+                const auto sz = FontUA::get_u16(*curStream, &curPos);
+                if (curStream->size() - curPos <= sz || (*curStream)[curPos + sz] != 0)
+                    return;
 
                 std::string txt;
                 txt.assign((const char *)(curStream->data()) + curPos, sz);
@@ -1038,48 +1065,26 @@ void GFXEngine::display_func271(IDVPair *stak)
 
 }
 
-void GFXEngine::win3d_func274__sub0(FSMgr::FileHandle *fil)
+void GFXEngine::SaveScreenshot(const std::string &screenName)
 {
-    int bf_w = 0, bf_h = 0;
+    auto fil = uaOpenFile(screenName + ".ppm", "wb");
+    if (!fil.OK())
+        return;
 
-    uint8_t *buf = MakeScreenCopy(&bf_w, &bf_h);
+    std::vector<uint8_t> rgb;
+    auto res = System::GetResolution();
+    int w = res.x & ~1, h = res.y & ~1;
+    if (!GPU::ReadLastFrameRGB(&rgb, &w, &h) || w <= 0 || h <= 0)
+        return;
 
-    if (buf && bf_w && bf_h)
-    {
-        fil->printf("P6\n#YPA screenshot\n%d %d\n255\n", bf_w, bf_h);
+    const size_t stride = static_cast<size_t>(w) * 3;
+    if (rgb.size() / stride < static_cast<size_t>(h))
+        return;
 
-        int lwidth = 3 * bf_w;
-
-        for (int j = 0; j < bf_h; j++)
-        {
-            uint8_t *ln = buf + lwidth * (bf_h - 1 - j);
-
-            for (int i = 0; i < bf_w; i++)
-            {
-                uint8_t *px = ln + i * 3;
-
-                uint8_t r = px[0];
-                uint8_t g = px[1];
-                uint8_t b = px[2];
-
-                fil->writeU8(r);
-                fil->writeU8(g);
-                fil->writeU8(b);
-            }
-        }
-
-        free(buf);
-    }
-}
-
-void GFXEngine::SaveScreenshot(const std::string & screenName)
-{
-    FSMgr::FileHandle *fil = uaOpenFileAlloc(fmt::sprintf("%s.ppm", screenName), "wb");
-    if ( fil )
-    {
-        win3d_func274__sub0(fil);
-        delete fil;
-    }
+    fil.printf("P6\n#YPA screenshot\n%d %d\n255\n", w, h);
+    for (int y = h; y > 0; --y)
+        if (fil.write(rgb.data() + stride * (y - 1), stride) != stride)
+            break;
 }
 
 void GFXEngine::windd_func320(IDVPair *)

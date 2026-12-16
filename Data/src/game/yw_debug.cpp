@@ -116,7 +116,6 @@ void NC_STACK_ypaworld::DebugDrawInfoOverlay()
 {
     CmdStream cmd;
     cmd.reserve(4096);
-    char buf[2048];
 
     FontUA::select_tileset(&cmd, 15);
     FontUA::set_xpos(&cmd, 8);
@@ -128,7 +127,8 @@ void NC_STACK_ypaworld::DebugDrawInfoOverlay()
     const auto line = [&](uint8_t r, uint8_t g, uint8_t b, const std::string &text)
     {
         FontUA::set_txtColor(&cmd, r, g, b);
-        sub_445654(this, &cmd, buf, "%s", text.c_str());
+        FontUA::copy_position(&cmd);
+        FontUA::add_txt(&cmd, _screenSize.x, 1, text);
         FontUA::next_line(&cmd);
     };
 
@@ -215,7 +215,11 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
     {
         CmdStream dbg_txt;
         dbg_txt.reserve(4096);
-        char buf_sprintf[2048];
+        const auto drawLine = [&](const char *format, const auto &...args)
+        {
+            FontUA::copy_position(&dbg_txt);
+            FontUA::add_txt(&dbg_txt, _screenSize.x, 1, fmt::sprintf(format, args...));
+        };
 
         FontUA::select_tileset(&dbg_txt, 15);
         FontUA::set_xpos(&dbg_txt, 8);
@@ -229,7 +233,7 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
 
             if ( !_buildDate.empty() )
             {
-                sub_445654(this, &dbg_txt, buf_sprintf, "build id: %s", _buildDate.c_str());
+                drawLine("build id: %s", _buildDate.c_str());
 
                 FontUA::next_line(&dbg_txt);
             }
@@ -242,11 +246,7 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
             else
                 all_time = (_timeStamp + _playersStats[1].ElapsedTime) / 1024;
 
-            sub_445654(
-                      this,
-                      &dbg_txt,
-                      buf_sprintf,
-                      "time: (this: %02d:%02d:%02d) (all: %02d:%02d:%02d)",
+            drawLine("time: (this: %02d:%02d:%02d) (all: %02d:%02d:%02d)",
                       this_time / 60 / 60,
                       this_time / 60 % 60,
                       this_time % 60,
@@ -256,56 +256,52 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
 
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "prof all: %d", _profileVals[PFID_FRAMETIME]);
+            drawLine("prof all: %d", _profileVals[PFID_FRAMETIME]);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "prof fprint: %d", _profileVals[PFID_MARKTIME]);
+            drawLine("prof fprint: %d", _profileVals[PFID_MARKTIME]);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "prof gui: %d", _profileVals[PFID_GUITIME]);
+            drawLine("prof gui: %d", _profileVals[PFID_GUITIME]);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "prof ai: %d", _profileVals[PFID_UPDATETIME]);
+            drawLine("prof ai: %d", _profileVals[PFID_UPDATETIME]);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "prof rend: %d", _profileVals[PFID_RENDERTIME]);
+            drawLine("prof rend: %d", _profileVals[PFID_RENDERTIME]);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "prof 2d rend: %d", _profileVals[PFID_NEWGUITIME]);
+            drawLine("prof 2d rend: %d", _profileVals[PFID_NEWGUITIME]);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "prof net: %d", _profileVals[PFID_NETTIME]);
+            drawLine("prof net: %d", _profileVals[PFID_NETTIME]);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "sec type/wtype: %d/%d", _userUnit->_pSector->type_id, _userUnit->_pSector->PurposeType);
+            drawLine("sec type/wtype: %d/%d", _userUnit->_pSector->type_id, _userUnit->_pSector->PurposeType);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "beam energy: %d", _beamEnergyCapacity);
+            drawLine("beam energy: %d", _beamEnergyCapacity);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "num sqd: %d,%d", _dbgTotalSquadCount, _dbgTotalSquadCountMax);
+            drawLine("num sqd: %d,%d", _dbgTotalSquadCount, _dbgTotalSquadCountMax);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "num vhcl: %d,%d", _dbgTotalVehicleCount, _dbgTotalVehicleCountMax);
+            drawLine("num vhcl: %d,%d", _dbgTotalVehicleCount, _dbgTotalVehicleCountMax);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "num flk: %d,%d", _dbgTotalFlakCount, _dbgTotalFlakCountMax);
+            drawLine("num flk: %d,%d", _dbgTotalFlakCount, _dbgTotalFlakCountMax);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "num robo: %d,%d", _dbgTotalRoboCount, _dbgTotalRoboCountMax);
+            drawLine("num robo: %d,%d", _dbgTotalRoboCount, _dbgTotalRoboCountMax);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "num wpn: %d,%d", _dbgTotalWeaponCount, _dbgTotalWeaponCountMax);
+            drawLine("num wpn: %d,%d", _dbgTotalWeaponCount, _dbgTotalWeaponCountMax);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "reload const: %d", _userRobo->_reload_const);
+            drawLine("reload const: %d", _userRobo->_reload_const);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(
-                      this,
-                      &dbg_txt,
-                      buf_sprintf,
-                      "num all vhcl: %d,%d,%d,%d,%d,%d,%d,%d",
+            drawLine("num all vhcl: %d,%d,%d,%d,%d,%d,%d,%d",
                       _countUnitsPerOwner[0],
                       _countUnitsPerOwner[1],
                       _countUnitsPerOwner[2],
@@ -316,11 +312,7 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
                       _countUnitsPerOwner[7]);
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(
-                      this,
-                      &dbg_txt,
-                      buf_sprintf,
-                      "rld ratio: %8.2f,%8.2f,%8.2f,%8.2f,%8.2f,%8.2f,%8.2f,%8.2f",
+            drawLine("rld ratio: %8.2f,%8.2f,%8.2f,%8.2f,%8.2f,%8.2f,%8.2f,%8.2f",
                       _reloadRatioPositive[0],
                       _reloadRatioPositive[1],
                       _reloadRatioPositive[2],
@@ -332,12 +324,12 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
             FontUA::next_line(&dbg_txt);
 
             if ( _invulnerable )
-                sub_445654(this, &dbg_txt, buf_sprintf, "invulnerable: %s", "YES");
+                drawLine("invulnerable: %s", "YES");
             else
-                sub_445654(this, &dbg_txt, buf_sprintf, "invulnerable: %s", "NO");
+                drawLine("invulnerable: %s", "NO");
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "global invulnerability: %s",
+            drawLine("global invulnerability: %s",
                        _debugGlobalInvulnerability ? "YES" : "NO");
             FontUA::next_line(&dbg_txt);
         }
@@ -401,7 +393,7 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
                             break;
                         }
 
-                        sub_445654(this, &dbg_txt, buf_sprintf, "%s status: %s latency: %d", v35, v36, pl.Latency);
+                        drawLine("%s status: %s latency: %d", v35, v36, pl.Latency);
 
                         FontUA::next_line(&dbg_txt);
                     }
@@ -409,17 +401,17 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
 
                 FontUA::next_line(&dbg_txt);
 
-                sub_445654(this, &dbg_txt, buf_sprintf, "net send: %d bytes/sec", _GameShell->netsend_speed);
+                drawLine("net send: %d bytes/sec", _GameShell->netsend_speed);
                 FontUA::next_line(&dbg_txt);
 
-                sub_445654(this, &dbg_txt, buf_sprintf, "net rcv: %d bytes/sec", _GameShell->netrecv_speed);
+                drawLine("net rcv: %d bytes/sec", _GameShell->netrecv_speed);
                 FontUA::next_line(&dbg_txt);
 
-                sub_445654(this, &dbg_txt, buf_sprintf, "packet: %d bytes", _GameShell->net_packet_size);
+                drawLine("packet: %d bytes", _GameShell->net_packet_size);
                 FontUA::next_line(&dbg_txt);
 
                 if ( _netInfoOverkill )
-                    sub_445654(this, &dbg_txt, buf_sprintf, "WARNING: INFO OVERKILL");
+                    drawLine("WARNING: INFO OVERKILL");
 
                 FontUA::next_line(&dbg_txt);
 
@@ -430,31 +422,31 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
 
                     FontUA::next_line(&dbg_txt);
 
-                    sub_445654(this, &dbg_txt, buf_sprintf, "thread send list now: %d", v100[0]);
+                    drawLine("thread send list now: %d", v100[0]);
                     FontUA::next_line(&dbg_txt);
 
-                    sub_445654(this, &dbg_txt, buf_sprintf, "thread recv list now: %d", v100[1]);
+                    drawLine("thread recv list now: %d", v100[1]);
                     FontUA::next_line(&dbg_txt);
 
-                    sub_445654(this, &dbg_txt, buf_sprintf, "thread send list max: %d", v100[3]);
+                    drawLine("thread send list max: %d", v100[3]);
                     FontUA::next_line(&dbg_txt);
 
-                    sub_445654(this, &dbg_txt, buf_sprintf, "thread recv list max: %d", v100[2]);
+                    drawLine("thread recv list max: %d", v100[2]);
                     FontUA::next_line(&dbg_txt);
 
-                    sub_445654(this, &dbg_txt, buf_sprintf, "send call now: %d", v100[4]);
+                    drawLine("send call now: %d", v100[4]);
                     FontUA::next_line(&dbg_txt);
 
-                    sub_445654(this, &dbg_txt, buf_sprintf, "send call max: %d", v100[5]);
+                    drawLine("send call max: %d", v100[5]);
                     FontUA::next_line(&dbg_txt);
 
-                    sub_445654(this, &dbg_txt, buf_sprintf, "send bugs: %d", v100[6]);
+                    drawLine("send bugs: %d", v100[6]);
                     FontUA::next_line(&dbg_txt);
                 }
             }
             else
             {
-                sub_445654(this, &dbg_txt, buf_sprintf, "not a network game");
+                drawLine("not a network game");
                 FontUA::next_line(&dbg_txt);
             }
         }
@@ -462,7 +454,7 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
         {
             for (int i = 0; i < 17; i++)
             {
-                sub_445654(this, &dbg_txt, buf_sprintf, "slider[%d] = %f", i, inpt->Sliders[i]);
+                drawLine("slider[%d] = %f", i, inpt->Sliders[i]);
                 FontUA::next_line(&dbg_txt);
             }
 
@@ -476,10 +468,10 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
                     buf += '_';
             }
 
-            sub_445654(this, &dbg_txt, buf_sprintf, buf.c_str());
+            drawLine(buf.c_str());
             FontUA::next_line(&dbg_txt);
 
-            sub_445654(this, &dbg_txt, buf_sprintf, "keycode = %d", inpt->KbdLastDown);
+            drawLine("keycode = %d", inpt->KbdLastDown);
             FontUA::next_line(&dbg_txt);
         }
         else
@@ -502,7 +494,7 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
 
                         v109 = 1;
 
-                        sub_445654(this, &dbg_txt, buf_sprintf, "robo owner %d with energy %d / %d / %d / %d", robo->_owner, robo->_energy, robo->_roboBuildSpare, robo->_roboVehicleSpare, robo->_energy_max);
+                        drawLine("robo owner %d with energy %d / %d / %d / %d", robo->_owner, robo->_energy, robo->_roboBuildSpare, robo->_roboVehicleSpare, robo->_energy_max);
                         FontUA::next_line(&dbg_txt);
 
                         const char *v71;
@@ -558,10 +550,10 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
                             break;
                         }
 
-                        sub_445654(this, &dbg_txt, buf_sprintf, "    do build job   >%s<   and vhcl job   >%s<", v71, v73);
+                        drawLine("    do build job   >%s<   and vhcl job   >%s<", v71, v73);
                         FontUA::next_line(&dbg_txt);
 
-                        sub_445654(this, &dbg_txt, buf_sprintf, "    wait power %d, radar %d, flak %d, location %d",
+                        drawLine("    wait power %d, radar %d, flak %d, location %d",
                                          robo->_roboPowerDelay / 1000,
                                          robo->_roboRadarDelay / 1000,
                                          robo->_roboSafetyDelay / 1000,
@@ -569,74 +561,74 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
 
                         FontUA::next_line(&dbg_txt);
 
-                        sub_445654(this, &dbg_txt, buf_sprintf, "    wait conquer %d, defense %d, recon %d, robo %d",
+                        drawLine("    wait conquer %d, defense %d, recon %d, robo %d",
                                          robo->_roboConqDelay / 1000,
                                          robo->_roboEnemyDelay / 1000,
                                          robo->_roboExploreDelay / 1000,
                                          robo->_roboDangerDelay / 1000);
                         FontUA::next_line(&dbg_txt);
 
-                        sub_445654(this, &dbg_txt, buf_sprintf, "    values  ");
+                        drawLine("    values  ");
                         FontUA::next_line(&dbg_txt);
 
                         if ( robo->_roboPowerDelay > 0 )
-                            sub_445654(this, &dbg_txt, buf_sprintf, "power -1, ");
+                            drawLine("power -1, ");
                         else
-                            sub_445654(this, &dbg_txt, buf_sprintf, "power %d, ", robo->_roboPowerValue);
+                            drawLine("power %d, ", robo->_roboPowerValue);
 
                         FontUA::next_line(&dbg_txt);
 
                         if ( robo->_roboRadarDelay > 0 )
-                            sub_445654(this, &dbg_txt, buf_sprintf, "radar -1, ");
+                            drawLine("radar -1, ");
                         else
-                            sub_445654(this, &dbg_txt, buf_sprintf, "radar %d, ", robo->_roboRadarValue);
+                            drawLine("radar %d, ", robo->_roboRadarValue);
 
                         FontUA::next_line(&dbg_txt);
 
                         if ( robo->_roboSafetyDelay > 0 )
-                            sub_445654(this, &dbg_txt, buf_sprintf, "flak -1, ");
+                            drawLine("flak -1, ");
                         else
-                            sub_445654(this, &dbg_txt, buf_sprintf, "flak %d, ", robo->_roboSafetyValue);
+                            drawLine("flak %d, ", robo->_roboSafetyValue);
 
                         FontUA::next_line(&dbg_txt);
 
                         if ( robo->_roboPositionDelay > 0 )
-                            sub_445654(this, &dbg_txt, buf_sprintf, "power -1, ");
+                            drawLine("power -1, ");
                         else
-                            sub_445654(this, &dbg_txt, buf_sprintf, "power %d, ", robo->_roboPositionValue);
+                            drawLine("power %d, ", robo->_roboPositionValue);
 
                         FontUA::next_line(&dbg_txt);
 
                         if ( robo->_roboEnemyDelay > 0 )
-                            sub_445654(this, &dbg_txt, buf_sprintf, "defense -1, ");
+                            drawLine("defense -1, ");
                         else
-                            sub_445654(this, &dbg_txt, buf_sprintf, "defense %d, ", robo->_roboEnemyValue);
+                            drawLine("defense %d, ", robo->_roboEnemyValue);
 
                         FontUA::next_line(&dbg_txt);
 
                         if ( robo->_roboConqDelay > 0 )
-                            sub_445654(this, &dbg_txt, buf_sprintf, "conquer -1, ");
+                            drawLine("conquer -1, ");
                         else
-                            sub_445654(this, &dbg_txt, buf_sprintf, "conquer %d, ", robo->_roboConqValue);
+                            drawLine("conquer %d, ", robo->_roboConqValue);
 
                         FontUA::next_line(&dbg_txt);
 
                         if ( robo->_roboExploreDelay > 0 )
-                            sub_445654(this, &dbg_txt, buf_sprintf, "recon -1, ");
+                            drawLine("recon -1, ");
                         else
-                            sub_445654(this, &dbg_txt, buf_sprintf, "recon %d, ", robo->_roboExploreValue);
+                            drawLine("recon %d, ", robo->_roboExploreValue);
 
                         FontUA::next_line(&dbg_txt);
 
                         if ( robo->_roboDangerDelay > 0 )
-                            sub_445654(this, &dbg_txt, buf_sprintf, "robo -1, ");
+                            drawLine("robo -1, ");
                         else
-                            sub_445654(this, &dbg_txt, buf_sprintf, "robo %d, ", robo->_roboDangerValue);
+                            drawLine("robo %d, ", robo->_roboDangerValue);
 
                         FontUA::next_line(&dbg_txt);
 
                         if ( robo->_roboState & NC_STACK_yparobo::ROBOSTATE_DOCKINUSE )
-                            sub_445654(this, &dbg_txt, buf_sprintf, "dock energy %d time %d", robo->_roboDockEnerg, robo->_roboDockTime);
+                            drawLine("dock energy %d time %d", robo->_roboDockEnerg, robo->_roboDockTime);
                     }
                 }
             }
@@ -648,10 +640,10 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
 
         FontUA::next_line(&dbg_txt);
 
-        sub_445654(this, &dbg_txt, buf_sprintf, "fps: %d", _FPS);
+        drawLine("fps: %d", _FPS);
         FontUA::next_line(&dbg_txt);
 
-        sub_445654(this, &dbg_txt, buf_sprintf, "polys: %d,%d", _polysCount, _polysDraw);
+        drawLine("polys: %d,%d", _polysCount, _polysDraw);
         FontUA::next_line(&dbg_txt);
 
         FontUA::set_end(&dbg_txt);

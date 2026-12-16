@@ -8,6 +8,7 @@
 #include "common/env.h"
 #include "common/utils.h"
 #include "system/system.h"
+#include "system/movie.h"
 #include "system/inivals.h"
 #include "nucleus/loaders.h"
 #include "world/parsers.h"
@@ -59,6 +60,23 @@ int main(int argc, char **argv)
     int windowWidth=0,windowHeight=0;SDL_GetWindowSize(window,&windowWidth,&windowHeight);
     std::printf("Requested %dx%d; drawable %dx%d; window %dx%d\n",resolution.x,resolution.y,actual.x,actual.y,windowWidth,windowHeight);
     if(actual!=resolution)return 8;
+    if (argc > 1 && std::string(argv[1]) == "--no-audio")
+    {
+        SDL_setenv_unsafe("ALSOFT_DRIVERS", "nonexistent", 1);
+        auto &audio = SFXEngine::SFXe;
+        audio.init();
+        if (audio.AudioStream || audio.audio_channels)
+            return 9;
+        audio.setMasterVolume(0);
+        audio.deinit();
+        audio.deinit();
+        System::Movie.Init();
+        const auto start = SDL_GetTicks();
+        System::Movie.PlayMovie("Data/Mov/Lose.mpg", 0);
+        const auto elapsed = SDL_GetTicks() - start;
+        std::printf("Silent movie elapsed %llu ms\n", static_cast<unsigned long long>(elapsed));
+        return elapsed < 200 ? 10 : 0;
+    }
     _putenv_s("ALSOFT_DRIVERS","null");SFXEngine::SFXe.init();SFXEngine::SFXe.setMasterVolume(0);
     std::printf("GL initialized\n");
     auto world=std::unique_ptr<NC_STACK_ypaworld>(new NC_STACK_ypaworld);

@@ -2040,10 +2040,20 @@ const IFFile::Context &IFFile::GetCurrentChunk()
 
 std::string IFFile::readStr(int maxSz)
 {
-    char *bf = new char[maxSz]();
-    std::string tmp(bf, read(bf, maxSz));
-    delete[] bf;
-    return tmp;
+    if (maxSz <= 0 || ctxStack.empty())
+        return {};
+
+    const auto &ctx = ctxStack.front();
+    if (ctx.position < 0 || ctx.position >= ctx.TAG_SIZE)
+        return {};
+
+    std::string result(std::min(maxSz, ctx.TAG_SIZE - ctx.position), '\0');
+    const auto count = read(result.data(), result.size());
+    // IFF errors are negative codes returned through size_t.
+    if (count > result.size())
+        return {};
+    result.resize(count);
+    return result;
 }
 
 bool IFFile::eof() const

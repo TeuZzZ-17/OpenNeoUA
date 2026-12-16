@@ -1,4 +1,4 @@
-#include "zndNet.h"
+#include "receive_batch.h"
 
 namespace ZNDNet
 {
@@ -7,19 +7,10 @@ int ZNDClient::_RecvThread(void *data)
 {
     ZNDClient *_this = (ZNDClient *)data;
 
-    UDPpacket *inpkt[ZNDNET_TUNE_MAXPKTS + 1];
-
     if (_this)
     {
-        for (int i = 0; i < ZNDNET_TUNE_MAXPKTS; i++)
-        {
-            inpkt[i] = new UDPpacket;
-            inpkt[i]->data = new uint8_t[ZNDNET_BUFF_SIZE];
-            inpkt[i]->maxlen = ZNDNET_BUFF_SIZE;
-            inpkt[i]->channel = -1;
-        }
-
-        inpkt[ZNDNET_TUNE_MAXPKTS] = nullptr;
+        ReceiveBatch batch;
+        auto inpkt = batch.data();
 
         while (!_this->threadsEnd)
         {
@@ -38,12 +29,6 @@ int ZNDClient::_RecvThread(void *data)
             }
             else
                 SDL_Delay(ZNDNET_TUNE_MAXDELAY);
-        }
-
-        for (int i = 0; i < ZNDNET_TUNE_MAXPKTS; i++)
-        {
-            delete[] inpkt[i]->data;
-            delete inpkt[i];
         }
     }
 

@@ -4,7 +4,8 @@
 
 #include <stdlib.h>
 #include <inttypes.h>
-#include <string.h>
+#include <cstring>
+#include <algorithm>
 #include <deque>
 #include <vector>
 
@@ -55,30 +56,15 @@ inline ByteArray ByteUL32(uint32_t v)
 class MeBlock
 {
 protected:
-    uint8_t       *_mem;
-    size_t        _endPos;
-    bool          _finish;  // if block finished - endpos will be fixed
-    size_t        _pos;
+    ByteArray _mem;
+    size_t _endPos = 0;
+    bool _finish = false;
+    size_t _pos = 0;
 
 public:
-    const size_t  _reservedSize; // blocksize
+    const size_t _reservedSize;
 
-public:
-    MeBlock(size_t sz = 0x400)
-    : _reservedSize(sz)
-    {
-        _mem = new uint8_t[sz];
-
-        _finish = false;
-        _pos = 0;
-        _endPos = 0;
-    }
-
-    ~MeBlock()
-    {
-        if (_mem)
-            delete[] _mem;
-    }
+    explicit MeBlock(size_t sz = 0x400) : _mem(sz), _reservedSize(sz) {}
 
     size_t GetUnusedSize()
     {
@@ -98,7 +84,7 @@ public:
         if (_reservedSize - _endPos < sz)
             return nullptr;
 
-        void *tmp = _mem + _endPos;
+        void *tmp = _mem.data() + _endPos;
         _endPos += sz;
         return tmp;
     }
@@ -113,7 +99,7 @@ public:
         if (_finish)
             e = _endPos;
 
-        if (_pos < 0 || _pos >= e)
+        if (!data || !sz || _pos >= e)
             return 0;
 
         size_t maxWrite = e - _pos;
@@ -121,7 +107,7 @@ public:
         if (maxWrite > sz)
             maxWrite = sz; //Can write all
 
-        memcpy(_mem + _pos, data, maxWrite);
+        memcpy(_mem.data() + _pos, data, maxWrite);
 
         _pos += maxWrite;
         if (!_finish && _endPos < _pos)
@@ -132,69 +118,29 @@ public:
 
     size_t Write(const ByteArray &data)
     {
-        size_t e = _reservedSize;
-
-        if (_finish)
-            e = _endPos;
-
-        if (_pos < 0 || _pos >= e)
-            return 0;
-
-        size_t maxWrite = e - _pos;
-
-        if (maxWrite > data.size())
-            maxWrite = data.size(); //Can write all
-
-        memcpy(_mem + _pos, data.data(), maxWrite);
-
-        _pos += maxWrite;
-        if (!_finish && _endPos < _pos)
-            _endPos = _pos;
-
-        return maxWrite;
+        return Write(data.data(), data.size());
     }
 
-    size_t Read(size_t pos, void *dst, size_t sz)
+    size_t Read(size_t pos, void *dst, size_t sz) const
     {
-        size_t e = _reservedSize;
-
-        if (_finish)
-            e = _endPos;
-
-        if (pos < 0 || pos >= e)
+        if (!dst || pos >= _endPos)
             return 0;
-
-        size_t maxRead = e - pos;
-
-        if (maxRead > sz)
-            maxRead = sz; //Can read all
-
-        memcpy(dst, _mem + pos, maxRead);
-
-        return maxRead;
+        const auto count = std::min(sz, _endPos - pos);
+        std::memcpy(dst, _mem.data() + pos, count);
+        return count;
     }
 
-    ByteArray Read(size_t pos, size_t sz)
+    ByteArray Read(size_t pos, size_t sz) const
     {
-        size_t e = _reservedSize;
-
-        if (_finish)
-            e = _endPos;
-
-        if (pos < 0 || pos >= e)
-            return ByteArray();
-
-        size_t maxRead = e - pos;
-
-        if (maxRead > sz)
-            maxRead = sz; //Can read all
-
-        return ByteArray(_mem + pos, _mem + pos + maxRead);
+        if (pos >= _endPos)
+            return {};
+        const auto first = _mem.begin() + pos;
+        return {first, first + std::min(sz, _endPos - pos)};
     }
 
     bool SetWritePos(size_t pos)
     {
-        if (pos < 0 || pos > _endPos)
+        if (pos > _endPos)
             return false;
 
         _pos = pos;
@@ -241,14 +187,14 @@ friend class Reader;
 
         bool SetPos(size_t pos)
         {
-            if (pos < 0 || pos > _o.Size())
+            if (pos > _o.Size())
                 return false;
 
             size_t off = 0;
             size_t i = 0;
-            for(MeBlock *blk : _o._blocks)
+            for(auto &blk : _o._blocks)
             {
-                if (pos >= off && pos < off + blk->GetSize() )
+                if (pos >= off && pos < off + blk.GetSize() )
                 {
                     _blockPos = pos - off;
                     _idx = i;
@@ -256,7 +202,7 @@ friend class Reader;
                     return true;
                 }
 
-                off += blk->GetSize();
+                off += blk.GetSize();
                 i++;
             }
             return false;
@@ -264,22 +210,22 @@ friend class Reader;
 
         size_t Read(void *data, size_t sz)
         {
-            if (_o._blocks.empty())
+            if (!data || _o._blocks.empty())
                 return 0;
 
             size_t readed = 0;
             while(readed != sz && _idx < _o._blocks.size())
             {
-                MeBlock *blk = _o._blocks[_idx];
+                auto &blk = _o._blocks[_idx];
 
-                size_t r = blk->Read(_blockPos, (uint8_t *)data + readed, sz - readed);
+                size_t r = blk.Read(_blockPos, (uint8_t *)data + readed, sz - readed);
 
                 readed += r;
 
                 _pos += r;
                 _blockPos += r;
 
-                if (_blockPos >= blk->GetSize())
+                if (_blockPos >= blk.GetSize())
                 {
                     _blockPos = 0;
                     _idx++;
@@ -291,35 +237,11 @@ friend class Reader;
 
         ByteArray Read(size_t sz)
         {
-            ByteArray dat;
-
-            if (_o._blocks.empty())
-                return dat;
-
-            size_t readed = 0;
-
-            while(readed != sz && _idx < _o._blocks.size())
-            {
-                MeBlock *blk = _o._blocks[_idx];
-
-                ByteArray r = blk->Read(_blockPos, sz - readed);
-
-                if(!r.empty())
-                    dat.insert(dat.end(), r.begin(), r.end());
-
-                readed += r.size();
-
-                _pos += r.size();
-                _blockPos += r.size();
-
-                if (_blockPos >= blk->GetSize())
-                {
-                    _blockPos = 0;
-                    _idx++;
-                }
-            }
-
-            return dat;
+            if (_pos >= Size())
+                return {};
+            ByteArray data(std::min(sz, Size() - _pos));
+            data.resize(Read(data.data(), data.size()));
+            return data;
         }
 
         bool ReadU8(uint8_t *v)
@@ -388,40 +310,20 @@ public:
         _size = 0;
     }
 
-    ~BlocksStream()
-    {
-        for (MeBlock *blk : _blocks)
-            delete blk;
-    }
-
     size_t Write(const void *data, size_t sz)
     {
-        size_t writen = 0;
-        size_t err = 0;
-        while(writen != sz && err < 3)
+        if (!data || !_blkSize)
+            return 0;
+        const auto *bytes = static_cast<const uint8_t *>(data);
+        size_t written = 0;
+        while (written < sz)
         {
-            if (_blocks.empty())
-                _blocks.push_back( new MeBlock(_blkSize) );
-            else
-            {
-                size_t w = _blocks.back()->Write((uint8_t *)data + writen, sz - writen);
-
-                writen += w;
-
-                if (w == 0)
-                    err++;
-                else
-                    err = 0;
-
-                if (writen != sz) // if no space in block
-                {
-                    _blocks.back()->Lock();
-                    _blocks.push_back( new MeBlock(_blkSize) );
-                }
-            }
+            if (_blocks.empty() || !_blocks.back().GetUnusedSize())
+                _blocks.emplace_back(_blkSize);
+            written += _blocks.back().Write(bytes + written, sz - written);
         }
-        _size += writen;
-        return writen;
+        _size += written;
+        return written;
     }
 
     size_t Write(const ByteArray &data)
@@ -451,9 +353,6 @@ public:
 
     void Clear()
     {
-        for (MeBlock *blk : _blocks)
-            delete blk;
-
         _blocks.clear();
 
         _size = 0;
@@ -465,7 +364,7 @@ public:
     }
 
 protected:
-    typedef std::deque<MeBlock *> _tBlockList;
+    using _tBlockList = std::deque<MeBlock>;
 
     _tBlockList    _blocks;
     size_t         _size;

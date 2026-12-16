@@ -370,7 +370,7 @@ public:
         }
     };
 
-    waldev *digDriver;
+    waldev *digDriver = nullptr;
     int audio_volume;
     int audio_channels;
     int audio_num_palfx;
@@ -396,7 +396,7 @@ public:
     mat3x3 stru_547030;
     mat3x3 shakeMatrix;
 
-    walmus *musPlayer;
+    walmus *musPlayer = nullptr;
     bool musWait;
     bool musOn;
     size_t musWaitSTime;
@@ -405,7 +405,7 @@ public:
     int musMaxDelay;
     int musTrack;
 
-    WALStream *AudioStream;
+    WALStream *AudioStream = nullptr;
 
 public:
     static SFXEngine SFXe;

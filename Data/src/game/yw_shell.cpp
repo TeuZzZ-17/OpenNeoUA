@@ -1265,16 +1265,12 @@ void NC_STACK_ypaworld::ypaworld_func159(yw_arg159 *arg)
 
         const char *v5 = arg->txt.c_str();
 
-        int v10 = 0;
+        v6->txt.clear();
 
         while ( *v5 )
         {
             if ( *v5 == '\n' )
             {
-                v6->txt[v10] = 0;
-
-                v10 = 0;
-
                 info_log.msg_count++;
 
                 if ( info_log.msg_count >= 64 )
@@ -1297,6 +1293,7 @@ void NC_STACK_ypaworld::ypaworld_func159(yw_arg159 *arg)
                 info_log.field_2568++;
 
                 v6 = &info_log.msgs[ info_log.msg_count ];
+                v6->txt.clear();
 
                 if ( arg->unit )
                     v6->id = arg->unit->_gid;
@@ -1306,16 +1303,14 @@ void NC_STACK_ypaworld::ypaworld_func159(yw_arg159 *arg)
                 v6->field_8 = 7000;
                 v6->field_4 = 0;
             }
-            else if ( v10 < 125 )
+            else if ( v6->txt.size() < 125 )
             {
-                v6->txt[v10] = *v5;
-                v10++;
+                v6->txt.push_back(*v5);
             }
 
             v5++;
         }
 
-        v6->txt[v10] = 0;
 
         info_log.firstShownEntries = info_log.numEntries - info_log.shownEntries;
 

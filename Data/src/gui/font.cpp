@@ -184,8 +184,10 @@ void FontUA::add_txt(CmdStream *pos, int16_t block_width, uint16_t flag, const s
     FontUA::store_u16(pos, 18);
     FontUA::store_s16(pos, block_width);
     FontUA::store_u16(pos, flag);
-    FontUA::store_u16(pos, string.size());
-    FontUA::store_string(pos, string);
+    const auto length = std::min<size_t>(string.size(), UINT16_MAX);
+    FontUA::store_u16(pos, static_cast<uint16_t>(length));
+    pos->insert(pos->end(), string.begin(), string.begin() + length);
+    pos->push_back(0);
 }
 
 void FontUA::copy_position(CmdStream *pos)

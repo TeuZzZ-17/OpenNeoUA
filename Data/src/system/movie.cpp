@@ -158,7 +158,9 @@ bool TMovie::OpenFile(const std::string &fname)
 #endif
     _ctx->vidFrame = av_frame_alloc();
 
-    _ctx->audioStream = av_find_best_stream(_ctx->FormatCtx, AVMEDIA_TYPE_AUDIO, -1, _ctx->videoStream, &_ctx->AudCodec, 0);
+    _ctx->audioStream = SFXEngine::SFXe.AudioStream
+        ? av_find_best_stream(_ctx->FormatCtx, AVMEDIA_TYPE_AUDIO, -1, _ctx->videoStream, &_ctx->AudCodec, 0)
+        : -1;
     _ctx->AudioSetted = false;
 
     _ctx->swr_ctx = nullptr;
@@ -573,8 +575,11 @@ void TMovie::PlayMovie(const std::string &fname, int volume)
     if (!OpenFile(fname))
         return;
 
-    SFXEngine::SFXe.AudioStream->stop();
-    SFXEngine::SFXe.AudioStream->setMasterVolume(volume);
+    if (auto *audio = SFXEngine::SFXe.AudioStream)
+    {
+        audio->stop();
+        audio->setMasterVolume(volume);
+    }
     _ctx->playing = true;
 
     System::EventsAddHandler(TMovie::EventsWatcher);
@@ -635,7 +640,8 @@ void TMovie::PlayMovie(const std::string &fname, int volume)
     }
 
     System::EventsDeleteHandler(TMovie::EventsWatcher);
-    SFXEngine::SFXe.AudioStream->stop();
+    if (auto *audio = SFXEngine::SFXe.AudioStream)
+        audio->stop();
 
     Close();
 }

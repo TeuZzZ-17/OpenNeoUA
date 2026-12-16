@@ -134,64 +134,58 @@ rsrc * skeleton_read_pooX(NC_STACK_sklt *obj, IDVList &stak, IFFile *mfile, int 
 
 int skeleton_read_poly(NC_STACK_sklt *obj, IFFile *mfile, UAskeleton::Data *sklt)
 {
-    int32_t entrycnt = mfile->GetCurrentChunk().TAG_SIZE / 2;
-    int16_t *entries = new int16_t[entrycnt];
-
-    if ( !entries )
+    const auto size = mfile->GetCurrentChunk().TAG_SIZE;
+    if (size < 0 || size % 2)
         return 0;
 
-    int polyCount = 0;
-
-    for (int i = 0; i < entrycnt ; i++)
+    sklt->polygons.clear();
+    UAskeleton::Polygon polygon;
+    for (int i = 0; i < size / 2; ++i)
     {
-        entries[i] = mfile->readS16B();
-        if (entries[i] == -1) // Meet end of vertex indexes for this polygon
-            polyCount++;
-    }
-
-    sklt->polygons.resize(polyCount);
-
-    int16_t *v14 = entries;
-
-    for (int i = 0; i < polyCount; i++)
-    {
-        int vert_count = 0;
-
-        while( *v14 != -1)
+        const auto index = mfile->readS16B();
+        if (mfile->readErr())
+            return 0;
+        if (index == -1)
         {
-            sklt->polygons[i].v[vert_count] = *v14;
-            vert_count++;
-            v14++;
+            sklt->polygons.push_back(polygon);
+            polygon = {};
         }
-        v14++;
-
-        sklt->polygons[i].num_vertices = vert_count;
+        else
+        {
+            if (index < 0 || static_cast<size_t>(index) >= sklt->POO.size() ||
+                static_cast<size_t>(polygon.num_vertices) >= polygon.v.size())
+                return 0;
+            polygon.v[polygon.num_vertices++] = index;
+        }
     }
-    delete[] entries;
-    return 1;
+    return polygon.num_vertices == 0;
 }
 
 int skeleton_read_pol2(NC_STACK_sklt *obj, IFFile *mfile, UAskeleton::Data *sklt)
 {
-    //IFFile::Context *chunk = mfile->GetCurrentChunk();
-    int pol_count = 0;
+    const auto size = mfile->GetCurrentChunk().TAG_SIZE;
+    if (size < 4)
+        return 0;
+    const auto count = mfile->readS32B();
+    if (mfile->readErr() || count < 0 || count > (size - 4) / 2)
+        return 0;
 
-    pol_count = mfile->readS32B();
-
-    sklt->polygons.resize(pol_count);
-
-    for (int i = 0; i < pol_count; i++)
+    sklt->polygons.clear();
+    for (int i = 0; i < count; ++i)
     {
-        uint16_t numVertex;
-        numVertex = mfile->readU16B();
-
-        sklt->polygons[i].num_vertices = numVertex;
-        for(int j = 0; j < numVertex; j++)
+        UAskeleton::Polygon polygon;
+        const auto vertices = mfile->readU16B();
+        if (mfile->readErr() || vertices > polygon.v.size())
+            return 0;
+        polygon.num_vertices = static_cast<int8_t>(vertices);
+        for (int j = 0; j < vertices; ++j)
         {
-            uint16_t v;
-            v = mfile->readU16B();
-            sklt->polygons[i].v[j] = v;
+            const auto index = mfile->readU16B();
+            if (mfile->readErr() || index >= sklt->POO.size())
+                return 0;
+            polygon.v[j] = index;
         }
+        sklt->polygons.push_back(polygon);
     }
     return 1;
 }

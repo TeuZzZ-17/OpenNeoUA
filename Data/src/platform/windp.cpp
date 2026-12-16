@@ -50,10 +50,6 @@ void NC_STACK_windp::_clear()
     version_ident = "";
     version_check = 0;
 
-    norm_block = nullptr;
-
-    norm_size = 0;
-
     guaranteed_md = 0;
 
     debug = 0;
@@ -66,15 +62,6 @@ void NC_STACK_windp::_clear()
 bool NC_STACK_windp::init()
 {
     _clear();
-
-    norm_block = (char *)malloc(0x10000);
-    if (!norm_block)
-    {
-        deinit();
-        return false;
-    }
-
-    norm_size = 0x10000;
 
     broadcastBuff.resize(CONF_SEND_SIZE);
 

@@ -206,7 +206,7 @@ public:
 
     virtual char *gets(char *str, int num);
     virtual int puts(const std::string &str);
-    virtual int printf(const std::string &format, ...);
+    virtual int printf(const char *format, ...);
     virtual int vprintf(const std::string &format,va_list args);
     virtual bool ReadLine(std::string *out);
 

@@ -32,7 +32,8 @@ struct ResBmpAnm
     {
         for (NC_STACK_bitmap *bitm : Bitmaps)
         {
-            bitm->Delete();
+            if (bitm)
+                bitm->Delete();
         }
     }
 };

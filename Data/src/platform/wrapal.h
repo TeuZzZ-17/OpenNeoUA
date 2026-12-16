@@ -2,6 +2,7 @@
 #ifndef WRAP_AL_H_INCLUDED
 #define WRAP_AL_H_INCLUDED
 
+#include <atomic>
 #include <list>
 #include <vector>
 #include <queue>
@@ -197,10 +198,10 @@ public:
     WALStream *CreateStream();
 
 private:
-    ALCdevice *dev;
-    ALCcontext *cont;
+    ALCdevice *dev = nullptr;
+    ALCcontext *cont = nullptr;
     bool _inited;
-    bool ende;
+    std::atomic_bool ende{false};
 
     std::list<CTsmpl *> sample_list;
 
@@ -208,8 +209,8 @@ private:
 
     static int _updateThread(void *data);
 
-    SDL_Mutex *mutex;
-    SDL_Thread *updateThread;
+    SDL_Mutex *mutex = nullptr;
+    SDL_Thread *updateThread = nullptr;
 };
 
 #endif

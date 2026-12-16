@@ -89,19 +89,17 @@ waldev::waldev()
 
         if (cont)
         {
-            alcMakeContextCurrent(cont);
+            if (!alcMakeContextCurrent(cont))
+                return;
 
             alCheck(alListener3f(AL_POSITION, 0.0, 0.0, 0.0));
             alCheck(alListener3f(AL_VELOCITY, 0.0, 0.0, 0.0));
             alCheck(alListenerfv(AL_ORIENTATION, ListenerOri));
 
-            _inited = true;
-            ende = false;
-
-            sample_list.clear();
-
             mutex = SDL_CreateMutex();
-            updateThread = SDL_CreateThread(_updateThread, "", this);
+            if (mutex)
+                updateThread = SDL_CreateThread(_updateThread, "OpenNeoUA audio", this);
+            _inited = updateThread != nullptr;
         }
         else
         {
@@ -118,10 +116,10 @@ waldev::~waldev()
 {
     ende = true;
 
-    int status;
-    SDL_WaitThread(updateThread, &status);
-
-    SDL_DestroyMutex(mutex);
+    if (updateThread)
+        SDL_WaitThread(updateThread, nullptr);
+    if (mutex)
+        SDL_DestroyMutex(mutex);
 
     for(std::list<CTsmpl *>::iterator it = sample_list.begin(); it != sample_list.end(); ++it)
     {
@@ -129,8 +127,14 @@ waldev::~waldev()
             delete *it;
     }
 
-    alcDestroyContext(cont);
-    alcCloseDevice(dev);
+    if (cont)
+    {
+        if (alcGetCurrentContext() == cont)
+            alcMakeContextCurrent(nullptr);
+        alcDestroyContext(cont);
+    }
+    if (dev)
+        alcCloseDevice(dev);
 }
 
 bool waldev::inited()

@@ -647,7 +647,6 @@ public:
     SDL_Surface *Screen();
 
 
-    uint8_t *MakeScreenCopy(int *ow, int *oh);
 
     GfxMode windd_func0__sub0(const std::string &file);
     GfxMode sub_41F68C();
@@ -891,7 +890,6 @@ protected:
     void DrawTextEntry(const ScreenText *txt);
 
 
-    void win3d_func274__sub0(FSMgr::FileHandle *fil);
 
     static SDL_Cursor *wrapLoadCursor(const char *name);
 
@@ -1017,7 +1015,7 @@ public:
     SDL_Color _field_4 = {0}; // Color?
     Common::Rect _clip;
     Common::Rect _inverseClip;
-    std::array<TileMap *, 256> _tiles;
+    std::array<TileMap *, 256> _tiles{};
     std::map<std::pair<SDL_Surface *, uint8_t>, SDL_Surface *> _uiAccentSurfaces;
     SDL_Color _uiAccentCacheColor = {0};
     bool _uiAccentCacheValid = false;

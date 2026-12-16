@@ -99,6 +99,17 @@ int main()
     Check(world._voiceMessage.Sample && world._voiceMessage.Sample->getRsrc_name().find("13231.wav") != std::string::npos, "legacy voice preserved");
     NC_STACK_sample *active = world._voiceMessage.Sample;
     Check(!world.VoiceMessagePlayResourceFile("Data/../invalid.wav", &unit, 20) && world._voiceMessage.Sample == active, "invalid path preserves active message");
+    if (active)
+    {
+        const std::string clip = active->getRsrc_name();
+        world._userUnit = nullptr;
+        Check(!world.VoiceMessagePlayResourceFile(clip, nullptr, 94, false),
+              "queued voice during player teardown");
+        world._userUnit = &unit;
+        Check(world.VoiceMessagePlayResourceFile(clip, nullptr, 94, false),
+              "queued voice without a source unit");
+        world.VoiceMessageUpdate();
+    }
     world._vhclProtos[2].speech_voicepack = root + "/taer-tank-heavy";
     unit._mimic_disguise_vehicleID = 2; unit._owner = 3;
     world._voiceMessage.Reset(); world.VoiceMessagePlayMsg(&unit, 10, 14);
