@@ -276,6 +276,15 @@ void NC_STACK_ypabact::Move(move_msg *arg)
 
     vec3d v41 = vec3d::OY(weight) + v54 * thraction - _fly_dir * (_fly_dir_length * _airconst);
 
+    if ( (_oflags & BACT_OFLAG_USERINPT) && _bact_type == BACT_TYPES_BACT &&
+         (_status == BACT_STATUS_NORMAL || _status == BACT_STATUS_IDLE) &&
+         !(_status_flg & BACT_STFLAG_LAND) && !(arg->flag & 1) )
+    {
+        // Scale the imbalance between lift and weight. Drag still damps the resulting motion.
+        const float verticalForce = GetVerticalForceMult();
+        v41.y += (weight + v54.y * thraction) * (verticalForce - 1.0f);
+    }
+
     float len = v41.length();
 
     if ( _oflags & BACT_OFLAG_USERINPT )

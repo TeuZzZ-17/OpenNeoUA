@@ -135,10 +135,10 @@ void NC_STACK_ypaufo::AI_layer3(update_msg *arg)
                     _rotation = mat3x3::RotateY(turn) * _rotation;
                 }
                 // The native state machine only descends or avoids obstacles, so a
-                // target above is never followed. Above 1, ai_vertical_force_mult
+                // target above is never followed. Above 1, vertical_force_mult
                 // (or a bomber climb) adds a smooth pursuit lift whose strength grows
                 // with the excess over 1; 1 or absent = vanilla.
-                const float verticalForce = GetAiVerticalForceMult();
+                const float verticalForce = GetVerticalForceMult();
                 const bool pursuitLift = !kamikazeRamming &&
                     (verticalForce > 1.0f || GetBomberAltitudeAim()) && HasVerticalPursuitTarget();
                 if ( !(_ufoFlags & 1) && (kamikazeRamming || pursuitLift) )
@@ -719,7 +719,7 @@ void NC_STACK_ypaufo::User_layer(update_msg *arg)
 
         if ( arg->inpt->Sliders[2] != 0.0 )
         {
-            _ufoBoost = (arg->inpt->Sliders[2] * 4.0 + 1.0) * _mass * 9.80665;
+            _ufoBoost = (arg->inpt->Sliders[2] * 4.0 * GetVerticalForceMult() + 1.0) * _mass * 9.80665;
 
             float v85 = _pSector->height - _position.y;
             float v96 = _player_max_altitude_above_ground - v85;

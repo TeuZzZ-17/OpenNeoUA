@@ -368,7 +368,8 @@ private:
             // is terminal speed, force/mass initial acceleration. Do not
             // multiply speed by the fraction reached after an arbitrary 2s:
             // low-drag aircraft were penalized for being fast but slow to settle.
-            const double acceleration = Pos(u.force) * speedMult / u.mass;
+            // Average horizontal and vertical acceleration for the agility estimate.
+            const double acceleration = Pos(u.force) * speedMult / u.mass * ((1.0 + u.verticalForceMult) * .5);
             const double turn = Pos(u.turn) * speedMult;
             raw.speed = speed; raw.acceleration = acceleration; raw.turnRate = turn;
             raw.mobility = Pos(speed * (.70 + .20 * acceleration / (20.0 + acceleration) +

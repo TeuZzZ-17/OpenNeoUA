@@ -265,6 +265,8 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
         out.damagedPrimary = v.damaged_shot_time_malus;
         out.damagedMgun = v.damaged_mgun_shot_time_malus;
         out.force = v.force; out.mass = v.mass; out.drag = v.airconst; out.turn = v.maxrot;
+        if (v.model_id == BACT_TYPES_BACT || v.model_id == BACT_TYPES_FLYER || v.model_id == BACT_TYPES_UFO)
+            out.verticalForceMult = v.vertical_force_mult;
         out.radar = static_cast<uint8_t>(v.radar); // same type as runtime _radar
         out.disposable = v.kill_after_shot != 0;
         out.smart = v.weapon_ai_switch_mode == TVhclProto::WEAPON_AI_SWITCH_MODE_SMART;

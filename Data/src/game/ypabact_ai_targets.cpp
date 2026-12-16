@@ -214,7 +214,7 @@ bool NC_STACK_ypabact::HasVerticalPursuitTarget()
     NC_STACK_ypabact *userVehicle = _world->getYW_userVehicle();
     const int playerOwner = _world->_userRobo ? _world->_userRobo->_owner : (uint8_t)World::OWNER_0;
     const bool customAiAltitudeEnabled = ypabact_GetAiMaxAltitudeAboveGround() > 0.0f;
-    const bool airTargetPursuit = GetAiVerticalForceMult() > 1.0f;
+    const bool airTargetPursuit = GetVerticalForceMult() > 1.0f;
 
     auto isEligible = [userVehicle, playerOwner, customAiAltitudeEnabled, airTargetPursuit](NC_STACK_ypabact *target)
     {
@@ -224,7 +224,7 @@ bool NC_STACK_ypabact::HasVerticalPursuitTarget()
         // Preserve the vanilla Host Station/current-player exceptions and extend
         // them to the rest of the local player's force. Relinquishing direct
         // control must not make the same target suddenly lose vertical pursuit.
-        // Above 1, ai_vertical_force_mult makes any airborne target count too.
+        // Above 1, vertical_force_mult makes any airborne target count too.
         return target->_bact_type == BACT_TYPES_ROBO ||
                (airTargetPursuit && ypabact_IsAirVehicle(target)) ||
                target == userVehicle ||

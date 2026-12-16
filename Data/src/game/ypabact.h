@@ -920,12 +920,12 @@ public:
     // Copied from the Vehicle proto: 0 = vanilla, 1 = no creation or death genesis, 2 = no death genesis only.
     uint8_t _disable_genesis = 0;
     bool _air_dead = false;
-    float _ai_vertical_force_mult = 1.0f;
-    float GetAiVerticalForceMult() const
+    float _vertical_force_mult = 1.0f;
+    float GetVerticalForceMult() const
     {
-        if (!std::isfinite(_ai_vertical_force_mult) || _ai_vertical_force_mult <= 0.0f)
+        if (!std::isfinite(_vertical_force_mult) || _vertical_force_mult <= 0.0f)
             return 1.0f;
-        return _ai_vertical_force_mult > 5.0f ? 5.0f : _ai_vertical_force_mult;
+        return _vertical_force_mult > 5.0f ? 5.0f : _vertical_force_mult;
     }
     bool DisableCreationGenesis() const
     {

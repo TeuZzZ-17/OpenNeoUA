@@ -22,6 +22,11 @@ int main()
     auto up=Rate(m.Vehicle(1,l));
     for(auto a:{Offense,Defense,Mobility,Radar})check(up[a]>ratings[a],"real upgraded rating increases");
     check(Score(up)>Score(ratings),"score recomputed after upgrade");
+    u.verticalForceMult = 1.5;
+    const auto vertical = m.Vehicle(1);
+    check(near(vertical.speed, base.speed) && vertical.acceleration > base.acceleration &&
+          Rate(vertical)[Mobility] > ratings[Mobility], "vertical response improves agility at the same top speed");
+    u.verticalForceMult = 1;
     u.primary.push_back({2,1});check(near(m.Vehicle(1).damage[Tank],5000),"alternative slots are not simultaneous");
     m.weapons[2].direct=10000;m.weapons[2].reach[Heli]=0;u.smart=true;check(near(m.Vehicle(1).damage[Tank],10000),"smart weapon selection uses intrinsic damage");check(near(m.Vehicle(1).damage[Heli],5000),"smart selection still respects physical reach");u.smart=false;u.primary.resize(1);
     m.units[2].primary={{1,1}};u.mounts={{2,false},{2,false}};

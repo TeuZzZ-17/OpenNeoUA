@@ -521,10 +521,10 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         _vhcl->ai_retreat_stop_range = parser.stof(p2, 0);
         _vhcl->ai_combat_distance_mask |= TVhclProto::AI_COMBAT_RETREAT_STOP_DEFINED;
     }
-    else if ( !StriCmp(p1, "ai_vertical_force_mult") )
+    else if ( !StriCmp(p1, "vertical_force_mult") )
     {
         const float mult = ParseNonNegativeIniFloatOrZero(p2);
-        _vhcl->ai_vertical_force_mult = (mult > 0.0f) ? std::min(mult, 5.0f) : 1.0f;
+        _vhcl->vertical_force_mult = (mult > 0.0f) ? std::min(mult, 5.0f) : 1.0f;
     }
     else if ( !StriCmp(p1, "radar") )
     {
@@ -2042,7 +2042,7 @@ bool VhclProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &w
         _vhcl->maxrot = 0.8;
         _vhcl->maxrot_defined = false;
         _vhcl->height = 150.0;
-        _vhcl->ai_vertical_force_mult = 1.0f;
+        _vhcl->vertical_force_mult = 1.0f;
         _vhcl->radius = 25.0;
         _vhcl->radius_defined = false;
         _vhcl->briefing_size = 0.0f;

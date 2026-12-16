@@ -1361,7 +1361,7 @@ struct TVhclProto
     // OpenNeoUA custom: AI climb/descent multiplier for flying vehicles (1 = vanilla;
     // > 1 strengthens vertical movement and allows vertical pursuit of airborne targets;
     // < 1 slows climb/descent; 0/absent/invalid = 1).
-    float ai_vertical_force_mult = 1.0f;
+    float vertical_force_mult = 1.0f;
 
     ~TVhclProto();
 };

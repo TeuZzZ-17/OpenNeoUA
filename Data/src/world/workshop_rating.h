@@ -52,6 +52,7 @@ struct Unit
     bool valid = false, mobile = false, invulnerable = false, invisible = false;
     bool disposable = false, smart = false, host = false;
     double hp = 0, shield = 0, force = 0, mass = 0, drag = 0, turn = 0;
+    double verticalForceMult = 1;
     double damagedFraction = 0, damagedPrimary = 0, damagedMgun = 0;
     int radar = 0, power = 0;
     double powerCoverage = 0; // effective area factor; zero for no operational generator

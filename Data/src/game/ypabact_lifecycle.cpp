@@ -307,7 +307,7 @@ void NC_STACK_ypabact::Renew()
     _disableCollision = false;
     _disable_genesis = 0;
     _air_dead = false;
-    _ai_vertical_force_mult = 1.0f;
+    _vertical_force_mult = 1.0f;
     _building_time = -1.0f;
     _shapeCollisionDamageStamp = -1;
     ClearPlayerSprintPitchExtra();

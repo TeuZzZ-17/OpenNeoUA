@@ -2,7 +2,9 @@
 #include "game/yw.h"
 #include "game/ypabact.h"
 #include "game/ypaflyer.h"
+#include "game/ypaufo.h"
 #include "game/ypabact_internal.h"
+#include "system/inpt.h"
 #include "system/inivals.h"
 #include "world/parsers.h"
 #include "nucleus/skeleton.h"
@@ -19,6 +21,8 @@ struct TestWorld : NC_STACK_ypaworld {
     bool hasRoof=false; float roofY=0;
     UAskeleton::Data *probe=nullptr;
     size_t ypaworld_func145(NC_STACK_ypabact *) override { return 1; }
+    void ypaworld_func137(ypaworld_arg137 *arg) override { arg->coll_count = 0; }
+    void ypaworld_func149(ypaworld_arg136 *arg) override { arg->isect = false; }
     // A wall 75 units ahead on every horizontal ray, like a facade in front of the nose.
     void ypaworld_func136(ypaworld_arg136 *arg) override {
         // A vertical ray from far above meets the roof of the building under it.
@@ -48,6 +52,51 @@ struct Flyer : NC_STACK_ypaflyer {
         _primTtype=BACT_TGT_TYPE_UNIT; _primT.pbact=target; _secndTtype=BACT_TGT_TYPE_NONE;
     }
 };
+template<class Actor>
+struct PlayerAircraft : Actor {
+    size_t UserTargeting(bact_arg106 *) override { return 0; }
+    void CorrectPositionInLevelBox(void *) override {}
+
+    double VerticalVelocity(TestWorld &world, int type, float multiplier, float input) {
+        this->_world = &world;
+        this->_bact_type = type;
+        this->_oflags = BACT_OFLAG_USERINPT;
+        this->_status = BACT_STATUS_NORMAL;
+        this->_status_flg = 0;
+        this->_mass = 400;
+        this->_force = 8000;
+        this->_soundcarrier.Resize(World::TVhclProto::SND_MAX);
+        this->_thraction = this->_mass * 9.80665;
+        this->_position = this->_old_pos = vec3d(1800, -300, -1800);
+        this->_pSector = &world._cells.At(1,1);
+        this->_player_max_altitude_above_ground = 4000;
+        this->_rotation = mat3x3::Ident();
+        this->_fly_dir = vec3d::OZ(1);
+        this->_fly_dir_length = 0;
+        this->_vertical_force_mult = multiplier;
+        TInputState state{};
+        state.Sliders[type == BACT_TYPES_FLYER ? 1 : 2] = input;
+        update_msg frame{};
+        frame.frameTime = 100;
+        frame.inpt = &state;
+        this->User_layer(&frame);
+        return this->_fly_dir.y * this->_fly_dir_length;
+    }
+};
+
+template<class Actor>
+void CheckPlayerVerticalResponse(TestWorld &world, int type) {
+    for (float input : {-0.25f, 0.25f}) {
+        PlayerAircraft<Actor> actor;
+        const double vanilla = actor.VerticalVelocity(world, type, 1, input);
+        Check(vanilla * input < 0, "player rises or descends in the input direction");
+        Check(Near(actor.VerticalVelocity(world, type, 0, input), vanilla), "invalid multiplier preserves player response");
+        Check(Near(actor.VerticalVelocity(world, type, 0.5f, input), vanilla * 0.5), "0.5 halves player vertical response");
+        Check(Near(actor.VerticalVelocity(world, type, 1.5f, input), vanilla * 1.5), "1.5 strengthens player vertical response");
+    }
+    PlayerAircraft<Actor> actor;
+    Check(Near(actor.VerticalVelocity(world, type, 1.5f, 0), 0), "neutral player input still balances lift");
+}
 Collision::Part Box(double x,double y,double z) {
     Collision::Part p;
     for(const auto &v : {vec3d(-x,-y,-z),vec3d(x,-y,-z),vec3d(x,y,-z),vec3d(-x,y,-z),
@@ -155,7 +204,7 @@ int main() {
     Flyer lift; lift.Bind(*w,&enemy);
     const double weight=lift._mass*9.80665;
     for(const float force : {0.0f,1.0f,-2.0f}) {
-        lift._ai_vertical_force_mult=force;
+        lift._vertical_force_mult=force;
         lift._target_dir=vec3d(0,1,0); lift.ypaflyer_func70__sub0(.01f);
         Check(std::fabs(lift._flyerBoost-weight*.7)<.05,"mult 1 or invalid: the vanilla descent lift");
         lift._target_dir=vec3d(0,.3,.95); lift.ypaflyer_func70__sub0(.01f);
@@ -168,7 +217,7 @@ int main() {
     }
 
     // 11) Above 1 the lift moves away from level flight in both directions, which stays at the weight.
-    lift._ai_vertical_force_mult=1.5f;
+    lift._vertical_force_mult=1.5f;
     lift._target_dir=vec3d(0,-.5,.87); lift.ypaflyer_func70__sub0(.01f);
     Check(std::fabs(lift._flyerBoost-weight*3.25)<.05,"mult 1.5: the climb boost is stronger than vanilla");
     lift._target_dir=vec3d(0,.5,.87); lift.ypaflyer_func70__sub0(.01f);
@@ -178,31 +227,35 @@ int main() {
     lift._target_dir=vec3d(0,-.5,.87); lift._status_flg|=BACT_STFLAG_UPWRD; lift.ypaflyer_func70__sub0(.01f);
     Check(std::fabs(lift._flyerBoost-weight*3.25)<.05,"mult 1.5: the obstacle climb uses the same boost");
     lift._status_flg&=~BACT_STFLAG_UPWRD;
-    lift._ai_vertical_force_mult=10.0f;
+    lift._vertical_force_mult=10.0f;
     lift._target_dir=vec3d(0,.5,.87); lift.ypaflyer_func70__sub0(.01f);
     Check(lift._flyerBoost>=0 && lift._flyerBoost<.05,"a very high mult caps cleanly and never makes the descent lift negative");
-    lift._ai_vertical_force_mult=0.5f;
+    lift._vertical_force_mult=0.5f;
     lift._target_dir=vec3d(0,-.5,.87); lift.ypaflyer_func70__sub0(.01f);
     Check(std::fabs(lift._flyerBoost-weight*1.75)<.05,"mult below 1: a weaker climb");
     Check(!lift.HasVerticalPursuitTarget(),"mult below 1: an airborne target stays on cruise altitude");
-    lift._ai_vertical_force_mult=1.5f;
+    lift._vertical_force_mult=1.5f;
     Check(lift.HasVerticalPursuitTarget(),"mult above 1: an airborne unit target allows vertical pursuit");
-    Flyer idle; idle.Bind(*w,nullptr); idle._ai_vertical_force_mult=1.5f;
+    Flyer idle; idle.Bind(*w,nullptr); idle._vertical_force_mult=1.5f;
     Check(!idle.HasVerticalPursuitTarget(),"missing unit target keeps the cruise altitude rule");
 
     // 11b) Vehicle script parser: default 1, clamps at 5, 0/negative/invalid restore 1, modify_vehicle overrides.
     w->_vhclProtos.resize(4);
     ScriptParser::HandlersList parseHandlers{new World::Parsers::VhclProtoParser(w.get())};
     Check(ScriptParser::ParseStringList({"new_vehicle 3","model = plane","end"},parseHandlers,0) &&
-          Near(w->_vhclProtos[3].ai_vertical_force_mult,1.0f),"absent ai_vertical_force_mult defaults to 1");
-    Check(ScriptParser::ParseStringList({"modify_vehicle 3","ai_vertical_force_mult = 1.5","end"},parseHandlers,0) &&
-          Near(w->_vhclProtos[3].ai_vertical_force_mult,1.5f),"modify_vehicle sets ai_vertical_force_mult");
-    Check(ScriptParser::ParseStringList({"modify_vehicle 3","ai_vertical_force_mult = 9","end"},parseHandlers,0) &&
-          Near(w->_vhclProtos[3].ai_vertical_force_mult,5.0f),"ai_vertical_force_mult clamps at 5");
+          Near(w->_vhclProtos[3].vertical_force_mult,1.0f),"absent vertical_force_mult defaults to 1");
+    Check(ScriptParser::ParseStringList({"modify_vehicle 3","vertical_force_mult = 1.5","end"},parseHandlers,0) &&
+          Near(w->_vhclProtos[3].vertical_force_mult,1.5f),"modify_vehicle sets vertical_force_mult");
+    Check(ScriptParser::ParseStringList({"modify_vehicle 3","vertical_force_mult = 9","end"},parseHandlers,0) &&
+          Near(w->_vhclProtos[3].vertical_force_mult,5.0f),"vertical_force_mult clamps at 5");
     for(const char *bad : {"0","-1","banana"}) {
-        Check(ScriptParser::ParseStringList({"modify_vehicle 3",std::string("ai_vertical_force_mult = ")+bad,"end"},parseHandlers,0) &&
-              Near(w->_vhclProtos[3].ai_vertical_force_mult,1.0f),"0/negative/invalid ai_vertical_force_mult restores 1");
+        Check(ScriptParser::ParseStringList({"modify_vehicle 3",std::string("vertical_force_mult = ")+bad,"end"},parseHandlers,0) &&
+              Near(w->_vhclProtos[3].vertical_force_mult,1.0f),"0/negative/invalid vertical_force_mult restores 1");
     }
+
+    CheckPlayerVerticalResponse<NC_STACK_ypabact>(*w, BACT_TYPES_BACT);
+    CheckPlayerVerticalResponse<NC_STACK_ypaflyer>(*w, BACT_TYPES_FLYER);
+    CheckPlayerVerticalResponse<NC_STACK_ypaufo>(*w, BACT_TYPES_UFO);
 
     // 12) Bomber altitude: only AI aircraft with a bomb-like weapon, against aircraft and buildings.
     w->_weaponProtos[1]._weaponFlags=World::TWeapProto::WEAPON_FLAGS_BOMB;

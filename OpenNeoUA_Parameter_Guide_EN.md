@@ -370,7 +370,7 @@ Three-stage attack loop replacing the old sector/bact pairs: attack, retreat whe
 - 🟢 `ai_attack_range = 2100` — Replaces adist_sector and adist_bact. Distance within which the AI enters its attack maneuver.
 - 🟢 `ai_retreat_start_range = 140` — Replaces sdist_sector and sdist_bact. Below this distance, the AI starts retreating and moves away from the target.
 - 🟢 `ai_retreat_stop_range = 550` — Distance the AI must reach while retreating before it stops retreating and resumes its attack maneuver. Must be greater than ai_retreat_start_range and not greater than ai_attack_range.
-- 🟢 `ai_vertical_force_mult = 1.5` — AI-only climb/descent multiplier for `heli`, `plane`, `cruiser`, `glider`, `zeppelin`, `ufo`. `1` = vanilla; above `1` stronger, and the AI chases airborne targets vertically; below `1` slower (`0.5` = half). On `ufo` only values above `1` count: extra lift toward higher targets, growing with the excess over `1`. Max `5`; `0`, negative, absent or invalid = `1`. Player controls unaffected.
+- 🟢 `vertical_force_mult = 1.5` — Climb/descent response for player and AI in `heli`, `plane`, `cruiser`, `glider`, `zeppelin`, and `ufo`. Above `1` strengthens the response and enables AI pursuit of airborne targets. Below `1` weakens the response except for AI UFOs, where only values above `1` affect pursuit lift. Player altitude limits still apply. Max `5`; absent, zero, negative or invalid = `1` (vanilla).
 
 ### Guns, flaks and radar
 
