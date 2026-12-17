@@ -300,7 +300,7 @@ if(WIN32)
     enable_language(RC)
     set(
         WIN32_RESOURCES
-        "${CMAKE_CURRENT_SOURCE_DIR}/../svg/icon/icon.rc"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../Graphics/AppIcon/icon.rc"
     )
 
 endif()

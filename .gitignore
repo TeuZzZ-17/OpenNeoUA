@@ -121,7 +121,6 @@
 !/Data/src/
 /Data/src/**/__pycache__/
 /Data/src/**/*.py[cod]
-!/Data/svg/
 !/Data/Res/
 /Data/Res/Cursors/Classic/
 !/Data/Graphics/
