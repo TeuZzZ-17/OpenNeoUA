@@ -100,6 +100,8 @@ int main(int argc, char **argv)
     std::vector<MapSquad> squads;
     for(auto squad:map.Squads)if(squad.VhclID==1)squads.push_back(squad);
     const bool air=argc>1 && std::string(argv[1])=="--air-landing";
+    const bool traffic=argc>1 && std::string(argv[1])=="--ground-traffic";
+    if(traffic) squads.clear();
     if(air) {
         squads.clear();
         MapSquad squad;
@@ -113,6 +115,81 @@ int main(int argc, char **argv)
     for(int y=0;y<world->_mapSize.y;++y)for(int x=0;x<world->_mapSize.x;++x)
         world->CellCheckHealth(&world->_cells(x,y),World::OWNER_RECALC,nullptr);
     world->yw_InitTechUpgradeBuildings();world->InitGates();world->InitSuperItems();world->UpdatePowerEnergy();world->PrepareAllFillers();
+    if(traffic) {
+        System::IniConf::GameNewAI.Value=true;
+        NC_STACK_yparobo *host=nullptr;
+        for(auto *u:world->_unitsList)
+            if(u->_bact_type==BACT_TYPES_ROBO && u->_owner==4) host=dynamic_cast<NC_STACK_yparobo*>(u);
+        if(!host)return 11;
+        std::set<NC_STACK_ypabact*> existing;
+        for(auto *u:host->GetKidList())existing.insert(u);
+        const int types[]={1,3,12,22,32,11};
+        std::vector<MapSquad> army;
+        for(int i=0;i<6;++i) {
+            MapSquad s;s.Owner=4;s.VhclID=types[i];s.Count=8;s.Useable=true;
+            s.X=7600+(i%2)*500;s.Z=-6000-(i/2)*600;army.push_back(s);
+        }
+        world->yw_InitSquads(army);
+        std::vector<NC_STACK_ypabact*> leaders,units;
+        const auto collect=[&](const auto &visit,NC_STACK_ypabact *u)->void {
+            if(u->IsGroundUnit()) units.push_back(u);
+            for(auto *child:u->GetKidList())visit(visit,child);
+        };
+        const vec3d goal(7800,0,-1800);
+        world->SectorAt(World::PositionToSectorID(goal)).owner=2;
+        for(auto *u:host->GetKidList())if(!existing.count(u)) {
+            leaders.push_back(u);collect(collect,u);
+            host->_roboState|=NC_STACK_yparobo::ROBOSTATE_SETDOCKTARGET;
+            host->_roboDockTargetType=BACT_TGT_TYPE_CELL;host->_roboDockTargetPos=goal;
+            host->_roboDockAggr=60;host->sub_4A9F24(u);
+        }
+        check(units.size()==48,"six mixed native squads created");
+        TInputState input{};input.Period=20;user.Input=&input;
+        double maxStep=0;std::set<NC_STACK_ypabact*> reached;
+        for(int frame=0;frame<9000 && reached.size()<units.size();++frame) {
+            std::vector<vec3d> before;for(auto *u:units)before.push_back(u->_position);
+            world->_timeStamp+=20;world->_frameTime=20;
+            update_msg step{};step.frameTime=20;step.gTime=world->_timeStamp;step.inpt=&input;
+            for(auto *u:leaders)u->Update(&step);
+            for(size_t i=0;i<units.size();++i) {
+                auto *u=units[i];
+                auto *t=dynamic_cast<NC_STACK_ypatank*>(u);
+                const double stepLen=(u->_position-before[i]).XZ().length();
+                if(stepLen>12.0 || (u->_gid==65695 && frame>=2127 && frame<=2133))
+                    printf("JUMP frame=%d id=%d gid=%d step=%.2f land=%d from=(%.1f,%.1f,%.1f) to=(%.1f,%.1f,%.1f) phase=%d flags=%u way=%.1f ang=%.2f spd=%.2f wait=%d\n",
+                        frame,u->_vehicleID,u->_gid,stepLen,!!(u->_status_flg&BACT_STFLAG_LAND),
+                        before[i].x,before[i].y,before[i].z,u->_position.x,u->_position.y,u->_position.z,
+                        t?t->_groundUnstuckPhase:-1,t?t->_tankCollisionFlag:0,t?t->_tankCollisionWay:0.f,
+                        t?t->_tankCollisionAngle:0.f,u->_fly_dir_length,u->_waitCol_time);
+                // Frame 0 settles freshly spawned squads apart; only motion after it is a march.
+                if(frame>0)maxStep=std::max(maxStep,stepLen);
+                if((u->_position-goal).XZ().length()<1200)reached.insert(u);
+            }
+            if(frame%1500==1499)printf("TRAFFIC_0101 t=%d reached=%zu/%zu maxStep=%.2f\n",(frame+1)*20,reached.size(),units.size(),maxStep);
+            if(frame==2999 || frame==4499 || frame==5999 || frame==7499 || frame==8999) {
+                for(auto *u:units) if(!reached.count(u)) {
+                    auto *t=dynamic_cast<NC_STACK_ypatank*>(u);
+                    const auto fwd=u->_rotation.AxisZ().XZ();
+                    const auto tdir=u->_target_dir.XZ();
+                    printf("STUCK t=%d id=%d gid=%d pos=(%.1f,%.1f,%.1f) fwd=(%.2f,%.2f) tdir=(%.2f,%.2f) phase=%d flags=%u way=%.1f ang=%.2f spd=%.1f wait=%d\n",
+                        (frame+1)*20,u->_vehicleID,u->_gid,u->_position.x,u->_position.y,u->_position.z,
+                        fwd.x,fwd.y,tdir.x,tdir.y,t?t->_groundUnstuckPhase:-1,t?t->_tankCollisionFlag:0,
+                        t?t->_tankCollisionWay:0.f,t?t->_tankCollisionAngle:0.f,u->_fly_dir_length,u->_waitCol_time);
+                }
+            }
+        }
+        for(auto *u:units) {
+            auto *t=dynamic_cast<NC_STACK_ypatank*>(u);
+            printf("GROUND_0101 id=%d reached=%d x=%.1f z=%.1f primary=%d secondary=%d hp=%d target=%.1f,%.1f wp=%d/%d phase=%d flags=%u way=%.1f angle=%.1f speed=%.1f\n",
+                u->_vehicleID,int(reached.count(u)),u->_position.x,u->_position.z,u->_primTtype,u->_secndTtype,u->_energy,
+                u->_primTpos.x,u->_primTpos.z,u->_current_waypoint,u->_waypoints_count,t?t->_groundUnstuckPhase:-1,
+                t?t->_tankCollisionFlag:0,t?t->_tankCollisionWay:0,t?t->_tankCollisionAngle:0,u->_fly_dir_length);
+        }
+        check(reached.size()==units.size(),"all native Host squads reach the attack sector");
+        check(maxStep<12,"native traffic has no artificial position jumps");
+        printf("MISSION_TRAFFIC CHECKS=%d FAILED=%d\n",checks,failures);
+        world.release(); return failures?1:0;
+    }
     if(air) {
         TInputState input{}; user.Input=&input;
         int tested=0;

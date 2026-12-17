@@ -225,6 +225,13 @@ void NC_STACK_ypabact::AI_layer1(update_msg *arg)
         {
             bool doFight = _target_vec.length() < 800.0;
             const bool groundRoute = IsGroundUnit() && !_world->_isNetGame && ypabact_IsNewAiEnabled();
+            const bool marchCell = groundRoute && _primTtype == BACT_TGT_TYPE_CELL;
+            const bool leaderUnstuck = marchCell && IsGroundUnstuckActive();
+            const double leaderGoalDist = _target_vec.XZ().length();
+            vec2d routeDir = _target_vec.XZ();
+            const bool useRouteHeading = marchCell && leaderGoalDist > 300.0 &&
+                routeDir.normalise() > 1e-4 &&
+                (_rotation.AxisZ().XZ().dot(_target_vec.XZ()) < 0.2 * leaderGoalDist || leaderUnstuck);
 
             int unitId = 0;
             for (NC_STACK_ypabact* &node : _kidList)
@@ -250,11 +257,43 @@ void NC_STACK_ypabact::AI_layer1(update_msg *arg)
                     {
                         bact_arg94 v35;
                         v35.field_0 = unitId;
-                        GetFormationPosition(&v35);
+                        if (useRouteHeading)
+                        {
+                            v35.pos1 = _position - vec3d(routeDir.x, 0.0, routeDir.y) * ((unitId / 3 + 1) * 150.0);
+                            const int slotCol = unitId % 3;
+                            if (slotCol == 0)
+                            {
+                                v35.pos1.x += 100.0 * routeDir.y;
+                                v35.pos1.z += -100.0 * routeDir.x;
+                            }
+                            else if (slotCol == 2)
+                            {
+                                v35.pos1.x += -100.0 * routeDir.y;
+                                v35.pos1.z += 100.0 * routeDir.x;
+                            }
+                        }
+                        else
+                        {
+                            GetFormationPosition(&v35);
+                        }
 
-                        v36.tgt_type = BACT_TGT_TYPE_FRMT;
-                        v36.priority = 0;
-                        v36.tgt_pos = v35.pos1;
+                        const bool sendDirectToCell = marchCell && node->IsGroundUnit() &&
+                            (leaderUnstuck ||
+                             (node->_position.XZ() - v35.pos1.XZ()).length() > 900.0 ||
+                             (node->_position.XZ() - _primTpos.XZ()).length() + 200.0 < leaderGoalDist);
+                        if (sendDirectToCell)
+                        {
+                            v36.tgt_type = BACT_TGT_TYPE_CELL;
+                            v36.priority = 0;
+                            v36.tgt.pbact = nullptr;
+                            v36.tgt_pos = _primTpos;
+                        }
+                        else
+                        {
+                            v36.tgt_type = BACT_TGT_TYPE_FRMT;
+                            v36.priority = 0;
+                            v36.tgt_pos = v35.pos1;
+                        }
                     }
 
                     node->SetTarget(&v36);

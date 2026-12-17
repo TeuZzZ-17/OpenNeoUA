@@ -1092,7 +1092,7 @@ int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
         // steps so the side can slide clear instead of penetrating the wall.
         if ( dtime > 0 && (_status_flg & BACT_STFLAG_LAND) && !_world->_isNetGame &&
              !getBACT_inputting() && arg136.hitCollisionType == 1 &&
-             (offEdge || floorY - _position.y > roofHeight) )
+             (offEdge || floorY - _position.y > 5.0) )
         {
             _position.y = std::min(floorY, _position.y + 100.0 * dtime);
             _settlingOffEdge = _position.y < floorY;

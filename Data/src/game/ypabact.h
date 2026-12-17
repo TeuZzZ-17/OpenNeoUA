@@ -1036,6 +1036,7 @@ public:
     void ChangeEscapeFlag(bool escape);
 
     virtual bool IsGroundUnit() const { return false; };
+    virtual bool IsGroundUnstuckActive() const { return false; };
     virtual void UpdateGroundVisualPose(float dtime) {}
     mat3x3 GetGroundVisualRotation() const;
 

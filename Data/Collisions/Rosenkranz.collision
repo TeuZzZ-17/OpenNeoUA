@@ -1,10 +1,10 @@
 begin_collision_shape
 version = 1
 source = VPRKBPN_f50ca0.sklt
-source_hash = e42165bfbcdbce71aaadf69e3eb439cab99fb44c180b686ee8f3efdbdd6e0962
+source_hash = 4546d90ea3457be936609ad9d8de93d6774be8bdf0d5360beb4e88f7a9ceb5d0
 scale = 1|1|1
 rotation = 0|0|0
-; studio_metadata = {"quality":"low","components":["root#component:04737da8dc7224ea","root#component:2e78d69928de3185","root#component:32cd85d3f5373d78","root#component:372c80e16ccdeee0","root#component:3bb7e8a89de5e8ab","root#component:3bbe91ed75e235c7","root#component:5603c2056c4f400c","root#component:917660dbe069824a","root#component:aed1655f6b8a8fd4","root#component:b6a31471df290a0a","root#component:c3be673861fd24fe","root#component:c400c481b54db251","root#component:d43d940f03c45c8f","root#component:d43f58b6e9f6be3d","root#component:dec6295dbc47bfb8","root#component:f6c27b94cedec8e3","root#component:f8bb3741cce97ad4","root#component:ff9e94ef20d9c2d7","root#component:33c8d56a7e663aed","root#component:3d63703a71e6d2ce","root#component:8b9c528fe4983153","root#component:1632edf05d3db3dd","root#component:2afa21041a046ed0","root#component:1093f76151628888","root#component:5a64b6d859e5b515","root#component:03ba5059c3a536f6","root#component:c7d0c9350f6c576d"],"disabled_hulls":[]}
+; studio_metadata = {"quality":"low","components":["root#component:04737da8dc7224ea","root#component:2e78d69928de3185","root#component:32cd85d3f5373d78","root#component:372c80e16ccdeee0","root#component:3bb7e8a89de5e8ab","root#component:5603c2056c4f400c","root#component:917660dbe069824a","root#component:aed1655f6b8a8fd4","root#component:b6a31471df290a0a","root#component:c3be673861fd24fe","root#component:c400c481b54db251","root#component:ceb4264ccc12d716","root#component:d43d940f03c45c8f","root#component:d43f58b6e9f6be3d","root#component:dec6295dbc47bfb8","root#component:f6c27b94cedec8e3","root#component:f8bb3741cce97ad4","root#component:ff9e94ef20d9c2d7","root#component:33c8d56a7e663aed","root#component:3d63703a71e6d2ce","root#component:8b9c528fe4983153","root#component:1632edf05d3db3dd","root#component:2afa21041a046ed0","root#component:1093f76151628888","root#component:5a64b6d859e5b515","root#component:03ba5059c3a536f6","root#component:c7d0c9350f6c576d"],"disabled_hulls":[]}
 begin_hull
 vertex = -140|-45.500000040978193|-6.0000010132789612
 vertex = -140|-45.500000040978193|30.000001013278961
@@ -170,28 +170,6 @@ face = 1|5|4
 face = 2|4|5
 end
 begin_hull
-vertex = -4.5000001192092896|6|-76.50000011920929
-vertex = -4.5000001192092896|6|-67.49999988079071
-vertex = -4.5000001192092896|19|-76.50000011920929
-vertex = 4.5000001192092896|6|-76.50000011920929
-vertex = 4.5000001192092896|6|-67.49999988079071
-vertex = -4.5000001192092896|19|-67.49999988079071
-vertex = 4.5000001192092896|19|-76.50000011920929
-vertex = 4.5000001192092896|19|-67.49999988079071
-face = 0|1|5
-face = 0|5|2
-face = 0|2|6
-face = 0|6|3
-face = 0|3|4
-face = 0|4|1
-face = 1|4|7
-face = 1|7|5
-face = 2|5|7
-face = 2|7|6
-face = 3|6|7
-face = 3|7|4
-end
-begin_hull
 vertex = -100.75000013411045|11.5|27.298999793827534
 vertex = -100.75000013411045|11.5|24.701000206172466
 vertex = -100.75000013411045|-42.5|27.298999793827534
@@ -286,6 +264,28 @@ vertex = -4.5|18.499608546495438|62.5
 vertex = 4.5|18.499608546495438|53.5
 vertex = 4.5|14.500391453504562|62.5
 vertex = 4.5|18.499608546495438|62.5
+face = 0|1|5
+face = 0|5|2
+face = 0|2|6
+face = 0|6|3
+face = 0|3|4
+face = 0|4|1
+face = 1|4|7
+face = 1|7|5
+face = 2|5|7
+face = 2|7|6
+face = 3|6|7
+face = 3|7|4
+end
+begin_hull
+vertex = -4.5000003576278687|6|-76.500000357627869
+vertex = -4.5000003576278687|6|-67.499999642372131
+vertex = -4.5000003576278687|16.5|-76.500000357627869
+vertex = 4.5000003576278687|6|-76.500000357627869
+vertex = 4.5000003576278687|6|-67.499999642372131
+vertex = -4.5000003576278687|16.5|-67.499999642372131
+vertex = 4.5000003576278687|16.5|-76.500000357627869
+vertex = 4.5000003576278687|16.5|-67.499999642372131
 face = 0|1|5
 face = 0|5|2
 face = 0|2|6

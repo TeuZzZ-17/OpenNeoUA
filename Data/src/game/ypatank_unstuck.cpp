@@ -72,7 +72,9 @@ float NC_STACK_ypatank::ChooseGroundUnstuckSide() const
     vec2d leftXZ(-fwdXZ.y, fwdXZ.x);
     vec2d rightXZ(fwdXZ.y, -fwdXZ.x);
 
-    const float probeDist = std::max(140.0f, _radius * 3.0f);
+    const float broadRadius = std::max(_radius,
+        const_cast<NC_STACK_ypatank *>(this)->GetCollisionBroadRadius());
+    const float probeDist = std::max(140.0f, broadRadius * 3.0f);
     auto sideScore = [&](const vec2d &dirXZ) -> float
     {
         float score = 1.0f;
@@ -149,7 +151,16 @@ bool NC_STACK_ypatank::UpdateGroundUnstuck(int frameTime, bool canTrigger)
             {
                 _groundUnstuckPhase = GROUND_UNSTUCK_TURN;
                 _groundUnstuckPhaseMs = 0;
-                _groundUnstuckPhaseEndMs = TURN_BASE_MS + TURN_PER_LEVEL_MS * (_groundUnstuckLevel - 1);
+                int32_t turnMs = TURN_BASE_MS + TURN_PER_LEVEL_MS * (_groundUnstuckLevel - 1);
+                vec2d fwdXZ = _rotation.AxisZ().XZ();
+                if ( fwdXZ.normalise() > 1e-4 && _maxrot > 0.05f && _maxrot < 0.8f )
+                {
+                    const float dot = std::max(-1.0f, std::min(1.0f, (float)fwdXZ.dot(_groundUnstuckEscapeDir)));
+                    const float remAngle = clp_acos(dot);
+                    const int32_t neededMs = (int32_t)std::ceil((remAngle / _maxrot) * 1000.0f) + 300;
+                    turnMs = std::max(turnMs, std::min(neededMs, 4500));
+                }
+                _groundUnstuckPhaseEndMs = turnMs;
                 _groundUnstuckPhaseStartPos = posXZ;
             }
             return true;
@@ -201,7 +212,8 @@ bool NC_STACK_ypatank::UpdateGroundUnstuck(int frameTime, bool canTrigger)
     }
 
     _groundUnstuckGraceMs = 0;
-    const float minProgress = std::max(GROUND_STUCK_MIN_PROGRESS, _radius * GROUND_STUCK_RADIUS_MULT);
+    const float broadRadius = std::max(_radius, GetCollisionBroadRadius());
+    const float minProgress = std::max(GROUND_STUCK_MIN_PROGRESS, broadRadius * GROUND_STUCK_RADIUS_MULT);
     const vec2d posXZ = _position.XZ();
 
     if ( !_groundUnstuckTimerOn || (posXZ - _groundUnstuckAnchor).length() >= minProgress )

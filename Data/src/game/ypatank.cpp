@@ -166,28 +166,66 @@ void SteerPastFacade(NC_STACK_ypatank &tank, vec3d &direction, double distance)
 {
     vec2d forward = direction.XZ();
     if (forward.normalise() < 1e-4) return;
+    auto *world = tank.getBACT_pWorld();
     const double radius = tank.GetCollisionBroadRadius();
     const double reach = std::min(distance, double(World::CVSectorHalfLength));
-    const auto blocked = [&](const vec2d &dir, double offset) {
+    const double hitDistLimit = reach;
+    const auto hitDist = [&](const vec2d &dir, double offset, double len) -> double {
         ypaworld_arg136 ray;
-        ray.stPos = tank._position + vec3d(-dir.y,0,dir.x) * offset;
-        ray.vect = vec3d(dir.x,0,dir.y) * reach;
+        ray.stPos = tank._position + vec3d(-dir.y, 0, dir.x) * offset;
+        ray.vect = vec3d(dir.x, 0, dir.y) * len;
         ray.flags = 0;
-        tank.getBACT_pWorld()->ypaworld_func149(&ray);
-        return ray.isect && ray.skel && ray.polyID >= 0 &&
+        world->ypaworld_func149(&ray);
+        if (ray.isect && ray.skel && ray.polyID >= 0 &&
             (size_t)ray.polyID < ray.skel->polygons.size() &&
-            fabs(ray.skel->GroundNormal(ray.polyID).y) < 0.6;
+            fabs(ray.skel->GroundNormal(ray.polyID).y) < 0.6)
+            return ray.tVal * len;
+        return len;
     };
-    if (!blocked(forward,0)) return;
-    const vec2d side(-forward.y,forward.x);
+    const vec2d side(-forward.y, forward.x);
     const double turn = tank._rotation.AxisZ().XZ().dot(side);
     const double sign = fabs(turn) > .1 ? (turn > 0 ? 1 : -1) : (tank._gid & 1 ? 1 : -1);
-    for (int step=1;step<=10;++step) {
+    if (world->_isNetGame)
+    {
+        if (hitDist(forward, 0, hitDistLimit) >= hitDistLimit) return;
+        for (int step = 1; step <= 10; ++step) {
+            const double angle = step * C_PI / 12;
+            for (double hand : {sign, -sign}) {
+                const vec2d path = forward * cos(angle) + side * (hand * sin(angle));
+                if (hitDist(path, 0, hitDistLimit) < hitDistLimit ||
+                    hitDist(path, -hand * radius, hitDistLimit) < hitDistLimit) continue;
+                direction = vec3d(path.x, 0, path.y);
+                return;
+            }
+        }
+        return;
+    }
+    const double shoulder = std::max(8.0, radius * 0.55);
+    const double shortReach = std::min(reach, std::max(220.0, radius * 4.5));
+    const double centerClear = hitDist(forward, 0, reach);
+    const double leftClear = hitDist(forward, shoulder, shortReach);
+    const double rightClear = hitDist(forward, -shoulder, shortReach);
+    if (centerClear >= reach && leftClear >= shortReach && rightClear >= shortReach)
+        return;
+    for (int step = 1; step <= 10; ++step) {
         const double angle = step * C_PI / 12;
-        for (double hand : {sign,-sign}) {
+        for (double hand : {sign, -sign}) {
             const vec2d path = forward * cos(angle) + side * (hand * sin(angle));
-            if (blocked(path,0) || blocked(path,-hand*radius)) continue;
-            direction = vec3d(path.x,0,path.y);
+            if (hitDist(path, 0, reach) < reach ||
+                hitDist(path, -hand * shoulder, shortReach) < shortReach ||
+                hitDist(path, hand * shoulder, shortReach) < shortReach) continue;
+            direction = vec3d(path.x, 0, path.y);
+            return;
+        }
+    }
+    for (int step = 1; step <= 8; ++step) {
+        const double angle = step * C_PI / 12;
+        for (double hand : {sign, -sign}) {
+            const vec2d path = forward * cos(angle) + side * (hand * sin(angle));
+            if (hitDist(path, 0, shortReach) < shortReach ||
+                hitDist(path, -hand * shoulder, shortReach) < shortReach ||
+                hitDist(path, hand * shoulder, shortReach) < shortReach) continue;
+            direction = vec3d(path.x, 0, path.y);
             return;
         }
     }
@@ -196,15 +234,16 @@ void SteerPastFacade(NC_STACK_ypatank &tank, vec3d &direction, double distance)
 // Units stop as soon as they enter a friendly destination. Follow the
 // outside of the parked line until there is room to turn in. Only steer
 // locally, leaving orders, waypoints and arrival checks untouched.
-void SteerPastParkedUnits(NC_STACK_ypatank &tank, vec3d &direction)
+void SteerPastParkedUnits(NC_STACK_ypatank &tank, vec3d &direction, bool marching = false)
 {
     vec2d forward = direction.XZ();
     if (forward.normalise() < 1e-4) return;
     const vec2d side(-forward.y, forward.x);
     const double radius = tank.GetCollisionBroadRadius();
-    const double distance = (tank._primTpos - tank._position).XZ().length();
+    const double distance = marching ? tank._target_vec.XZ().length() :
+        (tank._primTpos - tank._position).XZ().length();
     if (distance <= 300.0) return;
-    const auto centre = World::PositionToSectorID(tank._primTpos);
+    const auto centre = World::PositionToSectorID(marching ? tank._position : tank._primTpos);
     auto *world = tank.getBACT_pWorld();
     double left = 0, right = 0, clearance = 0;
     for (int z=-1; z<=1; ++z) for (int x=-1; x<=1; ++x)
@@ -213,8 +252,26 @@ void SteerPastParkedUnits(NC_STACK_ypatank &tank, vec3d &direction)
         if (!world->IsGamePlaySector(cell)) continue;
         for (auto *other : world->SectorAt(cell).unitsList)
         {
-            if (!other || other == &tank || other->_owner != tank._owner ||
-                other->_status != BACT_STATUS_IDLE || !other->IsGroundUnit()) continue;
+            if (!other || other == &tank || other->_owner != tank._owner || other->IsDestroyed()) continue;
+            const bool lowHost = marching && !world->_isNetGame &&
+                other->_bact_type == BACT_TYPES_ROBO &&
+                fabs(other->_position.y - tank._position.y) <
+                    radius + other->GetCollisionBroadRadius() + 80.0;
+            if (!lowHost)
+            {
+                if (!other->IsGroundUnit()) continue;
+                if (other->_status != BACT_STATUS_IDLE)
+                {
+                    if (!marching || world->_isNetGame || other->_status != BACT_STATUS_NORMAL)
+                        continue;
+                    const double otherFwdSpeed =
+                        other->_fly_dir.XZ().dot(forward) * other->_fly_dir_length;
+                    const double slowThreshold = std::max(2.0, 0.65 * fabs(tank._fly_dir_length));
+                    const bool sideways = other->_rotation.AxisZ().XZ().dot(forward) < 0.45;
+                    if (otherFwdSpeed >= slowThreshold && !sideways)
+                        continue;
+                }
+            }
             const vec2d delta = other->_position.XZ() - tank._position.XZ();
             const double ahead = delta.dot(forward);
             const double width = .8 * (radius + other->GetCollisionBroadRadius());
@@ -231,7 +288,7 @@ void SteerPastParkedUnits(NC_STACK_ypatank &tank, vec3d &direction)
             // Aim along the tangent to the clearance circle. A vehicle barely
             // clipping our path needs a small correction, not a full sidestep.
             const double bearing = std::atan2(offset, ahead);
-            const double halfAngle = std::asin(std::min(1.0, width / delta.length()));
+            const double halfAngle = std::asin(std::min(1.0, width / std::max(1.0, delta.length())));
             left = std::max(left, halfAngle + bearing);
             right = std::max(right, halfAngle - bearing);
         }
@@ -337,11 +394,20 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
         if ( approachingFriendlyCell )
             SteerPastParkedUnits(*this, _target_dir);
 
-        if ( !_tankCollisionFlag && !kamikazeRamming && !IsActiveDebuffStunning() &&
-             !(_status_flg & (BACT_STFLAG_ESCAPE | BACT_STFLAG_APPROACH)) &&
-             ((_secndTtype == BACT_TGT_TYPE_UNIT || (!_secndTtype && _primTtype == BACT_TGT_TYPE_UNIT)) ||
-              (!_secndTtype && _primTtype == BACT_TGT_TYPE_CELL && _primT.pcell && _primT.pcell->owner == _owner)) &&
-             ypabact_IsNewAiEnabled() )
+        const bool marching = !_world->_isNetGame && ypabact_IsNewAiEnabled() &&
+            !_secndTtype && (_primTtype == BACT_TGT_TYPE_FRMT ||
+                (_primTtype == BACT_TGT_TYPE_CELL && _primT.pcell && _primT.pcell != _pSector)) &&
+            !_tankCollisionFlag && !kamikazeRamming && !IsActiveDebuffStunning() &&
+            !(_status_flg & (BACT_STFLAG_ESCAPE | BACT_STFLAG_APPROACH));
+        if (marching && !approachingFriendlyCell)
+            SteerPastParkedUnits(*this, _target_dir, true);
+
+        const bool useFacadeSteer = !_tankCollisionFlag && !kamikazeRamming && !IsActiveDebuffStunning() &&
+            !(_status_flg & (BACT_STFLAG_ESCAPE | BACT_STFLAG_APPROACH)) &&
+            (marching || (_secndTtype == BACT_TGT_TYPE_UNIT || (!_secndTtype && _primTtype == BACT_TGT_TYPE_UNIT)) ||
+             (!_secndTtype && _primTtype == BACT_TGT_TYPE_CELL && _primT.pcell && _primT.pcell->owner == _owner)) &&
+            ypabact_IsNewAiEnabled();
+        if ( useFacadeSteer )
             SteerPastFacade(*this, _target_dir, _target_vec.XZ().length());
 
         const bool activeCombatHold = (!ypabact_IsNewAiEnabled() || _tankExpectTgt) && (
@@ -452,23 +518,52 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
                 {
                     if ( _tankCollisionAngle == 0.0 && _tankCollisionWay == 0.0 )
                     {
-                        ypaworld_arg136 arg136;
+                        bool goalClear = false;
+                        if ( !_world->_isNetGame && ypabact_IsNewAiEnabled() &&
+                             !kamikazeRamming && !IsActiveDebuffStunning() &&
+                             !(_status_flg & (BACT_STFLAG_ESCAPE | BACT_STFLAG_APPROACH)) &&
+                             !_secndTtype &&
+                             (_primTtype == BACT_TGT_TYPE_FRMT ||
+                              (_primTtype == BACT_TGT_TYPE_CELL && _primT.pcell && _primT.pcell != _pSector)) )
+                        {
+                            vec3d goalDir = _target_dir.X0Z();
+                            if ( goalDir.normalise() > 1e-4 )
+                            {
+                                ypaworld_arg136 goalRay;
+                                goalRay.stPos = _position;
+                                goalRay.vect = goalDir * 150.0;
+                                goalRay.flags = 1;
+                                TraceWorldCollision(&goalRay);
+                                goalClear = !goalRay.isect ||
+                                    goalRay.skel->GroundNormal(goalRay.polyID).y > 0.6;
+                            }
+                        }
 
-                        if ( _tankCollisionFlag & COLL_WALL_L )
-                            arg136.vect = -_rotation.AxisX() * 150.0;
-                        else
-                            arg136.vect = _rotation.AxisX() * 150.0;
-
-                        arg136.stPos = _position;
-                        arg136.flags = 1;
-
-                        TraceWorldCollision(&arg136);
-
-                        if ( !arg136.isect || arg136.skel->GroundNormal(arg136.polyID).y > 0.6 )
+                        if ( goalClear )
+                        {
                             _tankCollisionFlag &= ~(COLL_WALL_L | COLL_WALL_R);
+                            _tankCollisionWay = 0.0;
+                        }
+                        else
+                        {
+                            ypaworld_arg136 arg136;
 
-                        if ( !(_tankCollisionFlag & (COLL_WALL_L | COLL_WALL_R)) )
-                            _tankCollisionWay = 80.0;
+                            if ( _tankCollisionFlag & COLL_WALL_L )
+                                arg136.vect = -_rotation.AxisX() * 150.0;
+                            else
+                                arg136.vect = _rotation.AxisX() * 150.0;
+
+                            arg136.stPos = _position;
+                            arg136.flags = 1;
+
+                            TraceWorldCollision(&arg136);
+
+                            if ( !arg136.isect || arg136.skel->GroundNormal(arg136.polyID).y > 0.6 )
+                                _tankCollisionFlag &= ~(COLL_WALL_L | COLL_WALL_R);
+
+                            if ( !(_tankCollisionFlag & (COLL_WALL_L | COLL_WALL_R)) )
+                                _tankCollisionWay = 80.0;
+                        }
                     }
                 }
 
@@ -630,7 +725,8 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
                         else if ( ypabact_IsNewAiEnabled() && _tankCollisionAngle <= 0.001 &&
                                   !kamikazeRamming && !IsActiveDebuffStunning() &&
                                   !(_status_flg & (BACT_STFLAG_ESCAPE | BACT_STFLAG_APPROACH)) &&
-                                  ((!_world->_isNetGame && !_secndTtype && _primTtype == BACT_TGT_TYPE_CELL) ||
+                                  ((!_world->_isNetGame && !_secndTtype &&
+                                    (_primTtype == BACT_TGT_TYPE_CELL || _primTtype == BACT_TGT_TYPE_FRMT)) ||
                                    _secndTtype == BACT_TGT_TYPE_UNIT ||
                                    (!_secndTtype && _primTtype == BACT_TGT_TYPE_UNIT)) )
                             _tankCollisionWay = 0;
@@ -667,7 +763,8 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
 
                 if ( v55.y < 0.6 && _tankCollisionAngle == 0.0)
                 {
-                    if ( arg136.tVal * v224 > (_radius + 50.0) && fabs(v240) < 1.0 && fabs(0.0) < 0.7 && v220 >= 840.0 )
+                    if ( (_world->_isNetGame || !useFacadeSteer) &&
+                         arg136.tVal * v224 > (_radius + 50.0) && fabs(v240) < 1.0 && fabs(0.0) < 0.7 && v220 >= 840.0 )
                     {
                         if ( !_secndTtype )
                         {

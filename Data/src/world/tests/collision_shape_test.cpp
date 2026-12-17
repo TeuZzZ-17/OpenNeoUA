@@ -56,6 +56,8 @@ template<class Base=NC_STACK_ypabact> struct Actor : Base {
         this->_vp_genesis=nullptr; // Bind bypasses Init; missing visual models must be explicit in the fixture.
         this->_vp_normal=nullptr;
         this->_vp_wait=nullptr;
+        this->_vp_dead=nullptr;
+        this->_vp_megadeth=nullptr;
         this->_soundcarrier.Resize(7);
         this->_cellRef=w._cells.At(0).unitsList.push_back(this);
     }
@@ -1109,7 +1111,7 @@ void SpawnLandingRegression(std::shared_ptr<Collision::Shape> tiger) {
     }
     w._collisionScene.reset();
 }
-enum class GroundScenario { Slope, Convoy, Urban, Assault };
+enum class GroundScenario { Slope, Convoy, Urban, Assault, HostileMarch };
 void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger, GroundScenario scenario = GroundScenario::Slope) {
     struct CraterSlopeWorld : GroundWorld {
         int mode = 0; // 0 = crater, 1 = 30-deg concave slope, 2 = 60-deg unclimbable cliff
@@ -1211,7 +1213,9 @@ void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger, Groun
 
     if (scenario != GroundScenario::Slope) {
         const bool assault = scenario == GroundScenario::Assault;
-        const bool urban = assault || scenario == GroundScenario::Urban;
+        const bool march = scenario == GroundScenario::HostileMarch;
+        const bool urban = assault || march || scenario == GroundScenario::Urban;
+        const int teamSize = march ? 48 : 12;
         struct Profile { const char *name; float mass, force, drag, turn, height; };
         const Profile profiles[] = {
             {"Tiger",800,14000,1000,.6f,13}, {"Rhino",700,9000,300,.7f,35},
@@ -1260,6 +1264,7 @@ void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger, Groun
             void ypaworld_func149(ypaworld_arg136 *arg) override { NC_STACK_ypaworld::ypaworld_func149(arg); }
         };
         for (int order : {0,1}) for (int mode=urban?8:5;mode<=(urban?11:7);++mode) for (int dt : {16,20,50}) {
+            if (march && (mode == 9 || mode == 11 || dt == 16 || order != 0)) continue;
 
             std::unique_ptr<GroundWorld> scene;
             CraterSlopeWorld *grade=nullptr;
@@ -1306,11 +1311,11 @@ void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger, Groun
                 target._cellRef=target._pSector->unitsList.push_back(&target);
                 target._pSector->AddToViewMask(1);
             }
-            bool arrived[12] = {};
+            std::vector<bool> arrived(teamSize, false);
             int count = 0, elapsed = 0;
             double maxStep = 0;
             bool inside = false;
-            for (int i=0; i<12; ++i) {
+            for (int i=0; i<teamSize; ++i) {
                 const Profile &p = profiles[order ? 5-i%6 : i%6];
                 const auto shape = Collision::Load(std::string("Data/Collisions/")+p.name+".collision");
                 Check(bool(shape),"convoy hull loaded");
@@ -1319,7 +1324,7 @@ void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger, Groun
                 auto &t=*team.back();
                 PrepareAITank(t,w,800+i,vec3d(x,(grade ? grade->HeightAt(x,z) : 0)-p.height,z),goal,shape);
                 t._primT.pcell=&w.SectorAt(World::PositionToSectorID(goal));
-                t._primT.pcell->owner=t._owner;
+                t._primT.pcell->owner=march ? 2 : t._owner;
                 if (assault) {
                     t._primTtype=BACT_TGT_TYPE_UNIT;
                     t._primT.pbact=&target;
@@ -1334,12 +1339,12 @@ void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger, Groun
                 t._force=p.force; t._mass=p.mass; t._maxrot=p.turn; t._overeof=p.height;
                 t._airconst=t._airconst_static=p.drag; t._fly_dir_length=0;
             }
-            for (; elapsed<120000 && count<12 && !target.killed; elapsed+=dt) {
-                if (elapsed==90000) std::printf("LATE %d/12 at 90s\n",count);
+            for (; elapsed<(march ? 180000 : 120000) && count<teamSize && !target.killed; elapsed+=dt) {
+                if (elapsed==90000) std::printf("LATE %d/%d at 90s\n",count,teamSize);
                 w._timeStamp+=dt;
-                for (int i=0; i<12; ++i) {
+                for (int i=0; i<teamSize; ++i) {
                     if (target.killed) break;
-                    if (arrived[i]) continue;
+                    if (arrived[i] && !march) continue;
                     auto &t=*team[i];
                     const vec3d old=t._position;
                     t._cellId=World::PositionToSectorID(old);
@@ -1357,10 +1362,13 @@ void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger, Groun
                         for (const auto &box : static_cast<City &>(w).blocks)
                             inside |= fabs(c.x-box.x)<box.hx && fabs(c.z-box.z)<box.hz;
                     }
-                    if (t._status==BACT_STATUS_IDLE && (t._position-goal).XZ().length()<=300) {
+                    // Measure the march before combat/arrival changes the order.
+                    // Keep the front ranks moving instead of parking at the gate.
+                    if (!arrived[i] && (march ? t._position.z > -2500 :
+                        t._status==BACT_STATUS_IDLE && (t._position-goal).XZ().length()<=300)) {
                         arrived[i]=true;
                         ++count;
-                        t._fly_dir_length=0;
+                        if (!march) t._fly_dir_length=0;
                     }
                 }
             }
@@ -1372,10 +1380,10 @@ void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger, Groun
                 w._collisionScene.reset();
                 continue;
             }
-            std::printf("CONVOY order=%d mode=%d dt=%d arrived=%d/12 ms=%d maxStep=%.1f\n",order,mode,dt,count,elapsed,maxStep);
-            for (int i=0; i<12; ++i) if (!arrived[i])
+            std::printf("CONVOY hostile=%d order=%d mode=%d dt=%d arrived=%d/%d ms=%d maxStep=%.1f\n",march,order,mode,dt,count,teamSize,elapsed,maxStep);
+            for (int i=0; i<teamSize; ++i) if (!arrived[i])
                 std::printf("STRANDED %s %d x=%.1f z=%.1f\n",profiles[order ? 5-i%6 : i%6].name,i,team[i]->_position.x,team[i]->_position.z);
-            Check(count==12,"all ground units reach the destination area");
+            Check(count==teamSize,"all ground units reach the destination area");
             w._collisionScene.reset();
         }
         return;
@@ -4332,6 +4340,11 @@ int main(int argc,char **argv) {
     if(argc>1&&std::string(argv[1])=="--tank-assault") {
         FSMgr::iDir::setBaseDir("");
         TankCraterAndSlopeRegression(nullptr,GroundScenario::Assault);
+        return failures?1:0;
+    }
+    if(argc>1&&std::string(argv[1])=="--tank-hostile-march") {
+        FSMgr::iDir::setBaseDir("");
+        TankCraterAndSlopeRegression(nullptr,GroundScenario::HostileMarch);
         return failures?1:0;
     }
     if(argc>1&&std::string(argv[1])=="--tank-urban") {

@@ -61,6 +61,7 @@ public:
 
 
     virtual bool IsGroundUnit() const override { return true; };
+    bool IsGroundUnstuckActive() const override { return _groundUnstuckPhase != GROUND_UNSTUCK_NONE; }
 
     enum TANK_ATT
     {
