@@ -144,20 +144,23 @@ void yw_RenderArtilleryShellCooldownRadarBars(NC_STACK_ypaworld *yw, int cellX0,
 }
 
 // OpenNeoUA custom: artillery bombardment marker artwork is fully asset-driven.
-// Weapon scripts author a SVG relative to Data/Graphics/Map/Markers.  The same
-// white/alpha artwork is color-modulated at runtime for faction/queued/invalid
-// states, so one vector asset is the single visual source of truth.
+// Weapon scripts author a SVG relative to Data/Graphics/Map/Markers.  The
+// white/alpha artwork is color-modulated at runtime with the state colour, and
+// its optional "<name>_border.<ext>" companion with the owner's faction colour.
 const char *yw_ArtilleryShellDefaultMarkerFile()
 {
     return "artillery_ring_classic.svg";
 }
 
-std::string yw_ResolveArtilleryShellMarkerAsset(const std::string &authored)
+static const std::string MARKER_ROOT = "Graphics/Map/Markers/";
+
+// The one path rule of marker files: bare names live in Graphics/Map/Markers,
+// a leading "Data/" is accepted, only relative .svg/.png. Empty when rejected.
+static std::string yw_ResolveMarkerFile(const std::string &authored)
 {
-    static const std::string ROOT = "Graphics/Map/Markers/";
     static const std::string DATA_ROOT = "Data/";
 
-    std::string relative = authored.empty() ? yw_ArtilleryShellDefaultMarkerFile() : authored;
+    std::string relative = authored;
     std::replace(relative.begin(), relative.end(), '\\', '/');
 
     const bool dataRelative = relative.size() >= DATA_ROOT.size() &&
@@ -176,34 +179,76 @@ std::string yw_ResolveArtilleryShellMarkerAsset(const std::string &authored)
                        !StriCmp(relative.substr(dot + 1), "png"));
 
     if ( !safe )
-        return ROOT + yw_ArtilleryShellDefaultMarkerFile();
+        return std::string();
 
-    if ( dataRelative || relative.rfind(ROOT, 0) == 0 )
+    if ( dataRelative || relative.rfind(MARKER_ROOT, 0) == 0 )
         return relative;
 
-    return ROOT + relative;
+    return MARKER_ROOT + relative;
 }
 
-NC_STACK_bitmap *yw_LoadArtilleryShellMarkerBitmap(const std::string &authored,
-                                                        int width, int height)
+std::string yw_ResolveArtilleryShellMarkerAsset(const std::string &authored)
 {
-    const std::string requested = yw_ResolveArtilleryShellMarkerAsset(authored);
-    NC_STACK_bitmap *bitmap = StatusIconLoad(requested, width, height);
-    if ( bitmap && bitmap->GetBitmap() )
-        return bitmap;
+    const std::string path = yw_ResolveMarkerFile(authored);
+    return path.empty() ? MARKER_ROOT + yw_ArtilleryShellDefaultMarkerFile() : path;
+}
 
-    const std::string fallback = yw_ResolveArtilleryShellMarkerAsset(
-        yw_ArtilleryShellDefaultMarkerFile());
-    if ( requested != fallback )
-        return StatusIconLoad(fallback, width, height);
+// <name>_border.<ext>, the frame drawn over <name>.<ext>.
+static std::string yw_GetMarkerBorderCompanion(std::string path)
+{
+    path.insert(path.find_last_of('.'), "_border");
+    return path;
+}
 
-    return nullptr;
+// A marker is drawn in two layers: the art itself (state colour) and its border
+// (faction colour). Art without a border companion stays a single state layer.
+struct TArtilleryShellMarkerLayers
+{
+    NC_STACK_bitmap *fill = nullptr;
+    NC_STACK_bitmap *border = nullptr;
+};
+
+static TArtilleryShellMarkerLayers yw_LoadArtilleryShellMarkerLayers(const std::string &authored,
+                                                                     int width, int height)
+{
+    TArtilleryShellMarkerLayers layers;
+    std::string path = yw_ResolveArtilleryShellMarkerAsset(authored);
+    layers.fill = StatusIconLoad(path, width, height);
+    if ( !layers.fill || !layers.fill->GetBitmap() )
+    {
+        path = yw_ResolveArtilleryShellMarkerAsset(yw_ArtilleryShellDefaultMarkerFile());
+        layers.fill = StatusIconLoad(path, width, height);
+    }
+
+    // ui.faction_marker_border, a path like marker_path, gives every marker the
+    // same frame and "none" removes it. Naming a marker that has a _border
+    // companion takes that companion.
+    const std::string choice = System::IniConf::UiFactionMarkerBorder.Get<std::string>();
+    if ( !StriCmp(choice, "none") )
+        return layers;
+
+    std::string frame = yw_ResolveMarkerFile(choice);
+    if ( !frame.empty() )
+    {
+        const std::string companion = yw_GetMarkerBorderCompanion(frame);
+        if ( StatusIconResourceExists(companion) )
+            frame = companion;
+
+        layers.border = StatusIconLoad(frame, width, height);
+        if ( layers.border && layers.border->GetBitmap() )
+            return layers;
+    }
+
+    // Empty or unloadable: the companion of the art actually loaded, fallback included.
+    layers.border = StatusIconLoad(yw_GetMarkerBorderCompanion(path), width, height);
+    return layers;
 }
 
 bool yw_RenderArtilleryShellMarkerBitmap(NC_STACK_ypaworld *yw,
                                               const vec3d &pos, float radius,
                                               const std::string &markerPath,
-                                              const SDL_Color &color)
+                                              const SDL_Color &color,
+                                              const SDL_Color &borderColor)
 {
     if ( !yw || radius <= 0.01f || robo_map.field_1E0 <= 0.001f ||
          robo_map.field_1E4 <= 0.001f )
@@ -215,17 +260,7 @@ bool yw_RenderArtilleryShellMarkerBitmap(NC_STACK_ypaworld *yw,
     const int width = radiusX * 2;
     const int height = radiusY * 2;
 
-    NC_STACK_bitmap *bitmap = yw_LoadArtilleryShellMarkerBitmap(markerPath, width, height);
-    if ( !bitmap || !bitmap->GetBitmap() || !bitmap->GetBitmap()->swTex )
-        return false;
-
-    SDL_Surface *surface = bitmap->GetBitmap()->swTex;
-    Uint8 oldR = 255, oldG = 255, oldB = 255;
-    SDL_BlendMode oldBlendMode = SDL_BLENDMODE_NONE;
-    SDL_GetSurfaceColorMod(surface, &oldR, &oldG, &oldB);
-    SDL_GetSurfaceBlendMode(surface, &oldBlendMode);
-    SDL_SetSurfaceColorMod(surface, color.r, color.g, color.b);
-    SDL_SetSurfaceBlendMode(surface, SDL_BLENDMODE_BLEND);
+    const TArtilleryShellMarkerLayers layers = yw_LoadArtilleryShellMarkerLayers(markerPath, width, height);
 
     const int screenCenterX = center.x + yw->_screenSize.x / 2;
     const int screenCenterY = center.y + yw->_screenSize.y / 2;
@@ -234,20 +269,38 @@ bool yw_RenderArtilleryShellMarkerBitmap(NC_STACK_ypaworld *yw,
     const float halfW = (float)yw->_screenSize.x * 0.5f;
     const float halfH = (float)yw->_screenSize.y * 0.5f;
 
-    GFX::rstr_arg204 arg;
-    arg.pbitm = bitmap->GetBitmap();
-    arg.float4 = Common::FRect(-1.0, -1.0, 1.0, 1.0);
-    arg.float14 = Common::FRect(
-        ((float)left / halfW) - 1.0f,
-        ((float)top / halfH) - 1.0f,
-        ((float)(left + width) / halfW) - 1.0f,
-        ((float)(top + height) / halfH) - 1.0f);
-    arg.opacity = color.a;
-    GFX::Engine.raster_func204(&arg);
+    auto draw = [&](NC_STACK_bitmap *bitmap, const SDL_Color &tint)
+    {
+        if ( !bitmap || !bitmap->GetBitmap() || !bitmap->GetBitmap()->swTex )
+            return false;
 
-    SDL_SetSurfaceColorMod(surface, oldR, oldG, oldB);
-    SDL_SetSurfaceBlendMode(surface, oldBlendMode);
-    return true;
+        SDL_Surface *surface = bitmap->GetBitmap()->swTex;
+        Uint8 oldR = 255, oldG = 255, oldB = 255;
+        SDL_BlendMode oldBlendMode = SDL_BLENDMODE_NONE;
+        SDL_GetSurfaceColorMod(surface, &oldR, &oldG, &oldB);
+        SDL_GetSurfaceBlendMode(surface, &oldBlendMode);
+        SDL_SetSurfaceColorMod(surface, tint.r, tint.g, tint.b);
+        SDL_SetSurfaceBlendMode(surface, SDL_BLENDMODE_BLEND);
+
+        GFX::rstr_arg204 arg;
+        arg.pbitm = bitmap->GetBitmap();
+        arg.float4 = Common::FRect(-1.0, -1.0, 1.0, 1.0);
+        arg.float14 = Common::FRect(
+            ((float)left / halfW) - 1.0f,
+            ((float)top / halfH) - 1.0f,
+            ((float)(left + width) / halfW) - 1.0f,
+            ((float)(top + height) / halfH) - 1.0f);
+        arg.opacity = tint.a;
+        GFX::Engine.raster_func204(&arg);
+
+        SDL_SetSurfaceColorMod(surface, oldR, oldG, oldB);
+        SDL_SetSurfaceBlendMode(surface, oldBlendMode);
+        return true;
+    };
+
+    const bool drawn = draw(layers.fill, color);
+    draw(layers.border, borderColor); // on top: crossing ticks never cover it
+    return drawn;
 }
 
 bool yw_IsArtilleryShellMarkerVisible(NC_STACK_ypaworld *yw, const NC_STACK_ypaworld::ArtilleryShellMarker &marker, const Common::Point &cellId)
@@ -288,8 +341,9 @@ bool yw_GetArtilleryShellMapCursorTarget(NC_STACK_ypaworld *yw, vec3d *outTarget
     return false;
 }
 
-// Aim preview under the cursor, shared by the map and the 3D view:
-//   valid + ready now   -> selected platform faction colour
+// Aim preview under the cursor, shared by the map and the 3D view. State colour
+// for every faction (the border carries the faction colour):
+//   valid + ready now   -> bright green
 //   valid + queued      -> disabled grey
 //   invalid target      -> bright red
 bool NC_STACK_ypaworld::GetArtilleryShellAimPreview(vec3d *target, SDL_Color *color,
@@ -314,7 +368,7 @@ bool NC_STACK_ypaworld::GetArtilleryShellAimPreview(vec3d *target, SDL_Color *co
     else if ( !readyNow )
         *color = SDL_Color{128, 128, 128, 255};
     else
-        *color = GetColor(artilleryShell->_owner);
+        *color = SDL_Color{48, 255, 48, 255};
 
     *markerPath = artilleryShell ? artilleryShell->GetArtilleryShellMarkerPath() : std::string();
     return true;
@@ -405,6 +459,8 @@ void NC_STACK_ypaworld::RenderGroundAreaMarkers(baseRender_msg *arg)
         return;
 
     auto mesh = _groundAreaMarkerMeshes.begin();
+    // Both previews belong to the local player.
+    const SDL_Color playerColor = yw_GetUiOwnerTintColor(this, _userRobo ? _userRobo->_owner : 0);
     auto queue = [&](const vec3d &pos, float radius, const std::string &path, const SDL_Color &color)
     {
         if ( radius <= 0.01f )
@@ -415,8 +471,8 @@ void NC_STACK_ypaworld::RenderGroundAreaMarkers(baseRender_msg *arg)
              !GFX::Engine.IsViewSphereVisible(viewPos, radius * 1.5f) )
             return;
 
-        NC_STACK_bitmap *bitmap = yw_LoadArtilleryShellMarkerBitmap(path, 512, 512);
-        if ( !bitmap || !bitmap->GetBitmap() || !GFX::Engine.AllocTexture(bitmap->GetBitmap()) )
+        const TArtilleryShellMarkerLayers layers = yw_LoadArtilleryShellMarkerLayers(path, 512, 512);
+        if ( !layers.fill || !layers.fill->GetBitmap() )
             return;
 
         if ( mesh == _groundAreaMarkerMeshes.end() )
@@ -430,20 +486,30 @@ void NC_STACK_ypaworld::RenderGroundAreaMarkers(baseRender_msg *arg)
         transform.m13 = viewPos.y;
         transform.m23 = viewPos.z;
 
-        GFX::TRenderNode &node = GFX::Engine.AllocRenderNode();
-        node = GFX::TRenderNode(GFX::TRenderNode::TYPE_MESH);
-        node.Mesh = &*mesh;
-        node.Tex = bitmap->GetBitmap();
-        node.Flags = GFX::RFLAGS_TEXTURED | GFX::RFLAGS_ALPHABLEND | GFX::RFLAGS_DISABLE_ZWRITE |
-                     GFX::RFLAGS_NO_DEPTH_TEST | GFX::RFLAGS_SMOOTH_COLOR | GFX::RFLAGS_TWO_SIDED;
-        node.Color = GFX::TColorF(1.0, 1.0, 1.0, 1.0);
-        node.ColorMul = GFX::TColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f, 1.0f);
-        node.TForm = transform;
-        node.Distance = 0.0; // after every other transparent surface
-        node.TimeStamp = arg->globTime;
-        node.FrameTime = arg->frameTime;
-        arg->adeCount += mesh->Indixes.size() / 3;
-        GFX::Engine.QueueRenderMesh(&node);
+        // Both layers share the terrain mesh.
+        auto queueLayer = [&](NC_STACK_bitmap *bitmap, const SDL_Color &tint)
+        {
+            if ( !bitmap || !bitmap->GetBitmap() || !GFX::Engine.AllocTexture(bitmap->GetBitmap()) )
+                return;
+
+            GFX::TRenderNode &node = GFX::Engine.AllocRenderNode();
+            node = GFX::TRenderNode(GFX::TRenderNode::TYPE_MESH);
+            node.Mesh = &*mesh;
+            node.Tex = bitmap->GetBitmap();
+            node.Flags = GFX::RFLAGS_TEXTURED | GFX::RFLAGS_ALPHABLEND | GFX::RFLAGS_DISABLE_ZWRITE |
+                         GFX::RFLAGS_NO_DEPTH_TEST | GFX::RFLAGS_SMOOTH_COLOR | GFX::RFLAGS_TWO_SIDED;
+            node.Color = GFX::TColorF(1.0, 1.0, 1.0, 1.0);
+            node.ColorMul = GFX::TColorF(tint.r / 255.0f, tint.g / 255.0f, tint.b / 255.0f, 1.0f);
+            node.TForm = transform;
+            node.Distance = 0.0; // after every other transparent surface
+            node.TimeStamp = arg->globTime;
+            node.FrameTime = arg->frameTime;
+            arg->adeCount += mesh->Indixes.size() / 3;
+            GFX::Engine.QueueRenderMesh(&node);
+        };
+
+        queueLayer(layers.fill, color);
+        queueLayer(layers.border, playerColor);
         ++mesh;
     };
 
@@ -477,12 +543,14 @@ void NC_STACK_ypaworld::RenderArtilleryShellMapMarkers()
 
         // A pending artillery order is intentionally unavailable until the source
         // platform finishes its cooldown, so render it with a neutral disabled
-        // grey. Active/in-flight bombardment zones keep the normal faction colour.
+        // grey. Active/in-flight bombardment zones are green; the border tells
+        // whose they are.
         SDL_Color clr = marker.pending
             ? SDL_Color{128, 128, 128, 255}
-            : GetColor(marker.owner);
+            : SDL_Color{48, 255, 48, 255};
         yw_RenderArtilleryShellMarkerBitmap(this, marker.pos, marker.radius,
-                                         marker.markerPath, clr);
+                                         marker.markerPath, clr,
+                                         yw_GetUiOwnerTintColor(this, marker.owner));
     }
 
     // Cursor-following aiming preview on the opened map. The small radar only
@@ -492,7 +560,8 @@ void NC_STACK_ypaworld::RenderArtilleryShellMapMarkers()
     std::string previewPath;
     if ( robo_map.IsOpen() && GetArtilleryShellAimPreview(&previewTarget, &previewColor, &previewPath) )
         yw_RenderArtilleryShellMarkerBitmap(this, previewTarget, _artilleryShellManualRadius,
-                                            previewPath, previewColor);
+                                            previewPath, previewColor,
+                                            yw_GetUiOwnerTintColor(this, _userRobo ? _userRobo->_owner : 0));
     RenderSpecialAbilityMapPreview();
 }
 

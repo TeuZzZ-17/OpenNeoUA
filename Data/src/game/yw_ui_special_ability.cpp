@@ -387,7 +387,8 @@ void NC_STACK_ypaworld::RenderSpecialAbilityMapPreview()
     SDL_Color color;
     std::string markerPath;
     if ( robo_map.IsOpen() && GetSpecialAbilityAimPreview(&target, &radius, &color, &markerPath) )
-        yw_RenderArtilleryShellMarkerBitmap(this, target, radius, markerPath, color);
+        yw_RenderArtilleryShellMarkerBitmap(this, target, radius, markerPath, color,
+                                            yw_GetUiOwnerTintColor(this, _userRobo->_owner));
 }
 
 // Aim preview of the armed ability, shared by the map and the 3D view.
@@ -404,7 +405,9 @@ bool NC_STACK_ypaworld::GetSpecialAbilityAimPreview(vec3d *target, float *radius
 
     *target = _specialAbilityTarget;
     *radius = ability->radius;
-    *color = _specialAbilityTargetState > 0 ? GetColor(_userRobo->_owner) : SDL_Color{255, 48, 48, 255};
+    // Same for every faction: grey = not placed yet, red = cannot cast here.
+    // Green is left to the area marker of a cast in progress.
+    *color = _specialAbilityTargetState > 0 ? SDL_Color{128, 128, 128, 255} : SDL_Color{255, 48, 48, 255};
     *markerPath = ability->marker_path;
     return true;
 }
