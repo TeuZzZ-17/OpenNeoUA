@@ -377,6 +377,10 @@ public:
     static Common::Ini::Key UiWorkshopUpgradeSound; // OpenNeoUA: optional Data-relative WAV played after a successful Workshop upgrade; empty/unloadable = silent
     static Common::Ini::Key UiWorkshopPurchaseSound; // Data-relative WAV after a successful purchase
     static Common::Ini::Key UiWorkshopEquipSound; // OpenNeoUA: optional Data-relative WAV played after equipping a Host Station; empty = the upgrade sound
+    static Common::Ini::Key UiMapMarkerIcon; // OpenNeoUA: SVG/PNG of a placed Map Marker, same path rule as marker_path; empty/unloadable = not drawn
+    static Common::Ini::Key UiAttackOrderIcon; // OpenNeoUA: SVG/PNG of the attack order marker on enemy targets; empty/unloadable = not drawn
+    static Common::Ini::Key UiMoveOrderIcon; // OpenNeoUA: SVG/PNG of the move order feedback; empty/unloadable = not drawn
+    static Common::Ini::Key UiRoboMoveOrderIcon; // OpenNeoUA: SVG/PNG of the Host Station relocation marker; empty/unloadable = not drawn
     static Common::Ini::Key UiMapMarkerSound; // OpenNeoUA: optional Data-relative WAV played when a Map Marker is placed; empty/unloadable = silent
     static Common::Ini::Key UiFactionMarkerBorder;
     static constexpr int UiGenesisListDefaultX = 0;

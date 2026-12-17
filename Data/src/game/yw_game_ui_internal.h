@@ -289,8 +289,7 @@ void yw_RenderCustomMapMarkers(NC_STACK_ypaworld *yw);
 void yw_RenderCustomHudRadarMarkers(NC_STACK_ypaworld *yw);
 void yw_RenderArtilleryShellCooldownRadarBar(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, int iconWidth, int iconHeight);
 void yw_RenderArtilleryShellCooldownRadarBars(NC_STACK_ypaworld *yw, int cellX0, int cellY0, int cellX1, int cellY1);
-const char *yw_ArtilleryShellDefaultMarkerFile();
-std::string yw_ResolveArtilleryShellMarkerAsset(const std::string &authored);
+std::string yw_ResolveMarkerFile(const std::string &authored);
 bool yw_RenderArtilleryShellMarkerBitmap(NC_STACK_ypaworld *yw, const vec3d &pos, float radius, const std::string &markerPath, const SDL_Color &color, const SDL_Color &borderColor);
 bool yw_IsArtilleryShellMarkerVisible(NC_STACK_ypaworld *yw, const NC_STACK_ypaworld::ArtilleryShellMarker &marker, const Common::Point &cellId);
 bool yw_GetArtilleryShellMapCursorTarget(NC_STACK_ypaworld *yw, vec3d *outTarget);
@@ -475,7 +474,7 @@ Common::Point yw_ClampWorldSelectionPoint(NC_STACK_ypaworld *yw, Common::Point p
 void yw_WorldSelectionDragInput(NC_STACK_ypaworld *yw, TInputState *inpt);
 void yw_RenderWorldSelectionDrag(NC_STACK_ypaworld *yw);
 int yw_GetOrderIconOwner(NC_STACK_ypaworld *yw);
-std::string yw_OrderTemplateCanonicalPath(YwOrderTemplateId templateId);
+std::string yw_OrderTemplatePath(YwOrderTemplateId templateId);
 YwLoadedUiBitmap yw_LoadOrderTemplateBitmap(NC_STACK_ypaworld *yw, YwOrderTemplateId templateId);
 void yw_RenderOrderTemplateAt(NC_STACK_ypaworld *yw, const Common::Point &point, int radius, uint8_t worldUiOpacity, YwOrderTemplateId templateId);
 void yw_RenderRoboRelocationMarker(NC_STACK_ypaworld *yw);

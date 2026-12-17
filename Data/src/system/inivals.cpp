@@ -104,7 +104,11 @@ Common::Ini::Key IniConf::UiRetroInterface("ui.retro_interface", Common::Ini::KT
 // OpenNeoUA: the weapon-name panel did not exist in the vanilla HUD. Keep it
 // opt-in so missing/disabled configuration preserves the original interface.
 Common::Ini::Key IniConf::UiWeaponName("ui.weapon_name", Common::Ini::KT_BOOL, false);
+Common::Ini::Key IniConf::UiAttackOrderIcon("ui.attack_order_icon", Common::Ini::KT_STRING, std::string());
+Common::Ini::Key IniConf::UiMoveOrderIcon("ui.move_order_icon", Common::Ini::KT_STRING, std::string());
+Common::Ini::Key IniConf::UiRoboMoveOrderIcon("ui.robo_move_order_icon", Common::Ini::KT_STRING, std::string());
 Common::Ini::Key IniConf::UiMapMarkerSound("ui.map_marker_sound", Common::Ini::KT_STRING, std::string());
+Common::Ini::Key IniConf::UiMapMarkerIcon("ui.map_marker_icon", Common::Ini::KT_STRING, std::string());
 // Faction-coloured frame of the artillery and Special Ability area markers.
 Common::Ini::Key IniConf::UiFactionMarkerBorder("ui.faction_marker_border", Common::Ini::KT_STRING, std::string());
 Common::Ini::Key IniConf::UiWorkshopUpgradeSound("ui.workshop_upgrade_sound", Common::Ini::KT_STRING, std::string());
@@ -835,6 +839,10 @@ void IniConf::Init()
         , &UiRetroInterface
         , &UiWeaponName
         , &UiMapMarkerSound
+        , &UiMapMarkerIcon
+        , &UiAttackOrderIcon
+        , &UiMoveOrderIcon
+        , &UiRoboMoveOrderIcon
         , &UiFactionMarkerBorder
         , &UiWorkshopUpgradeSound
         , &UiWorkshopEquipSound

@@ -145,18 +145,13 @@ void yw_RenderArtilleryShellCooldownRadarBars(NC_STACK_ypaworld *yw, int cellX0,
 
 // OpenNeoUA custom: artillery bombardment marker artwork is fully asset-driven.
 // Weapon scripts author a SVG relative to Data/Graphics/Map/Markers.  The
-// white/alpha artwork is color-modulated at runtime with the state colour, and
-// its optional "<name>_border.<ext>" companion with the owner's faction colour.
-const char *yw_ArtilleryShellDefaultMarkerFile()
-{
-    return "artillery_ring_classic.svg";
-}
-
+// white/alpha artwork is color-modulated at runtime with the state colour.
 static const std::string MARKER_ROOT = "Graphics/Map/Markers/";
 
-// The one path rule of marker files: bare names live in Graphics/Map/Markers,
-// a leading "Data/" is accepted, only relative .svg/.png. Empty when rejected.
-static std::string yw_ResolveMarkerFile(const std::string &authored)
+// The one path rule of marker and order graphics: bare names live in
+// Graphics/Map/Markers, "Graphics/..." and "Data/..." paths are taken as
+// written, only relative .svg/.png. Empty when rejected.
+std::string yw_ResolveMarkerFile(const std::string &authored)
 {
     static const std::string DATA_ROOT = "Data/";
 
@@ -181,27 +176,14 @@ static std::string yw_ResolveMarkerFile(const std::string &authored)
     if ( !safe )
         return std::string();
 
-    if ( dataRelative || relative.rfind(MARKER_ROOT, 0) == 0 )
+    if ( dataRelative || relative.rfind("Graphics/", 0) == 0 )
         return relative;
 
     return MARKER_ROOT + relative;
 }
 
-std::string yw_ResolveArtilleryShellMarkerAsset(const std::string &authored)
-{
-    const std::string path = yw_ResolveMarkerFile(authored);
-    return path.empty() ? MARKER_ROOT + yw_ArtilleryShellDefaultMarkerFile() : path;
-}
-
-// <name>_border.<ext>, the frame drawn over <name>.<ext>.
-static std::string yw_GetMarkerBorderCompanion(std::string path)
-{
-    path.insert(path.find_last_of('.'), "_border");
-    return path;
-}
-
-// A marker is drawn in two layers: the art itself (state colour) and its border
-// (faction colour). Art without a border companion stays a single state layer.
+// A marker is drawn in two layers: the art itself (state colour) and the frame
+// named by ui.faction_marker_border (faction colour). No art, no marker.
 struct TArtilleryShellMarkerLayers
 {
     NC_STACK_bitmap *fill = nullptr;
@@ -212,35 +194,16 @@ static TArtilleryShellMarkerLayers yw_LoadArtilleryShellMarkerLayers(const std::
                                                                      int width, int height)
 {
     TArtilleryShellMarkerLayers layers;
-    std::string path = yw_ResolveArtilleryShellMarkerAsset(authored);
-    layers.fill = StatusIconLoad(path, width, height);
-    if ( !layers.fill || !layers.fill->GetBitmap() )
-    {
-        path = yw_ResolveArtilleryShellMarkerAsset(yw_ArtilleryShellDefaultMarkerFile());
+    const std::string path = yw_ResolveMarkerFile(authored);
+    if ( !path.empty() )
         layers.fill = StatusIconLoad(path, width, height);
-    }
-
-    // ui.faction_marker_border, a path like marker_path, gives every marker the
-    // same frame and "none" removes it. Naming a marker that has a _border
-    // companion takes that companion.
-    const std::string choice = System::IniConf::UiFactionMarkerBorder.Get<std::string>();
-    if ( !StriCmp(choice, "none") )
+    if ( !layers.fill || !layers.fill->GetBitmap() )
         return layers;
 
-    std::string frame = yw_ResolveMarkerFile(choice);
+    const std::string frame = yw_ResolveMarkerFile(
+        System::IniConf::UiFactionMarkerBorder.Get<std::string>());
     if ( !frame.empty() )
-    {
-        const std::string companion = yw_GetMarkerBorderCompanion(frame);
-        if ( StatusIconResourceExists(companion) )
-            frame = companion;
-
         layers.border = StatusIconLoad(frame, width, height);
-        if ( layers.border && layers.border->GetBitmap() )
-            return layers;
-    }
-
-    // Empty or unloadable: the companion of the art actually loaded, fallback included.
-    layers.border = StatusIconLoad(yw_GetMarkerBorderCompanion(path), width, height);
     return layers;
 }
 

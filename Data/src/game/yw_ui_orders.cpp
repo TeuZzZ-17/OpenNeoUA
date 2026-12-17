@@ -329,30 +329,39 @@ int yw_GetOrderIconOwner(NC_STACK_ypaworld *yw)
     return 0;
 }
 
-std::string yw_OrderTemplateCanonicalPath(YwOrderTemplateId templateId)
+std::string yw_OrderTemplatePath(YwOrderTemplateId templateId)
 {
+    // Every order graphic is named by its ui.* key: no key, no drawing.
+    std::string authored;
+
     switch ( templateId )
     {
     case YW_ORDER_TEMPLATE_ATTACK:
-        return "Graphics/Actions/AttackOrder/attack_order.svg";
+        authored = System::IniConf::UiAttackOrderIcon.Get<std::string>();
+        break;
 
     case YW_ORDER_TEMPLATE_ROBO_MOVE:
-        return "Graphics/Actions/MoveOrder/robo_move_order.svg";
+        authored = System::IniConf::UiRoboMoveOrderIcon.Get<std::string>();
+        break;
 
     case YW_ORDER_TEMPLATE_MAP_MARKER:
-        return "Graphics/Map/Markers/map_marker.svg";
+        authored = System::IniConf::UiMapMarkerIcon.Get<std::string>();
+        break;
 
     case YW_ORDER_TEMPLATE_MOVE:
     default:
-        return "Graphics/Actions/MoveOrder/move_order.svg";
+        authored = System::IniConf::UiMoveOrderIcon.Get<std::string>();
+        break;
     }
+
+    return yw_ResolveMarkerFile(authored);
 }
 
 YwLoadedUiBitmap yw_LoadOrderTemplateBitmap(NC_STACK_ypaworld *yw,
                                                    YwOrderTemplateId templateId)
 {
     (void)yw;
-    return yw_LoadNeutralOwnerTintSvg(yw_OrderTemplateCanonicalPath(templateId));
+    return yw_LoadNeutralOwnerTintSvg(yw_OrderTemplatePath(templateId));
 }
 
 void yw_RenderOrderTemplateAt(NC_STACK_ypaworld *yw,

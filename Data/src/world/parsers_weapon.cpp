@@ -1499,8 +1499,8 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "artillery_shell_marker_path") )
     {
-        // Author relative to Data/Graphics/Map/Markers. Empty/invalid/missing
-        // assets are handled by the UI loader with the canonical classic SVG fallback.
+        // Author relative to Data/Graphics/Map/Markers. The UI loader draws
+        // nothing for an empty, invalid or missing asset.
         _wpn->artillery_shell_marker_path = p2;
     }
     else if ( !StriCmp(p1, "begin_fx") )
