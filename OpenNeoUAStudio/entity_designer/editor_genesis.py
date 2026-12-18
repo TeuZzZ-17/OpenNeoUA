@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from entity_designer.fx_values import script_int
 from entity_designer.script_model import (
     VEHICLE, _SCRIPT_TAB_GENESIS, _data_root_for_path,
 )
@@ -122,14 +123,36 @@ class _GenesisMixin:
 
         baseline = self._baseline_project()
         written = baseline.genesis_3ds or baseline.genesis_base
-        if not written:
-            session = getattr(self.fx_panel, "state_session", None)
-            vp = session.values.get("vp_genesis", "") if session is not None else ""
-            written = f"VP {vp}" if vp else ""
+        if not written and self._active_model_reference is not None:
+            written = f"VP {self._genesis_vp()}"
         if (self._script_tab_state(self.project, _SCRIPT_TAB_GENESIS)
                 == self._script_tab_state(baseline, _SCRIPT_TAB_GENESIS)):
             return written, None
         return written, self.project.genesis_3ds or self.project.genesis_base
+
+    def _genesis_vp(self) -> int:
+        session = getattr(self.fx_panel, "state_session", None)
+        return script_int(session.values.get("vp_genesis") if session is not None else None, 5)
+
+    def genesis_loaded_preview(self):
+        """(family, owner, warning) for the Genesis of the loaded script."""
+
+        if self.project.target_category != VEHICLE or self._active_model_reference is None:
+            return None, None, "Load a vehicle definition to view its current Genesis."
+        baseline = self._baseline_project()
+        paths = (baseline.genesis_3ds, baseline.genesis_base)
+        for path in paths:
+            if path and (family := self._load_fx_external_model(path)) is not None:
+                # The path identifies a standalone visual, including any child objects.
+                return family, None, ""
+        vp = self._genesis_vp()
+        owner = self._owner_for_vp(vp)
+        source = (self.family, owner) if owner is not None else self._fx_set_vp_source(vp)
+        if source is not None:
+            family, owner = source
+            warning = f"External Genesis unavailable. Showing VP {vp}." if any(paths) else ""
+            return family, owner, warning
+        return None, None, "The current Genesis model could not be loaded."
 
     def genesis_file(self) -> Path | None:
         """The external Genesis on disk: the pending one, else the one the script uses.

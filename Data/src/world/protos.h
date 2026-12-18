@@ -1005,6 +1005,7 @@ struct TVhclProto
     int model_id = 0;
     std::string description;
     int64_t purchase_cost = -1;
+    bool disable_database = false;
     int64_t upgrade_cost = -1;        // OpenNeoUA: Workshop cost of level 1; -1 = formula from the Score
     bool upgrade_cost_defined = false;
     std::string script_class;
@@ -1230,10 +1231,6 @@ struct TVhclProto
     bool maxrot_defined = false;
     float height = 0.0;
     float radius = 0.0;
-    // Tracks whether the script explicitly authored radius. The numeric value
-    // still keeps the vanilla default, but manual coll_* spheres may suppress
-    // that default collision unless radius was really present in the script.
-    bool radius_defined = false;
     // The briefing camera distance is proportional to the framing radius, so the
     // on-screen size is proportional to 1 / radius. briefing_size = 4000 / radius
     // makes a larger number mean a larger model.
@@ -1555,6 +1552,7 @@ struct TWeapProto
     // replaces the weapon's physical spheres for direct unit hits only; absent
     // keeps the existing collision.
     bool disable_collision = false;         // Opt-in: no physical contacts for this actor.
+    bool disable_database = false;  // Hidden from the Database armament list; still counts for Score.
     std::string collision_shape;
     // OpenNeoUA custom: render-only erratic projectile motion. Factor controls
     // smooth random target changes per second (0..10), while radius bounds the
@@ -1763,7 +1761,6 @@ struct TWeapProto
     // Keep the numeric Weapon default for compatibility/non-collision consumers,
     // while tracking whether the script actually authored radius. With coll_*,
     // this is what distinguishes compound-only from compound + legacy sphere.
-    bool radius_defined = false;
     rbcolls coll;
     // OpenNeoUA custom, model = kamikaze only: true XYZ proximity fuse.
     // Zero means physical contact (effective carrier radius + target radius).
@@ -1861,6 +1858,7 @@ struct TBuildingProto
     };
 
     int32_t Index = -1;
+    bool disable_database = false;  // Hidden from Database and Workshop; still counts for Score.
     uint8_t SecType = 0;            // Active SET sector slot (resolved again on every SET load).
     std::string sector_file;        // OpenNeoUA: external .sector definition (Data/...); empty = vanilla.
     std::string description;

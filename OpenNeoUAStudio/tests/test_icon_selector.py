@@ -314,9 +314,14 @@ def test_icon_tab_picks_cells_and_blocks_taken_symbols(app, data, monkeypatch):
         assert "Open a vehicle" in controls.status_label.text()
         window.project.source_model = "Tiger"
         window._sync_all()
+        assert not controls.grid_notice.isVisible()
+        controls._symbol_edited("Graphics/UnitIcons/custom.svg")
+        assert controls.grid_notice.isVisible()
+        assert controls.view.selected is None
         controls._cell_picked(1, 0)                         # cell of 'B'
         assert window.project.type_icon == ord("B")
         assert window.project.type_icon_cell is None
+        assert not controls.grid_notice.isVisible()
         controls._cell_picked(4, 4)                         # empty cell: random free symbol at once
         picked = window.project.type_icon
         assert picked not in (0, ord("A"), ord("B")) and vanilla_readable(picked)

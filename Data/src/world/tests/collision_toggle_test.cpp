@@ -206,7 +206,7 @@ int main() {
     World::rbcolls compound; compound.roboColls.resize(2);
     compound.roboColls[0].robo_coll_radius=20;
     compound.roboColls[1].robo_coll_radius=30;
-    tank.ApplyCompoundCollision(compound,true);
+    tank.ApplyCompoundCollision(compound);
     tank.GetCollisionSpheres(spheres,tank._position,tank._rotation,true);
     Check(spheres.empty(), "compound and viewer spheres also removed");
 

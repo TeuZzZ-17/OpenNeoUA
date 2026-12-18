@@ -54,7 +54,7 @@ void AddArmament(Card &card, const TVhclProto &vehicle, const std::vector<TWeapP
             card.weaponWires.push_back(wire);
     };
     auto add = [&](int id) {
-        if (id <= 0 || !Valid(id, weapons.size()) || std::find(card.weapons.begin(), card.weapons.end(), id) != card.weapons.end())
+        if (id <= 0 || !Valid(id, weapons.size()) || weapons[id].disable_database || std::find(card.weapons.begin(), card.weapons.end(), id) != card.weapons.end())
             return;
         card.weapons.push_back(id);
         addWire(weapons[id].wireframe);
@@ -425,8 +425,8 @@ void Catalog::Build(NC_STACK_ypaworld &world)
             const auto raw = category == Vehicle ? model_->data.Vehicle(id) : model_->data.Building(id);
             model_->base[category][id] = raw;
         }
-    // Fit only the visible, unmodified roster. Internal ammunition/summons and
-    // bought levels must never move the calibration; they still contribute to parent raw performance.
+    // Fit the unmodified roster before applying the display filter. Explicitly
+    // hiding a vehicle must not change its contribution or recalibrate scores.
     std::vector<SR::Raw> roster;
     for (int category : {Vehicle, Building})
         for (int id : entries_[category])
@@ -441,6 +441,12 @@ void Catalog::Build(NC_STACK_ypaworld &world)
             for (double &r : ratings) r = SR::Blocks(r);
             model_->scores[category][entry.first] = SR::Blocks(SR::Score(ratings));
         }
+    auto &listedVehicles = entries_[Vehicle];
+    listedVehicles.erase(std::remove_if(listedVehicles.begin(), listedVehicles.end(),
+        [&](int id) { return vehicles[id].disable_database; }), listedVehicles.end());
+    auto &listedBuildings = entries_[Building];
+    listedBuildings.erase(std::remove_if(listedBuildings.begin(), listedBuildings.end(),
+        [&](int id) { return buildings[id].disable_database; }), listedBuildings.end());
 }
 
 const std::vector<int> &Catalog::Entries(int category) const

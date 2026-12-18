@@ -617,4 +617,21 @@ void NC_STACK_ypaworld::ypaworld_func150(yw_arg150 *arg)
             }
         }
     }
+
+    // A Unit Gun that cannot be entered (unit_gun_no_switch) or has no collision
+    // (disable_collision) must not swallow the hover: the mouse is over its
+    // carrier, so the carrier shows the HUD/health bar and takes the orders.
+    // Such a gun sits inside the carrier hull and is always the nearest hit.
+    NC_STACK_ypabact *picked = arg->field_24;
+    for (int depth = 0; picked && depth < 8 && picked->_isUnitGunChild &&
+                        (picked->_unitGunNoSwitch || picked->CollisionsDisabled()); ++depth)
+    {
+        NC_STACK_ypabact *parent = picked->_parent;
+        if (!parent || parent == picked || parent->_isDummy ||
+            parent->_status == BACT_STATUS_DEAD || parent->_status == BACT_STATUS_CREATE ||
+            parent->_status == BACT_STATUS_BEAM)
+            break;
+        picked = parent;
+    }
+    arg->field_24 = picked;
 }

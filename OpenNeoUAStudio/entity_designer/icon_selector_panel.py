@@ -273,6 +273,17 @@ class IconSelectorControls(QWidget):
         self.editor = editor
         self.view = IconAtlasView()
         self.view.cellPicked.connect(self._cell_picked)
+        self.grid_panel = QWidget()
+        grid_layout = QVBoxLayout(self.grid_panel)
+        grid_layout.setContentsMargins(0, 0, 0, 8)
+        grid_layout.addWidget(self.view, 1)
+        self.grid_notice = QLabel(
+            "The current icon comes from an image file, so it has no cell here. "
+            "Click a cell to use an icon from the grid.")
+        self.grid_notice.setWordWrap(True)
+        self.grid_notice.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.grid_notice.hide()
+        grid_layout.addWidget(self.grid_notice)
         self.atlas: IconAtlas | None = None
         self._images: dict[str, QImage] = {}   # page images, "base" and "extra"
         self._page = "base"
@@ -493,7 +504,9 @@ class IconSelectorControls(QWidget):
                 self.symbol_edit.setText(
                     symbol_text(project.type_icon)
                     if vehicle and project.type_icon else "")
-        if vehicle and is_path_key(project.type_icon) and self._pending_cell is None:
+        uses_image_file = vehicle and is_path_key(project.type_icon)
+        self.grid_notice.setVisible(uses_image_file)
+        if uses_image_file and self._pending_cell is None:
             self._show_file(icon_path(project.type_icon))
         else:
             self._show_cell(cell)

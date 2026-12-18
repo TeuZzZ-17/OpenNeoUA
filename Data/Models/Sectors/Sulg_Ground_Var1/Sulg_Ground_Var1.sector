@@ -35,7 +35,7 @@ end
 
 begin_model SG_GROUND1
     visual = SG_GROUND1.BASE
-    collision = Skeleton/BP_MMMMM.sklt
+    collision = SGVAR001.sklt
     collision_mode = 0
     map_symbol = 8
     shield = 0

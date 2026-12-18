@@ -390,6 +390,11 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     if ( ParseCompoundCollisionParameter(parser, p1, p2, _wpn->coll, _collID) )
         return ScriptParser::RESULT_OK;
 
+    if ( !StriCmp(p1, "disable_database") )
+    {
+        _wpn->disable_database = StrGetBool(p2);
+        return ScriptParser::RESULT_OK;
+    }
     if ( !StriCmp(p1, "disable_collision") )
     {
         _wpn->disable_collision = StrGetBool(p2);
@@ -589,7 +594,6 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     else if ( !StriCmp(p1, "radius") )
     {
         _wpn->radius = parser.stof(p2, 0);
-        _wpn->radius_defined = true;
     }
     else if ( !StriCmp(p1, "trigger_radius") )
     {

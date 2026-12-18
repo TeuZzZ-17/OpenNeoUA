@@ -1020,9 +1020,7 @@ void NC_STACK_ypaworld::debug_draw_coll_spheres()
             }
         }
 
-        // Red legacy radius. Manual coll_* suppresses the default radius only
-        // when the script did not explicitly author radius. Native Robo volumes
-        // and explicitly authored hybrid radius + coll_* keep the red sphere.
+        // Red legacy radius is drawn only when the runtime uses it.
         // Hide collision geometry for the unit currently controlled by the player
         // so its own hitbox does not obstruct the cockpit/debug view.
         if (!isCurrentControlled && legacyRadiusCollisionEnabled)

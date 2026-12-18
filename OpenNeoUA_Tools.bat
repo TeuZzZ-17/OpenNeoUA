@@ -222,35 +222,37 @@ if not exist "%STUDIO_DIR%\OpenNeoUAStudio.spec" (
 )
 
 set "PYTHON_CMD="
-where py >nul 2>&1 && set "PYTHON_CMD=py"
-if not defined PYTHON_CMD where python >nul 2>&1 && set "PYTHON_CMD=python"
-if not defined PYTHON_CMD where python3 >nul 2>&1 && set "PYTHON_CMD=python3"
+for %%N in (py python python3) do if not defined PYTHON_CMD (
+    for /f "delims=" %%P in ('where %%N 2^>nul') do if not defined PYTHON_CMD (
+        call :try_studio_python "%%P"
+    )
+)
 if not defined PYTHON_CMD (
-    echo [ERROR] Python not found in PATH.
+    echo [ERROR] No working Python 3 interpreter found in PATH.
     exit /b 1
 )
-echo [OK] Python:
-%PYTHON_CMD% --version
+echo [OK] Python: "%PYTHON_CMD%"
+"%PYTHON_CMD%" --version
 
 pushd "%STUDIO_DIR%" >nul 2>&1
 
 set "NEED_DEPS=%FORCE_DEPS%"
-%PYTHON_CMD% -c "import PySide6, numpy, PIL, OpenGL, coacd" >nul 2>&1
+"%PYTHON_CMD%" -c "import PySide6, numpy, PIL, OpenGL, coacd" >nul 2>&1
 if errorlevel 1 set "NEED_DEPS=1"
 if defined NEED_DEPS if exist "requirements.txt" (
     echo [INFO] Installing requirements.txt dependencies...
-    %PYTHON_CMD% -m pip install -r "requirements.txt"
+    "%PYTHON_CMD%" -m pip install -r "requirements.txt"
     if errorlevel 1 (popd & exit /b 1)
 )
 
-%PYTHON_CMD% -m PyInstaller --version >nul 2>&1
+"%PYTHON_CMD%" -m PyInstaller --version >nul 2>&1
 if errorlevel 1 (
     echo [INFO] Installing PyInstaller...
-    %PYTHON_CMD% -m pip install pyinstaller
+    "%PYTHON_CMD%" -m pip install pyinstaller
     if errorlevel 1 (popd & exit /b 1)
 )
 
-%PYTHON_CMD% -m PyInstaller --noconfirm "OpenNeoUAStudio.spec"
+"%PYTHON_CMD%" -m PyInstaller --noconfirm "OpenNeoUAStudio.spec"
 if errorlevel 1 (popd & exit /b 1)
 
 if not exist "dist\OpenNeoUAStudio.exe" (
@@ -270,17 +272,18 @@ if not errorlevel 1 (
 
 copy /Y "dist\OpenNeoUAStudio.exe" "OpenNeoUAStudio.exe.new" >nul
 if errorlevel 1 (popd & exit /b 1)
-if exist "OpenNeoUAStudio.exe" move /Y "OpenNeoUAStudio.exe" "OpenNeoUAStudio.exe.bak" >nul
 move /Y "OpenNeoUAStudio.exe.new" "OpenNeoUAStudio.exe" >nul
 if errorlevel 1 (
-    if exist "OpenNeoUAStudio.exe.bak" move /Y "OpenNeoUAStudio.exe.bak" "OpenNeoUAStudio.exe" >nul
     popd
     exit /b 1
 )
-if exist "OpenNeoUAStudio.exe.bak" del /F /Q "OpenNeoUAStudio.exe.bak" >nul 2>&1
 
 echo [DEPLOY] %STUDIO_DIR%\OpenNeoUAStudio.exe
 popd >nul 2>&1
+exit /b 0
+
+:try_studio_python
+"%~1" -c "import sys; sys.exit(not sys.version_info.major == 3)" >nul 2>&1 && set "PYTHON_CMD=%~1"
 exit /b 0
 
 rem ============================================================

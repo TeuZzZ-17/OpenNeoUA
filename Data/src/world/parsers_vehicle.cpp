@@ -349,6 +349,8 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     {
         if(!Workshop::ParseCost(parser.FullLineValue(),&_vhcl->purchase_cost))_vhcl->purchase_cost=-1;
     }
+    else if ( !StriCmp(p1, "disable_database") )
+        _vhcl->disable_database = StrGetBool(p2);
     else if (!StriCmp(p1,"upgrade_cost"))
     {
         _vhcl->upgrade_cost_defined=Workshop::ParseCost(parser.FullLineValue(),&_vhcl->upgrade_cost);
@@ -456,7 +458,6 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     else if ( !StriCmp(p1, "radius") )
     {
         _vhcl->radius = parser.stof(p2, 0);
-        _vhcl->radius_defined = true;
     }
     else if ( !StriCmp(p1, "briefing_xyz") )
     {
@@ -2044,7 +2045,6 @@ bool VhclProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &w
         _vhcl->height = 150.0;
         _vhcl->vertical_force_mult = 1.0f;
         _vhcl->radius = 25.0;
-        _vhcl->radius_defined = false;
         _vhcl->briefing_size = 0.0f;
         _vhcl->briefing_xyz = vec3d();
         _vhcl->overeof = 25.0;

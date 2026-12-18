@@ -354,6 +354,15 @@ target_include_directories(
     ${LUA_INCLUDE_DIR}
 )
 
+# Bundled fmtlib uses the deprecated `operator"" _a` spelling; silence that noise.
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(
+        OpenNeoUA_Engine
+        PRIVATE
+        "-Wno-deprecated-literal-operator"
+    )
+endif()
+
 if(CMAKE_BUILD_TYPE MATCHES [dD][eE][bB][uU][gG])
     target_compile_options(
         OpenNeoUA_Engine

@@ -113,9 +113,9 @@ int main() {
     }
     carrier._bact_type=BACT_TYPES_FLYER;
     World::rbcolls compound; World::TRoboColl sphere; sphere.coll_pos=vec3d(-400,0,0); sphere.robo_coll_radius=40;
-    compound.roboColls.push_back(sphere); enemy.ApplyCompoundCollision(compound,false);
+    compound.roboColls.push_back(sphere); enemy.ApplyCompoundCollision(compound);
     enemy._position=anchor+vec3d(800,0,0); fuse("offset compound sphere surface contact",true);
-    enemy.ApplyCompoundCollision(World::rbcolls(),true); enemy._position=anchor+vec3d(400,0,0);
+    enemy.ApplyCompoundCollision(World::rbcolls()); enemy._position=anchor+vec3d(400,0,0);
     Actor<NC_STACK_ypagun> module; module.Bind(*w,anchor); module._bact_type=BACT_TYPES_GUN;
     carrier._weapon=-1; World::TRoboGun mount; mount.gun_obj=&module; carrier._unitGuns.push_back(mount);
     fuse("attached module supplies kamikaze radius",true); carrier._unitGuns.clear(); carrier._weapon=1;

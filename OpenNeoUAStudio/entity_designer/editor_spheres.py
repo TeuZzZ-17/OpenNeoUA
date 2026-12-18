@@ -1154,7 +1154,8 @@ class _SpheresMixin:
             return action is None or action.isChecked()
 
         self.viewport.set_collision_category_visible(
-            LEGACY, collision_tab and wanted("Show Legacy Radius"))
+            LEGACY, collision_tab and wanted("Show Legacy Radius")
+            and not self._is_kamikaze_weapon())
         self.viewport.set_collision_category_visible(
             OPENNEOUA, collision_tab and wanted("Show OpenNeoUA Collisions"))
         # The ground plane is also the reference surface of Destruction FX:
@@ -1302,7 +1303,7 @@ class _SpheresMixin:
         if hasattr(self, "building_bridge"):
             self.building_bridge.view.setVisible(building_active)
         self.briefing_preview.setVisible(briefing_active)
-        self.icon_tab.view.setVisible(icon_active)
+        self.icon_tab.grid_panel.setVisible(icon_active)
         self.genesis_panel.preview.setVisible(genesis_active)
         self.viewport.setVisible(
             not building_active and not briefing_active

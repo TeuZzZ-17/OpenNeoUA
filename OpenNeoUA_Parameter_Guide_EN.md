@@ -201,6 +201,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 - 🟢 `building_time = 4.4` — Construction time in real seconds, 0-100, dot decimals; 0 = done on the first update; absent, negative, above 100 or invalid = vanilla timing. Vehicles: Genesis and production wait; the Genesis sound pitch follows it (4.4 = pitch of cost 440, 10 = cost 1000, above 10 only the duration grows). A vehicle's Genesis always grows from 10% to full size over the whole Genesis time. Buildings: time to emerge and become operational, no pitch. `disable_genesis = 1` and preplaced scripted buildings stay instant. Cost, hit points and death plasma unchanged.
 - 🟢 `vehicle_description = Heavy assault unit` — Optional vehicle description shown in the Database. If absent, the Description row is not shown.
 - 🟢 `purchase_cost = 1000` — Authored Plasma unlock cost shown in the Database when defined. Only unowned Host Stations with a defined price are offered for purchase in the Workshop. Ownership and the equipped Host Station are stored in the player profile.
+- 🟢 `disable_database = 0` — Vehicle, Weapon and Building: 1 hides it from the Database and the Workshop (offers, owned items and mounted gun rows; for a Weapon, from the armament list of the cards). It stays usable in game, including as a mounted gun, and keeps contributing to its parent's Score. Off by default; 0, absent or invalid = normal listing. The old `hide_from_database` key is no longer read.
 - 🟢 `upgrade_cost = 400` — Fixed Plasma price paid for each upgrade of this vehicle, Host Station or autonomous gun. Zero is free. If absent or invalid, the price is the displayed base production cost times the unupgraded Score times the global multiplier, rounded to the nearest integer. The price stays fixed across upgrade levels. Each unit has 10 Upgrade Points.
 - 🟢 `briefing_size = 100` — Size of the unit in the briefing and debriefing preview, 1-10000: larger = bigger model. 0, absent or invalid = classic radius framing. Gameplay geometry, collisions and saves are unchanged.
 - 🟢 `briefing_xyz = 0|0|0` — Preview offset in camera axes (X right, Y down, Z away from the camera), independent of `briefing_size`. Applied after screen placement, so it does not rotate with the model. Each axis -100000..100000; an invalid group keeps the previous value; absent or `0|0|0` = classic placement.
@@ -214,7 +215,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 - 🔵🟢 `maxrot = 1.0` — Maximum turn rate. For `gun_type = radar` and `gun_type = spawner`: continuous rotation around the mount axis in radians per second; zero, negative or non-finite = no rotation. If maxrot is missing, `spawner` stays still and `radar` keeps the vanilla default.
 - 🔵 `airconst = 500` — Air resistance / drag. Higher values brake the unit harder and lower its top speed; top speed is roughly where drag balances force.
 - 🔵🟢 `height = 200` — Preferred flight height above the ground for flying classes (heli, plane, glider, zeppelin, ufo). On a GUN mounted on a building it is the reach of the ray that looks for its support; with nothing under it inside that reach the gun is destroyed (see `game.gun_fall_tolerance`). Absent = 150.
-- 🔵 `radius = 20` — Physical collision radius of the unit. It decides collisions, hit detection and how much space the unit occupies.
+- 🔵🟢 `radius = 20` — Fallback physical sphere of the unit. A valid active `collision_shape` takes priority, followed by active `coll_*` spheres.
 - 🔵 `overeof = 10` — Vertical offset used by ground collision: the distance between the unit origin and the ground.
 - 🔵 `vwr_radius = 20` — Collision radius used by the viewer / player camera while the unit is controlled or observed.
 - 🔵 `vwr_overeof = 30` — Vertical offset used by the viewer. In practice it sets the camera height when the player enters the unit.
@@ -260,7 +261,7 @@ Up to 256 manually placed spheres replace the single legacy radius, which helps 
 - 🟢 `coll_num = 3` — Number of manually defined `coll_*` spheres. Range 0-256; negative values become 0.
 
 When using OpenNeoUA spheres for projectile bodies, place overlapping spheres along long models and size them to the body at each position. Use the scaled visual as the reference for local centers and radii.
-- 🟢 `coll_act = 0` — Selects the sphere being defined (0-255). Repeat the three `coll_*` lines for each sphere.
+- 🟢 `coll_act = 0` — Selects the sphere being defined (0-255). Repeat the three `coll_*` lines for each sphere. Active compound spheres replace the legacy physical `radius` sphere even when explicitly set.
 - 🟢 `coll_xyz = 50|0|0` — Sphere `X|Y|Z` position relative to unit center. Format: `x|y|z`.
 - 🟢 `coll_radius = 200` — Sphere radius.
 
@@ -431,7 +432,7 @@ Universal Unit Guns extend the Host Station gun system so guns and functional mo
 - 🟢 `unit_gun_name = FLAK` — Display/internal name assigned to this mounted gun.
 - 🟢 `unit_gun_protect = 1` — 1 makes this gun/module absorb damage and require destruction before direct damage can reach the parent vehicle. It does not make the module visible: use `unit_gun_show_ui`.
 - 🟢 `unit_gun_show_ui = 1` — 1 makes this gun/module a target of its own, on a vehicle or a Host Station: mouse cursor and life bar, weapon lock, Cycle Target and squad attack orders. It stays off the map, radar and squad lists. 0, absent or invalid = hidden, counted as the parent unit.
-- 🟢 `unit_gun_no_switch = 1` — 1 prevents the player from cycling from the parent unit into this gun with F6 (or the next-unit button). 0, absent or invalid = the gun remains reachable as before. Weapons fired by a mounted gun never hit the parent unit or the other guns mounted on it.
+- 🟢 `unit_gun_no_switch = 1` — 1 skips this mounted gun with F6 or the next-unit button. Clicking it to take control enters its parent vehicle. Targeting follows `unit_gun_show_ui`. 0, absent or invalid = normal control switching. Weapons fired by a mounted gun never hit the parent unit or its other mounted guns.
 
 ### Appearance (models, VP, 3DS)
 
@@ -666,7 +667,7 @@ Continuous beam instead of a physical projectile. Damage is tick-based, can ramp
 
 Laser rules:
 
-- Weapon `coll_*` spheres repeat at direct-beam visual positions and hit units, terrain and buildings. An explicitly defined positive `radius` also repeats as a central sphere. Zero-radius spheres do not collide. With no `coll_*` spheres, the original continuous collision trace is unchanged. Chain jumps keep their target-based behavior.
+- Weapon `coll_*` spheres repeat at direct-beam visual positions and hit units, terrain and buildings. The legacy `radius` does not add a central sphere. Zero-radius spheres do not collide. With no `coll_*` spheres, the original continuous collision trace is unchanged. Chain jumps keep their target-based behavior.
 - `pal_normal_*` and `shk_normal_*` stay active until the beam stops (their `*_normal_time` is ignored, so only the fade-in applies); launch and hit effects keep their timing.
 - In `begin_fx`, `impact_world` runs on world contact and `detonate` on unit or world contact, both at the real hit point.
 - With `crater_radius` and `crater_depth` the beam digs a trench along its ground contact path: one crater every half radius (minimum 20 units), each scaled so the trench is as deep as `crater_depth`. A unit hit or no contact ends the trench.
@@ -822,7 +823,7 @@ Optional overheat behavior starts only after the Weapon has reached and then mai
 
 ### Collisions
 
-- 🔵 `radius = 50` — Collision radius of the projectile against units. Used for every unit class whose `radius_*` value is 0.
+- 🔵🟢 `radius = 50` — Fallback collision radius of the projectile against units. Used for classes whose `radius_*` value is 0 when neither a supported, valid `collision_shape` nor active `coll_*` spheres provide the collision body.
 - 🔵 `radius_tank = 10` — Collision radius against ground vehicles (tank and car).
 - 🔵 `radius_heli = 20` — Collision radius against helicopters.
 - 🔵 `radius_flyer = 20` — Collision radius against aircraft (plane, glider, zeppelin and ufo).
@@ -2244,6 +2245,8 @@ How the parameters above are handled in OpenNeoUA Studio. They do not change the
 - **Apply to States** (Model Editor toolbar, or File `>` Apply Changes to Other States): finds the other states of the open model through Entity List, folder names, Bas Manager and similar shape, shows each one with the changes applied and writes only the ticked states. Faces are paired by position; animated faces and faces of one state only are left alone. Nothing is ticked automatically. A Genesis state has only animated faces, so it cannot be paired: with "Rebuild the shape of Genesis states" on, it takes the whole shape of the open model and every face gets the Genesis material again (emitters keep their place).
 - **Viewport context menu:** Select All Emitters and Deselect All Emitters operate on the current model's emitter anchor vertices. With one vertex selected, Add Emitter attaches the chosen emitter to that vertex. With the selection cleared, Add Emitter lets you pick the anchor after choosing the emitter. Clear the selection to use Add Texture or Add ANM. Add Texture places a static, rectangular face with the chosen bitmap and its aspect ratio. Replace Texture and Replace ANM follow the selected faces' material bindings.
 - **Generate Model Genesis:** converts every polygon surface of the current model, regardless of selection.
+- **Bas Manager:** click a BASE model to preview it. Double-click a supported texture, animation or skeleton to preview that resource.
+- **Genesis (Entity Designer):** Current Genesis previews the loaded script's Genesis from a VP, BASE or 3DS and shows its reference. Normal, Wait and Fire preview a new Genesis generated from the selected model state.
 - **Mirror ANM** (Edit menu, ANM buttons and context menu): adds a back face using the same animation and UV order. The corners reflect across the face's horizontal axis to preserve the forward direction. A flat face uses its longest edge as the axis. Existing back faces and shared ANMs are skipped. The operation can be undone.
 - **Face selection and ANM timing:** a click selects a matching back face and `Ctrl`+click deselects one face. Frame Time edits visible frames. `0` uses one native tick. Loop Gap edits or removes (`0`) the transparent pause. Sliders cover `1` to `10000` ms. Fields accept longer times. A new gap needs a transparent atlas area. For SET.BAS models, use Export Asset Family to save your edits.
 - **Tracer preview:** a weapon with `tracer_3ds` shows its trail behind the model in the Model Editor and in the Entity Designer tabs other than Visual Effects and Fire Area. With Play it animates head and tail size and tint, glow, pulse and the trail noise, which uses the game's own noise function. The Visual Effects tab draws the trail the same way, with its glow, pulse and noise.

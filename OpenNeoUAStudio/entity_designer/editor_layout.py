@@ -496,8 +496,8 @@ class _EditorLayoutMixin:
         self.icon_tab = IconSelectorControls(self)
         self.icon_tab_index = self.properties_tabs.addTab(
             self.icon_tab, ICON_TAB_TITLE)
-        self.viewport_layout.addWidget(self.icon_tab.view, 0, 0)
-        self.icon_tab.view.hide()
+        self.viewport_layout.addWidget(self.icon_tab.grid_panel, 0, 0)
+        self.icon_tab.grid_panel.hide()
         self.fire_area_tab = self._build_fire_area_tab()
         self.fire_area_tab_index = self.properties_tabs.addTab(
             self.fire_area_tab, "Fire Area")

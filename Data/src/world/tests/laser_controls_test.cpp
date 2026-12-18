@@ -217,12 +217,10 @@ int main() {
     Check(!ypabact_LaserHitscan(&sphereShooter, sphereLaser, sphereShooter._position,
                                 vec3d(0, 0, 1), 400, &sphereHit),
           "unconfigured legacy radius does not add a central laser sphere");
-    sphereLaser.radius_defined = true;
     sphereLaser.radius = 5;
-    Check(ypabact_LaserHitscan(&sphereShooter, sphereLaser, sphereShooter._position,
-                               vec3d(0, 0, 1), 400, &sphereHit),
-          "explicit legacy radius remains alongside laser weapon spheres");
-    sphereLaser.radius_defined = false;
+    Check(!ypabact_LaserHitscan(&sphereShooter, sphereLaser, sphereShooter._position,
+                                vec3d(0, 0, 1), 400, &sphereHit),
+          "explicit legacy radius does not add a central laser sphere");
     sphereTarget._position = sphereShooter._position + vec3d(100, 0, 150);
     sphereLaser.coll.roboColls[0].robo_coll_radius = 0;
     Check(!ypabact_LaserHitscan(&sphereShooter, sphereLaser, sphereShooter._position,

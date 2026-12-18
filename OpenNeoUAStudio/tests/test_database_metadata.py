@@ -16,6 +16,7 @@ class DatabaseMetadataRoundTripTests(unittest.TestCase):
             "    model = tank\n"
             "    vehicle_description = Heavy probe with multi word text\n"
             "    purchase_cost = 123456789\n"
+            "    disable_database = 1\n"
             "    radius = 20\n"
             "end\n"
         )
@@ -28,6 +29,7 @@ class DatabaseMetadataRoundTripTests(unittest.TestCase):
             source, patch, "new_vehicle", 7)
         self.assertIn("vehicle_description = Heavy probe with multi word text", updated)
         self.assertIn("purchase_cost = 123456789", updated)
+        self.assertIn("disable_database = 1", updated)
 
     def test_vehicle_upgrade_cost_survives_unrelated_noop(self):
         source = "new_vehicle 7\n    model = tank\n    upgrade_cost = 77\n    radius = 20\nend\n"

@@ -209,15 +209,21 @@ bool ypabact_HasGroundDecalSupport(NC_STACK_ypabact *unit)
     const float supportReach =
         std::max(100.0f, std::fabs(bodyToGround) + 50.0f);
 
+    // The crash trigger fires on the first ground contact, when a wreck with a
+    // small (or zero) overeof has already sunk slightly below the surface. Start
+    // the probe a little above the body so that contact is still "terrain right
+    // below"; terrain farther above than this margin (a roof) is still rejected.
+    constexpr float penetrationMargin = 25.0f;
+
     ypaworld_arg136 support;
-    support.stPos = unit->_position;
-    support.vect = vec3d::OY(supportReach);
+    support.stPos = unit->_position - vec3d::OY(penetrationMargin);
+    support.vect = vec3d::OY(supportReach + penetrationMargin);
     support.flags = 0;
     unit->getBACT_pWorld()->ypaworld_func136(&support);
 
     return support.isect &&
            std::isfinite(support.isectPos.y) &&
-           support.isectPos.y >= unit->_position.y - 0.25f;
+           support.isectPos.y >= unit->_position.y - penetrationMargin;
 }
 
 // OpenNeoUA custom: crater_radius / crater_depth of a vehicle dig the ground

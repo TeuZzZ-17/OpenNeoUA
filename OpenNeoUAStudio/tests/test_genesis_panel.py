@@ -42,7 +42,7 @@ def _panel(host):
     panel = GenesisPanel(host)
     panel.preview = Mock()
     with patch("model_editor.genesis_export.prepare_genesis", return_value=draft):
-        panel.activate()
+        panel.state_combo.setCurrentIndex(panel.state_combo.findData("normal"))
     return panel
 
 
@@ -125,7 +125,10 @@ def test_genesis_rebuilds_for_each_selected_state(app):
             return None
 
         def genesis_status(self):
-            return "", None
+            return "VP 8", None
+
+        def genesis_loaded_preview(self):
+            return self.family, "genesis", ""
 
         def genesis_file(self):
             return None
@@ -142,12 +145,53 @@ def test_genesis_rebuilds_for_each_selected_state(app):
 
     with patch("model_editor.genesis_export.prepare_genesis", side_effect=prepare):
         panel.activate()
-        for index, (state, count) in enumerate(
-                (("normal", "33"), ("wait", "42"), ("fire", "57"))):
-            panel.state_combo.setCurrentIndex(index)
+        assert panel.source_state == "current"
+        panel.preview.load_family.assert_called_once_with(
+            host.family, {"genesis"}, primary_owner="genesis")
+        assert not panel.export_button.isEnabled()
+        for state, count in (("normal", "33"), ("wait", "42"), ("fire", "57")):
+            panel.state_combo.setCurrentIndex(panel.state_combo.findData(state))
             assert panel.draft.obj is host.objects[state]
             assert panel.new_card._values[0].text() == count
             assert panel.export_button.isEnabled()
+            assert panel.status_card.isHidden()
+        panel.state_combo.setCurrentIndex(panel.state_combo.findData("current"))
+        assert not panel.status_card.isHidden()
+        assert panel.status_card.written == "VP 8"
+        panel.preview.load_family.assert_called_with(
+            host.family, {"genesis"}, primary_owner="genesis")
+
+
+def test_current_static_genesis_frames_vp_276(app):
+    from entity_designer import CollisionEditorWindow
+
+    data = Path(__file__).resolve().parents[2] / "Data"
+    archive = data / "Sets/Set1/Objects/Set.BAS"
+    if not archive.is_file():
+        pytest.skip("Local game reference is unavailable")
+    window = CollisionEditorWindow()
+    try:
+        assert window.open_vehicle_script(
+            data / "Scripts/Vehicles.cfg", object_id=44, object_kind="new_vehicle",
+            set_bas_path=archive)
+        window.properties_tabs.setCurrentIndex(window.genesis_tab_index)
+        panel = window.genesis_panel
+        assert panel.status_card.written == "VP 276"
+        preview = panel.preview
+        assert preview.has_model
+        owner = preview._primary_owner
+        assert owner is not None
+        low_x, low_y, low_z, high_x, high_y, high_z = preview._framing_bounds(owner)
+        expected = ((low_x + high_x) / 2, (low_y + high_y) / 2, (low_z + high_z) / 2)
+        assert preview._center == pytest.approx(expected)
+        panel.state_combo.setCurrentIndex(panel.state_combo.findData("normal"))
+        assert panel.status_card.isHidden()
+        panel.state_combo.setCurrentIndex(panel.state_combo.findData("current"))
+        assert preview._center == pytest.approx(expected)
+        assert not panel.status_card.isHidden()
+    finally:
+        window._modified = False
+        window.close()
 
 
 def test_export_overwrite_and_delete_use_the_chosen_name(app, tmp_path):
@@ -160,7 +204,8 @@ def test_export_overwrite_and_delete_use_the_chosen_name(app, tmp_path):
     root = Path(__file__).resolve().parents[2] / "Data"
     archive = root / "Sets/Set1/Objects/Set.BAS"
     source = root / "Models/Base/New/Sulgogar/Red_Brood_Pool"
-    if not archive.exists() or not source.is_dir():
+    mesh = root / "Models/3ds/Tracer.3ds"
+    if not archive.exists() or not source.is_dir() or not mesh.is_file():
         pytest.skip("Local game reference is unavailable")
     data = tmp_path / "Data"
     folder = data / "Models" / "Base" / "Pool"
@@ -197,12 +242,21 @@ def test_export_overwrite_and_delete_use_the_chosen_name(app, tmp_path):
                 script, object_id=7, object_kind="new_vehicle", set_bas_path=archive)
             window.properties_tabs.setCurrentIndex(window.genesis_tab_index)
             panel = window.genesis_panel
-            panel.activate()
+            panel.state_combo.setCurrentIndex(panel.state_combo.findData("normal"))
             assert panel.export_button.isEnabled()
             assert window.project.genesis_3ds == "Data/Meshes/Old.3ds"
             assert not window.save_loaded_script_action.isEnabled()
             # Old.3ds has no folder on disk: nothing to open.
             assert not panel.folder_button.isEnabled()
+            panel.state_combo.setCurrentIndex(panel.state_combo.findData("current"))
+            assert panel.error_label.text() == "External Genesis unavailable. Showing VP 159."
+            external = data / "Meshes" / "Old.3ds"
+            external.parent.mkdir()
+            shutil.copyfile(mesh, external)
+            panel.activate()
+            assert Path(panel.preview._family_ref.base_path).resolve() == external.resolve()
+            assert panel.error_label.text() == ""
+            panel.state_combo.setCurrentIndex(panel.state_combo.findData("normal"))
 
             target = panel._output().parent / "ABC.BASE"
             with patch("entity_designer.genesis_panel.QFileDialog.getSaveFileName",
@@ -227,6 +281,13 @@ def test_export_overwrite_and_delete_use_the_chosen_name(app, tmp_path):
             assert "vp_genesis = 159" in text and "energy = 100" in text
             assert (panel.status_card.written, panel.status_card.pending) == (value, None)
             assert not window.save_loaded_script_action.isEnabled()
+            panel.state_combo.setCurrentIndex(panel.state_combo.findData("current"))
+            assert Path(panel.preview._family_ref.base_path).resolve() == target.resolve()
+            assert panel.preview._primary_owner is None
+            assert not panel.status_card._loaded[1].isHidden()
+            panel.state_combo.setCurrentIndex(panel.state_combo.findData("normal"))
+            assert panel.status_card._loaded[1].isHidden()
+            assert panel.status_card.written == value
 
             panel._delete()
             assert panel.status_card.pending == ""
@@ -242,6 +303,10 @@ def test_export_overwrite_and_delete_use_the_chosen_name(app, tmp_path):
             assert target.is_file()
             assert not panel.folder_button.isEnabled()   # internal VP
             assert not panel.delete_button.isEnabled()
+            panel.state_combo.setCurrentIndex(panel.state_combo.findData("current"))
+            vp_family, vp_owner = window._fx_set_vp_source(159)
+            assert panel.preview._family_ref is vp_family
+            assert panel.preview.visible_owners() == {vp_owner}
         finally:
             window._modified = False
             window.close()

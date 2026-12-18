@@ -322,12 +322,9 @@ class AssemblyWindow(
         self.setbas_tree.addAction(select_all_setbas)
         self.setbas_tree.setIndentation(10)
         self.setbas_tree.setUniformRowHeights(True)
+        self.setbas_tree.itemClicked.connect(self._on_setbas_item_clicked)
         self.setbas_tree.itemDoubleClicked.connect(
             self._on_setbas_item_double_clicked)
-        # A single click only selects (updates VP info / button state, via
-        # itemSelectionChanged below); previewing needs a double-click or
-        # the context menu's "Preview", since many rows are plain graphic
-        # files and a single click should not force-open them.
         self.setbas_tree.installEventFilter(self)
         self.setbas_tree.itemSelectionChanged.connect(
             self._sync_vp_controls)

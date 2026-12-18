@@ -594,7 +594,9 @@ class _EditorSyncMixin:
         vehicle_loaded = building_mode or (
             vehicle_mode and self._active_script_kind == "new_vehicle")
         mortar = self._is_mortar_weapon()
-        fire_area_tab_enabled = ((not vehicle_loaded) or self_gun) and not mortar
+        kamikaze = self._is_kamikaze_weapon()
+        fire_area_tab_enabled = (((not vehicle_loaded) or self_gun)
+                                 and not mortar and not kamikaze)
         if not fire_area_tab_enabled and self.properties_tabs.currentIndex() == self.fire_area_tab_index:
             self.properties_tabs.setCurrentIndex(self.collision_tab_index)
         self.properties_tabs.setTabEnabled(self.fire_area_tab_index, fire_area_tab_enabled)
@@ -602,7 +604,8 @@ class _EditorSyncMixin:
             self.fire_area_tab_index,
             "Turret Side/Up/Down limits for this gun/module vehicle."
             if self_gun else
-            "Mortar weapons never use a fire volume." if mortar else "")
+            "Mortar weapons never use a fire volume." if mortar else
+            "Kamikaze weapons never use a fire volume." if kamikaze else "")
         if hasattr(self, "fire_area_turret_page"):
             self.fire_area_panel.setVisible(not self_gun)
             self.fire_area_turret_page.setVisible(self_gun)
@@ -1036,8 +1039,8 @@ class _EditorSyncMixin:
                 self.runtime_radius_value.hide()
             if selected_sphere_count == 1:
                 self.radius_spin.setToolTip(
-                    "Explicit radius remains active alongside OpenNeoUA "
-                    "Collision spheres." if (
+                    "OpenNeoUA Collision spheres override the legacy "
+                    "radius for physical contacts." if (
                         sphere.category == LEGACY and self.project.compound)
                     else "")
         self._refresh_sphere_tree()

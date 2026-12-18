@@ -25,7 +25,14 @@ struct WorldProbe : NC_STACK_ypaworld {
     }
     void ypaworld_func180(yw_arg180 *) override {}
     bool flatGround = false; // the probe world has no terrain mesh of its own
+    bool fixedGround = false; // terrain plane at groundY, hit only inside the ray
+    float groundY = 0.0f;
     void ypaworld_func136(ypaworld_arg136 *arg) override {
+        if (fixedGround) {
+            arg->isect = groundY >= arg->stPos.y && groundY <= arg->stPos.y + arg->vect.y;
+            arg->isectPos = vec3d(arg->stPos.x, groundY, arg->stPos.z);
+            return;
+        }
         if (!flatGround) { NC_STACK_ypaworld::ypaworld_func136(arg); return; }
         arg->isect = 1;
         arg->isectPos = vec3d(arg->stPos.x, arg->stPos.y + 20.0f, arg->stPos.z);
@@ -224,7 +231,20 @@ int main() {
         turret->setGUN_roboGun(true);
         Check(!ypabact_HasGroundDecalSupport(gun), "mounted gun leaves no decal or crater");
         w.flatGround = false;
+        // A wreck with overeof 0 lands with its centre slightly under the surface:
+        // that is still ground contact. Airborne or under a roof is not.
+        w.fixedGround = true;
         gun->_isUnitGunChild = false;
+        turret->setGUN_roboGun(false);
+        w.groundY = gun->_position.y - 3.0f;
+        Check(ypabact_HasGroundDecalSupport(gun), "wreck sunk into the ground still marks it");
+        w.groundY = gun->_position.y + 40.0f;
+        Check(ypabact_HasGroundDecalSupport(gun), "wreck right above the ground marks it");
+        w.groundY = gun->_position.y + 5000.0f;
+        Check(!ypabact_HasGroundDecalSupport(gun), "airborne wreck leaves no decal");
+        w.groundY = gun->_position.y - 200.0f;
+        Check(!ypabact_HasGroundDecalSupport(gun), "wreck under a roof leaves no decal");
+        w.fixedGround = false;
         for (bool hostStation : {true, false}) {
             turret->setGUN_roboGun(hostStation);
             gun->_status_flg = BACT_STFLAG_DEATH1;

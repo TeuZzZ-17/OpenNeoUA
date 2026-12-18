@@ -1,5 +1,6 @@
 #include "game/yw.h"
 #include "game/yw_game_ui_internal.h"
+#include "game/database_session.h"
 #include "world/database_catalog.h"
 #include "world/workshop_benchmark.h"
 #include "../parsers.h"
@@ -151,6 +152,61 @@ void TestStaticCatalog()
     Check(FindRating(upgraded,Metric::Attack)->value==FindRating(base,Metric::Attack)->value+1,"attack upgrade gains one visible block");
     Check(FindRating(generator,Metric::Power)->value==FindRating(power,Metric::Power)->value+1,"power upgrade gains one visible block");
     Check(catalog.BaseScore(Vehicle,1)==base.scoreExact,"base cost score remains fixed");
+}
+
+void TestHiddenVehicles()
+{
+    using namespace World::Database;
+    DatabaseSession session;
+    auto defs = std::make_unique<WorldProbe>();
+    auto &world = *defs;
+    Check(Parse(world, {
+        "new_vehicle 1", "model = tank", "name = Carrier", "end",
+        "new_vehicle 2", "model = gun", "name = Module", "end",
+        "new_vehicle 3", "model = tank", "name = Offer", "purchase_cost = 50", "end",
+        "new_vehicle 4", "model = tank", "name = Owned", "end",
+    }, Vehicle), "parse catalog visibility fixture");
+    World::TRoboGun mount{};
+    mount.robo_gun_type = 2;
+    world._vhclProtos[1].unit_guns.push_back(mount);
+    world._vhclProtos[2].weapon = 1;
+    auto &weapon = world._weaponProtos[1];
+    weapon._weaponFlags = World::TWeapProto::WEAPON_FLAGS_MISSILE;
+    weapon.energy = 5000;
+    weapon.shot_time = 1000;
+    weapon.energy_heli = weapon.energy_tank = weapon.energy_flyer = weapon.energy_robo = 1;
+    world._workshopOwned = {1, 4};
+    session.definitions = std::move(defs);
+    session.catalog.Build(world);
+    session.LoadWorkshopList(world);
+    auto hasRow = [&](int id) {
+        return std::any_of(session.workshopRows.begin(), session.workshopRows.end(),
+            [&](const WorkshopRow &row) { return !row.header && row.category == Vehicle && row.id == id; });
+    };
+    Check(hasRow(2) && hasRow(3) && hasRow(4), "mounted, for-sale and owned vehicles are visible by default");
+    const auto score = session.catalog.BaseScore(Vehicle, 1);
+    const auto original = session.catalog.Describe(world, Vehicle, 1);
+    const auto *offense = FindRating(original, Metric::Attack);
+    Check(offense && offense->precise > 0, "carrier offense includes the mounted gun");
+
+    Check(Parse(world, {
+        "modify_vehicle 2", "disable_database = 1", "end",
+        "modify_vehicle 3", "disable_database = 1", "end",
+        "modify_vehicle 4", "disable_database = 1", "end",
+    }, Vehicle), "parse hidden vehicle flags");
+    session.catalog.Build(world);
+    session.LoadWorkshopList(world);
+    Check(session.catalog.Entries(Vehicle) == std::vector<int>{1}, "hidden vehicles are absent from Database");
+    Check(hasRow(1) && !hasRow(2) && !hasRow(3) && !hasRow(4), "hidden vehicles are absent from all Workshop rows");
+    Check(session.catalog.BaseScore(Vehicle, 1) == score, "hiding the mounted gun preserves the carrier Score");
+    const auto hidden = session.catalog.Describe(world, Vehicle, 1);
+    const auto *hiddenOffense = FindRating(hidden, Metric::Attack);
+    Check(offense && hiddenOffense && hiddenOffense->precise == offense->precise,
+          "hidden gun keeps contributing offense");
+    Check(Parse(world, {"modify_vehicle 2", "disable_database = invalid", "end",
+                       "modify_vehicle 3", "disable_database = 0", "end"}, Vehicle) &&
+          !world._vhclProtos[2].disable_database && !world._vhclProtos[3].disable_database,
+          "invalid or zero flag restores visibility");
 }
 
 // The diagnostic benchmark still uses real target lethality; the catalog must not.
@@ -347,6 +403,7 @@ int main() {
     TestAntiAirCatalogReach();
     TestClassNeutralCatalog();
     TestStaticCatalog();
+    TestHiddenVehicles();
     TestDisplayEnergy();
     TestClusterDisplayEnergy();
     TestLifeTimeNtRange();

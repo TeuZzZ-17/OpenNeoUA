@@ -223,6 +223,12 @@ class _CollisionShapeMixin:
                 and getattr(self, "_active_vehicle_model", "").strip().casefold()
                 == "artillery_shell")
 
+    def _is_kamikaze_weapon(self) -> bool:
+        """Kamikazes explode on contact: no red legacy radius, no fire volume."""
+        return (self.project.target_category == WEAPON
+                and getattr(self, "_active_vehicle_model", "").strip().casefold()
+                == "kamikaze")
+
     def _sync_collision_shape_status(self) -> None:
         shape = self._get_shape_slot()
         shape_path = self._get_shape_slot("_path")

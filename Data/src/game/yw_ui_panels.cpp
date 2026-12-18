@@ -1488,6 +1488,15 @@ void sb_0x4c66f8__sub0(NC_STACK_ypaworld *yw)
 
 void sb_0x4c66f8(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact1, NC_STACK_ypabact *bact2)
 {
+    // Keep the gun available to mouse targeting, but enter its carrier.
+    if ( bact1 && bact1->_isUnitGunChild && bact1->_unitGunNoSwitch )
+    {
+        NC_STACK_ypabact *parent = bact1->_parent;
+        if ( !parent || parent == bact1 || parent == bact2 )
+            return;
+        bact1 = parent;
+    }
+
     if ( !yw->CanControlUnitInSpectatorMode(bact1) )
         return;
 

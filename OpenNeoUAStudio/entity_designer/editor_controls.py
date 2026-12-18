@@ -770,8 +770,7 @@ class _EditControlsMixin:
     def _preview_spheres(self) -> list[CollisionSphere]:
         """Return collision preview matching the shared runtime rule.
 
-        ``coll_*`` without an authored ``radius`` is compound-only. If radius
-        is explicitly present, Legacy Radius and OpenNeoUA Collision coexist.
+        Active compound spheres replace the legacy radius sphere.
         """
 
         offset_y = (
@@ -781,7 +780,7 @@ class _EditControlsMixin:
             else 0.0
         )
         previews = []
-        compound_active = bool(self.project.compound)
+        compound_active = any(sphere.radius > 0.01 for sphere in self.project.compound)
         for sphere in self.project.spheres():
             preview = sphere.clone()
             preview.y += offset_y

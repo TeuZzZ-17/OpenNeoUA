@@ -425,7 +425,7 @@ void NC_STACK_ypaworld::DestroyUnitsCoveredByBuilding(cellArea *cell, uint8_t bu
 
         bool covered = pointCovered(unit->_position);
 
-        if ( !covered )
+        if ( !covered && !unit->HasCollisionShape() )
         {
             std::vector<NC_STACK_ypabact::TCollisionSphereWorld> spheres;
             unit->GetCollisionSpheres(spheres, unit->_position, unit->_rotation, false);

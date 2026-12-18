@@ -367,8 +367,6 @@ static bool ypabact_LaserCompoundHitscan(NC_STACK_ypabact *shooter,
     for (const auto &sphere : weapon.coll.roboColls)
         if ( sphere.robo_coll_radius > 0.01f && std::isfinite(sphere.robo_coll_radius) )
             extent = std::max(extent, float(sphere.coll_pos.length() + sphere.robo_coll_radius));
-    if ( weapon.radius_defined && weapon.radius > 0.01f && std::isfinite(weapon.radius) )
-        extent = std::max(extent, weapon.radius);
 
     NC_STACK_ypabact *best = nullptr;
     float bestAlong = range + 1.0f;
@@ -420,7 +418,6 @@ static bool ypabact_LaserCompoundHitscan(NC_STACK_ypabact *shooter,
                 }
             }
         };
-        if ( weapon.radius_defined ) testSphere(vec3d(0, 0, 0), weapon.radius);
         for (const auto &sphere : weapon.coll.roboColls)
             testSphere(sphere.coll_pos, sphere.robo_coll_radius);
     };
@@ -487,7 +484,6 @@ static bool ypabact_LaserCompoundWorldHit(NC_STACK_ypabact *shooter,
             }
             return false;
         };
-        if ( weapon.radius_defined && testSphere(vec3d(0, 0, 0), weapon.radius) ) return true;
         for (const auto &sphere : weapon.coll.roboColls)
             if ( testSphere(sphere.coll_pos, sphere.robo_coll_radius) ) return true;
     }
@@ -508,7 +504,7 @@ bool ypabact_LaserHitscan(NC_STACK_ypabact *shooter, const World::TWeapProto &wp
     NC_STACK_ypaworld *world = shooter->getBACT_pWorld();
     if ( !world || wproto.disable_collision )
         return false;
-    if ( !wproto.coll.roboColls.empty() )
+    if ( World::CompoundCollisionExtent(wproto.coll) >= 0.0f )
         return ypabact_LaserCompoundHitscan(shooter, wproto, origin, dir, range, outHit);
 
     // Scan the whole square of sectors covering the beam, so off-axis bodies are found.
@@ -1424,7 +1420,7 @@ static void ypabact_SpawnLaserBeamVisualsImpl(NC_STACK_ypabact *bact, const Worl
     float spacing = ypabact_LaserClampVisualSpacing(wproto.laser_spacing);
 
     vec3d visualStart = beamStart;
-    const bool compound = useCompoundGrid && !wproto.coll.roboColls.empty();
+    const bool compound = useCompoundGrid && World::CompoundCollisionExtent(wproto.coll) >= 0.0f;
     TLaserSphereGrid fixedGrid;
     if ( compound )
     {
@@ -1707,7 +1703,7 @@ void NC_STACK_ypabact::UpdateLaser(update_msg *arg)
 
         vec3d worldHitPoint;
         float worldAlong = range + 1.0f;
-        const bool compound = !wproto.coll.roboColls.empty();
+        const bool compound = World::CompoundCollisionExtent(wproto.coll) >= 0.0f;
         bool worldHit = false;
         if ( !wproto.disable_collision && compound )
         {
@@ -1822,7 +1818,7 @@ void NC_STACK_ypabact::UpdateLaser(update_msg *arg)
             if ( _clock >= beam.next_fx_time )
             {
                 TLaserBeamRuntime impactBeam = beam;
-                if ( !wproto.coll.roboColls.empty() ) impactBeam.end = hitPoint;
+                if ( World::CompoundCollisionExtent(wproto.coll) >= 0.0f ) impactBeam.end = hitPoint;
                 ypabact_SpawnLaserImpactChainFX(this, _laser_weapon, wproto, impactBeam, dir,
                                                 false, chainFXPoints);
                 ypabact_SpawnWeaponImpactVisual(_world, wproto, false, impactBeam.end,

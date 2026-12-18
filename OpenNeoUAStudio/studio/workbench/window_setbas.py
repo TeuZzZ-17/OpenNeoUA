@@ -516,7 +516,7 @@ class _SetBasBrowserMixin:
             f"Previewing {animation_name} on {owner}", 8000)
 
     def _preview_setbas_item_on_activation(self, current) -> None:
-        """Preview a supported BAS row on double-click or explicit Preview."""
+        """Preview a supported BAS row."""
 
         if current is None or self._setbas is None \
                 or self._setbas_preview_active:
@@ -532,12 +532,18 @@ class _SetBasBrowserMixin:
         finally:
             self._setbas_preview_active = False
 
+    def _on_setbas_item_clicked(self, item, _column: int) -> None:
+        if item.data(0, _BAS_KIND_ROLE) == "base" and len(self.setbas_tree.selectedItems()) == 1:
+            self._preview_setbas_item_on_activation(item)
+
     def _on_setbas_item_double_clicked(self, item, _column: int) -> None:
         if item is None:
             return
         kind = item.data(0, _BAS_KIND_ROLE)
         index = item.data(0, Qt.ItemDataRole.UserRole)
-        if kind == "base" or index is not None:
+        if kind == "base":
+            return
+        if index is not None:
             self.setbas_tree.setCurrentItem(item)
             self._preview_setbas_item_on_activation(item)
             return

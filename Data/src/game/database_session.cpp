@@ -368,7 +368,9 @@ void DatabaseSession::LoadWorkshopList(const NC_STACK_ypaworld &profile)
     if(!definitions)return;
     const auto &vehicles=definitions->GetVhclProtos();
     const auto &buildings=definitions->GetBuildProtos();
-    auto valid=[&](int id){return id>0&&id<(int)vehicles.size()&&vehicles[id].Index>=0;};
+    auto visibleVehicle=[&](int id){
+        return id>0&&id<(int)vehicles.size()&&vehicles[id].Index>=0&&!vehicles[id].disable_database;
+    };
     auto less=[&](int category,int a,int b){return World::Database::EntryNameLess(*definitions,category,a,b);};
     auto element=[&](int category,int id,int parent,bool forSale=false,int parentCategory=-1){
         WorkshopRow row;row.category=category;row.id=id;row.parent=parent;row.parentCategory=parentCategory;row.forSale=forSale;
@@ -376,7 +378,7 @@ void DatabaseSession::LoadWorkshopList(const NC_STACK_ypaworld &profile)
     };
     auto guns=[&](int category,int parent){
         std::set<int> seen;
-        auto add=[&](int gun){if(valid(gun))seen.insert(gun);};
+        auto add=[&](int gun){if(visibleVehicle(gun))seen.insert(gun);};
         if(category==World::Database::Vehicle)
         {
             for(const auto &gun:vehicles[parent].unit_guns)add(gun.robo_gun_type);
@@ -391,13 +393,13 @@ void DatabaseSession::LoadWorkshopList(const NC_STACK_ypaworld &profile)
     auto owned=profile.GetWorkshopOwned();
     owned.insert(NC_STACK_ypaworld::WorkshopResistanceHost);
     for(int id:owned)
-        if(valid(id)&&vehicles[id].model_id!=BACT_TYPES_GUN)
+        if(visibleVehicle(id)&&vehicles[id].model_id!=BACT_TYPES_GUN)
             groups[vehicles[id].model_id==BACT_TYPES_ROBO?0:1].push_back(id);
     for(int id:profile.GetWorkshopBuildings())
-        if(id>0&&id<(int)buildings.size()&&buildings[id].Index>=0)groups[2].push_back(id);
+        if(id>0&&id<(int)buildings.size()&&buildings[id].Index>=0&&!buildings[id].disable_database)groups[2].push_back(id);
     std::vector<int> forSale[2];
     for(int id:catalog.Entries(World::Database::Vehicle))
-        if(valid(id)&&vehicles[id].model_id!=BACT_TYPES_GUN&&vehicles[id].purchase_cost>=0)
+        if(vehicles[id].model_id!=BACT_TYPES_GUN&&vehicles[id].purchase_cost>=0)
         {
             const int group=vehicles[id].model_id==BACT_TYPES_ROBO?0:1;
             if(std::find(groups[group].begin(),groups[group].end(),id)==groups[group].end())forSale[group].push_back(id);

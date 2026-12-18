@@ -991,7 +991,7 @@ public:
     }
 
     bool UsesLegacyRadiusCollision() const
-    { return !HasManualCompoundCollision() || _legacyRadiusDefined; }
+    { return !HasManualCompoundCollision(); }
 
     struct TCollisionSphereWorld
     {
@@ -1000,7 +1000,7 @@ public:
         bool legacy = false;
     };
 
-    void ApplyCompoundCollision(const World::rbcolls &coll, bool radiusDefined);
+    void ApplyCompoundCollision(const World::rbcolls &coll);
     void GetCollisionSpheres(std::vector<TCollisionSphereWorld> &out,
                              const vec3d &position, const mat3x3 &rotation,
                              bool useViewerSemantics = false);
@@ -1555,7 +1555,6 @@ public:
     // OpenNeoUA custom: universal compound collision spheres for non-robo vehicles
     World::rbcolls _collNodes;
     bool _manualCompoundCollision = false;
-    bool _legacyRadiusDefined = false;
     // Cached local-space extent for authored compound spheres. -1 means no usable sphere.
     float _manualCompoundBroadRadius = -1.0f;
     float _heading_speed;

@@ -1,7 +1,7 @@
 """Genesis tab of the Entity Designer.
 
-Shows a new Genesis (spawn-in plasma) generated from the selected model state of the vehicle and
-exports it as a BASE, set as ``base_genesis`` of the definition.
+Shows the vehicle's current Genesis (spawn-in plasma) or generates a new one
+from a selected model state for export as ``base_genesis``.
 """
 
 from __future__ import annotations
@@ -92,7 +92,7 @@ class GenesisStatusCard(QFrame):
         self._waiting = self._add_row(grid, 3, "Pending", "genesisCardPending")
         self._separator = separator
         self._grid = grid
-        self.set_status("", None)
+        self.set_status("", None, showing_loaded=True)
 
     def _add_row(self, grid, row: int, caption: str, style: str):
         key = QLabel(caption, self)
@@ -114,14 +114,19 @@ class GenesisStatusCard(QFrame):
         folder.setToolTip(value)
         folder.setVisible(bool(head))
 
-    def set_status(self, written: str, pending: str | None) -> None:
+    def set_status(self, written: str, pending: str | None, *, showing_loaded: bool) -> None:
         """``pending`` is None when nothing waits, "" for a removal."""
 
         self.written, self.pending = written, pending
+        for widget in self._loaded:
+            widget.setVisible(showing_loaded)
         self._fill_row(self._loaded, written or "None")
+        if not showing_loaded:
+            self._loaded[2].hide()
         waiting = pending is not None
-        self._separator.setVisible(waiting)
-        self._grid.setRowMinimumHeight(2, 13 if waiting else 0)
+        self.setVisible(showing_loaded or waiting)
+        self._separator.setVisible(showing_loaded and waiting)
+        self._grid.setRowMinimumHeight(2, 13 if showing_loaded and waiting else 0)
         for widget in self._waiting:
             widget.setVisible(waiting)
         if waiting:
@@ -193,7 +198,7 @@ class GenesisPanel(QWidget):
         # The output name of each definition and source state: what the card shows
         # is what Export writes, and it stays until another name is chosen.
         self._outputs: dict[tuple, Path] = {}
-        self._shown_draft = None
+        self._shown_model = None
         self._preview_scope = None
         self._error = ""
         # Drawn in place of the editor viewport while the tab is open.
@@ -211,7 +216,8 @@ class GenesisPanel(QWidget):
         box_layout.setSpacing(8)
         self.state_combo = QComboBox(box)
         self.state_combo.setAccessibleName("Genesis source state")
-        self.state_combo.setToolTip("Model state used to generate the Genesis.")
+        self.state_combo.setToolTip("View the current Genesis or generate one from a model state.")
+        self.state_combo.addItem("Current Genesis", "current")
         for state in ("normal", "wait", "fire"):
             self.state_combo.addItem(state.title(), state)
         box_layout.addWidget(self.state_combo)
@@ -273,11 +279,23 @@ class GenesisPanel(QWidget):
     def sync(self) -> None:
         """The project changed (undo, overwrite, reset): update what the status says."""
 
+        previous = self.status_card.written
         self._fill_status()
+        if self.source_state == "current" and self.status_card.written != previous:
+            self.refresh()
 
     def activate(self) -> None:
         """Build what the tab shows and start the plasma animation."""
 
+        if self.source_state == "current":
+            self._release_draft()
+            self.new_card.hide()
+            self._fill_status()
+            family, owner, self._error = self._call("genesis_loaded_preview") or (
+                None, None, "The current Genesis model could not be loaded.")
+            self._show(family, owner)
+            return
+        self.new_card.show()
         source = self._call("genesis_source")
         key = None if source is None else (
             self.source_state,
@@ -289,7 +307,7 @@ class GenesisPanel(QWidget):
             self._build_draft(source)
         self._fill_card()
         self._fill_status()
-        self._show()
+        self._show(self.draft.family if self.draft is not None else None)
 
     def deactivate(self) -> None:
         self.preview.play_animation(False)
@@ -344,29 +362,37 @@ class GenesisPanel(QWidget):
         """Show the written reference and what waits for Overwrite."""
 
         written, pending = self._call("genesis_status") or ("", None)
-        self.status_card.set_status(written, pending)
+        self.status_card.set_status(written, pending, showing_loaded=self.source_state == "current")
         self.delete_button.setEnabled(bool(self._call("genesis_can_delete")))
         self.folder_button.setEnabled(self._call("genesis_file") is not None)
 
-    def _show(self) -> None:
-        """Load the new Genesis into the preview and play it."""
+    def _show(self, family, owner=None) -> None:
+        """Load the selected Genesis into the preview and play it."""
 
         self.error_label.setText(self._error)
         self.error_label.setVisible(bool(self._error))
         self.export_button.setEnabled(self.draft is not None)
-        if self.draft is None:
+        if family is None:
             self.preview.play_animation(False)
             self.preview.hide()
             return
-        if self._shown_draft is not self.draft:
+        model = (id(family), owner, self.source_state)
+        if model != self._shown_model:
             scope = self._call("genesis_camera_scope")
-            keep_camera = self._shown_draft is not None and scope == self._preview_scope
+            keep_camera = (
+                self._shown_model is not None and scope == self._preview_scope
+                and (self._shown_model[2] == "current") == (self.source_state == "current")
+            )
             camera = self.preview.preserved_camera() if keep_camera else nullcontext()
             with camera:
-                self.preview.load_family(self.draft.family, None, primary_owner=None)
-                self.preview.frame_all()
+                owners = {owner} if owner is not None else None
+                self.preview.load_family(family, owners, primary_owner=owner)
+                if owner is None:
+                    self.preview.frame_all()
+                else:
+                    self.preview.frame_owner(owner)
                 self.preview.capture_reset_view()
-            self._shown_draft = self.draft
+            self._shown_model = model
             self._preview_scope = scope
         self.preview.show()
         self.preview.play_animation(True)

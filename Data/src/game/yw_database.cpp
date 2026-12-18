@@ -371,7 +371,7 @@ bool NC_STACK_ypaworld::WorkshopOwnsHostGun(int id) const
 bool NC_STACK_ypaworld::WorkshopPurchase(int id,uint64_t cost,bool host)
 {
     if(!IsPlasmaCurrencyEnabled()||!_GameShell||_GameShell->UserName.empty()||
-       id<0||id>=(int)_vhclProtos.size()||_vhclProtos[id].Index<0||
+       id<0||id>=(int)_vhclProtos.size()||_vhclProtos[id].Index<0||_vhclProtos[id].disable_database||
        _vhclProtos[id].purchase_cost<0||(uint64_t)_vhclProtos[id].purchase_cost!=cost||
        id==WorkshopResistanceHost||_vhclProtos[id].model_id==BACT_TYPES_GUN||
        host!=(_vhclProtos[id].model_id==BACT_TYPES_ROBO)||_workshopOwned.count(id)||cost>_plasmaCurrencyBank)return false;
@@ -398,7 +398,7 @@ bool NC_STACK_ypaworld::WorkshopEquip(int id)
 {
     if(!IsPlasmaCurrencyEnabled()||!_GameShell||_GameShell->UserName.empty()||
        (!_workshopOwned.count(id)&&id!=WorkshopResistanceHost)||id<0||id>=(int)_vhclProtos.size()||
-       _vhclProtos[id].model_id!=BACT_TYPES_ROBO)return false;
+       _vhclProtos[id].disable_database||_vhclProtos[id].model_id!=BACT_TYPES_ROBO)return false;
     const int previous=_workshopHost;_workshopHost=id;
     if(SaveSettings(_GameShell,fmt::sprintf("%s/user.txt",_GameShell->UserName),World::SDF_ALL))return true;
     _workshopHost=previous;return false;
@@ -429,7 +429,7 @@ bool NC_STACK_ypaworld::WorkshopUpgrade(int category,int id,Workshop::Stat stat,
     };
     if(category==2)
     {
-        if(id<=0||id>=(int)_buildProtos.size()||!_workshopBuildings.count(id)||
+        if(id<=0||id>=(int)_buildProtos.size()||_buildProtos[id].disable_database||!_workshopBuildings.count(id)||
            (stat!=Stat::Attack&&stat!=Stat::Defense&&stat!=Stat::Radar&&stat!=Stat::Placements))
             return false;
         auto levels=GetBuildingLevels(id);const int level=levels.Get(stat);
@@ -439,7 +439,7 @@ bool NC_STACK_ypaworld::WorkshopUpgrade(int category,int id,Workshop::Stat stat,
         if(saveProfile())return true;
         _workshopBuildingLevels=old;_plasmaCurrencyBank=oldBank;return false;
     }
-    if(category!=0||id<0||id>=(int)_vhclProtos.size()||_vhclProtos[id].Index<0||
+    if(category!=0||id<0||id>=(int)_vhclProtos.size()||_vhclProtos[id].Index<0||_vhclProtos[id].disable_database||
        (stat!=Stat::Attack&&stat!=Stat::Defense&&stat!=Stat::Speed&&stat!=Stat::Radar&&stat!=Stat::Deploy))return false;
     const bool owned=_workshopOwned.count(id)||id==WorkshopResistanceHost||WorkshopOwnsHostGun(id);
     if (_vhclProtos[id].model_id == BACT_TYPES_GUN && (stat == Stat::Speed || stat == Stat::Deploy)) return false;

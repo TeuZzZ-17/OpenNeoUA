@@ -1131,17 +1131,18 @@ void CollisionWithBact__sub0(NC_STACK_ypabact *bact, NC_STACK_ypabact *a2)
     }
 }
 
-void NC_STACK_ypabact::ApplyCompoundCollision(const World::rbcolls &coll,
-                                                  bool radiusDefined)
+void NC_STACK_ypabact::ApplyCompoundCollision(const World::rbcolls &coll)
 {
     _collNodes = coll;
-    _manualCompoundCollision = !_collNodes.roboColls.empty();
-    _legacyRadiusDefined = radiusDefined;
+
 
     // Sphere layout is immutable at runtime, so resolve the enclosing extent
     // once instead of rescanning every sphere for each broad-phase query.
     // Padding remains dynamic and is added later.
     _manualCompoundBroadRadius = World::CompoundCollisionExtent(_collNodes);
+    _manualCompoundCollision = _manualCompoundBroadRadius >= 0.0f;
+    if (!_manualCompoundCollision)
+        _collNodes.roboColls.clear();
 }
 
 void NC_STACK_ypabact::GetCollisionSpheres(
@@ -1153,7 +1154,6 @@ void NC_STACK_ypabact::GetCollisionSpheres(
     if (CollisionsDisabled()) return;
 
     World::rbcolls *colls = getBACT_collNodes();
-    const bool manual = HasManualCompoundCollision();
     vec3d origin = position;
 
     if ( useViewerSemantics && colls && getBACT_viewer() )
@@ -1162,29 +1162,13 @@ void NC_STACK_ypabact::GetCollisionSpheres(
     const float legacyRadius =
         useViewerSemantics && getBACT_viewer() ? _viewer_radius : _radius;
 
-    size_t reserveCount = colls ? colls->roboColls.size() : 0;
-    if ( (manual && UsesLegacyRadiusCollision() && legacyRadius > 0.01f) ||
-         (!manual && !colls && legacyRadius > 0.01f) )
+    if (!colls)
     {
-        reserveCount++;
-    }
-    if ( out.capacity() < reserveCount )
-        out.reserve(reserveCount);
-
-    if ( manual )
-    {
-        if ( UsesLegacyRadiusCollision() && legacyRadius > 0.01f )
-            out.push_back({origin, legacyRadius, true});
-    }
-    else if ( !colls )
-    {
-        if ( legacyRadius > 0.01f )
+        if (legacyRadius > 0.01f)
             out.push_back({origin, legacyRadius, true});
         return;
     }
-
-    if ( !colls )
-        return;
+    out.reserve(colls->roboColls.size());
 
     const mat3x3 rotationT = rotation.Transpose();
     for (const World::TRoboColl &sphere : colls->roboColls)

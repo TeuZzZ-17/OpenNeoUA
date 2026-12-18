@@ -115,6 +115,11 @@ int BuildProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1
         }
         return result;
     }
+    if ( !StriCmp(p1, "disable_database") )
+    {
+        _bld->disable_database = StrGetBool(p2);
+        return ScriptParser::RESULT_OK;
+    }
     if ( !StriCmp(p1, "building_time") )
     {
         _bld->building_time = ParseBuildingTime(p2);

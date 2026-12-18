@@ -689,9 +689,7 @@ class WindowContractV5Tests(unittest.TestCase):
         finally:
             window.close()
 
-    def test_setbas_left_click_selects_without_previewing(self):
-        # A single click only selects: many rows are plain graphic files, so
-        # previewing needs a double-click or the context menu's "Preview".
+    def test_setbas_left_click_previews_only_base_models(self):
         window = AssemblyWindow()
         try:
             kinds = (
@@ -733,7 +731,8 @@ class WindowContractV5Tests(unittest.TestCase):
                         position)
                     QApplication.processEvents()
                     self.assertIs(window.setbas_tree.currentItem(), item)
-                preview.assert_not_called()
+                preview.assert_called_once_with(items[0])
+                preview.reset_mock()
 
                 QTest.mouseDClick(
                     window.setbas_tree.viewport(),

@@ -376,16 +376,13 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnVehiclePrototype(ypaworld_arg146 *vhcl
         // coll_* spheres, copy them so getBACT_collNodes() exposes them to the
         // existing narrow-phase collision/hit tests (same path Robo uses).
         //
-        // Presence matters: coll_* with no explicit radius uses compound-only
-        // collision, while an authored radius keeps the vanilla sphere active
-        // alongside the compound set. The prototype default radius remains
-        // available to non-collision systems without silently becoming a hitbox.
+        // Active compound spheres replace the legacy physical sphere.
         bacto->_disableCollision = vhcl.disable_collision;
         bacto->_disable_genesis = vhcl.disable_genesis;
         bacto->_air_dead = vhcl.air_dead;
         bacto->_vertical_force_mult = vhcl.vertical_force_mult;
         bacto->_building_time = vhcl.building_time;
-        bacto->ApplyCompoundCollision(vhcl.coll, vhcl.radius_defined);
+        bacto->ApplyCompoundCollision(vhcl.coll);
 
         bacto->_overeof = vhcl.overeof;
         bacto->_viewer_overeof = vhcl.vwr_overeof;
@@ -805,7 +802,7 @@ NC_STACK_ypamissile * NC_STACK_ypaworld::ypaworld_func147(ypaworld_arg146 *arg)
     wobj->_height = wproto.heightStd;
     wobj->_radius = wproto.radius;
     wobj->_disableCollision = wproto.disable_collision;
-    wobj->ApplyCompoundCollision(wproto.coll, wproto.radius_defined);
+    wobj->ApplyCompoundCollision(wproto.coll);
     wobj->_viewer_radius = wproto.vwr_radius;
     wobj->_overeof = wproto.overeof;
     wobj->_viewer_overeof = wproto.vwr_overeof;

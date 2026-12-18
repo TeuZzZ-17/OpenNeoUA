@@ -16,6 +16,12 @@ void Check(bool ok, const char *name)
 }
 struct Actor : NC_STACK_ypatank
 {
+    bool viewing = false;
+    bool inputting = false;
+
+    void setBACT_viewer(bool enabled) override { viewing = enabled; }
+    void setBACT_inputting(bool enabled) override { inputting = enabled; }
+
     void Bind(NC_STACK_ypaworld &world, const vec3d &position, float radius)
     {
         _world = &world;
@@ -32,6 +38,10 @@ struct Actor : NC_STACK_ypatank
         _radius = radius;
         _cellRef = world._cells(World::PositionToSectorID(position)).unitsList.push_back(this);
     }
+};
+struct ClickWorld : NC_STACK_ypaworld
+{
+    void ypaworld_func159(yw_arg159 *) override {}
 };
 std::shared_ptr<Collision::Shape> OffsetBox(double offset)
 {
@@ -51,7 +61,7 @@ std::shared_ptr<Collision::Shape> OffsetBox(double offset)
 
 int main()
 {
-    NC_STACK_ypaworld world;
+    ClickWorld world;
     world._mapSize = Common::Point(8,8);
     world._cells.Resize(world._mapSize);
     world._collisionScene.reset(new Collision::Scene(world));
@@ -103,14 +113,12 @@ int main()
     sphere.coll_pos = vec3d(150,0,0);
     sphere.robo_coll_radius = 30;
     compound.roboColls.push_back(sphere);
-    actor.ApplyCompoundCollision(compound, false);
+    actor.ApplyCompoundCollision(compound);
     Check(Pick(1340,-500).field_24 == &actor && Pick(1190,-500).field_24 == nullptr, "compound offset without implicit legacy sphere");
-    actor.ApplyCompoundCollision(compound, true);
-    Check(Pick(1190,-500).field_24 == &actor && Pick(1340,-500).field_24 == &actor, "explicit legacy sphere plus compound");
     actor._disableCollision = true;
     Check(Pick(1190,-500).field_24 == &actor, "collision-disabled unit remains selectable");
     actor._disableCollision = false;
-    actor.ApplyCompoundCollision(World::rbcolls(), true);
+    actor.ApplyCompoundCollision(World::rbcolls());
 
     other.Bind(world, {1205,0,-1980}, 25);
     // The farther centre can have a nearer surface. Both cross a cell boundary.
@@ -124,6 +132,27 @@ int main()
     other._bact_type = BACT_TYPES_TANK;
     other._status = BACT_STATUS_BEAM;
     Check(Pick(1205,-500).field_24 == nullptr, "beaming unit cannot steal click");
+
+    Actor viewer;
+    world._viewerBact = &viewer;
+    actor._status = other._status = BACT_STATUS_NORMAL;
+    actor._radius = 10;
+    other._radius = 25;
+    other._bact_type = BACT_TYPES_GUN;
+    other._isUnitGunChild = true;
+    other._parent = &actor;
+    other._unitGunNoSwitch = true;
+    world._bactOnMouse = Pick(1205,-500).field_24;
+    Check(world._bactOnMouse == &other, "no-switch gun is still detected by the mouse ray");
+    world.ypaworld_func64__sub21__sub5(World::DOACTION_5);
+    Check(actor.viewing && actor.inputting && !other.viewing && !other.inputting,
+          "entering a no-switch gun transfers control to its carrier");
+    Check(world._bactOnMouse == &other, "entering the carrier preserves the hovered gun");
+
+    other._unitGunNoSwitch = false;
+    world.ypaworld_func64__sub21__sub5(World::DOACTION_5);
+    Check(other.viewing && other.inputting, "a regular mounted gun remains directly enterable");
+
     other._cellRef.Detach();
     actor._cellRef.Detach();
     std::printf("mouse_unit_pick: %d checks, %d failures\n", checks, failures);
