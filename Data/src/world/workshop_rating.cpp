@@ -38,7 +38,7 @@ template <class T> bool Valid(const std::vector<T> &all, int id)
 {
     return id > 0 && static_cast<size_t>(id) < all.size() && all[id].valid;
 }
-struct Effect { Damage load{}; double severity = 0, dot = 0; int stacks = 1;
+struct Effect { Damage load{}; double severity = 0, dot = 0, shieldMalus = 0; int stacks = 1;
     std::vector<int> deathSpawn; double deathCount = 0; };
 struct Attack
 {
@@ -59,6 +59,7 @@ void Merge(Attack &out, const Attack &in, double factor = 1)
         Add(e.load, entry.second.load, factor);
         e.severity = std::max(e.severity, entry.second.severity);
         e.dot = std::max(e.dot, entry.second.dot);
+        e.shieldMalus = std::max(e.shieldMalus, entry.second.shieldMalus);
         e.stacks = std::max(e.stacks, entry.second.stacks);
         if (entry.second.deathCount > e.deathCount)
         {
@@ -72,6 +73,8 @@ void Finish(Attack &attack, Raw &raw)
     raw.damage = attack.damage;
     Damage notControlled;
     notControlled.fill(1.0);
+    Damage shieldRemaining;
+    shieldRemaining.fill(1.0);
     for (const auto &entry : attack.effects)
     {
         const auto &e = entry.second;
@@ -82,12 +85,19 @@ void Finish(Attack &attack, Raw &raw)
             const double layers = std::min<double>(std::max(1, e.stacks), std::max(1.0, e.load[i]));
             const double severity = 1.0 - std::pow(1.0 - UnitFraction(e.severity), layers);
             notControlled[i] *= 1.0 - uptime * severity;
+            shieldRemaining[i] *= 1.0 - uptime * UnitFraction(e.shieldMalus * layers);
             // DOT belongs to offense, not Control; percentages use a fixed reference target.
             raw.damage[i] = Pos(raw.damage[i] + uptime * e.dot * layers);
         }
     }
     Damage impairment;
-    for (size_t i = 0; i < TargetCount; ++i) impairment[i] = 1.0 - notControlled[i];
+    for (size_t i = 0; i < TargetCount; ++i)
+    {
+        impairment[i] = 1.0 - notControlled[i];
+        // Against a reference 50% shield, a 20% shield malus changes damage
+        // taken from 50% to 60%. Periodic debuff damage is accounted for separately.
+        raw.damage[i] = Pos(raw.damage[i] + attack.damage[i] * (1.0 - shieldRemaining[i]));
+    }
     raw.control = UnitFraction(Threat(impairment));
     raw.attackUpgradeable = attack.upgradeable;
 }
@@ -243,6 +253,7 @@ private:
                         e.load[target] = Pos(e.load[target] + hits * connection[target] * Pos(status.duration) * UnitFraction(status.hitShare) * (status.blast ? blastShare : 1.0));
                 e.severity = std::max(e.severity, UnitFraction(status.severity));
                 e.dot = std::max(e.dot, Pos(status.damage) / std::max(.02, Pos(status.tick)));
+                e.shieldMalus = std::max(e.shieldMalus, UnitFraction(status.shieldMalus));
                 e.stacks = std::max(e.stacks, std::min(16, status.stacks));
                 if (status.deathCount > e.deathCount)
                 {

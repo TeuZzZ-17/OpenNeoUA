@@ -147,8 +147,9 @@ void AddEffect(SR::Weapon &weapon, const TWeaponDebuffConfig &effect, double hit
                                    Fraction(effect.mgun_shot_time_malus), effect.stun && effect.stun_unit_fire ? 1.0 : 0.0});
     const double movement = std::max({Fraction(effect.force_malus), Fraction(effect.maxrot_malus),
                                      effect.stun ? Fraction(1.0 - effect.stun_motion_level) : 0.0});
-    const double vulnerability = std::max(Fraction(effect.shield_malus), Fraction(effect.regen_malus));
-    e.severity = effect.mindcontrol ? 1.0 : 1.0 - (1.0 - .65 * firing) * (1.0 - .35 * movement) * (1.0 - .5 * vulnerability);
+    e.shieldMalus = Fraction(effect.shield_malus);
+    const double regen = Fraction(effect.regen_malus);
+    e.severity = effect.mindcontrol ? 1.0 : 1.0 - (1.0 - .65 * firing) * (1.0 - .35 * movement) * (1.0 - .5 * regen);
     if (effect.stun && effect.stun_unit_fire && effect.stun_motion_level <= 0) e.severity = 1.0;
     e.stacks = std::max(1, effect.stack_max);
     e.hostAllowed = effect.allow_on_host_station;
@@ -156,7 +157,7 @@ void AddEffect(SR::Weapon &weapon, const TWeaponDebuffConfig &effect, double hit
     e.deathCount = effect.death_spawn.count;
     e.hitShare = hitShare;
     e.blast = blast;
-    if (e.severity > 0 || e.damage > 0 || !e.deathSpawn.empty()) weapon.effects.push_back(e);
+    if (e.severity > 0 || e.shieldMalus > 0 || e.damage > 0 || !e.deathSpawn.empty()) weapon.effects.push_back(e);
 }
 
 SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)

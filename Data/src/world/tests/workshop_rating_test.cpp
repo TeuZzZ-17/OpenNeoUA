@@ -41,6 +41,22 @@ int main()
     check(near(debuff.damage[Tank],1000)&&debuff.damage[Host]==0,"DOT and Host immunity are respected");
     m.units[5].mounts={{4,false},{4,false}};auto duplicate=m.Vehicle(5);
     check(near(duplicate.damage[Tank],debuff.damage[Tank])&&near(duplicate.control,debuff.control),"same nonstacking profile cannot multiply DOT or uptime");
+    Status armorBreak;
+    armorBreak.id = 1;
+    armorBreak.duration = .5;
+    armorBreak.shieldMalus = .20;
+    armorBreak.hostAllowed = false;
+    m.weapons[1].effects.push_back(armorBreak);
+    const auto partial = m.Vehicle(1);
+    check(near(partial.damage[Tank], 5500) && near(partial.damage[Host], base.damage[Host]),
+          "shield reduction increases offense with uptime and respects Host immunity");
+    check(near(partial.control, base.control) && Score(Rate(partial)) > Score(ratings),
+          "shield-only debuff contributes to score through offense");
+    m.weapons[1].effects.front().duration = 9;
+    check(near(m.Vehicle(1).damage[Tank], 6000), "frequent shield breaks reach full uptime");
+    m.weapons[1].effects.front().stacks = 2;
+    check(near(m.Vehicle(1).damage[Tank], 7000), "shield malus stacks up to its configured limit");
+    m.weapons[1].effects.clear();
     m.units[6].spawn={2};m.units[6].spawnCount=1;m.units[6].spawnCap=3;m.units[6].spawnInterval=5;
     auto carrier=m.Vehicle(6);check(carrier.damage[Tank]>0&&!carrier.attackUpgradeable,"carrier gets child contribution without fake parent attack upgrade");
     check(near(m.Vehicle(6,l).damage[Tank],carrier.damage[Tank]),"spawned allies are independently upgraded");

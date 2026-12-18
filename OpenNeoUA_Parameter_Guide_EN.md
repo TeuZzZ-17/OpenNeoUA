@@ -1196,7 +1196,7 @@ A unit can carry any number of different Debuffs at once and they never cancel o
 - 🟢 `duration = 12000` — Total debuff duration in milliseconds.
 - 🟢 `force_malus = -50%` — Force modifier during debuff. Example: -50% reduces force by 50%.
 - 🟢 `maxrot_malus = -50%` — maxrot modifier during debuff.
-- 🟢 `shield_malus = -50%` — Shield modifier during debuff.
+- 🟢 `shield_malus = -50%` — Shield modifier during debuff. Database and Workshop Offense estimate the extra weapon damage against a reference 50% shield, accounting for uptime, stacks and target eligibility. This contributes to Score through Offense.
 - 🟢 `mgun_shot_time_malus = -40%` — Modifier to the affected unit's MGUN fire rate.
 - 🟢 `shot_time_malus = -40%` — Modifier to the affected unit's primary Weapon fire rate.
 - 🟢 `damage_malus = -20%` — Modifier to all damage the affected unit deals (weapons, missiles, lasers, MGUN, blast, buildings). Example: -20% reduces it by 20%. Every hit still deals at least 1. 0 or absent = unchanged.

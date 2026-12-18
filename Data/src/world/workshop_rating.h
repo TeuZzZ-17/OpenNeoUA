@@ -26,6 +26,7 @@ struct Status
     double deathCount = 0;
     double hitShare = 1;
     bool blast = false;
+    double shieldMalus = 0;
 };
 struct Weapon
 {
