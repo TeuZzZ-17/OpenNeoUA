@@ -137,6 +137,49 @@ def test_tech_special_buildings_filter_keeps_permissions_and_default_zoom(win):
     assert 'white' in panel.status.styleSheet()
 
 
+def test_building_palette_groups_special_and_preserves_group_when_sorted_or_filtered(win):
+    from map_editor.ui.main_window import _BUILDING_GROUP_ROLE, _is_special_palette_building
+
+    palette = win.building_list
+    items = [palette.item(i) for i in range(palette.count())]
+    groups = [item.data(_BUILDING_GROUP_ROLE) for item in items]
+    assert 0 in groups and 2 in groups
+    assert groups == sorted(groups)
+    assert groups.count(1) == 1
+    separator = items[groups.index(1)]
+    assert separator.text() == 'Special'
+    assert not separator.flags() & Qt.ItemFlag.ItemIsSelectable
+    for bid, item in win._bicon_items.items():
+        assert not item.isHidden()
+        assert (item.data(_BUILDING_GROUP_ROLE) == 2) == _is_special_palette_building(win.buildings[bid])
+
+    for order in (Qt.SortOrder.AscendingOrder, Qt.SortOrder.DescendingOrder):
+        palette.sortItems(order)
+        groups = [palette.item(i).data(_BUILDING_GROUP_ROLE) for i in range(palette.count())]
+        assert groups == sorted(groups)
+
+    special = next(item for item in win._bicon_items.values() if item.data(_BUILDING_GROUP_ROLE) == 2)
+    win.building_filter.setText(special.text())
+    assert not special.isHidden() and not separator.isHidden()
+    win.building_filter.setText('no-such-building-xyz')
+    assert separator.isHidden()
+    win.building_filter.clear()
+    assert not separator.isHidden()
+
+
+def test_special_building_roles():
+    from map_editor.core.building_defs import BuildingDef, GunMount
+    from map_editor.ui.main_window import _is_special_palette_building
+
+    assert _is_special_palette_building(BuildingDef(1, model='building'))
+    assert not _is_special_palette_building(BuildingDef(1, model='kraftwerk', power=40))
+    assert not _is_special_palette_building(BuildingDef(1, model='radar'))
+    for role in ('flak', 'mg', 'radar', 'power', 'spawner', ''):
+        assert not _is_special_palette_building(BuildingDef(1, guns=[GunMount(1)], gun_kinds=(role,)))
+    assert _is_special_palette_building(BuildingDef(1, guns=[GunMount(1)], gun_kinds=('dummy',)))
+    assert not _is_special_palette_building(BuildingDef(1, guns=[GunMount(1)]))
+
+
 @pytest.mark.parametrize('vehicle',[69,70,34])
 def test_vehicle_preview_fits_all_parts_in_the_requested_box(win, vehicle):
     size=(296,296)

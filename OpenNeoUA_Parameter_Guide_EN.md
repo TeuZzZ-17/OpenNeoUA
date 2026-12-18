@@ -258,6 +258,8 @@ Mobile Power turns a vehicle into an energy source for nearby allies. A unit and
 Up to 256 manually placed spheres replace the single legacy radius, which helps long, asymmetric or multi-part units.
 
 - 🟢 `coll_num = 3` — Number of manually defined `coll_*` spheres. Range 0-256; negative values become 0.
+
+When using OpenNeoUA spheres for projectile bodies, place overlapping spheres along long models and size them to the body at each position. Use the scaled visual as the reference for local centers and radii.
 - 🟢 `coll_act = 0` — Selects the sphere being defined (0-255). Repeat the three `coll_*` lines for each sphere.
 - 🟢 `coll_xyz = 50|0|0` — Sphere `X|Y|Z` position relative to unit center. Format: `x|y|z`.
 - 🟢 `coll_radius = 200` — Sphere radius.

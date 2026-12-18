@@ -11,6 +11,9 @@ from __future__ import annotations
 import inspect
 import io
 import json
+import hashlib
+import math
+import os
 import shutil
 import subprocess
 import sys
@@ -194,6 +197,94 @@ def studio_generate_collision(script: str, object_id: int, kind: str = "vehicle"
             raise core.McpToolError(result.get("error", "collision worker failed"))
         result["script_line"] = f"collision_shape = Data/Collisions/{Path(result['path']).name}"
         return result
+    return _guard(run)
+
+
+@mcp.tool()
+def studio_generate_collision_spheres(script: str, object_id: int, kind: str = "weapon",
+                                      quality: str = "medium", set_name: str = "set1") -> str:
+    """Propose OpenNeoUA collision spheres using Entity Designer's generator.
+    Returns editable local x/y/z/radius values and coverage metrics; does not modify the script.
+    Quality: low, medium, high or ultra. Inspect the result before applying it."""
+    def run():
+        if kind not in ("vehicle", "weapon"):
+            raise core.McpToolError("kind must be 'vehicle' or 'weapon'")
+        if quality not in ("low", "medium", "high", "ultra"):
+            raise core.McpToolError("quality must be low, medium, high or ultra")
+        request = {"operation": "spheres", "script": str(core.resolve_existing(script)),
+                   "object_id": int(object_id), "object_kind": f"new_{kind}",
+                   "quality": quality, "set_bas": core._set_info(set_name)["set_bas"]}
+        result = _run_worker(request, _render_dir(), 900, "studio_mcp.collision_worker")
+        if not result.get("ok"):
+            raise core.McpToolError(result.get("error", "sphere worker failed"))
+        return result
+    return _guard(run)
+
+
+def _sphere_script_patch(text: str, kind: str, object_id: int, spheres: list) -> str:
+    from entity_designer.script_model import patch_script_family
+
+    if not spheres or len(spheres) > 256:
+        raise core.McpToolError("provide between 1 and 256 spheres")
+    lines = [f"coll_num = {len(spheres)}"]
+    for index, sphere in enumerate(spheres):
+        if not isinstance(sphere, dict) or set(sphere) != {"x", "y", "z", "radius"}:
+            raise core.McpToolError("each sphere must contain x, y, z and radius")
+        try:
+            x, y, z, radius = (float(sphere[k]) for k in ("x", "y", "z", "radius"))
+        except (ValueError, TypeError):
+            raise core.McpToolError("sphere coordinates and radius must be numbers")
+        if not all(math.isfinite(v) for v in (x, y, z, radius)) or radius <= 0:
+            raise core.McpToolError("sphere values must be finite and radius must be positive")
+        lines.extend([f"coll_act = {index}", f"coll_xyz = {x:g}|{y:g}|{z:g}",
+                      f"coll_radius = {radius:g}"])
+    target = f"new_{kind}"
+    text = patch_script_family(text, target, object_id, "collision spheres",
+                               {"coll_num", "coll_act", "coll_xyz", "coll_radius"}, lines)
+    return patch_script_family(text, target, object_id, "collision shape",
+                               {"collision_shape"}, [])
+
+
+@mcp.tool()
+def studio_set_collision_spheres(script: str, object_id: int, spheres: list[dict[str, float]],
+                                 kind: str = "weapon", expected_sha256: str = "",
+                                 dry_run: bool = True) -> str:
+    """Set editable OpenNeoUA spheres and remove collision_shape from one weapon.
+    Each sphere is {x,y,z,radius} in model coordinates. A dry run returns the proposed
+    spheres and current SHA-256. To write, pass dry_run=false and that exact hash."""
+    def run():
+        from entity_designer.script_model import read_script_file
+        if kind != "weapon":
+            raise core.McpToolError("only weapon scripts are supported by this operation")
+        path = core.resolve_existing(script).resolve()
+        try:
+            path.relative_to(core.under_data("Scripts").resolve())
+        except ValueError:
+            raise core.McpToolError("script must be inside Data/Scripts")
+        raw = path.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        text, encoding, bom = read_script_file(path)
+        updated = _sphere_script_patch(text, kind, int(object_id), spheres)
+        data = updated.encode(encoding)
+        if bom:
+            data = b"\xef\xbb\xbf" + data
+        if not dry_run:
+            if expected_sha256 != digest:
+                raise core.McpToolError("script changed or expected_sha256 missing; run a new preview")
+            if path.read_bytes() != raw:
+                raise core.McpToolError("script changed during preparation")
+            fd, temporary = tempfile.mkstemp(prefix=".sphere_edit_", dir=path.parent)
+            try:
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(data)
+                os.replace(temporary, path)
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
+        return {"script": str(path), "object_id": object_id, "kind": kind,
+                "dry_run": dry_run, "original_sha256": digest,
+                "updated_sha256": hashlib.sha256(data).hexdigest(),
+                "sphere_count": len(spheres), "spheres": spheres}
     return _guard(run)
 
 

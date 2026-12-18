@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDockWidget,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -41,7 +42,7 @@ from PySide6.QtWidgets import (
 
 from studio.ui.playback_controls import PlaybackAudioControl
 from ..core.asset_bridge import SetAssets
-from ..core.building_defs import is_special_building, load_building_files
+from ..core.building_defs import load_building_files
 from ..core.game_installation import GameInstallation
 from ..core.factions import load_owner_colors
 from ..core.history import History
@@ -83,6 +84,35 @@ SECTOR_PREVIEW_COLUMNS = (3, 2, 1)
 BUILDING_PREVIEW_PIXELS = (96, 144, 192)
 PALETTE_BATCH_SECONDS = .016
 PALETTE_FRAME_MS = 16
+
+
+_BUILDING_GROUP_ROLE = Qt.ItemDataRole.UserRole + 1
+
+
+def _is_special_palette_building(definition):
+    if definition.has_power or definition.is_radar:
+        return False
+    if not definition.guns:
+        return True
+    kinds = definition.gun_kinds
+    return len(kinds) == len(definition.guns) and all(kind == 'dummy' for kind in kinds)
+
+
+class _BuildingListItem(SortableListItem):
+    def __lt__(self, other):
+        left, right = self.data(_BUILDING_GROUP_ROLE), other.data(_BUILDING_GROUP_ROLE)
+        if left != right:
+            descending = self.listWidget().group_sort_order == Qt.SortOrder.DescendingOrder
+            return left > right if descending else left < right
+        return super().__lt__(other)
+
+
+class _BuildingList(SortableListWidget):
+    group_sort_order = Qt.SortOrder.AscendingOrder
+
+    def sortItems(self, order=Qt.SortOrder.AscendingOrder):
+        self.group_sort_order = order
+        super().sortItems(order)
 
 
 class _IconSignals(QObject):
@@ -447,15 +477,11 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
         buildings_layout = QVBoxLayout(buildings_page)
         self.building_filter = QLineEdit(placeholderText="Filter buildings")
         buildings_layout.addWidget(self.building_filter)
-        self.show_special_buildings = QCheckBox('Special')
-        self.show_special_buildings.setToolTip('Show special buildings')
-        self.show_special_buildings.toggled.connect(lambda: self._fill_buildings(self._lib()) if self._lib() else None)
         building_zoom_row = QHBoxLayout()
         buildings_layout.addLayout(building_zoom_row)
         self.building_settings_lock = SettingsLockButton()
         building_zoom_row.addWidget(self.building_settings_lock)
         building_sort_at = building_zoom_row.count()
-        building_zoom_row.addWidget(self.show_special_buildings)
         building_zoom_row.addStretch()
         self.building_zoom_out = QPushButton("−")
         self.building_zoom_out.setToolTip("Smaller building previews")
@@ -471,7 +497,7 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
         self.building_zoom_out.setFixedWidth(32)
         self.building_zoom_in.setFixedWidth(32)
         self.building_zoom_in.setEnabled(False)
-        self.building_list = SortableListWidget()
+        self.building_list = _BuildingList()
         self.building_settings_lock.bind_palette(self.building_list)
         from studio.ui.widgets import use_standard_list_style
         use_standard_list_style(self.building_list)
@@ -704,9 +730,18 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
 
     def _filter(self, widget: QListWidget, text: str):
         text = text.lower()
+        separator = None
+        visible_special = False
         for i in range(widget.count()):
             item = widget.item(i)
+            if widget is getattr(self, 'building_list', None) and item.data(_BUILDING_GROUP_ROLE) == 1:
+                separator = item
+                continue
             item.setHidden(text not in (item.text() + ' ' + item.toolTip()).lower())
+            if widget is getattr(self, 'building_list', None) and item.data(_BUILDING_GROUP_ROLE) == 2 and not item.isHidden():
+                visible_special = True
+        if separator is not None:
+            separator.setHidden(not visible_special)
         self._icons.start()
 
     def eventFilter(self, obj, event):
@@ -1100,12 +1135,30 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
         self._bicon_queue.clear()
         self._bicon_items.clear()
         self._bicon_rows.clear()
-        for bid in sorted(self.buildings):
+        ordered = sorted(self.buildings, key=lambda bid: (_is_special_palette_building(self.buildings[bid]), bid))
+        separator_added = False
+        for bid in ordered:
             definition = self.buildings[bid]
-            if not self.show_special_buildings.isChecked() and is_special_building(definition):
-                continue
+            special = _is_special_palette_building(definition)
+            if special and not separator_added:
+                separator = _BuildingListItem('Special')
+                separator.setData(_BUILDING_GROUP_ROLE, 1)
+                separator.setFlags(Qt.ItemFlag.NoItemFlags)
+                separator.setSizeHint(QSize(0, 30))
+                self.building_list.addItem(separator)
+                header = QWidget()
+                header_layout = QHBoxLayout(header)
+                header_layout.setContentsMargins(10, 0, 10, 0)
+                header_layout.addWidget(QLabel('Special'))
+                line = QFrame()
+                line.setFrameShape(QFrame.Shape.HLine)
+                line.setFrameShadow(QFrame.Shadow.Sunken)
+                header_layout.addWidget(line, 1)
+                self.building_list.setItemWidget(separator, header)
+                separator_added = True
             title = f"{bid:02d} {definition.name}"
-            item = SortableListItem()
+            item = _BuildingListItem(title)
+            item.setData(_BUILDING_GROUP_ROLE, 2 if special else 0)
             item.setData(Qt.ItemDataRole.UserRole, bid)
             preview = QLabel()
             size = BUILDING_PREVIEW_PIXELS[self._bicon_level]
@@ -1115,6 +1168,11 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
             name_label = QLabel(title)
             name_label.setWordWrap(True)
             name_label.setStyleSheet("font-weight:600;")
+            model = (definition.model or '').strip()
+            type_name = {'building': 'Building', 'kraftwerk': 'Power Station',
+                         'defcenter': 'Defense Center', 'radar': 'Radar'}.get(model.casefold(), model or 'Unknown')
+            type_label = QLabel(f"Type: {type_name}")
+            type_label.setWordWrap(True)
             detail = QLabel(self._building_detail(definition))
             detail.setWordWrap(True)
             detail.setStyleSheet("color:#b9b9b9; font-size:11px;")
@@ -1127,6 +1185,7 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
             text_layout.setContentsMargins(0, 0, 0, 0)
             text_layout.setSpacing(1)
             text_layout.addWidget(name_label)
+            text_layout.addWidget(type_label)
             text_layout.addWidget(detail)
             text_layout.addLayout(badges)
             row = QWidget()
@@ -1161,7 +1220,7 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
 
     @staticmethod
     def _building_detail(definition) -> str:
-        parts = [f"SEC {definition.sec_type:02x}"]
+        parts = [definition.sector_file if definition.sector_file else f"SEC {definition.sec_type:02x}"]
         if definition.power:
             parts.append(f"PWR {definition.power}")
         if definition.energy:
@@ -1180,7 +1239,7 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
     @staticmethod
     def _building_tooltip(definition) -> str:
         lines = [f"{definition.id:02d} {definition.name}",
-                 f"model={definition.model} sec_type={definition.sec_type} ({definition.sec_type:02x})",
+                 f"model={definition.model} sec_type={definition.sector_file or f'{definition.sec_type} ({definition.sec_type:02x})'}",
                  f"power={definition.power} energy={definition.energy} cost={definition.production_cost}",
                  f"source={definition.source or 'installation scripts'}"]
         if definition.building_time is not None:

@@ -28,6 +28,11 @@ Model writes go under Data/Models (set tools write Data/Sets). Edits keep undo s
 SETS AND SECTORS (whole sets, sector variants, new buildings and textures): studio_help('sets').
 COLLISION SHAPES of a scripted unit or weapon: studio_generate_collision (Studio's own generator, quality 'low' unless
 the user asks otherwise); it writes Data/Collisions. Never build a .collision file by hand.
+COLLISION SPHERES: studio_generate_collision_spheres proposes Studio-generated local spheres;
+inspect them, then studio_set_collision_spheres previews or applies explicit x/y/z/radius spheres
+to the scripted object, replacing its collision_shape. Slender projectile bodies get overlapping
+spheres along their main axis. Animated trail faces are excluded from this fit.
+Generation can fail for visuals with no usable body.
 """
 
 DESIGN = """NEW DESIGNS IN THE URBAN ASSAULT LOOK (measured on the original Set1 units)

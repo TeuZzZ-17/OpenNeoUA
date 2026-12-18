@@ -10,10 +10,18 @@ extra=()
 if command -v ccache >/dev/null; then
     extra+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
 fi
-# Drop GCC's cached compiler detection on the first Clang build.
-if [[ -f Data/Build/CMakeCache.txt ]] &&
-   ! grep -Fq 'CMAKE_CXX_COMPILER_TARGET:UNINITIALIZED=x86_64-w64-windows-gnu' Data/Build/CMakeCache.txt; then
-    extra+=(--fresh)
+# A copied build tree retains absolute source and build paths. Refresh only
+# CMake's cache and generated files when either path or the compiler changes.
+if [[ -f Data/Build/CMakeCache.txt ]]; then
+    cached_build=$(sed -n 's/^CMAKE_CACHEFILE_DIR:INTERNAL=//p' Data/Build/CMakeCache.txt | tr -d '\r')
+    cached_source=$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' Data/Build/CMakeCache.txt | tr -d '\r')
+    current_build=$(cygpath -m "$PWD/Data/Build")
+    current_source=$(cygpath -m "$PWD/Data/src")
+    if [[ ${cached_build,,} != ${current_build,,} || ${cached_source,,} != ${current_source,,} ]] ||
+       ! grep -Fq 'CMAKE_CXX_COMPILER_TARGET:UNINITIALIZED=x86_64-w64-windows-gnu' Data/Build/CMakeCache.txt; then
+        echo 'Refreshing CMake configuration for this project folder.'
+        extra+=(--fresh)
+    fi
 fi
 flags="-O2 -g1 -DNDEBUG"
 if [[ -n ${UA_FULL_DEBUG:-} ]]; then flags="-O2 -g -DNDEBUG"; fi

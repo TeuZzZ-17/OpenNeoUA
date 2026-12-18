@@ -1,4 +1,4 @@
-"""Generate a unit's collision shape through Studio's own Entity Designer, without a window.
+"""Generate collision profiles through Studio's Entity Designer, without a window.
 
 Runs as a separate process (python -m studio_mcp.collision_worker request.json) because the
 Entity Designer needs a Qt application. The job is built by the same
@@ -32,6 +32,40 @@ def _no_dialogs() -> None:
         setattr(QMessageBox, name, staticmethod(refuse))
 
 
+def _slender_projectile_spheres(triangles, animated):
+    """Cover the solid body in overlapping sections along its principal axis."""
+    import math
+    import numpy as np
+
+    effects = set(animated)
+    body = [triangle for index, triangle in enumerate(triangles) if index not in effects]
+    if not body:
+        return []
+    points = np.unique(np.asarray(body).reshape(-1, 3), axis=0)
+    origin = points.mean(axis=0)
+    if len(points) < 3:
+        return []
+    _, _, axes = np.linalg.svd(points - origin, full_matrices=False)
+    axis = axes[0]
+    if axis[np.argmax(np.abs(axis))] < 0:
+        axis = -axis
+    along = (points - origin) @ axis
+    transverse = points - origin - along[:, None] * axis
+    low, high = float(along.min()), float(along.max())
+    length = high - low
+    width = float(np.linalg.norm(transverse, axis=1).max())
+    if length <= 0 or width <= 0 or length < 1.8 * width:
+        return []
+    count = min(256, max(2, math.ceil(length / (3.4 * width))))
+    spacing = length / count
+    radius = math.hypot(spacing / 2, width) * 1.04
+    return [
+        dict(zip(("x", "y", "z", "radius"),
+                 map(float, [*(origin + axis * (low + (i + 0.5) * spacing)), radius])))
+        for i in range(count)
+    ]
+
+
 def main() -> int:
     request = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     result = {"ok": False}
@@ -49,6 +83,34 @@ def main() -> int:
                 request["script"], object_id=int(request["object_id"]),
                 object_kind=request["object_kind"], set_bas_path=request["set_bas"]):
             raise RuntimeError("the script object could not be opened")
+        if request.get("operation") == "spheres":
+            from dataclasses import asdict
+            from entity_designer.sphere_generator import generate_collision_spheres
+            animated = []
+            triangles = window.viewport.local_owner_triangles(
+                window._current_owner, animated_indices=animated)
+            profile = {}
+            if request["object_kind"] == "new_weapon" and not window._is_laser_weapon():
+                from entity_designer.shape import visual_transform_point
+
+                viewport = window.viewport
+                triangles = [
+                    [visual_transform_point(point, viewport.model_preview_scale,
+                                            viewport.model_preview_rotation) for point in triangle]
+                    for triangle in triangles
+                ]
+                sections = _slender_projectile_spheres(triangles, animated)
+                if sections:
+                    profile = {"spheres": sections, "method": "slender_projectile_sections"}
+            if not profile:
+                generated = generate_collision_spheres(
+                    triangles, request["quality"], animated_triangles=animated)
+                profile = asdict(generated)
+            result.update(ok=True, **profile,
+                          triangle_count=len(triangles),
+                          source_model=window.project.source_model)
+            print("RESULT_JSON " + json.dumps(result))
+            return 0
         if window._is_laser_weapon():
             raise RuntimeError("laser weapons have no collision shape")
         index = window.collision_shape_quality.findData(request["quality"])
