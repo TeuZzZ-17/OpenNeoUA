@@ -388,6 +388,8 @@ bool yw_CancelSpecialAbilityOnRmb(NC_STACK_ypaworld *yw, TInputState *arg);
 void yw_RenderSpecialAbilityToolbarButton(NC_STACK_ypaworld *yw);
 void yw_RenderSpecialAbilityListIcons(NC_STACK_ypaworld *yw);
 void yw_RenderSpecialAbilityHud(NC_STACK_ypaworld *yw);
+void yw_RememberGenesisListScroll();
+void yw_OpenGenesisList(NC_STACK_ypaworld *yw);
 void gui_update_create_btn__sub0(NC_STACK_ypaworld *yw);
 void gui_update_create_btn(NC_STACK_ypaworld *yw, CmdStream *cur);
 void gui_update_map_squad_btn(NC_STACK_ypaworld *yw, CmdStream *cur);

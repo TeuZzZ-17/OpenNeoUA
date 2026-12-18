@@ -121,7 +121,15 @@ int FxParser::ParseSndFX(ScriptParser::Parser &parser, const std::string &p1, co
         case 0:
         {
             if ( !StriCmp(val, "sample") )
-                sndfx->MainSample.Name = p2;
+            {
+                // Accept canonical Data/... paths like begin_fx; legacy relative
+                // paths (sounds/...) stay valid and the loader already uses data: as root.
+                std::string normalized;
+                if ( uaNormalizeDataAssetPath(p2, &normalized, true) )
+                    sndfx->MainSample.Name = normalized.substr(5);
+                else
+                    sndfx->MainSample.Name = p2;
+            }
             else if ( !StriCmp(val, "volume") )
                 sndfx->volume = parser.stol(p2, nullptr, 0);
             else if ( !StriCmp(val, "pitch") )

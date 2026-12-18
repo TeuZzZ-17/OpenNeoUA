@@ -206,6 +206,8 @@ public:
     int field_918 = 0;
     int field_91C = 0;
     int field_920 = 0;
+    // OpenNeoUA: Genesis list scroll row, restored when the shared list reopens.
+    int genesisListFirstShownEntry = 0;
 };
 
 struct inflog_msg

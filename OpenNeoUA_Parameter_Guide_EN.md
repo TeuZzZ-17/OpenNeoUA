@@ -535,7 +535,7 @@ end
 
 ### Sounds, palette flashes and shakes
 
-- 🔵 `snd_<event>_sample = sounds/engine.wav` — Sound file played for the event. Events: normal (engine loop), fire, wait, genesis, explode, airexplode (OpenNeoUA: explosion in flight, also for a gun mounted on a flying unit), crashland (hits the ground), crashvhcl (hits a vehicle), goingdown (falling), cockpit, beamin, beamout, build, spawn (OpenNeoUA: loops while the spawn state of `vp_spawn` is active, see below).
+- 🔵🟢 `snd_<event>_sample = sounds/engine.wav` — Sound file played for the event; accepts legacy relative paths and canonical `Data/...` paths. Events: normal (engine loop), fire, wait, genesis, explode, airexplode (OpenNeoUA: explosion in flight, also for a gun mounted on a flying unit), crashland (hits the ground), crashvhcl (hits a vehicle), goingdown (falling), cockpit, beamin, beamout, build, spawn (OpenNeoUA: loops while the spawn state of `vp_spawn` is active, see below).
 - 🔵 `snd_<event>_volume = 120` — Volume of the event sound.
 - 🔵🟢 `snd_<event>_pitch = 0` — Pitch of the event sound. Accepts `min~max`.
 - 🔵 `snd_<event>_ext = 1_100_22050_0_0_sounds/extra.wav` — Additional sample for the event. Format loop_volume_sampleRate_offset_sampleCount_file.
@@ -914,7 +914,7 @@ Weapon `begin_fx` uses the same Bruch reference and emission fields as [Vehicle 
 
 ### Sounds, palette flashes and shakes
 
-- 🔵🟢 `snd_<event>_sample = sounds/launch.wav` — Sound file played for the event. Weapon events: normal (while flying), launch (when fired) and hit (on impact). A cluster child's launch sample continues after impact until it ends or the projectile is recycled.
+- 🔵🟢 `snd_<event>_sample = sounds/launch.wav` — Sound file played for the event; accepts legacy relative paths and canonical `Data/...` paths. Weapon events: normal (while flying), launch (when fired) and hit (on impact). A cluster child's launch sample continues after impact until it ends or the projectile is recycled.
 - 🔵 `snd_<event>_volume = 150` — Volume of the event sound.
 - 🔵🟢 `snd_<event>_pitch = 0` — Pitch of the event sound. Accepts `min~max`.
 - 🔵 `snd_<event>_ext = 1_100_22050_0_0_sounds/extra.wav` — Additional sample. Format loop_volume_sampleRate_offset_sampleCount_file.

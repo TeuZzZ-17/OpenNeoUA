@@ -43,14 +43,14 @@ begin_model Sulg_Power_Station_Intact
     shield = 30
     map_icon = Map_Icons/Sulg_Power_Station_Intact_0.svg|Map_Icons/Sulg_Power_Station_Intact_1.svg|Map_Icons/Sulg_Power_Station_Intact_2.svg
     begin_effects
-        explosion = 175|0|0|555
-        explosion = 184|0|0|555
-        explosion = 176|173|-120|435
-        explosion = 180|-195|-98|375
-        explosion = 178|0|0|510
-        explosion = 181|135|180|285
-        explosion = 182|-150|90|375
-        explosion = 179|120|-105|180
+        explosion = 175|0|0|680
+        explosion = 184|0|0|680
+        explosion = 176|220|0|695
+        explosion = 180|-156|-156|679
+        explosion = 178|0|-220|648
+        explosion = 181|156|-156|679
+        explosion = 182|-212|212|636
+        explosion = 179|380|0|439
     end
 end
 
@@ -62,15 +62,15 @@ begin_model Sulg_Power_Station_Damaged
     shield = 30
     map_icon = Map_Icons/Sulg_Power_Station_Damaged_0.svg|Map_Icons/Sulg_Power_Station_Damaged_1.svg|Map_Icons/Sulg_Power_Station_Damaged_2.svg
     begin_effects
-        explosion = 175|30|0|435
-        explosion = 184|30|0|435
-        explosion = 176|-150|-150|315
-        explosion = 180|218|-105|270
-        explosion = 180|-195|90|255
-        explosion = 178|38|0|435
-        explosion = 181|-135|180|240
-        explosion = 182|150|-180|270
-        explosion = 179|0|135|165
+        explosion = 175|0|0|620
+        explosion = 184|0|0|620
+        explosion = 176|-120|0|612
+        explosion = 180|156|-156|562
+        explosion = 180|212|212|507
+        explosion = 178|0|-120|559
+        explosion = 181|-156|-156|497
+        explosion = 182|300|0|468
+        explosion = 179|-269|-269|319
     end
 end
 
@@ -82,16 +82,16 @@ begin_model Sulg_Power_Station_Heavy
     shield = 30
     map_icon = Map_Icons/Sulg_Power_Station_Heavy_0.svg|Map_Icons/Sulg_Power_Station_Heavy_1.svg|Map_Icons/Sulg_Power_Station_Heavy_2.svg
     begin_effects
-        explosion = 183|45|0|240
-        explosion = 184|45|0|240
-        explosion = 175|-120|-60|195
-        explosion = 176|188|-120|150
-        explosion = 180|-210|105|120
-        explosion = 178|30|0|225
-        explosion = 181|143|165|150
-        explosion = 182|-143|-165|150
-        explosion = 179|165|-60|90
-        explosion = 178|-135|105|105
+        explosion = 183|0|0|350
+        explosion = 184|0|0|350
+        explosion = 175|-120|0|423
+        explosion = 176|0|-220|371
+        explosion = 180|-156|-156|287
+        explosion = 178|156|-156|272
+        explosion = 181|269|-269|346
+        explosion = 182|-269|-269|204
+        explosion = 179|0|120|353
+        explosion = 178|-318|-318|141
     end
 end
 

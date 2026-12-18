@@ -163,6 +163,20 @@ float NC_STACK_ypaworld::sub_4498F4()
     return v3;
 }
 
+// OpenNeoUA: the Genesis list shares gui_lstvw with Special Abilities, so its
+// scroll row lives in bzda and survives closing and other users of the widget.
+void yw_RememberGenesisListScroll()
+{
+    bzda.genesisListFirstShownEntry = gui_lstvw.firstShownEntries;
+}
+
+void yw_OpenGenesisList(NC_STACK_ypaworld *yw)
+{
+    gui_lstvw.firstShownEntries = bzda.genesisListFirstShownEntry;
+    yw->GuiWinOpen(&gui_lstvw);
+    gui_lstvw.listFlags |= (GuiList::GLIST_FLAG_IN_SELECT | GuiList::GLIST_FLAG_NO_SCROLL);
+}
+
 void gui_update_create_btn__sub0(NC_STACK_ypaworld *yw)
 {
     gui_lstvw.itemBlock.clear();
@@ -179,6 +193,8 @@ void gui_update_create_btn__sub0(NC_STACK_ypaworld *yw)
 
     if ( gui_lstvw.firstShownEntries + gui_lstvw.shownEntries > gui_lstvw.numEntries )
         gui_lstvw.firstShownEntries = gui_lstvw.numEntries - gui_lstvw.shownEntries;
+
+    yw_RememberGenesisListScroll();
 
     gui_lstvw.SetRect(yw, -2, -2);
 
@@ -946,11 +962,7 @@ int ypaworld_func64__sub7__sub2__sub3(NC_STACK_ypaworld *yw, TInputState *inpt)
             else
             {
                 if ( !(bzda.field_1D0 & 2) || gui_lstvw.IsClosed() )
-                {
-                    gui_lstvw.firstShownEntries = 0;
-                    yw->GuiWinOpen( &gui_lstvw );
-                    gui_lstvw.listFlags |= (GuiList::GLIST_FLAG_IN_SELECT | GuiList::GLIST_FLAG_NO_SCROLL);
-                }
+                    yw_OpenGenesisList(yw);
                 else
                 {
                     yw->GuiWinClose( &gui_lstvw );
@@ -976,11 +988,7 @@ int ypaworld_func64__sub7__sub2__sub3(NC_STACK_ypaworld *yw, TInputState *inpt)
             else
             {
                 if ( !(bzda.field_1D0 & 4) || gui_lstvw.IsClosed() )
-                {
-                    gui_lstvw.firstShownEntries = 0;
-                    yw->GuiWinOpen( &gui_lstvw );
-                    gui_lstvw.listFlags |= (GuiList::GLIST_FLAG_IN_SELECT | GuiList::GLIST_FLAG_NO_SCROLL);
-                }
+                    yw_OpenGenesisList(yw);
                 else
                 {
                     yw->GuiWinClose( &gui_lstvw );
@@ -1675,11 +1683,7 @@ void  ypaworld_func64__sub7__sub2(NC_STACK_ypaworld *yw, TInputState *inpt)
                         else
                         {
                             if ( !(bzda.field_1D0 & 4) || gui_lstvw.IsClosed() )
-                            {
-                                gui_lstvw.firstShownEntries = 0;
-                                yw->GuiWinOpen( &gui_lstvw );
-                                gui_lstvw.listFlags |= (GuiList::GLIST_FLAG_IN_SELECT | GuiList::GLIST_FLAG_NO_SCROLL);
-                            }
+                                yw_OpenGenesisList(yw);
                             else
                             {
                                 yw->GuiWinClose( &gui_lstvw );
@@ -1702,11 +1706,7 @@ void  ypaworld_func64__sub7__sub2(NC_STACK_ypaworld *yw, TInputState *inpt)
                 else
                 {
                     if ( !(bzda.field_1D0 & 2) || gui_lstvw.IsClosed() )
-                    {
-                        gui_lstvw.firstShownEntries = 0;
-                        yw->GuiWinOpen( &gui_lstvw );
-                        gui_lstvw.listFlags |= (GuiList::GLIST_FLAG_IN_SELECT | GuiList::GLIST_FLAG_NO_SCROLL);
-                    }
+                        yw_OpenGenesisList(yw);
                     else
                     {
                         yw->GuiWinClose( &gui_lstvw );
@@ -1890,6 +1890,7 @@ void  ypaworld_func64__sub7__sub2(NC_STACK_ypaworld *yw, TInputState *inpt)
                 if ( bzda.field_1D0 == 2 || bzda.field_1D0 == 4 || bzda.field_1D0 == 16 )
                 {
                     bzda.field_8F8 = gui_lstvw.selectedEntry;
+                    yw_RememberGenesisListScroll();
 
                     if ( gui_lstvw.selectedEntry >= bzda.field_8E0 )
                     {
