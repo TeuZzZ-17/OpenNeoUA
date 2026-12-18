@@ -409,6 +409,21 @@ void NC_STACK_ypabact::DoTargetWaypoint()
     }
 }
 
+bool NC_STACK_ypabact::HasActivePlayerOrder() const
+{
+    if ( !(_status_flg & BACT_STFLAG_PLAYER_ORDER) )
+        return false;
+    if ( _status_flg & BACT_STFLAG_WAYPOINT )
+        return true;
+    if ( _primTtype == BACT_TGT_TYPE_UNIT )
+        return _primT.pbact && !_primT.pbact->IsDestroyed() &&
+               (_primT.pbact->_owner != _owner || _status != BACT_STATUS_IDLE);
+    return _primTtype == BACT_TGT_TYPE_CELL &&
+           (_status != BACT_STATUS_IDLE ||
+            (_primT.pcell && (_primT.pcell->owner != _owner ||
+             (_primTpos.XZ() - _position.XZ()).length() >= 560.0)));
+}
+
 size_t NC_STACK_ypabact::TargetAssess(bact_arg110 *arg)
 {
     bool primTgtDone = false;

@@ -312,6 +312,8 @@ void NC_STACK_yparobo::AI_solveTrouble(update_msg *arg)
 
         for (NC_STACK_ypabact* &unit : _kidList )
         {
+            if ( unit->HasActivePlayerOrder() || unit->getBACT_inputting() )
+                continue;
             if ( unit->_status == BACT_STATUS_NORMAL || unit->_status == BACT_STATUS_IDLE )
             {
                 if ( unit->_bact_type != BACT_TYPES_GUN )
@@ -464,6 +466,17 @@ void NC_STACK_yparobo::checkCommander()
     {
         if ( commander->_status == BACT_STATUS_DEAD )
             continue;
+
+        if ( !userRobo && (commander->HasActivePlayerOrder() || commander->getBACT_inputting()) )
+        {
+            if ( _roboDockUser == commander->_commandID )
+            {
+                _roboDockUser = 0;
+                _roboDockTime = 0;
+                _roboState &= ~(ROBOSTATE_DOCKINUSE | ROBOSTATE_SETDOCKTARGET);
+            }
+            continue;
+        }
 
         if ( _roboDockUser == commander->_commandID && _roboDockUser )
         {
@@ -698,7 +711,7 @@ void NC_STACK_yparobo::checkDanger()
 
     if ( v11 )
     {
-        if ( !(_roboState & ROBOSTATE_DANGER) && _roboState & ROBOSTATE_PLAYERROBO )
+        if ( !(_roboState & ROBOSTATE_DANGER) && IsPlayerRobo() )
         {
             robo_arg134 arg134;
             arg134.field_4 = 13;

@@ -372,12 +372,13 @@ void sb_0x4f8f64__sub1(NC_STACK_ypaworld *yw)
         }
         else
         {
-            if ( yw->_activeCmdrRemapIndex != -1 )
+            for ( size_t i = 0; i < yw->_cmdrsRemap.size(); ++i )
             {
-                NC_STACK_ypabact *tmp = yw->_cmdrsRemap[yw->_activeCmdrRemapIndex];
-
-                if ( tmp->_status != BACT_STATUS_DEAD )
-                    sub_4F72E8(yw, tmp);
+                auto *commander = yw->_cmdrsRemap[i];
+                if ( commander->_status != BACT_STATUS_DEAD &&
+                     (static_cast<int>(i) == yw->_activeCmdrRemapIndex ||
+                      yw->CanShareHostUnits(yw->_userRobo, commander->_host_station)) )
+                    sub_4F72E8(yw, commander);
             }
         }
 

@@ -166,7 +166,9 @@ NC_STACK_ypabact *NC_STACK_ypabact::GetLiveSupportGenerator()
 bool NC_STACK_ypabact::IsActiveSupportUnit()
 {
     if ( !_world || !_host_station || _host_station->IsPlayerRobo() ||
-         (_oflags & BACT_OFLAG_USERINPT) || !ypabact_IsSupportableVehicle(this) )
+         (_oflags & BACT_OFLAG_USERINPT) || HasActivePlayerOrder() ||
+         (_parent && _parent != _host_station && _parent->HasActivePlayerOrder()) ||
+         !ypabact_IsSupportableVehicle(this) )
         return false;
 
     const World::TVhclProto *proto = _world->FindVhclProto(_vehicleID);

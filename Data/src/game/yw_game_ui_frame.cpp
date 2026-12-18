@@ -863,11 +863,16 @@ void NC_STACK_ypaworld::sub_4C40AC()
 
     if ( _userRobo )
     {
-        for ( NC_STACK_ypabact * &bact : _userRobo->GetKidList())
-        {
-            if (bact->_status != BACT_STATUS_DEAD && bact->_status != BACT_STATUS_BEAM && bact->_bact_type != BACT_TYPES_GUN)
-                _cmdrsRemap.push_back(bact);
-        }
+        const auto appendSquads = [&](NC_STACK_ypabact *host) {
+            for ( auto *unit : host->GetKidList() )
+                if ( unit->_status != BACT_STATUS_DEAD && unit->_status != BACT_STATUS_BEAM &&
+                     unit->_bact_type != BACT_TYPES_GUN )
+                    _cmdrsRemap.push_back(unit);
+        };
+        appendSquads(_userRobo);
+        for ( auto *host : _unitsList )
+            if ( CanShareHostUnits(_userRobo, host) )
+                appendSquads(host);
     }
 
     std::sort(_cmdrsRemap.begin(), _cmdrsRemap.end(), sub_4C3E34);

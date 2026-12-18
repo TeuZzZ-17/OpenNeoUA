@@ -1240,6 +1240,11 @@ NC_STACK_ypabact *NC_STACK_ypabact::SelectProtectiveUnitGun(NC_STACK_ypabact *at
 
 void NC_STACK_ypabact::CopyTargetOf(NC_STACK_ypabact *unit)
 {
+    if ( unit->HasActivePlayerOrder() )
+        _status_flg |= BACT_STFLAG_PLAYER_ORDER;
+    else
+        _status_flg &= ~BACT_STFLAG_PLAYER_ORDER;
+
     NC_STACK_ypabact *v6 = nullptr;
 
     _waypoints_count = 0;

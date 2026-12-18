@@ -222,6 +222,24 @@ void NC_STACK_ypabact::SetNewMaster(newMaster_msg *arg)
     _kidRef = arg->list->push_front(this);
 
     _parent = arg->bact;
+
+    if ( !_world || !_parent || _bact_type == BACT_TYPES_ROBO ||
+         _bact_type == BACT_TYPES_MISSLE )
+        return;
+    auto *newHost = _parent->_bact_type == BACT_TYPES_ROBO
+        ? static_cast<NC_STACK_yparobo *>(_parent) : _parent->_host_station;
+    if ( !_world->CanShareHostUnits(_host_station, newHost) || _owner != newHost->_owner )
+        return;
+
+    const auto rebind = [&](const auto &visit, NC_STACK_ypabact *unit) -> void {
+        if ( unit->_host_station == _host_station )
+        {
+            for ( auto *child : unit->_kidList )
+                visit(visit, child);
+            unit->_host_station = newHost;
+        }
+    };
+    rebind(rebind, this);
 }
 
 void NC_STACK_ypabact::SetState(setState_msg *arg)
@@ -527,7 +545,7 @@ void NC_STACK_ypabact::CreationTimeUpdate(update_msg *arg)
 
         NC_STACK_ypabact *a4 = _world->getYW_userHostStation();
 
-        if ( _host_station == a4 )
+        if ( _host_station == a4 || _world->CanShareHostUnits(a4, _host_station) )
         {
 
             if ( IsParentMyRobo() )

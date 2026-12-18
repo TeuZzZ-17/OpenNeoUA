@@ -208,7 +208,7 @@ enum BACT_STFLAG
     BACT_STFLAG_FIGHT_P     = 1, // Primary target fight
     BACT_STFLAG_FIGHT_S     = 2, // Secondary target fight
     BACT_STFLAG_FORMATION   = 4,
-    //BACT_STFLAG_DODGE = 8,          //Unused flag
+    BACT_STFLAG_PLAYER_ORDER = 8,    // Strategic order awaiting completion
     BACT_STFLAG_DODGE_LEFT  = 0x10,
     BACT_STFLAG_DODGE_RIGHT = 0x20,
     BACT_STFLAG_MOVE        = 0x40,
@@ -1068,6 +1068,7 @@ public:
     void AddAttacker(NC_STACK_ypabact *bact, int tgtType);
 
     void CopyTargetOf(NC_STACK_ypabact *commander);
+    bool HasActivePlayerOrder() const;
 
     bool IsParentMyRobo() const;
 

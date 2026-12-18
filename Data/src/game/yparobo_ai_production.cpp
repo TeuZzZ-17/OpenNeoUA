@@ -228,7 +228,7 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
     float v76 = 153600.0;
     NC_STACK_ypabact *selectedCommander = nullptr;
     const auto dispatchIdle = [&]() -> NC_STACK_ypabact * {
-        if (!selectedCommander)
+        if ( !selectedCommander || selectedCommander->HasActivePlayerOrder() )
             return nullptr;
         if (selectedCommander->IsGroundUnit() && !_world->_isNetGame && ypabact_IsNewAiEnabled() &&
             (arg->tgType == BACT_TGT_TYPE_CELL || arg->tgType == BACT_TGT_TYPE_UNIT))
@@ -249,6 +249,21 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
             selectedCommander->SetTarget(&order);
         }
         selectedCommander->setBACT_aggression(arg->aggr);
+        selectedCommander->_status_flg &= ~BACT_STFLAG_PLAYER_ORDER;
+        if ( _world->CanShareHostUnits(selectedCommander->_host_station, this) )
+            AddSubject(selectedCommander);
+        if ( _world->CanShareHostUnits(this, _world->_userRobo) )
+        {
+            robo_arg134 feedback{};
+            feedback.unit = selectedCommander;
+            const auto *cell = _world->GetSector(World::PositionToSectorID(arg->tgt_pos));
+            const bool attack = arg->tgType == BACT_TGT_TYPE_UNIT
+                ? arg->tgt_bact && arg->tgt_bact->_owner != _owner
+                : cell && cell->owner != _owner;
+            feedback.field_4 = attack ? 16 : 15;
+            feedback.field_14 = 38;
+            placeMessage(&feedback);
+        }
         return selectedCommander;
     };
 
@@ -256,63 +271,74 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
     // support unit instead of reusing or recalling an existing idle support.
     if ( arg->job != 7 )
     {
-        for (NC_STACK_ypabact* &node : _kidList)
+        const auto considerSquads = [&](NC_STACK_ypabact *host)
         {
-            //Unused flag
-            if ( node->_status == BACT_STATUS_IDLE && /*!( node->status_flg & BACT_STFLAG_AKKU ) &&*/ !( node->_status_flg & BACT_STFLAG_UNUSE ) && !( node->_status_flg & BACT_STFLAG_ESCAPE ) &&  node->_bact_type != BACT_TYPES_GUN )
+            for ( auto *node : host->GetKidList() )
             {
-                v2++;
-
-                int v8 = _world->TestVehicle(node->_vehicleID, arg->job, arg->tgt_bact,
-                                             node->GetLiveSupportGenerator() == nullptr);
-
-                Common::Point tmp = _cellId.AbsDistance( node->_cellId );
-                if ( tmp.x < 2 && tmp.y < 2 )
-                    v77 = 1;
-
-                if ( v8 > -1 && v8 >= v82 )
+                if ( node->HasActivePlayerOrder() || node->getBACT_inputting() ||
+                     (host != this && (node->_status_flg & BACT_STFLAG_WAYPOINT)) )
+                    continue;
+                if ( node->_status == BACT_STATUS_IDLE &&
+                     !(node->_status_flg & (BACT_STFLAG_UNUSE | BACT_STFLAG_ESCAPE)) &&
+                     node->_bact_type != BACT_TYPES_GUN )
                 {
+                    v2++;
 
-                    bact_arg81 arg81;
-                    arg81.enrg_type = 1;
-                    arg81.enrg_sum = 0;
-                    node->GetSummary(&arg81);
+                    int v8 = _world->TestVehicle(node->_vehicleID, arg->job, arg->tgt_bact,
+                                                 node->GetLiveSupportGenerator() == nullptr);
 
-                    int v11 = abs(arg81.enrg_sum - arg->energ);
-                    int v15 = 0;
+                    Common::Point tmp = _cellId.AbsDistance( node->_cellId );
+                    if ( tmp.x < 2 && tmp.y < 2 )
+                        v77 = 1;
 
-                    int v16;
-
-                    if ( v11 )
-                        v16 = arg->energ / v11;
-                    else
-                        v16 = 6;
-
-                    float v78 = (node->_position.XZ() - arg->tgt_pos.XZ()).length();
-
-                    if ( v16 <= 5 )
+                    if ( v8 > -1 && v8 >= v82 )
                     {
-                        if ( v11 < v75 )
+
+                        bact_arg81 arg81;
+                        arg81.enrg_type = 1;
+                        arg81.enrg_sum = 0;
+                        node->GetSummary(&arg81);
+
+                        int v11 = abs(arg81.enrg_sum - arg->energ);
+                        int v15 = 0;
+
+                        int v16;
+
+                        if ( v11 )
+                            v16 = arg->energ / v11;
+                        else
+                            v16 = 6;
+
+                        float v78 = (node->_position.XZ() - arg->tgt_pos.XZ()).length();
+
+                        if ( v16 <= 5 )
+                        {
+                            if ( v11 < v75 )
+                            {
+                                v15 = 1;
+                            }
+                        }
+                        else if ( v78 < v76 )
                         {
                             v15 = 1;
                         }
-                    }
-                    else if ( v78 < v76 )
-                    {
-                        v15 = 1;
-                    }
 
-                    if ( v8 > v82 || (v8 == v82 && v15) )
-                    {
-                        v75 = v11;
-                        v76 = v78;
-                        selectedCommander = node;
-                        v82 = v8;
-                    }
+                        if ( v8 > v82 || (v8 == v82 && v15) )
+                        {
+                            v75 = v11;
+                            v76 = v78;
+                            selectedCommander = node;
+                            v82 = v8;
+                        }
 
+                    }
                 }
             }
-        }
+        };
+        considerSquads(this);
+        for ( auto *host : _world->_unitsList )
+            if ( _world->CanShareHostUnits(this, host) )
+                considerSquads(host);
     }
 
     if ( !(_roboState & ROBOSTATE_DOCKINUSE) )
@@ -387,7 +413,7 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
 
     if ( v85 == -1 )
     {
-        if ( !(_roboState & ROBOSTATE_DOCKINUSE) )
+        if ( selectedCommander->_host_station == this && !(_roboState & ROBOSTATE_DOCKINUSE) )
         {
             // Only reinforce an existing idle commander at the dock if it is reasonably
             // close to the Host Station, avoiding cross-map trickle reinforcements.

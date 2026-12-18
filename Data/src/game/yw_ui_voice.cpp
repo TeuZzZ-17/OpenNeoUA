@@ -18,6 +18,7 @@
 #include "game/ypagun.h"
 #include "platform/windp.h"
 #include "world/analyzer.h"
+#include "world/blacksecttint.h"
 #include "system/inivals.h"
 #include "game/yw_game_ui_internal.h"
 
@@ -514,7 +515,35 @@ void NC_STACK_ypaworld::VoiceMessagePlayMsg(NC_STACK_ypabact *unit, int priority
 
                 if ( speechEvent >= 0 )
                 {
+                    // Stolen vehicles keep their class, but speak for their current owner.
+                    std::string factionPack;
+                    if ( unit->_owner == World::BlackSectTint::OWNER_BLACK_SECT )
+                    {
+                        const std::string &pack = vhclProto.speech_voicepack;
+                        const size_t end = pack.find_last_not_of("/\\");
+                        const size_t slash = pack.find_last_of("/\\", end);
+                        const size_t name = slash == std::string::npos ? 0 : slash + 1;
+                        const size_t separator = pack.find('-', name);
+                        if ( end != std::string::npos && separator < end )
+                        {
+                            const std::string category = pack.substr(separator + 1, end - separator);
+                            static const char *classes[] = {"tank-light", "tank-medium", "tank-heavy", "car",
+                                "heli-light", "heli-medium", "heli-heavy", "flyer-light", "flyer-medium",
+                                "flyer-heavy", "ufo", "gun"};
+                            for (const char *candidate : classes)
+                            {
+                                if ( !StriCmp(category, candidate) )
+                                {
+                                    factionPack = pack.substr(0, name) + "blacksect-" + candidate;
+                                    if ( !StriCmp(factionPack, pack.substr(0, end + 1)) )
+                                        factionPack.clear();
+                                    break;
+                                }
+                            }
+                        }
+                    }
                     const std::string paths[] = {
+                        World::Speech::PackEventPath(factionPack, speechEvent),
                         World::Speech::PackEventPath(vhclProto.speech_voicepack, speechEvent)
                     };
                     for (const std::string &path : paths)

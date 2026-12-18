@@ -659,6 +659,8 @@ void NC_STACK_yparobo::doUserCommands(update_msg *arg)
         }
         sub_4A4538(arg->selectBact);
         arg->selectBact->ChangeEscapeFlag(false);
+        if ( !_world->_isNetGame && _world->FindAlliedHost(this) )
+            arg->selectBact->_status_flg |= BACT_STFLAG_PLAYER_ORDER;
         break;
 
     case World::DOACTION_ADD_UNIT1:
@@ -772,7 +774,7 @@ void NC_STACK_yparobo::doUserCommands(update_msg *arg)
                 int v67 = getBACT_bactCollisions();
                 newbact2->setBACT_bactCollisions(v67);
 
-                newbact2->_host_station = this;
+                newbact2->_host_station = arg->selectBact->_host_station;
                 newbact2->InheritActiveStatusFromParent(this);
                 _roboEnergyLife -= arg->energy;
 
@@ -902,6 +904,8 @@ void NC_STACK_yparobo::doUserCommands(update_msg *arg)
         sub_4A448C(arg->selectBact);
         sub_4A4538(arg->selectBact);
         arg->selectBact->ChangeEscapeFlag(false);
+        if ( !_world->_isNetGame && _world->FindAlliedHost(this) )
+            arg->selectBact->_status_flg |= BACT_STFLAG_PLAYER_ORDER;
     }
     break;
 
@@ -1002,7 +1006,7 @@ bool NC_STACK_yparobo::IsPlayerRobo() const
     if ( !(_roboState & ROBOSTATE_PLAYERROBO) )
         return false;
 
-    if ( _world && _world->IsSpectatorControlled() && this == _world->getYW_userHostStation() )
+    if ( _world && (_world->IsSpectatorControlled() || this != _world->getYW_userHostStation()) )
         return false;
 
     return true;

@@ -349,6 +349,7 @@ void NC_STACK_ypabact::Die()
             deputy->SetTarget(&arg67);
 
             deputy->CopyWaypointsStuff(this);
+            deputy->_status_flg |= _status_flg & BACT_STFLAG_PLAYER_ORDER;
 
             deputy->_commandID = _commandID;
             deputy->_aggr = _aggr;
@@ -387,7 +388,7 @@ void NC_STACK_ypabact::Die()
     {
         robo_arg134 v53;
 
-        if ( v76 == _host_station )
+        if ( v76 == _host_station || _world->CanShareHostUnits(v76, _host_station) )
         {
             if ( _bact_type == BACT_TYPES_GUN )
             {
@@ -426,7 +427,8 @@ void NC_STACK_ypabact::Die()
         }
         else
         {
-            if ( _killer && v76 == _killer->_host_station )
+            if ( _killer && (v76 == _killer->_host_station ||
+                            _world->CanShareHostUnits(v76, _killer->_host_station)) )
             {
                 v53.field_4 = 5;
                 v53.unit = _killer;

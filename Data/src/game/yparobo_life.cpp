@@ -455,6 +455,19 @@ void NC_STACK_yparobo::Die()
             }
         }
 
+        NC_STACK_yparobo *survivor = _world ? _world->FindAlliedHost(this) : nullptr;
+        if ( survivor )
+        {
+            for ( auto *root : _kidList.safe_iter() )
+            {
+                const bool mounted = std::any_of(_roboGuns.begin(), _roboGuns.end(),
+                    [root](const World::TRoboGun &gun) { return gun.gun_obj == root; });
+                if ( !mounted && root->_owner == _owner && root->_host_station == this &&
+                     !root->IsDestroyed() )
+                    survivor->AddSubject(root);
+            }
+        }
+
         // Snapshot the complete descendant hierarchy before the first Die().
         // A Host Station normally owns commanders and their squad members, but
         // regrouping and carrier-like units may create deeper levels.  Killing
@@ -536,6 +549,11 @@ void NC_STACK_yparobo::Die()
                     || !recoveredQueued.insert(unit).second )
                 return;
 
+            if ( survivor && unit->_owner == _owner && !unit->_isUnitGunChild )
+            {
+                survivor->AddSubject(unit);
+                return;
+            }
             pending.push_back({unit, false});
             recoveredHostBoundRoots++;
         };
@@ -618,6 +636,29 @@ void NC_STACK_yparobo::Die()
             arg134.field_14 = 50;
 
             placeMessage(&arg134);
+        }
+
+        if ( survivor && this == _world->_userRobo )
+        {
+            auto *controlled = _world->_userUnit;
+            if ( !controlled || controlled == this || controlled->IsDestroyed() )
+            {
+                if ( controlled )
+                {
+                    controlled->setBACT_inputting(false);
+                    controlled->setBACT_viewer(false);
+                }
+                survivor->setBACT_inputting(true);
+                survivor->setBACT_viewer(true);
+                _world->_playerInHSGun = false;
+            }
+            else
+            {
+                _world->setYW_userHostStation(survivor);
+                survivor->_roboState |= ROBOSTATE_PLAYERROBO;
+                survivor->_playerRoboAIBehavior = System::IniConf::GameRoboPlayerAIBehavior.Get<bool>();
+            }
+            _world->sub_4C40AC();
         }
 
         CrashDiag::Breadcrumb("HOST_DEATH", "child cascade complete gid=%d", _gid);

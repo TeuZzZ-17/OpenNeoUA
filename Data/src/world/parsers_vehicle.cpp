@@ -1579,7 +1579,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     {
         _vhcl->vo_type = parser.stol(p2, nullptr, 16);
     }
-    else if ( !StriCmp(p1, "speech_voicepack") )
+    else if ( !StriCmp(p1, "speech_voiceset") || !StriCmp(p1, "speech_voicepack") )
     {
         if ( p2.empty() )
             return ScriptParser::RESULT_BAD_DATA;

@@ -184,9 +184,12 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 - 🟢 `snd_mimic_volume = 120` — Mimic sound volume.
 - 🟢 `snd_mimic_pitch = 4500~5500` — Mimic sound pitch. Single value = fixed; `min~max` = random pitch selected on each playback.
 - 🟢 `snd_mimic_fade_inout = 150|300` — Volume fade-in and fade-out of the mimic sound in milliseconds (format `in|out`). A one-shot sample fades out over its own length; a looping sound only fades in. If both fades are longer than the sound they shrink together. 0 or absent = no fade.
-- 🟢 `speech_voicepack = Data/Sounds/Speech/Voicepacks/resistance-tank-medium` — Unit event voices inside new_vehicle: point directly to the final pack directory. Direct pack path under Data. Missing or 0 uses vanilla voices.
+- 🟢 `speech_voiceset = Data/Sounds/Speech/Voicesets/resistance-tank-medium` — Unit event voices inside new_vehicle: point directly to the final pack directory. Direct pack path under Data. Missing or 0 uses vanilla voices.
 
-**Voice events.** `speech_voicepack` points to a folder of WAV files named after the 16 supported events: unit_ready, unit_idle, order_ack_friendly, order_ack_enemy, unit_control_entered, enemy_sector_entered, unit_recovered, enemy_unit_spotted, enemy_host_found, request_support, unit_retreating, unit_lost, enemy_unit_engaged, enemy_unit_destroyed, enemy_host_destroyed, powerstation_captured.
+**Voice events.** `speech_voiceset` points to a folder of WAV files named after the 16 supported events: unit_ready, unit_idle, order_ack_friendly, order_ack_enemy, unit_control_entered, enemy_sector_entered, unit_recovered, enemy_unit_spotted, enemy_host_found, request_support, unit_retreating, unit_lost, enemy_unit_engaged, enemy_unit_destroyed, enemy_host_destroyed, powerstation_captured.
+
+- Units owned by faction 5 first try the sibling `blacksect-<class>` folder for named tank, car, heli, flyer, UFO and gun packs. Missing events fall back to the configured pack, then the existing vanilla sources. Missing or disabled packs keep vanilla selection.
+- Existing scripts can still use `speech_voicepack` as an alias for `speech_voiceset`.
 
 - Numbered variants (`unit_ready_01.wav`, `unit_ready_02.wav`) are picked at random without an immediate repeat.
 - A missing file falls back to the vanilla voice (`vo_type`). A Mimic uses the voice pack of the vehicle it copies.
@@ -2086,6 +2089,8 @@ Host AI budgets range from `0` to `100` per task. They do not need to total 100.
 - 🔵 `mb_status = known` — Briefing visibility: known (visible), unknown (marked but unidentified) or hidden.
 
 ### Squads (begin_squad)
+
+In single player, all living Host Stations of the same faction share their squads, including preplaced squads and vehicles produced during the mission. Allied AI orders appear on the map and use the squad's order feedback. An AI Host Station can assign idle squads, but it does not replace an active player order. When a Host Station is destroyed, mobile squads transfer to a surviving Host Station of the faction. Entering a different Host Station returns the previous one to AI control.
 
 - 🔵 `begin_squad` — Opens a squad of pre-placed units (32 units at most). Closed by end.
 - 🔵 `owner = 1` — Owning faction of the squad.

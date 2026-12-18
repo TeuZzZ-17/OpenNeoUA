@@ -2523,6 +2523,8 @@ public:
     float GetEffectDrawDistance() const;
     void UpdateSkyHorizonRenderSectors();
     virtual void setYW_userHostStation(NC_STACK_ypabact *);
+    bool CanShareHostUnits(const NC_STACK_ypabact *a, const NC_STACK_ypabact *b) const;
+    NC_STACK_yparobo *FindAlliedHost(const NC_STACK_ypabact *host) const;
     virtual void setYW_userVehicle(NC_STACK_ypabact *);
     virtual void setYW_screenW(int);
     virtual void setYW_screenH(int);

@@ -125,7 +125,7 @@ void yw_UpdateSpecialAbilityToolbar(NC_STACK_ypaworld *yw)
             bzda.field_1D0 = bzda.field_1CC & 1;
     }
     else
-        bzda.buttons[ABILITY_BUTTON] = ButtonBox(gapLeft + (gapWidth - yw->_iconOrderW) / 2, bzda.field_918,
+        bzda.buttons[ABILITY_BUTTON] = ButtonBox(gapLeft + (gapWidth - yw->_iconOrderW) / 4, bzda.field_918,
                                                  yw->_iconOrderW, yw->_iconOrderH);
 
     if ( bzda.field_1D0 != ABILITY_MODE )

@@ -390,7 +390,7 @@ void NC_STACK_ypaworld::ypaworld_func177(yw_arg177 *arg)
     if ( !arg->field_4 ) //New owner
         return;
 
-    if ( arg->bact == _userRobo )
+    if ( arg->bact == _userRobo && !FindAlliedHost(arg->bact) )
         _playerHSDestroyed = true;
 
     if ( _userRobo )

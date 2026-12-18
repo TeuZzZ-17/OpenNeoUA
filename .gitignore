@@ -71,6 +71,9 @@
 !/Data/Sounds/Speech/Voicepacks/taer-*/
 !/Data/Sounds/Speech/Voicepacks/ghork-*/
 !/Data/Sounds/Speech/Voicepacks/UserCreated/
+!/Data/Sounds/Speech/Voicesets/
+/Data/Sounds/Speech/Voicesets/*
+!/Data/Sounds/Speech/Voicesets/blacksect-*/
 
 # ============================================================
 # SCRIPTS

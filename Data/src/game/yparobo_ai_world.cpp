@@ -1065,6 +1065,8 @@ void NC_STACK_yparobo::AI_layer3(update_msg *arg)
             }
             else
             {
+                if ( _playerRoboAIBehaviorMoveActive )
+                    ResetPlayerMobileMove();
                 AI_doMove(arg);
             }
 

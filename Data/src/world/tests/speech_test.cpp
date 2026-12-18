@@ -3,6 +3,8 @@
 #include "common/env.h"
 #include "../speech.h"
 #include <cstdio>
+#include <chrono>
+#include <filesystem>
 #include <set>
 #undef main
 
@@ -24,12 +26,18 @@ bool Parse(NC_STACK_ypaworld &world, const Engine::StringList &lines)
 int main()
 {
     using namespace World::Speech;
-    const std::string categories[] = {"tank-light","tank-medium","tank-heavy","heli-light","heli-medium","heli-heavy","flyer-light","flyer-medium","flyer-heavy","ufo","car"};
+    const std::string categories[] = {"tank-light","tank-medium","tank-heavy","heli-light","heli-medium","heli-heavy","flyer-light","flyer-medium","flyer-heavy","ufo","car","gun"};
+    const std::string root = "Data/Sounds/Speech/Voicesets";
+    namespace fs = std::filesystem;
+    const auto fixture = fs::path(root) / ("speech-test-" + std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto configured = fixture / "taer-gun";
+    fs::create_directories(configured);
+    fs::copy_file(fs::path(root) / "taer-gun" / "unit_ready_01.wav", configured / "unit_ready.wav");
     FSMgr::iDir::setBaseDir(".");
     Common::Env.SetPrefix("data", "Data");
     Common::Env.SetPrefix("rsrc", "data:");
     Common::Env.SetPrefix("scripts", "data:scripts");
-    const std::string root = "Data/Sounds/Speech/Voicepacks";
     const int messages[] = {14,1,15,16,17,22,10,7,6,18,9,8,19,5,11,45};
     const char *factions[] = {"resistance", "taer", "myko", "sulg", "ghork", "blacksect"};
     std::set<int> events;
@@ -57,9 +65,11 @@ int main()
     world._buildProtos.resize(256); world._roboProtos.resize(1);
     Check(Parse(world, {"new_vehicle 1", "model = tank", "vo_type = 2", "end"}), "legacy parser");
     Check(world._vhclProtos[1].speech_voicepack.empty(), "legacy defaults");
-    Check(Parse(world, {"modify_vehicle 1", "speech_voicepack = Data/Sounds/Speech/custom-pack", "end"}), "direct pack parser");
+    Check(Parse(world, {"modify_vehicle 1", "speech_voiceset = Data/Sounds/Speech/custom-pack", "end"}), "direct pack parser");
     Check(world._vhclProtos[1].speech_voicepack == "Data/Sounds/Speech/custom-pack", "direct path stored");
-    Check(Parse(world, {"modify_vehicle 1", "speech_voicepack = 0", "end"}), "disabled pack parser");
+    Check(Parse(world, {"modify_vehicle 1", "speech_voicepack = Data/Sounds/Speech/other-pack", "end"}), "previous key accepted");
+    Check(world._vhclProtos[1].speech_voicepack == "Data/Sounds/Speech/other-pack", "previous key path stored");
+    Check(Parse(world, {"modify_vehicle 1", "speech_voiceset = 0", "end"}), "disabled pack parser");
     Check(world._vhclProtos[1].speech_voicepack.empty(), "zero disabled");
     {
         ScriptParser::HandlersList handlers{new World::Parsers::VhclProtoParser(&world)};
@@ -82,18 +92,33 @@ int main()
             for (int message : messages)
             {
                 proto.speech_voicepack = root + "/" + faction + "-" + category;
-                for (int owner : {1, 3})
+                for (int owner : {1, 3, 5})
                 {
+                    if (category == "gun" && std::string(faction) == "resistance" && owner != 5)
+                        continue;
                     unit._owner = owner;
                     world._voiceMessage.Reset();
                     world.VoiceMessagePlayMsg(&unit, 10, message);
-                    const std::string expected = root.substr(5) + "/" + std::string(faction) + "-" + category;
+                    const std::string expected = root.substr(5) + "/" + std::string(owner == 5 ? "blacksect" : faction) + "-" + category;
                     Check(world._voiceMessage.Sample != nullptr, "event WAV selected");
                     if (world._voiceMessage.Sample)
                         Check(world._voiceMessage.Sample->getRsrc_name().compare(0, expected.size(), expected) == 0,
-                              "explicit pack selected independently of owner");
+                              "pack selected for current owner and vehicle class");
                 }
             }
+    unit._owner = 5;
+    proto.speech_voicepack = root + "/Taer-Tank-Heavy/";
+    world._voiceMessage.Reset(); world.VoiceMessagePlayMsg(&unit, 10, 14);
+    Check(world._voiceMessage.Sample && world._voiceMessage.Sample->getRsrc_name().find("blacksect-tank-heavy") != std::string::npos,
+          "Black Sect selection accepts mixed case and trailing slash");
+    proto.speech_voicepack = configured.generic_string();
+    world._voiceMessage.Reset(); world.VoiceMessagePlayMsg(&unit, 10, 14);
+    Check(world._voiceMessage.Sample && world._voiceMessage.Sample->getRsrc_name().find("taer-gun/unit_ready.wav") != std::string::npos,
+          "missing Black Sect pack uses the configured pack");
+    world._voiceMessage.Reset();
+    fs::remove(configured / "unit_ready.wav");
+    fs::remove(configured);
+    fs::remove(fixture);
     proto.speech_voicepack.clear(); proto.vo_type = 3;
     world._voiceMessage.Reset(); world.VoiceMessagePlayMsg(&unit, 10, 6);
     Check(world._voiceMessage.Sample && world._voiceMessage.Sample->getRsrc_name().find("13231.wav") != std::string::npos, "legacy voice preserved");
@@ -116,7 +141,7 @@ int main()
     Check(world._voiceMessage.Sample && world._voiceMessage.Sample->getRsrc_name().find("taer-tank-heavy") != std::string::npos, "Mimic uses disguise pack");
     unit._mimic_disguise_vehicleID = 0;
     world._voiceMessage.Reset(); world.VoiceMessagePlayMsg(&unit, 10, 23);
-    Check(world._voiceMessage.Sample && world._voiceMessage.Sample->getRsrc_name().find("Voicepacks") == std::string::npos, "strategic voice unaffected");
+    Check(world._voiceMessage.Sample && world._voiceMessage.Sample->getRsrc_name().find("Voicesets") == std::string::npos, "strategic voice unaffected");
     world._voiceMessage.Reset();
     std::printf("CHECKS %d FAILURES %d\n", checks, failures);
     return failures ? 1 : 0;

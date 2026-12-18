@@ -359,6 +359,18 @@ void NC_STACK_yparobo::sub_4A9F24(NC_STACK_ypabact *unit)
         }
 
         _roboState &= ~ROBOSTATE_SETDOCKTARGET;
+        if ( _world->CanShareHostUnits(this, _world->_userRobo) &&
+             arg67.tgt_type != BACT_TGT_TYPE_NONE )
+        {
+            const auto *cell = _world->GetSector(World::PositionToSectorID(arg67.tgt_pos));
+            const bool attack = arg67.tgt_type == BACT_TGT_TYPE_UNIT
+                ? arg67.tgt.pbact->_owner != _owner : cell && cell->owner != _owner;
+            robo_arg134 feedback{};
+            feedback.unit = unit;
+            feedback.field_4 = attack ? 16 : 15;
+            feedback.field_14 = 38;
+            placeMessage(&feedback);
+        }
     }
 
     unit->setBACT_aggression(_roboDockAggr);

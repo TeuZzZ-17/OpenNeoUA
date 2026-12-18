@@ -120,8 +120,33 @@ void NC_STACK_ypaworld::setYW_visSectors(int visSectors)
 
 void NC_STACK_ypaworld::setYW_userHostStation(NC_STACK_ypabact *host)
 {
+    if ( _userRobo && _userRobo != host )
+    {
+        NC_STACK_yparobo *previous = dynamic_cast<NC_STACK_yparobo *>(_userRobo);
+        if ( previous )
+            previous->_roboState &= ~NC_STACK_yparobo::ROBOSTATE_PLAYERROBO;
+    }
     _userRobo = host;
     _playerOwner = host->_owner;
+}
+
+bool NC_STACK_ypaworld::CanShareHostUnits(const NC_STACK_ypabact *a, const NC_STACK_ypabact *b) const
+{
+    return !_isNetGame && a && b && a != b &&
+           a->_bact_type == BACT_TYPES_ROBO && b->_bact_type == BACT_TYPES_ROBO &&
+           a->_owner != World::OWNER_0 && a->_owner == b->_owner &&
+           b->_energy > 0 && b->_status != BACT_STATUS_DEAD &&
+           !(b->_status_flg & (BACT_STFLAG_DEATH1 | BACT_STFLAG_DEATH2 | BACT_STFLAG_CLEAN));
+}
+
+NC_STACK_yparobo *NC_STACK_ypaworld::FindAlliedHost(const NC_STACK_ypabact *host) const
+{
+    if ( CanShareHostUnits(host, _userRobo) )
+        return static_cast<NC_STACK_yparobo *>(_userRobo);
+    for ( auto *candidate : _unitsList )
+        if ( CanShareHostUnits(host, candidate) )
+            return static_cast<NC_STACK_yparobo *>(candidate);
+    return nullptr;
 }
 
 void NC_STACK_ypaworld::setYW_userVehicle(NC_STACK_ypabact *bact)

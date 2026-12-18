@@ -834,19 +834,34 @@ NC_STACK_ypabact * ypaworld_func64__sub7__sub2__sub6(NC_STACK_ypaworld *yw)
     if ( yw->_prevUnitId == yw->_userRobo->_gid )
         return yw->_userRobo;
 
-    for( NC_STACK_ypabact* &comm : yw->_userRobo->_kidList )
-    {
-        if ( comm->_status != BACT_STATUS_DEAD && comm->_status != BACT_STATUS_CREATE && comm->_status != BACT_STATUS_BEAM )
+    const auto findInHost = [&](NC_STACK_ypabact *host) -> NC_STACK_ypabact * {
+        for ( auto *comm : host->GetKidList() )
         {
-            if ( yw->_prevUnitId == comm->_gid )
-                return comm;
-
-            for( NC_STACK_ypabact* &unit : comm->_kidList )
+            if ( comm->_status != BACT_STATUS_DEAD && comm->_status != BACT_STATUS_CREATE && comm->_status != BACT_STATUS_BEAM )
             {
-                if ( unit->_status != BACT_STATUS_DEAD && unit->_status != BACT_STATUS_CREATE && unit->_status != BACT_STATUS_BEAM && yw->_prevUnitId == unit->_gid )
-                    return unit;
+                if ( yw->_prevUnitId == comm->_gid )
+                    return comm;
+
+                for( NC_STACK_ypabact* &unit : comm->_kidList )
+                {
+                    if ( unit->_status != BACT_STATUS_DEAD && unit->_status != BACT_STATUS_CREATE && unit->_status != BACT_STATUS_BEAM && yw->_prevUnitId == unit->_gid )
+                        return unit;
+                }
             }
         }
+        return nullptr;
+    };
+
+    if ( auto *previous = findInHost(yw->_userRobo) )
+        return previous;
+    for ( auto *host : yw->_unitsList )
+    {
+        if ( !yw->CanShareHostUnits(yw->_userRobo, host) )
+            continue;
+        if ( host->_gid == yw->_prevUnitId )
+            return host;
+        if ( auto *previous = findInHost(host) )
+            return previous;
     }
 
     return nullptr;
@@ -854,7 +869,7 @@ NC_STACK_ypabact * ypaworld_func64__sub7__sub2__sub6(NC_STACK_ypaworld *yw)
 
 void ypaworld_func64__sub7__sub2__sub7(NC_STACK_ypaworld *yw)
 {
-    if ( !yw->_userUnit->_parent || yw->_userUnit->_parent != yw->_userRobo )
+    if ( !yw->_userUnit->IsParentMyRobo() )
     {
         if ( yw->_userUnit->_bact_type != BACT_TYPES_ROBO && yw->_userUnit->_bact_type != BACT_TYPES_MISSLE && yw->_userUnit->_bact_type != BACT_TYPES_GUN )
         {
