@@ -4318,7 +4318,29 @@ class CollisionEditorTests(unittest.TestCase):
         self.assertNotIn("; [Tab: Fire Points]", preview)
         self.assertNotIn("fire_x =", preview)
 
-    def test_139a_collision_shape_path_marks_collision_tab_as_changed(self):
+    def test_ground_alignment_overwrite_preserves_collision_shape_alias_and_paths(self):
+        window = self._window()
+        source = (
+            "new_vehicle 44\n    radius = 30\n    overeof = 0\n"
+            "    collision_shape_normal = Data/Collisions/Static.collision ; keep\n"
+            "    collision_shape_wait = Data/Collisions/Static_wait.collision\nend\n"
+        )
+        window.project = CollisionProject(
+            target_category=VEHICLE, overeof_enabled=True, overeof=0,
+            collision_shape_path="Data/Collisions/Static.collision",
+            collision_shape_wait_path="Data/Collisions/Static_wait.collision",
+        )
+        window._capture_tab_reset_baseline()
+        window.project.overeof = 6
+        groups = window._changed_script_tabs()
+        self.assertEqual(groups, {"ground"})
+        preview = build_editable_overwrite_preview("new_vehicle", 44, window.project, groups)
+        self.assertNotIn("collision_shape", preview)
+        updated, applied = apply_editable_overwrite_preview(source, preview, "new_vehicle", 44)
+        self.assertEqual(applied, {"ground"})
+        self.assertEqual(updated, source.replace("overeof = 0", "overeof = 6"))
+
+    def test_139a_collision_shape_path_marks_its_own_tab_as_changed(self):
         window = self._window()
         window.project = CollisionProject(
             target_category=VEHICLE,
@@ -4329,7 +4351,7 @@ class CollisionEditorTests(unittest.TestCase):
         window.project.collision_shape_path = (
             "Data/Collisions/WeaselFF.collision")
 
-        self.assertEqual(window._changed_script_tabs(), {"collision"})
+        self.assertEqual(window._changed_script_tabs(), {"collision_shape"})
         preview = build_editable_overwrite_preview(
             "new_vehicle", 1, window.project, window._changed_script_tabs())
         self.assertIn(
@@ -4365,7 +4387,7 @@ class CollisionEditorTests(unittest.TestCase):
         self.assertTrue(window.properties_tabs.isTabEnabled(window.collision_shape_tab_index))
         window.project.collision_shape_path = "Data/Collisions/RocketFF.collision"
 
-        self.assertEqual(window._changed_script_tabs(), {"collision"})
+        self.assertEqual(window._changed_script_tabs(), {"collision_shape"})
         preview = build_editable_overwrite_preview(
             "new_weapon", 5, window.project, window._changed_script_tabs())
         self.assertIn(
@@ -4373,7 +4395,7 @@ class CollisionEditorTests(unittest.TestCase):
         source = "new_weapon 5\n name = Rocket\n radius = 3\nend\n"
         updated, groups = apply_editable_overwrite_preview(
             source, preview, "new_weapon", 5)
-        self.assertEqual(groups, {"collision"})
+        self.assertEqual(groups, {"collision_shape"})
         self.assertIn("collision_shape = Data/Collisions/RocketFF.collision", updated)
 
     def test_139c_laser_disables_shape_and_restores_it_for_rocket(self):
@@ -4647,14 +4669,15 @@ class CollisionEditorTests(unittest.TestCase):
                 "model_editor.genesis_export.prepare_genesis") as generate:
             generate.side_effect = lambda family, obj, _set: MagicMock(obj=obj)
             window.properties_tabs.setCurrentIndex(window.genesis_tab_index)
-            for state, falcon_vp, scout_vp in ((0, 0, 1), (1, 1, 0), (2, 0, 1)):
+            for state, falcon_vp, scout_vp in (
+                    ("normal", 0, 1), ("wait", 1, 0), ("fire", 0, 1)):
                 self.assertTrue(window.open_vehicle_script(
                     script, object_id=1, object_kind="new_vehicle"))
-                panel.state_combo.setCurrentIndex(state)
+                panel.state_combo.setCurrentIndex(panel.state_combo.findData(state))
                 self.assertEqual(panel.draft.obj.owner_path, window._owner_for_vp(falcon_vp))
                 self.assertTrue(window.open_vehicle_script(
                     script, object_id=2, object_kind="new_vehicle"))
-                self.assertEqual(panel.state_combo.currentIndex(), state)
+                self.assertEqual(panel.source_state, state)
                 self.assertEqual(panel.draft.obj.owner_path, window._owner_for_vp(scout_vp))
 
     def test_genesis_camera_presets_and_state_switch_use_visible_viewport(self):
@@ -4673,6 +4696,7 @@ class CollisionEditorTests(unittest.TestCase):
             self.assertEqual(window.toolbar_view_preset_combo.currentText(), "Current View")
             self.assertFalse(window.toolbar_model_state_combo.isEnabled())
             self.assertTrue(panel.state_combo.isEnabled())
+            panel.state_combo.setCurrentIndex(panel.state_combo.findData("normal"))
             for preset, expected_yaw in (("Front", 0), ("Left", 90), ("Right", -90)):
                 window.toolbar_view_preset_combo.setCurrentText(preset)
                 self.assertEqual(panel.preview._yaw, expected_yaw)
@@ -4680,8 +4704,8 @@ class CollisionEditorTests(unittest.TestCase):
             panel.preview._pan = QPointF(37, -19)
             panel.preview._zoom = 1.7
             selected_camera = panel.preview._camera_state()
-            for state in (1, 2, 0):
-                panel.state_combo.setCurrentIndex(state)
+            for state in ("wait", "fire", "normal"):
+                panel.state_combo.setCurrentIndex(panel.state_combo.findData(state))
                 self.assertEqual(panel.preview._camera_state(), selected_camera)
             window.properties_tabs.setCurrentIndex(window.fire_points_tab_index)
             self.assertTrue(window.toolbar_model_state_combo.isEnabled())

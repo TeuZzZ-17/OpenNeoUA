@@ -465,6 +465,7 @@ int yw_GetWorldUiSectorRadius(float maxDistance);
 void yw_PrepareEnemyIndicatorVisibilityStates(NC_STACK_ypaworld *yw);
 uint8_t yw_GetEnemyIndicatorVisibilityOpacity(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, bool currentlyVisible, vec3d *renderPosition);
 bool yw_ProjectWorldSelectionPoint(NC_STACK_ypaworld *yw, const vec3d &worldPos, Common::Point *screenPos);
+vec3d yw_GetWorldUnitMarkerPosition(const NC_STACK_ypabact &unit);
 void yw_RenderPlasmaCurrencyPopups(NC_STACK_ypaworld *yw, CmdStream *cur);
 bool yw_IsWorldSelectionUnitValid(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact);
 bool yw_TryAddClickedUnitToActiveSquad(NC_STACK_ypaworld *yw, TInputState *inpt);

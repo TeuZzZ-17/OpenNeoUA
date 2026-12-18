@@ -15,6 +15,8 @@ from entity_designer.script_model import (
     _SCRIPT_TAB_BRIEFING,
     _SCRIPT_TAB_COCKPIT,
     _SCRIPT_TAB_COLLISION,
+    _SCRIPT_TAB_COLLISION_SHAPE,
+    _SCRIPT_TAB_GROUND,
     _SCRIPT_TAB_FIRE,
     _SCRIPT_TAB_FIRE_AREA,
     _SCRIPT_TAB_GENESIS,
@@ -131,18 +133,17 @@ class _TabBaselineMixin:
                 (authored_number(sphere.x), authored_number(sphere.y),
                  authored_number(sphere.z), authored_number(sphere.radius))
                 for sphere in project.compound)
+            return legacy, compound
+        if group == _SCRIPT_TAB_COLLISION_SHAPE:
             shape_path = (
                 project.collision_shape_path.replace("\\", "/").strip())
             wait_path = (
                 project.collision_shape_wait_path.replace("\\", "/").strip())
             fire_path = (
                 project.collision_shape_fire_path.replace("\\", "/").strip())
-            return (
-                bool(project.overeof_enabled),
-                authored_number(project.overeof)
-                if project.overeof_enabled else None,
-                legacy, compound, shape_path, wait_path, fire_path,
-            )
+            return shape_path, wait_path, fire_path
+        if group == _SCRIPT_TAB_GROUND:
+            return (authored_number(project.overeof) if project.overeof_enabled else None,)
         if group == _SCRIPT_TAB_FIRE:
             if not project.fire_points_enabled:
                 return (False,)
@@ -216,11 +217,11 @@ class _TabBaselineMixin:
         """Return tabs whose script-authored state differs from the source."""
 
         baseline = self._baseline_project()
-        groups = {_SCRIPT_TAB_COLLISION, _SCRIPT_TAB_WIREFRAME}
+        groups = {_SCRIPT_TAB_COLLISION, _SCRIPT_TAB_COLLISION_SHAPE, _SCRIPT_TAB_WIREFRAME}
         if self.project.target_category == VEHICLE:
             groups.update((
                 _SCRIPT_TAB_FIRE, _SCRIPT_TAB_GUN, _SCRIPT_TAB_COCKPIT,
-                _SCRIPT_TAB_BRIEFING, _SCRIPT_TAB_ICON, _SCRIPT_TAB_GENESIS))
+                _SCRIPT_TAB_BRIEFING, _SCRIPT_TAB_ICON, _SCRIPT_TAB_GENESIS, _SCRIPT_TAB_GROUND))
         elif self.project.target_category == BUILDING:
             groups = {_SCRIPT_TAB_GUN, _SCRIPT_TAB_BRIEFING, _SCRIPT_TAB_ICON}
         else:
@@ -259,6 +260,7 @@ class _TabBaselineMixin:
             if _SCRIPT_TAB_COLLISION in groups:
                 baseline.legacy, baseline.compound, _warnings = (
                     import_collision_block(text, block, OPENNEOUA))
+            if _SCRIPT_TAB_COLLISION_SHAPE in groups:
                 baseline.collision_shape_path = import_collision_shape_reference(
                     text, block)
                 if baseline.target_category == VEHICLE:
@@ -266,8 +268,8 @@ class _TabBaselineMixin:
                         text, block, "wait")
                     baseline.collision_shape_fire_path = import_collision_shape_reference(
                         text, block, "fire")
-                    baseline.overeof_enabled, baseline.overeof = (
-                        import_overeof_block(text, block))
+            if _SCRIPT_TAB_GROUND in groups and baseline.target_category == VEHICLE:
+                baseline.overeof_enabled, baseline.overeof = import_overeof_block(text, block)
             if baseline.target_category in {VEHICLE, BUILDING}:
                 if _SCRIPT_TAB_FIRE in groups:
                     (baseline.fire_points_enabled, baseline.fire_x,

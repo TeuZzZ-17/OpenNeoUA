@@ -123,6 +123,8 @@ OPENNEOUA_SCRIPT_FILE_FILTER = (
 
 
 _SCRIPT_TAB_COLLISION = "collision"
+_SCRIPT_TAB_COLLISION_SHAPE = "collision_shape"
+_SCRIPT_TAB_GROUND = "ground"
 
 
 _SCRIPT_TAB_FIRE = "fire"
@@ -154,7 +156,7 @@ GENESIS_KEYS = ("base_genesis", "3ds_genesis")
 
 
 _SCRIPT_TAB_ORDER = (
-    _SCRIPT_TAB_COLLISION, _SCRIPT_TAB_FIRE,
+    _SCRIPT_TAB_COLLISION, _SCRIPT_TAB_COLLISION_SHAPE, _SCRIPT_TAB_GROUND, _SCRIPT_TAB_FIRE,
     _SCRIPT_TAB_GUN, _SCRIPT_TAB_COCKPIT, _SCRIPT_TAB_BRIEFING,
     _SCRIPT_TAB_ICON, _SCRIPT_TAB_WIREFRAME, _SCRIPT_TAB_GENESIS,
     _SCRIPT_TAB_FIRE_AREA,
@@ -163,6 +165,8 @@ _SCRIPT_TAB_ORDER = (
 
 _SCRIPT_TAB_LABELS = {
     _SCRIPT_TAB_COLLISION: "Collision",
+    _SCRIPT_TAB_COLLISION_SHAPE: "Collision Shape",
+    _SCRIPT_TAB_GROUND: "Ground Alignment",
     _SCRIPT_TAB_FIRE: "Fire Points",
     _SCRIPT_TAB_GUN: "Gun Points",
     _SCRIPT_TAB_COCKPIT: "Cockpit View",
@@ -176,7 +180,7 @@ _SCRIPT_TAB_LABELS = {
 
 # Tabs a weapon definition can carry; every other tab belongs to vehicles.
 _WEAPON_TAB_GROUPS = (
-    _SCRIPT_TAB_COLLISION, _SCRIPT_TAB_WIREFRAME, _SCRIPT_TAB_FIRE_AREA)
+    _SCRIPT_TAB_COLLISION, _SCRIPT_TAB_COLLISION_SHAPE, _SCRIPT_TAB_WIREFRAME, _SCRIPT_TAB_FIRE_AREA)
 
 
 def _tab_applies(kind: str, group: str) -> bool:
@@ -190,7 +194,7 @@ def _tab_applies(kind: str, group: str) -> bool:
 
 
 _SCRIPT_TAB_MARKER_RE = re.compile(
-    r"^\s*;\s*\[Tab:\s*(Collision|Fire Points|Gun Points|Cockpit View|Fire Area|Briefing Model Settings|Briefing Model Size|Briefing Radius|Icon Selector|Wireframe Generator|Genesis)\]\s*$",
+    r"^\s*;\s*\[Tab:\s*(Collision|Collision Shape|Ground Alignment|Fire Points|Gun Points|Cockpit View|Fire Area|Briefing Model Settings|Briefing Model Size|Briefing Radius|Icon Selector|Wireframe Generator|Genesis)\]\s*$",
     re.IGNORECASE,
 )
 
@@ -1559,10 +1563,14 @@ def _script_tab_keys(kind: str, group: str) -> set[str]:
 _SCRIPT_TAB_KEYS = {
     _SCRIPT_TAB_BRIEFING: {"briefing_size", "briefing_xyz"},
     _SCRIPT_TAB_COLLISION: {
-        "radius", "overeof", "coll_num", "coll_act", "collision_shape",
-        "collision_shape_default", "collision_shape_normal", "collision_shape_wait",
-        "collision_shape_fire", "coll_xyz", "coll_radius",
+        "radius", "coll_num", "coll_act", "coll_xyz", "coll_radius",
     },
+    _SCRIPT_TAB_COLLISION_SHAPE: {
+        "collision_shape",
+        "collision_shape_default", "collision_shape_normal", "collision_shape_wait",
+        "collision_shape_fire",
+    },
+    _SCRIPT_TAB_GROUND: {"overeof"},
     _SCRIPT_TAB_FIRE: {"fire_x", "fire_y", "fire_z", "num_weapons"},
     _SCRIPT_TAB_GUN: set(_GUN_POINT_KEYS),
     _SCRIPT_TAB_COCKPIT: {"cockpit_camera_offset_xyz"},
@@ -1596,12 +1604,11 @@ _MANAGED_SCRIPT_FAMILIES = (
         frozenset({"overeof", "ground alignment"})),
     _ManagedScriptFamily(
         "OpenNeoUA collision",
-        frozenset({
-            "coll_num", "coll_act", "coll_xyz",
-            "coll_radius", "collision_shape", "collision_shape_default", "collision_shape_normal",
-            "collision_shape_wait", "collision_shape_fire",
-        }),
+        frozenset({"coll_num", "coll_act", "coll_xyz", "coll_radius"}),
         frozenset({"compound collisions", "openneoua collision"})),
+    _ManagedScriptFamily(
+        "collision shape", frozenset(_SCRIPT_TAB_KEYS[_SCRIPT_TAB_COLLISION_SHAPE]),
+        frozenset({"collision shape"})),
     _ManagedScriptFamily(
         "fire points",
         frozenset({"fire_x", "fire_y", "fire_z", "num_weapons"}),
@@ -2117,8 +2124,6 @@ def _collision_tab_data_lines(project: CollisionProject) -> list[str]:
             f"of {UNIT_COLL_MAX_COUNT}; imported data was kept unchanged.")
     if project.legacy is not None:
         lines.append(f"radius = {_radius_number(project.legacy.radius)}")
-    if project.target_category == VEHICLE and project.overeof_enabled:
-        lines.append(f"overeof = {_number(project.overeof)}")
     if project.compound:
         if lines:
             lines.append("")
@@ -2130,6 +2135,10 @@ def _collision_tab_data_lines(project: CollisionProject) -> list[str]:
                 f"coll_xyz = {_tuple_text(sphere.x, sphere.y, sphere.z)}",
                 f"coll_radius = {_number(sphere.radius)}",
             ])
+    return lines
+
+
+def _collision_shape_tab_data_lines(project: CollisionProject) -> list[str]:
     if project.target_category == VEHICLE:
         if ((project.collision_shape_wait_path or project.collision_shape_fire_path)
                 and not project.collision_shape_path.strip()):
@@ -2155,11 +2164,7 @@ def _collision_tab_data_lines(project: CollisionProject) -> list[str]:
             raise CollisionScriptError(
                 "Collision Shape path must be a space-free Data/... .collision path.")
         shape_lines.append(f"{key} = {path}")
-    if shape_lines:
-        if lines:
-            lines.append("")
-        lines.extend(shape_lines)
-    return lines
+    return shape_lines
 
 
 def _fire_tab_data_lines(project: CollisionProject) -> list[str]:
@@ -2181,6 +2186,10 @@ def _script_tab_data_lines(
 
     if group == _SCRIPT_TAB_COLLISION:
         return _collision_tab_data_lines(project)
+    if group == _SCRIPT_TAB_COLLISION_SHAPE:
+        return _collision_shape_tab_data_lines(project)
+    if group == _SCRIPT_TAB_GROUND:
+        return [f"overeof = {_number(project.overeof)}"] if project.overeof_enabled else []
     if group == _SCRIPT_TAB_FIRE:
         return _fire_tab_data_lines(project)
     if group == _SCRIPT_TAB_GUN:
@@ -2306,9 +2315,12 @@ def _validate_editable_tab_lines(
     block = find_script_blocks(text)[0]
     if group == _SCRIPT_TAB_COLLISION:
         import_collision_block(text, block, OPENNEOUA)
+    elif group == _SCRIPT_TAB_COLLISION_SHAPE:
         import_collision_shape_reference(text, block)
-        if "vehicle" in kind:
-            import_overeof_block(text, block)
+    elif group == _SCRIPT_TAB_GROUND:
+        _, value = import_overeof_block(text, block)
+        if not math.isfinite(value):
+            raise CollisionScriptError("Valore non finito per overeof.")
     elif group == _SCRIPT_TAB_FIRE:
         import_fire_points_block(text, block)
     elif group == _SCRIPT_TAB_GENESIS:
@@ -2940,12 +2952,7 @@ def plan_script_update(
         replace_group(
             gun_rows, gun_point_data_lines(project), "gun points")
     replace_group(coll_rows, compound_lines, "compound collisions")
-    shape_lines = _collision_tab_data_lines(project)
-    shape_lines = [
-        line for line in shape_lines
-        if line.startswith("collision_shape = ")
-    ]
-    replace_group(shape_rows, shape_lines, "collision shape")
+    replace_group(shape_rows, _collision_shape_tab_data_lines(project), "collision shape")
     top_rows = list(_top_level_assignment_rows(text, block))
     if "weapon" not in kind and project.type_icon:
         replace_group(

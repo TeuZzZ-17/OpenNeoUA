@@ -157,7 +157,7 @@ void yw_SelectWorldUnitsInDrag(NC_STACK_ypaworld *yw)
             return;
 
         Common::Point point;
-        if ( !yw_ProjectWorldSelectionPoint(yw, bact->_position, &point) ||
+        if ( !yw_ProjectWorldSelectionPoint(yw, yw_GetWorldUnitMarkerPosition(*bact), &point) ||
              point.x < left || point.x > right ||
              point.y < top || point.y > bottom )
         {

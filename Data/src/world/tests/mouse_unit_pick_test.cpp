@@ -1,5 +1,6 @@
 // Native regression for the real 3D mouse picker, without starting the game.
 #include "game/yw.h"
+#include "game/yw_game_ui_internal.h"
 #include "game/ypatank.h"
 #include "world/collision_shape.h"
 #include <cmath>
@@ -142,8 +143,13 @@ int main()
     other._isUnitGunChild = true;
     other._parent = &actor;
     other._unitGunNoSwitch = true;
+    Check(Pick(1205,-500).field_24 == &actor, "hidden no-switch mount anchors hover on the carrier");
+    World::TRoboGun mount{};
+    mount.gun_obj = &other;
+    mount.showUi = 1;
+    actor._unitGuns.push_back(mount);
     world._bactOnMouse = Pick(1205,-500).field_24;
-    Check(world._bactOnMouse == &other, "no-switch gun is still detected by the mouse ray");
+    Check(world._bactOnMouse == &other, "exposed no-switch mount remains a distinct mouse target");
     world.ypaworld_func64__sub21__sub5(World::DOACTION_5);
     Check(actor.viewing && actor.inputting && !other.viewing && !other.inputting,
           "entering a no-switch gun transfers control to its carrier");
@@ -152,6 +158,43 @@ int main()
     other._unitGunNoSwitch = false;
     world.ypaworld_func64__sub21__sub5(World::DOACTION_5);
     Check(other.viewing && other.inputting, "a regular mounted gun remains directly enterable");
+
+    Check((yw_GetWorldUnitMarkerPosition(actor) - actor._position).length() < 1e-6,
+          "unit without a hull uses its legacy marker origin");
+    actor._collisionShape = OffsetBox(0);
+    Check((yw_GetWorldUnitMarkerPosition(actor) - actor._position).length() < 1e-6,
+          "a centered hull preserves the legacy marker origin");
+    for (vec3d &vertex : actor._collisionShape->parts.front().vertices)
+        vertex.y -= 20.000001;
+    Check(Collision::Build(*actor._collisionShape), "build a hull touching the origin within export precision");
+    Check((yw_GetWorldUnitMarkerPosition(actor) - actor._position).length() < 1e-6,
+          "roundoff at the hull boundary preserves the legacy marker origin");
+    for (vec3d &vertex : actor._collisionShape->parts.front().vertices)
+        vertex.y -= 9.999999;
+    Check(Collision::Build(*actor._collisionShape), "build a hull displaced above the origin like Static");
+    const vec3d abovePivot(0, -30, 0);
+    for (const mat3x3 &rotation : {mat3x3::Ident(), mat3x3::RotateX(0.65)})
+    {
+        actor._rotation = rotation;
+        const vec3d expected = actor.GetBodyPosition() + rotation.Transpose().Transform(abovePivot);
+        Check((yw_GetWorldUnitMarkerPosition(actor) - expected).length() < 1e-6,
+              "marker follows the displaced hull through changes in vehicle orientation");
+    }
+    actor._rotation = mat3x3::Ident();
+    world._screenSize = Common::Point(1280, 720);
+    world._viewerPosition = actor._position - vec3d(0, 0, 350);
+    for (const mat3x3 &view : {mat3x3::Ident(), mat3x3::RotateY(0.35) * mat3x3::RotateX(0.2)})
+    {
+        world._viewerRotation = view;
+        Common::Point marker, hullCenter, origin;
+        const vec3d center = actor.GetBodyPosition() + abovePivot;
+        Check(yw_ProjectWorldSelectionPoint(&world, yw_GetWorldUnitMarkerPosition(actor), &marker) &&
+              yw_ProjectWorldSelectionPoint(&world, center, &hullCenter) &&
+              yw_ProjectWorldSelectionPoint(&world, actor._position, &origin) &&
+              marker.x == hullCenter.x && marker.y == hullCenter.y &&
+              marker.y != origin.y,
+              "rotating the camera projects the world marker onto the hull instead of the origin");
+    }
 
     other._cellRef.Detach();
     actor._cellRef.Detach();

@@ -18,10 +18,23 @@
 #include "game/ypagun.h"
 #include "platform/windp.h"
 #include "world/analyzer.h"
+#include "world/collision_shape.h"
 #include "game/database_session.h"
 #include "system/inivals.h"
 #include "game/yw_game_ui_internal.h"
 #include "game/yw_ui_hud_parts.h"
+
+vec3d yw_GetWorldUnitMarkerPosition(const NC_STACK_ypabact &unit)
+{
+    if ( unit.HasCollisionShape() )
+    {
+        const vec3d &offset = unit._collisionShape->hudCenterOffset;
+        if ( offset.x != 0 || offset.y != 0 || offset.z != 0 )
+            return unit.GetBodyPosition() + unit._rotation.Transpose().Transform(offset);
+    }
+
+    return unit._position;
+}
 
 namespace {
 // Per-unit fade state of the enemy indicators, pruned against the current world.
@@ -116,7 +129,7 @@ uint8_t yw_GetEnemyIndicatorVisibilityOpacity(NC_STACK_ypaworld *yw,
         state.world = yw;
         state.gid = bact->_gid;
         state.lastTouched = now;
-        state.lastVisiblePosition = bact->_position;
+        state.lastVisiblePosition = yw_GetWorldUnitMarkerPosition(*bact);
         stateIt = g_enemyIndicatorVisibilityStates.emplace(bact, state).first;
     }
 
@@ -132,12 +145,12 @@ uint8_t yw_GetEnemyIndicatorVisibilityOpacity(NC_STACK_ypaworld *yw,
         state = EnemyIndicatorVisibilityState();
         state.world = yw;
         state.gid = bact->_gid;
-        state.lastVisiblePosition = bact->_position;
+        state.lastVisiblePosition = yw_GetWorldUnitMarkerPosition(*bact);
     }
 
     state.lastTouched = now;
     if ( currentlyVisible )
-        state.lastVisiblePosition = bact->_position;
+        state.lastVisiblePosition = yw_GetWorldUnitMarkerPosition(*bact);
 
     // game.world_ui_max_distance still owns the spatial fade. This short
     // time-domain transition only smooths the discrete radar/sector visibility
@@ -153,7 +166,7 @@ uint8_t yw_GetEnemyIndicatorVisibilityOpacity(NC_STACK_ypaworld *yw,
     else
         state.opacity = std::max(0.0f, state.opacity - opacityStep);
 
-    *renderPosition = currentlyVisible ? bact->_position : state.lastVisiblePosition;
+    *renderPosition = state.lastVisiblePosition;
 
     if ( !currentlyVisible && state.opacity <= 0.0f )
     {
@@ -280,10 +293,10 @@ void yw_RenderUnitLifeBar(NC_STACK_ypaworld *yw, CmdStream *cur, NC_STACK_ypabac
         return;
 
     // Render fraction triangles above units
-
-    float v6 = bact->_position.x - yw->_viewerPosition.x;
-    float v5 = bact->_position.y - yw->_viewerPosition.y;
-    float v9 = bact->_position.z - yw->_viewerPosition.z;
+    const vec3d delta = yw_GetWorldUnitMarkerPosition(*bact) - yw->_viewerPosition;
+    float v6 = delta.x;
+    float v5 = delta.y;
+    float v9 = delta.z;
 
     mat3x3 corrected = yw->_viewerRotation;
     GFX::Engine.matrixAspectCorrection(corrected, false);
@@ -534,7 +547,7 @@ void yw_RenderUfoSpyWorldArrows(
     if ( yw_ShouldRenderUfoSpyWorldArrow(yw, bact) &&
          !yw_IsExplicitWorldCursorTarget(yw, bact, damageHoverTargets) )
     {
-        yw_RenderCursorOverUnitWithOpacity(yw, bact, bact->_position, 255);
+        yw_RenderCursorOverUnit(yw, bact);
     }
 
     for ( NC_STACK_ypabact *kid : bact->_kidList )
@@ -1123,7 +1136,7 @@ void yw_RenderCursorOverUnit(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact)
     if ( !bact )
         return;
 
-    yw_RenderCursorOverUnitWithOpacity(yw, bact, bact->_position, 255);
+    yw_RenderCursorOverUnitWithOpacity(yw, bact, yw_GetWorldUnitMarkerPosition(*bact), 255);
 }
 
 void yw_RenderHUDRadare(NC_STACK_ypaworld *yw)

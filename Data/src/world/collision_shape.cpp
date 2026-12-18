@@ -565,6 +565,11 @@ bool Build(Shape &shape, std::string *error)
         data->hulls.push_back(std::move(hull));
     }
     shape.tolerance = std::max(0.1, std::max({hi.x - lo.x, hi.y - lo.y, hi.z - lo.z}) * 0.005);
+    // Keep the legacy marker origin for hulls that enclose it.
+    const double tolerance = shape.tolerance;
+    const bool originOutside = lo.x > tolerance || lo.y > tolerance || lo.z > tolerance ||
+                               hi.x < -tolerance || hi.y < -tolerance || hi.z < -tolerance;
+    shape.hudCenterOffset = originOutside ? (lo + hi) * 0.5 : vec3d(0, 0, 0);
     shape.impl = std::move(data);
     return true;
 }

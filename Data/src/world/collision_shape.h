@@ -39,6 +39,7 @@ public:
     vec3d visualRotation = vec3d(0, 0, 0);
     double radius = 0;
     double tolerance = 0.1;
+    vec3d hudCenterOffset{0, 0, 0};
     struct Impl;
     std::unique_ptr<Impl> impl;
 };
