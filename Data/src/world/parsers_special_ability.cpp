@@ -191,8 +191,6 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
         a.voice_open = SplitList(p2);
     else if ( !StriCmp(p1, "voice_close") )
         a.voice_close = SplitList(p2);
-    else if ( StriCmp(p1.substr(0, 4), "snd_") )
-        return ScriptParser::RESULT_UNKNOWN;
     else if ( ParseSoundEventParam(parser, "cast", p1, p2, a.cast_snd) ||
               ParseSoundEventParam(parser, "open", p1, p2, a.open_snd) ||
               ParseSoundEventParam(parser, "loop", p1, p2, a.loop_snd) ||

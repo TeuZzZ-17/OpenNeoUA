@@ -577,10 +577,15 @@ void SpawnStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
         const float sxJit = (((float)rand() / (float)RAND_MAX) * 2.0f - 1.0f) * 110.0f;
         const float syJit = (((float)rand() / (float)RAND_MAX) * 2.0f - 1.0f) * 60.0f;
         const float szJit = (((float)rand() / (float)RAND_MAX) * 2.0f - 1.0f) * 110.0f;
+        // Most lightning crosses from the far half of the cloud. Keep a few
+        // steeper strikes in each volley and vary the direction within the cloud.
+        const bool steep = (i + cast.nextStrikeSoundSlot) % 4 == 0;
+        const float originBias = steep ? 0.36f : -0.38f;
+        const float originSpread = zoneR * (steep ? 0.14f : 0.22f) / 110.0f;
         const vec3d start = electric
-            ? vec3d(cast.pos.x + (tx - cast.pos.x) * 0.83f + sxJit * 0.29f,
+            ? vec3d(cast.pos.x + (tx - cast.pos.x) * originBias + sxJit * originSpread,
                     cast.pos.y - skyH + syJit * 0.58f,
-                    cast.pos.z + (tz - cast.pos.z) * 0.83f + szJit * 0.29f)
+                    cast.pos.z + (tz - cast.pos.z) * originBias + szJit * originSpread)
             : vec3d(tx + (crux ? 0.0f : sxJit), cast.pos.y - skyH + syJit,
                     tz + (crux ? 0.0f : szJit));
 

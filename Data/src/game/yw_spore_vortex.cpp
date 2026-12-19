@@ -994,14 +994,17 @@ void BuildSanctaCruxWorldLight(TMesh &mesh, const Cast &cast,
 
 void AddElectricArc(TMesh &mesh, const vec3f &start, const vec3f &end, uint32_t seed,
                     int segments, float bend, float width, float intensity, bool additive,
-                    bool fork = false)
+                    bool fork = false, float sparkAge = -1.0f, float sparkOpacity = 0.0f)
 {
-    if (intensity < 0.008f)
+    const bool drawArc = intensity >= 0.008f;
+    const bool drawSparks = sparkAge >= 0.0f && sparkAge < 390.0f && sparkOpacity >= 0.008f;
+    if (!drawArc && !drawSparks)
         return;
 
-    constexpr float A = 0.16f;
-    const TColorF glow(A, 0.47f, 1.0f);
-    const TColorF filament(0.55f, 0.87f, 1.0f);
+    const int firstFork = 2 + int(seed % 3u);
+    const int secondFork = segments - 2 - int((seed >> 8) % 4u);
+    const TColorF glow(0.42f, 0.57f, 1.0f);
+    const TColorF filament(0.72f, 0.82f, 1.0f);
     const TColorF core(0.91f, 0.97f, 1.0f);
     const vec3f span = end - start;
     const auto offset = [&seed]()
@@ -1020,18 +1023,49 @@ void AddElectricArc(TMesh &mesh, const vec3f &start, const vec3f &end, uint32_t 
             next += vec3f(offset(), offset() * 0.32f, offset()) * taper;
         }
         const float thin = width * (1.0f - 0.40f * u);
-        AddBeamSegment(mesh, previous, next, thin * 4.0f, glow,
-                       intensity * 0.26f, intensity * 0.22f, additive, 2);
-        AddBeamSegment(mesh, previous, next, thin * 1.45f, filament,
-                       intensity * 0.68f, intensity * 0.62f, additive, 2);
-        AddBeamSegment(mesh, previous, next, thin * 0.48f, core,
-                       intensity, intensity * 0.89f, additive, 2);
-        if (fork && (i == segments / 3 || i == segments * 2 / 3))
+        if (drawArc)
+        {
+            AddBeamSegment(mesh, previous, next, thin * 2.45f, glow,
+                           intensity * 0.12f, intensity * 0.09f, additive, 2);
+            AddBeamSegment(mesh, previous, next, thin * 0.93f, filament,
+                           intensity * 0.44f, intensity * 0.36f, additive, 2);
+            AddBeamSegment(mesh, previous, next, thin * 0.30f, core,
+                           intensity, intensity * 0.89f, additive, 2);
+        }
+        if (fork && (i == firstFork || i == secondFork))
         {
             const vec3f branch = next + vec3f(offset() * bend * 2.8f,
-                span.y * 0.18f + offset() * bend * 0.42f, offset() * bend * 2.8f);
-            AddElectricArc(mesh, next, branch, seed, 4, bend * 0.38f, thin * 0.53f,
-                           intensity * 0.64f, additive);
+                span.y * (i == firstFork ? 0.29f : 0.12f) + offset() * bend * 0.42f, offset() * bend * 2.8f);
+            AddElectricArc(mesh, next, branch, seed, 5, bend * 0.38f, thin * 0.53f,
+                           intensity * 0.51f, additive);
+        }
+        if (drawSparks)
+        {
+            // Derive two sparks from each segment without perturbing the bolt's path.
+            for (unsigned j = 0; j < 2; ++j)
+            {
+                const uint32_t bits = (seed ^ (uint32_t(i) * 2246822519u + j * 3266489917u)) * 668265263u;
+                const float along = 0.12f + 0.75f * ((bits >> 9) & 255u) / 255.0f;
+                const float age = sparkAge - 28.0f * (float(i - 1) + along) / segments
+                                           - float((bits >> 17) & 31u);
+                const float life = 150.0f + float((bits >> 22) & 127u) * 1.4f;
+                if (age <= 0.0f || age >= life)
+                    continue;
+
+                const float progress = age / life;
+                const float fade = sparkOpacity * Smooth(age / 17.0f) * (1.0f - Smooth(progress));
+                const float angle = float(bits & 511u) * (TAU / 512.0f);
+                const vec3f outward(std::cos(angle), 0.0f, std::sin(angle));
+                const float spread = 38.0f + float((bits >> 3) & 63u);
+                const vec3f spark = previous + (next - previous) * along
+                                  + outward * (3.0f + spread * progress)
+                                  + vec3f(0.0f, 27.0f * progress * progress, 0.0f);
+                const vec3f tail = spark - outward * (8.0f + 11.0f * (1.0f - progress))
+                                        - vec3f(0.0f, 4.0f + 13.0f * progress, 0.0f);
+                const float size = (1.7f + float((bits >> 30) & 3u) * 0.42f) * (1.0f - 0.40f * progress);
+                AddBeamSegment(mesh, tail, spark, size * 2.0f, glow, 0.0f, fade * 0.31f, additive, 2);
+                AddBeamSegment(mesh, tail, spark, size, core, 0.0f, fade, additive, 2);
+            }
         }
         previous = next;
     }
@@ -1080,7 +1114,8 @@ void BuildElectricCloud(TMesh &mesh, const mat3x3 &viewRot, float radius, float 
             mesh.Vertexes.emplace_back(point, tUtV(u, v),
                 TColorF(std::min(1.0f, p.shade + lightning * 0.26f),
                         std::min(1.0f, p.shade + lightning * 0.35f),
-                        std::min(1.0f, p.shade + lightning * 0.53f), opacity * 0.77f));
+                        std::min(1.0f, p.shade + lightning * 0.30f),
+                        opacity * (p.tile % 2 == 0 ? 0.69f : 0.60f)));
         }
         mesh.Indixes.insert(mesh.Indixes.end(), {first, first + 1, first + 2,
                                                 first + 1, first + 3, first + 2});
@@ -1092,32 +1127,52 @@ void BuildElectricStormLight(TMesh &mesh, const Cast &cast, const World::TSpecia
 {
     const float radius = ability.AreaRadius() * form;
     const float height = ability.EmitterHeight();
-    const float cycle = time * (1.1f + 0.75f * charge);
-    const float t0 = cycle - std::floor(cycle);
-    const uint32_t flash = static_cast<uint32_t>(cycle) + cast.serial * 263u;
-    if (t0 < 0.23f)
+    // Stagger the channels so the cloud keeps arcing between ground strikes.
+    for (unsigned channel = 0; channel < 7; ++channel)
     {
-        const float angle = flash * 2.399963f;
-        const vec3f a(radius * 0.46f * std::cos(angle), -height + 12.0f, radius * 0.46f * std::sin(angle));
-        const vec3f b(radius * 0.49f * std::cos(angle + 1.94f), -height + 65.0f, radius * 0.49f * std::sin(angle + 1.94f));
-        AddElectricArc(mesh, a, b, flash, 8, radius * 0.17f, 2.5f + 2.0f * charge,
-                       opacity * (1.0f - Smooth(t0 / 0.23f)) * (0.44f + 0.37f * charge), additive, true);
+        const float cycle = time * (1.65f + 0.13f * channel + 0.45f * charge)
+                          + 0.37f * channel;
+        const float phase = cycle - std::floor(cycle);
+        const float envelope = Smooth(phase / 0.075f) * (1.0f - Smooth((phase - 0.16f) / 0.53f));
+        const bool nearRim = channel >= 3;
+        const float intensity = opacity * envelope * (nearRim ? 0.83f + charge * 0.17f
+                                                             : 0.53f + charge * 0.41f);
+        if (intensity < 0.008f)
+            continue;
+
+        const uint32_t seed = static_cast<uint32_t>(cycle) * 2246822519u
+                            + cast.serial * 263u + channel * 3266489917u;
+        const float angle = float((seed ^ (seed >> 16)) & 1023u) * (TAU / 1024.0f);
+        const float turn = 0.81f + 0.31f * ((seed >> 20) & 3u);
+        const float layer = (float(channel % 3) - 1.0f) * 66.0f * form;
+        // Let some channels reach the exposed edge of the cloud.
+        const float inner = radius * (nearRim ? 0.41f + 0.05f * (channel % 4)
+                                              : 0.21f + 0.065f * (channel % 4));
+        const float outer = radius * (nearRim ? 0.70f + 0.055f * (channel % 3)
+                                              : 0.43f + 0.045f * (channel % 3));
+        const vec3f start(inner * std::cos(angle), -height + layer - 28.0f * form,
+                          inner * std::sin(angle));
+        const vec3f end(outer * std::cos(angle + turn), -height + layer + 47.0f * form,
+                        outer * std::sin(angle + turn));
+        AddElectricArc(mesh, start, end, seed, 10, radius * 0.083f,
+                       (nearRim ? 6.4f : 3.2f) + 2.5f * charge, intensity, additive, true);
     }
 
-    constexpr float STRIKE_TRACE_MS = 78.0f;
+    constexpr float STRIKE_TRACE_MS = 47.0f;
     for (const auto &strike : cast.laserStrikes)
     {
         const float t = float(strike.age) / std::max(1, strike.life);
         const vec3f a = strike.start - cast.pos;
         const vec3f b = strike.end - cast.pos;
-        const float reach = Smooth(strike.age / 56.0f);
+        const float reach = Smooth(strike.age / 28.0f);
         const float after = Smooth(strike.age / STRIKE_TRACE_MS);
-        const float mainFlash = opacity * (1.0f - Smooth((t - 0.05f) / 0.52f));
+        const float mainFlash = opacity * (1.0f - Smooth((t - 0.03f) / 0.29f));
         const float flicker = strike.age > STRIKE_TRACE_MS && strike.age < 240 &&
                               ((strike.age / 22 + strike.seed % 7) % 4 == 0) ? opacity * 0.32f : 0.0f;
         const float beam = std::max(mainFlash, flicker);
-        AddElectricArc(mesh, a, a + (b - a) * reach, strike.seed, 13,
-                       ability.BlastRadius() * 0.55f, strike.width, beam, additive, true);
+        AddElectricArc(mesh, a, a + (b - a) * reach, strike.seed, 18,
+                       ability.BlastRadius() * 0.38f, strike.width, beam, additive, true,
+                       static_cast<float>(strike.age), opacity);
         if (reach < 1.0f)
             continue;
 
@@ -1132,7 +1187,7 @@ void BuildElectricStormLight(TMesh &mesh, const Cast &cast, const World::TSpecia
                            tail * 0.24f, 2.8f, crawl * 0.64f, additive);
         }
         const float contact = opacity * (1.0f - Smooth((t - 0.08f) / 0.38f));
-        AddBeamSegment(mesh, b - vec3f(0, 72.0f, 0), b, 23.0f,
+        AddBeamSegment(mesh, b - vec3f(0, 72.0f, 0), b, 12.0f,
                        TColorF(0.27f, 0.64f, 1.0f), 0.0f, contact * 0.65f, additive, 2);
     }
 }

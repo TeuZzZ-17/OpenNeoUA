@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <title>Storm Overload</title>
+  <path fill="#060b17" d="M3 0H13V1H15V3H16V13H15V15H13V16H3V15H1V13H0V3H1V1H3Z"/>
+  <path fill="#20375a" d="M3 1H13V2H14V3H15V13H14V14H13V15H3V14H2V13H1V3H2V2H3Z"/>
+  <path fill="#0d1930" d="M3 2H13V3H14V13H13V14H3V13H2V3H3Z"/>
+  <path fill="#3ba7ff" d="M7 3H11L9 6H12L6 11L7 8H4Z"/>
+  <path fill="#d5faff" d="M7 3H10L8 7H10L6 10L7 7H5Z"/>
+  <path fill="#62c5ff" d="M3 5H4V6H3ZM12 4H13V5H12ZM12 8H13V9H12Z"/>
+  <path fill="#88a8ff" d="M3 10H4V11H5V12H6V13H5V14H4V13H3V12H2V11H3Z"/>
+  <path fill="#b9cbff" d="M11 10H12V11H13V12H14V13H13V14H12V13H11V12H10V11H11Z"/>
+</svg>
