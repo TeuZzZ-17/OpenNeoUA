@@ -249,6 +249,13 @@ int main()
               burn->second.tick_snd.MainSample.Name == "sounds/new/burning.wav",
               "shipped Burning profile parsed");
 
+        const auto storm = debuffs.find(10);
+        Check(storm != debuffs.end() && storm->second.valid &&
+              storm->second.name == "Storm_Overload" && storm->second.energy.defined &&
+              Near(storm->second.energy.value, 650.0f) && storm->second.tick_time == 800 &&
+              storm->second.duration == 4800 && Near(storm->second.force_malus, 0.30f) &&
+              Near(storm->second.maxrot_malus, 0.18f), "shipped Storm Overload damage and slowdown parsed");
+
         std::map<int32_t, World::TSpecialAbilityProfile> abilities;
         ScriptParser::HandlersList abilityHandlers{
             new World::Parsers::SpecialAbilityProfileParser(&abilities)};
@@ -273,7 +280,8 @@ int main()
               Near(abilities[1].EmitterPosition(vec3d(20, 50, 30)).y, -270.0f),
               "shipped portal uses shared height above the selected point");
         Check(abilities[4].mode == World::SpecialAbilityMode::ElectricStorm &&
-              abilities[4].energy_building == 4600 && Near(abilities[4].BlastRadius(), 215.0f),
+              abilities[4].energy_building == 4600 && Near(abilities[4].BlastRadius(), 215.0f) &&
+              abilities[4].debuff_name == "Storm_Overload" && abilities[4].ground_decal_id == 9,
               "shipped Electric Storm shares strike parameters");
     }
     {

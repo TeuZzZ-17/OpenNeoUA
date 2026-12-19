@@ -2,6 +2,8 @@
 // cast state, spherical strike damage (ground/air/robo/buildings), impact
 // bursts and friendly/neutral/missile exclusions.
 #include "game/yw.h"
+#include "world/parsers.h"
+#include "nucleus/bitmap.h"
 #include "game/ypabact.h"
 #include "game/yparobo.h"
 #include "game/ypabact_internal.h"
@@ -41,6 +43,14 @@ struct TestUnit : NC_STACK_ypabact
         lastDamage = arg ? -arg->energy : 0;
         if (arg) _energy += arg->energy;
     }
+    void TickStatusAt(int time)
+    {
+        _clock = time;
+        UpdateActiveDebuff(nullptr);
+    }
+    int Clock() const { return _clock; }
+    float ForceMalus() const { return _active_debuff.force_malus; }
+    float TurnMalus() const { return _active_debuff.maxrot_malus; }
     size_t DebuffCount() const { return _debuff_list.size(); }
     int DebuffStackCount(int32_t profileId) const
     {
@@ -404,7 +414,13 @@ int main()
         electric.radius = 1.0f;
         electric.blast_radius = 100.0f;
         electric.energy = 2000;
-        electric.debuff.valid = false;
+        std::map<int32_t, World::TWeaponDebuffConfig> debuffs;
+        ScriptParser::HandlersList handlers{new World::Parsers::DebuffProfileParser(&debuffs)};
+        Check(ScriptParser::ParseFile("data:scripts/Debuffs.cfg", handlers,
+                                      ScriptParser::FLAG_NO_SCOPE_SKIP), "storm status script loads in runtime");
+        electric.debuff = debuffs[10];
+        groundEnemy.ClearActiveDebuff();
+        ownUnit.ClearActiveDebuff();
         world._specialAbilityDefs[4] = electric;
         robo.EnergyLife() = 5000000;
         center.owner = 6;
@@ -414,6 +430,24 @@ int main()
         for (int i = 0; i < 10; ++i)
             world.UpdateSpecialAbilities();
         Check(groundEnemy.hits > before, "electric storm damages enemy vehicles repeatedly");
+        Check(groundEnemy.DebuffCount() == 1 && ownUnit.DebuffCount() == 0,
+              "storm overload only applies to the enemy");
+        Check(std::abs(groundEnemy.ForceMalus() - 0.30f) < 0.001f &&
+              std::abs(groundEnemy.TurnMalus() - 0.18f) < 0.001f, "storm slows movement and turning");
+        const int beforeTick = groundEnemy.hits;
+        groundEnemy.TickStatusAt(groundEnemy.Clock() + electric.debuff.tick_time);
+        Check(groundEnemy.hits == beforeTick + 1 && groundEnemy.lastDamage > 0,
+              "electric status inflicts tick damage independently of the strikes");
+        groundEnemy.TickStatusAt(groundEnemy.Clock() + electric.debuff.duration);
+        Check(groundEnemy.DebuffCount() == 0 && groundEnemy.ForceMalus() == 0.0f,
+              "storm overload expires and movement recovers");
+        for (const char *path : {"Graphics/Abilities/Electric_Storm_Cloud.png",
+                                 "Graphics/GroundDecals/Mykonian_Storm_Scar.png"})
+        {
+            auto *texture = world.LoadEffectTexture(path);
+            Check(texture && texture->GetBitmap() && world.LoadEffectTexture(path) == texture,
+                  "storm texture loads through the shared effect cache");
+        }
         Check(center.buildings_health.At(1, 1) == 255, "omitted energy_building gives no structure damage");
         world.ClearSpecialAbilityRuntime();
         world._specialAbilityDefs[4].energy_building = 4000;

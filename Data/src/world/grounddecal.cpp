@@ -370,11 +370,12 @@ static void GroundDecalSampleShape(const std::vector<TGroundDecalShapePoint> &sh
     }
 }
 
-static NC_STACK_bitmap *GroundDecalTexture(NC_STACK_ypaworld *world,
-                                           const std::string &path)
+}
+
+NC_STACK_bitmap *NC_STACK_ypaworld::LoadEffectTexture(const std::string &path)
 {
-    auto found = world->_groundDecalTextures.find(path);
-    if ( found != world->_groundDecalTextures.end() )
+    auto found = _effectTextures.find(path);
+    if ( found != _effectTextures.end() )
         return found->second;
 
     std::string oldRsrc = Common::Env.SetPrefix("rsrc", "data:");
@@ -389,10 +390,8 @@ static NC_STACK_bitmap *GroundDecalTexture(NC_STACK_ypaworld *world,
     else
         Common::DeleteAndNull(&texture);
 
-    world->_groundDecalTextures[path] = texture;
+    _effectTextures[path] = texture;
     return texture;
-}
-
 }
 
 bool NC_STACK_ypaworld::SpawnGroundDecalInSphere(const World::TChainFXConfig &config,
@@ -569,7 +568,7 @@ bool NC_STACK_ypaworld::SpawnGroundDecal(const World::TChainFXConfig &config,
     NC_STACK_bitmap *texture = nullptr;
     if ( !config.ground_decal_texture.empty() )
     {
-        texture = GroundDecalTexture(this, config.ground_decal_texture);
+        texture = LoadEffectTexture(config.ground_decal_texture);
         if ( !texture || !texture->GetBitmap() )
             return false;
     }
@@ -756,10 +755,10 @@ void NC_STACK_ypaworld::ClearGroundDecals()
     _groundDecals.clear();
     ClearGroundDecalSmoke();
 
-    for (auto &entry : _groundDecalTextures)
+    for (auto &entry : _effectTextures)
     {
         if ( entry.second )
             entry.second->Delete();
     }
-    _groundDecalTextures.clear();
+    _effectTextures.clear();
 }

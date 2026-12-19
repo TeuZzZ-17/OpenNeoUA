@@ -577,8 +577,12 @@ void SpawnStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
         const float sxJit = (((float)rand() / (float)RAND_MAX) * 2.0f - 1.0f) * 110.0f;
         const float syJit = (((float)rand() / (float)RAND_MAX) * 2.0f - 1.0f) * 60.0f;
         const float szJit = (((float)rand() / (float)RAND_MAX) * 2.0f - 1.0f) * 110.0f;
-        const vec3d start(tx + (crux ? 0.0f : sxJit), cast.pos.y - skyH + syJit,
-                          tz + (crux ? 0.0f : szJit));
+        const vec3d start = electric
+            ? vec3d(cast.pos.x + (tx - cast.pos.x) * 0.83f + sxJit * 0.29f,
+                    cast.pos.y - skyH + syJit * 0.58f,
+                    cast.pos.z + (tz - cast.pos.z) * 0.83f + szJit * 0.29f)
+            : vec3d(tx + (crux ? 0.0f : sxJit), cast.pos.y - skyH + syJit,
+                    tz + (crux ? 0.0f : szJit));
 
         ypaworld_arg136 ray{};
         ray.stPos = vec3d(tx, start.y, tz);
@@ -620,8 +624,8 @@ void SpawnStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
                 start,
                 hitPos,
                 0,
-                yw_RandomInRange(330, 460),
-                (float)yw_RandomInRange(15, 25),
+                electric ? yw_RandomInRange(410, 580) : yw_RandomInRange(330, 460),
+                electric ? (float)yw_RandomInRange(5, 9) : (float)yw_RandomInRange(15, 25),
                 (uint32_t)rand()
             });
         }
@@ -675,7 +679,12 @@ void SpawnStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
     }
 
     if ( firedAny )
+    {
+        if (electric)
+            yw->AddFlashLight(ability.EmitterPosition(cast.pos) + vec3d::OY(60.0),
+                              zoneR * 1.28f, 0.19f, 0.39f, 0.82f, 155);
         PlayPulseSound(cast, ability);
+    }
 }
 
 void OpenCast(NC_STACK_ypaworld *yw, World::TSpecialAbilityProfile &ability,

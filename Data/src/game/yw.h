@@ -3026,6 +3026,7 @@ public:
     int32_t SpawnTransientVisual(int32_t modelId, const std::string &external3dsPath, const std::string &externalBasePath, const vec3d &pos, const mat3x3 &rot, int32_t lifeTime, float scale = 1.0, const World::TVisualTint &tint = World::TVisualTint(), const vec3d &axisScale = vec3d(1.0, 1.0, 1.0), const vec3d &spin = vec3d(0.0, 0.0, 0.0), const TTransientVPParticleControls &particleControls = TTransientVPParticleControls(), int32_t fadeIn = 0, int32_t fadeOut = 0, const vec3d &velocity = vec3d(0.0, 0.0, 0.0));
     int32_t SpawnTransientVP(int32_t modelId, const vec3d &pos, const mat3x3 &rot, int32_t lifeTime, float scale = 1.0, const World::TVisualTint &tint = World::TVisualTint(), const vec3d &axisScale = vec3d(1.0, 1.0, 1.0), const vec3d &spin = vec3d(0.0, 0.0, 0.0), const TTransientVPParticleControls &particleControls = TTransientVPParticleControls(), int32_t fadeIn = 0, int32_t fadeOut = 0, const vec3d &velocity = vec3d(0.0, 0.0, 0.0));
     void SpawnChainFX(const World::TChainFXConfig &config, const vec3d &pos, const mat3x3 &rot);
+    NC_STACK_bitmap *LoadEffectTexture(const std::string &path);
     bool SpawnGroundDecal(const World::TChainFXConfig &config, const ypaworld_arg136 &hit);
     bool SpawnGroundDecalInSphere(const World::TChainFXConfig &config, const vec3d &center, float radius);
     bool FindWorldSurfaceInSphere(const vec3d &center, float radius, ypaworld_arg136 &hit);
@@ -3506,7 +3507,7 @@ public:
     };
     std::deque<TFlashLight> _flashLights;
     World::Crater::State _terrainCraters;
-    std::map<std::string, NC_STACK_bitmap *> _groundDecalTextures;
+    std::map<std::string, NC_STACK_bitmap *> _effectTextures;
     std::vector<World::GroundDecalSmoke::Emitter> _groundDecalSmoke;
     std::vector<World::GroundDecalSmoke::Emitter> _unitParticleFX;
     int32_t _nextParticleEmitterId = 1;
