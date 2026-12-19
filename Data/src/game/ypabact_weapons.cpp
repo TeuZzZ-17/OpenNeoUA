@@ -436,7 +436,8 @@ bool ypabact_IsAntiAirForbiddenUnit(const NC_STACK_ypabact *unit)
 
 bool ypabact_CanWeaponTargetUnit(const World::TWeapProto &wproto, const NC_STACK_ypabact *target)
 {
-    return !wproto.IsAntiAirMissile() || !ypabact_IsAntiAirForbiddenUnit(target);
+    return (!target || !target->CollisionsDisabled()) &&
+           (!wproto.IsAntiAirMissile() || !ypabact_IsAntiAirForbiddenUnit(target));
 }
 
 bool ypabact_HasAntiAirMissileWeapon(const NC_STACK_ypabact *bact)

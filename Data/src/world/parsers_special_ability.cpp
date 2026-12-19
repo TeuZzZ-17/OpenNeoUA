@@ -120,10 +120,56 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
         a.radius = NonNegativeFloat(parser, p2);
     else if ( !StriCmp(p1, "ai_cast") )
         a.ai_cast = StrGetBool(p2);
+    else if ( !StriCmp(p1, "debuff_id") )
+        ParseDebuffLink(parser, p2, 0, -1, a.debuff_id, a.debuff_name);
     else if ( !StriCmp(p1, "spore_vortex") )
+    {
         a.spore_vortex = StrGetBool(p2);
+        if ( a.spore_vortex )
+        {
+            if ( a.laser_storm || a.sancta_crux )
+                ypa_log_out("WARNING: new_ability %d sets several effect modes; spore_vortex wins.\n", a.id);
+            a.laser_storm = false;
+            a.sancta_crux = false;
+        }
+    }
     else if ( !StriCmp(p1, "laser_storm") )
+    {
         a.laser_storm = StrGetBool(p2);
+        if ( a.laser_storm )
+        {
+            if ( a.spore_vortex || a.sancta_crux )
+                ypa_log_out("WARNING: new_ability %d sets several effect modes; laser_storm wins.\n", a.id);
+            a.spore_vortex = false;
+            a.sancta_crux = false;
+        }
+    }
+    else if ( !StriCmp(p1, "sancta_crux") )
+    {
+        a.sancta_crux = StrGetBool(p2);
+        if ( a.sancta_crux )
+        {
+            if ( a.spore_vortex || a.laser_storm )
+                ypa_log_out("WARNING: new_ability %d sets several effect modes; sancta_crux wins.\n", a.id);
+            a.spore_vortex = false;
+            a.laser_storm = false;
+        }
+    }
+    else if ( !StriCmp(p1, "light_energy") )
+        a.light_energy = NonNegativeInt(parser, p2);
+    else if ( !StriCmp(p1, "light_blast_radius") )
+        a.light_blast_radius = NonNegativeFloat(parser, p2);
+    else if ( !StriCmp(p1, "light_impacts") )
+        a.light_impacts = std::min(NonNegativeInt(parser, p2), 8);
+    else if ( !StriCmp(p1, "light_interval") )
+    {
+        const int interval = NonNegativeInt(parser, p2);
+        a.light_interval = interval > 0 ? std::max(interval, 100) : 0;
+    }
+    else if ( !StriCmp(p1, "light_height") )
+        a.light_height = NonNegativeFloat(parser, p2);
+    else if ( !StriCmp(p1, "light_robo_mult") )
+        a.light_robo_mult = NonNegativeFloat(parser, p2);
     else if ( !StriCmp(p1, "laser_energy") )
         a.laser_energy = NonNegativeInt(parser, p2);
     else if ( !StriCmp(p1, "laser_blast_radius") )
@@ -202,6 +248,7 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
               ParseSoundEventParam(parser, "open", p1, p2, a.open_snd) ||
               ParseSoundEventParam(parser, "loop", p1, p2, a.loop_snd) ||
               ParseSoundEventParam(parser, "close", p1, p2, a.close_snd) ||
+              ParseSoundEventParam(parser, "hit", p1, p2, a.hit_snd) ||
               ParseSoundEventParam(parser, "strike", p1, p2, a.strike_snd) )
     {}
     else

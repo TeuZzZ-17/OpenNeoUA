@@ -28,9 +28,9 @@ namespace Parsers
 
 // debuff_id and blast_debuff_id take a profile ID or a new_debuff name. Names start
 // with a letter and are resolved with the Debuff links, after every script is read.
-static void ParseDebuffLink(ScriptParser::Parser &parser, const std::string &value,
-                            int32_t firstValidId, int32_t disabledId,
-                            int32_t &id, std::string &name)
+void ParseDebuffLink(ScriptParser::Parser &parser, const std::string &value,
+                     int32_t firstValidId, int32_t disabledId,
+                     int32_t &id, std::string &name)
 {
     name.clear();
     const unsigned char first = value.empty() ? '0' : (unsigned char)value[0];

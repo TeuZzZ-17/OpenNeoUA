@@ -1,11 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <circle cx="16" cy="16" r="13" fill="#0b3a12" stroke="#5fd35a" stroke-width="1.5"/>
-  <g fill="none" stroke="#b8f24a">
-    <circle cx="16" cy="16" r="8.2" stroke-width="2"/>
-    <circle cx="16" cy="16" r="4.4" stroke-width="1.6"/>
+  <circle cx="16" cy="16" r="13.2" fill="#071c10" stroke="#63c94a" stroke-width="1.4"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M16 16 C12 12 13 7 17 5" stroke="#a6e84c" stroke-width="2"/>
+    <path d="M16 16 C21 14 25 17 26 21" stroke="#4fd25a" stroke-width="2"/>
+    <path d="M16 16 C14 21 10 24 6 23" stroke="#2f9c4a" stroke-width="2"/>
+    <path d="M18 14 C22 10 24 8 26 6" stroke="#d9ff7a" stroke-width="1.2" stroke-opacity="0.8"/>
+    <circle cx="16" cy="16" r="5" stroke="#c7ff6a" stroke-width="1.3" stroke-opacity="0.8"/>
+    <circle cx="16" cy="16" r="8.8" stroke="#7fe05a" stroke-width="0.9" stroke-opacity="0.45"/>
   </g>
-  <circle cx="16" cy="16" r="2.1" fill="#f4ffd0"/>
-  <circle cx="25" cy="6" r="2.6" fill="#e0342a"/>
-  <circle cx="28" cy="13" r="2.2" fill="#3a7cf0"/>
-  <circle cx="22" cy="2.8" r="1.9" fill="#f2d22e"/>
+  <circle cx="16" cy="16" r="2.2" fill="#efffd0"/>
+  <circle cx="25.5" cy="6" r="2.4" fill="#e33a2e"/>
+  <circle cx="28" cy="13" r="1.9" fill="#3f80f2"/>
+  <circle cx="5.8" cy="22.2" r="2" fill="#f2d52f"/>
+  <circle cx="7" cy="8" r="1.2" fill="#b8f24a"/>
+  <circle cx="22.5" cy="26" r="1.1" fill="#b8f24a"/>
 </svg>

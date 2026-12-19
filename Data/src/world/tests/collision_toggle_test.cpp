@@ -55,6 +55,11 @@ struct DamageTarget : Actor<> {
     int hits = 0;
     void ModifyEnergy(bact_arg84 *) override { ++hits; }
 };
+struct BlastProbe : Actor<NC_STACK_ypamissile> {
+    using NC_STACK_ypamissile::ApplyBlastToUnits;
+    using NC_STACK_ypamissile::IsValidProjectileTarget;
+    BlastProbe() { _mislEnergyFlyer = 1.0f; }
+};
 std::shared_ptr<Collision::Shape> Cube() {
     auto shape = std::make_shared<Collision::Shape>();
     Collision::Part p;
@@ -220,6 +225,26 @@ int main() {
     victim._disableCollision=true;
     Check(!ypabact_LaserHitscan(&shooter,laser,shooter._position,vec3d(0,0,-1),500,&laserHit),
           "laser passes through disabled legacy body");
+    Actor<NC_STACK_ypagun> screen;
+    screen.Bind(rays, BACT_TYPES_GUN);
+    screen._owner = victim._owner;
+    screen._position = shooter._position + vec3d(0,0,-50);
+    screen._isUnitGunChild = true;
+    screen._parent = &victim;
+    victim._unitGuns.resize(1);
+    victim._unitGuns[0].gun_obj = &screen;
+    victim._unitGuns[0].protect = 1;
+    victim._disableCollision = false;
+    Check(victim.SelectProtectiveUnitGun(&shooter) == &screen, "solid module protects its carrier");
+    Check(ypabact_LaserHitscan(&shooter,laser,shooter._position,vec3d(0,0,-1),500,&laserHit)
+          && laserHit.target == &screen, "solid module can intercept a shot");
+    screen._disableCollision = true;
+    Check(victim.SelectProtectiveUnitGun(&shooter) == nullptr, "ghost module cannot absorb carrier damage");
+    Check(ypabact_LaserHitscan(&shooter,laser,shooter._position,vec3d(0,0,-1),500,&laserHit)
+          && laserHit.target == &victim, "shot passes through the ghost module and reaches the carrier");
+    Check(!ypabact_CanWeaponTargetUnit(laser, &screen) && ypabact_CanWeaponTargetUnit(laser, &victim),
+          "weapons can lock the carrier and skip the ghost module");
+    victim._unitGuns.clear();
     victim._disableCollision=false; laser.disable_collision=true;
     Check(!ypabact_LaserHitscan(&shooter,laser,shooter._position,vec3d(0,0,-1),500,&laserHit),
           "disabled laser weapon has no direct contact");
@@ -250,6 +275,19 @@ int main() {
     Check(victim.hits==2, "mounted gun MGUN skips its carrier");
     shooter._isUnitGunChild = false; shot.field_10 = 1800; shooter.FireMinigun(&shot);
     Check(victim.hits==3, "unmounted shooter still hits the same unit");
+
+    BlastProbe blast;
+    blast.Bind(rays, BACT_TYPES_MISSLE);
+    blast._disableCollision = true;
+    blast.SetBlast(250, 300, 0);
+    victim._bact_type = BACT_TYPES_FLYER;
+    Check(blast.IsValidProjectileTarget(&victim, false), "solid vehicle accepts chain and cluster targeting");
+    blast.ApplyBlastToUnits();
+    Check(victim.hits == 4, "solid vehicle takes blast damage");
+    victim._disableCollision = true;
+    Check(!blast.IsValidProjectileTarget(&victim, false), "ghost vehicle rejects chain and cluster targeting");
+    blast.ApplyBlastToUnits();
+    Check(victim.hits == 4, "blast bypasses ghost vehicle");
 
     // unit_gun_no_switch reads every boolean form; an invalid value and an absent line stay off.
     Check(Parse(w, {"new_vehicle 3", "model = tank", "unit_num_guns = 3",

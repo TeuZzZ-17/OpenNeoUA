@@ -410,6 +410,8 @@ static bool ParseDebuffParam(ScriptParser::Parser &parser,
     }
     else if ( !StriCmp(p1, "3ds") )
         debuff.mesh3ds = p2;
+    else if ( !StriCmp(p1, "base") )
+        debuff.meshBase = p2;
     else if ( !StriCmp(p1, "scale") )
         debuff.visual_scale = ParseVPScaleValue(parser, p2);
     else if ( ParseTintParam(parser, "tint", p1, p2, debuff.tint) )

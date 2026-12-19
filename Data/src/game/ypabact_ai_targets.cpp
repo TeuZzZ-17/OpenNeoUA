@@ -484,7 +484,7 @@ NC_STACK_ypabact * NC_STACK_ypabact::GetEnemyCandidateInSector(const cellArea &c
             continue;
 
         // OpenNeoUA: dummy modules are armor/decoration, never independent AI targets
-        if ( cel_unit->_isDummy )
+        if ( cel_unit->_isDummy || cel_unit->CollisionsDisabled() )
             continue;
 
         // OpenNeoUA invisible: a still-cloaked stealth unit is never a voluntary AI target.

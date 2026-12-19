@@ -548,19 +548,15 @@ int32_t NC_STACK_ypaworld::SpawnAttachedStatusTransientVP(int32_t modelId, NC_ST
     return id;
 }
 
-int32_t NC_STACK_ypaworld::SpawnAttachedStatusTransientMesh(const std::string &path,
-                                                            NC_STACK_ypabact *owner,
-                                                            const vec3d &localOffset,
-                                                            int32_t lifeTime,
-                                                            bool rotateOffsetWithOwner,
-                                                            const vec3d &axisScale,
-                                                            const World::TVisualTint &tint)
+int32_t NC_STACK_ypaworld::AttachStatusTransientModel(NC_STACK_base *base,
+                                                      NC_STACK_ypabact *owner,
+                                                      const vec3d &localOffset,
+                                                      int32_t lifeTime,
+                                                      bool rotateOffsetWithOwner,
+                                                      const vec3d &axisScale,
+                                                      const World::TVisualTint &tint)
 {
-    if ( !owner || path.empty() || lifeTime < 0 )
-        return 0;
-
-    NC_STACK_base *base = GetSharedExternalMesh(path);
-    if ( !base )
+    if ( !owner || !base || lifeTime < 0 )
         return 0;
 
     _transientVPs.emplace_back(base, owner->GetBodyPosition(), owner->_rotation, lifeTime);
@@ -576,6 +572,36 @@ int32_t NC_STACK_ypaworld::SpawnAttachedStatusTransientMesh(const std::string &p
                          axisScale.z > 0.0f ? axisScale.z : 1.0f);
     fx.tint = tint;
     return fx.id;
+}
+
+int32_t NC_STACK_ypaworld::SpawnAttachedStatusTransientMesh(const std::string &path,
+                                                            NC_STACK_ypabact *owner,
+                                                            const vec3d &localOffset,
+                                                            int32_t lifeTime,
+                                                            bool rotateOffsetWithOwner,
+                                                            const vec3d &axisScale,
+                                                            const World::TVisualTint &tint)
+{
+    if ( !owner || path.empty() || lifeTime < 0 )
+        return 0;
+
+    return AttachStatusTransientModel(GetSharedExternalMesh(path), owner, localOffset,
+                                      lifeTime, rotateOffsetWithOwner, axisScale, tint);
+}
+
+int32_t NC_STACK_ypaworld::SpawnAttachedStatusTransientBase(const std::string &path,
+                                                            NC_STACK_ypabact *owner,
+                                                            const vec3d &localOffset,
+                                                            int32_t lifeTime,
+                                                            bool rotateOffsetWithOwner,
+                                                            const vec3d &axisScale,
+                                                            const World::TVisualTint &tint)
+{
+    if ( !owner || path.empty() || lifeTime < 0 )
+        return 0;
+
+    return AttachStatusTransientModel(GetSharedExternalBase(path), owner, localOffset,
+                                      lifeTime, rotateOffsetWithOwner, axisScale, tint);
 }
 
 bool NC_STACK_ypaworld::HasTransientVP(int32_t id) const

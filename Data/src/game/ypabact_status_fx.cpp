@@ -126,6 +126,16 @@ void ypabact_SpawnDebuffFXEvent(NC_STACK_ypabact *bact, const TActiveDebuffState
             debuff.mesh3ds, bact, localOffset, lifetime,
             rotateOffset, effectScale, debuff.tint);
     }
+
+    if ( !debuff.meshBase.empty() )
+    {
+        vec3d localOffset;
+        bool rotateOffset = ypabact_BuildAttachedFXOffset(
+            bact, debuff.random_max_offset, &localOffset);
+        world->SpawnAttachedStatusTransientBase(
+            debuff.meshBase, bact, localOffset, lifetime,
+            rotateOffset, effectScale, debuff.tint);
+    }
 }
 
 void ypabact_ApplyDamagedRuntime(NC_STACK_ypabact *bact, bool active)
@@ -384,6 +394,7 @@ void NC_STACK_ypabact::ApplyDebuff(World::TWeaponDebuffConfig &debuff, NC_STACK_
     entry.target_tint = debuff.target_tint;
     entry.vps = debuff.vps;
     entry.mesh3ds = debuff.mesh3ds;
+    entry.meshBase = debuff.meshBase;
     entry.visual_scale = debuff.visual_scale;
     entry.tint = debuff.tint;
     entry.random_max_offset = debuff.random_max_offset;

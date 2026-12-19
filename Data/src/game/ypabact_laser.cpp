@@ -234,7 +234,7 @@ void ypabact_ApplyLaserUnitTick(NC_STACK_ypabact *shooter, World::TWeapProto &wp
                                        NC_STACK_ypabact::TLaserBeamRuntime &beam,
                                        bool playerControlled, float damageMult)
 {
-    if ( !shooter || !target ||
+    if ( !shooter || !target || target->CollisionsDisabled() ||
          (!playerControlled && ypabact_GetDebuffTargetLoad(shooter, target, &wproto, false) < 0) )
         return;
 

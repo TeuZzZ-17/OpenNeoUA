@@ -1203,6 +1203,7 @@ NC_STACK_ypabact *NC_STACK_ypabact::SelectProtectiveUnitGun(NC_STACK_ypabact *at
 
             NC_STACK_ypabact *gunObj = gun.gun_obj;
             if ( !gunObj ||
+                 gunObj->CollisionsDisabled() ||
                  gunObj->IsDestroyed() ||
                  (gunObj->_status_flg & BACT_STFLAG_DEATH1) ||
                  gunObj->_status == BACT_STATUS_DEAD ||

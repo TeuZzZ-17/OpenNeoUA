@@ -1,0 +1,361 @@
+// Runtime checks for the Taerkasten Sancta Crux special ability:
+// cast state, continuous area light damage (ground/air/robo/buildings), impact
+// bursts and friendly/neutral/missile exclusions.
+#include "game/yw.h"
+#include "game/ypabact.h"
+#include "game/yparobo.h"
+#include "game/ypabact_internal.h"
+#include "common/env.h"
+#include "../../system/inivals.h"
+#include <cmath>
+#include <cstdio>
+#undef main
+
+namespace
+{
+int checks = 0, failures = 0;
+void Check(bool ok, const char *label)
+{
+    ++checks;
+    if (!ok) { ++failures; std::printf("FAIL %s\n", label); }
+}
+
+struct TestWorld;
+
+struct TestHost : NC_STACK_yparobo
+{
+    void Bind(TestWorld &w, int owner);
+    void MarkDead() { _status = BACT_STATUS_DEAD; }
+    int &EnergyLife() { return _roboEnergyLife; }
+};
+
+struct TestUnit : NC_STACK_ypabact
+{
+    int hits = 0;
+    int lastDamage = 0;
+    void Bind(TestWorld &w, cellArea &cell, int owner, int type, const vec3d &pos, int energy = 50000);
+    void ModifyEnergy(bact_arg84 *arg) override
+    {
+        ++hits;
+        lastDamage = arg ? -arg->energy : 0;
+        if (arg) _energy += arg->energy;
+    }
+    size_t DebuffCount() const { return _debuff_list.size(); }
+    int DebuffStackCount(int32_t profileId) const
+    {
+        for (const auto &entry : _debuff_list)
+            if (entry.profile_id == profileId)
+                return entry.stack_count;
+        return 0;
+    }
+};
+
+struct TestWorld : NC_STACK_ypaworld
+{
+    int traces = 0;
+    void ypaworld_func159(yw_arg159 *) override {}
+
+    // Simple ground plane: y = 0.
+    void ypaworld_func136(ypaworld_arg136 *q) override
+    {
+        ++traces;
+        if (!q) return;
+        q->isect = false;
+        if (q->vect.y <= 0.0f) return;
+        const float t = -q->stPos.y / q->vect.y;
+        if (t < 0.0f || t > 1.0f) return;
+        q->tVal = t;
+        q->isectPos = q->stPos + q->vect * t;
+        q->isect = true;
+    }
+};
+
+void TestHost::Bind(TestWorld &w, int owner)
+{
+    _world = &w;
+    _owner = owner;
+    _bact_type = BACT_TYPES_ROBO;
+    _status = BACT_STATUS_NORMAL;
+    _energy = 5000000;
+    _energy_max = 5000000;
+    _roboEnergyLife = 5000000;
+    _kidRef = w._unitsList.push_back(this);
+}
+
+void TestUnit::Bind(TestWorld &w, cellArea &cell, int owner, int type, const vec3d &pos, int energy)
+{
+    _world = &w;
+    _owner = owner;
+    _bact_type = type;
+    _status = BACT_STATUS_NORMAL;
+    _status_flg = 0;
+    _position = _old_pos = pos;
+    _energy = _energy_max = energy;
+    _pSector = &cell;
+    _cellRef = cell.unitsList.push_back(this);
+}
+}
+
+int main()
+{
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    FSMgr::iDir::setBaseDir(".");
+    Common::Env.SetPrefix("data", "Data");
+    Common::Env.SetPrefix("rsrc", "data:");
+    static TestWorld world;
+    world.SetMapSize(Common::Point(21, 21));
+    for (int y = 0; y < world._mapSize.y; ++y)
+        for (int x = 0; x < world._mapSize.x; ++x)
+            world.SectorAt(x, y).AddToViewMask(4);
+
+    // Real building sectors need real subsector/LEGO descriptors so the
+    // engine's ChangeSectorEnergy -> ypaworld_func129 path is exercised.
+    static TSubSectorDesc subsectors[9];
+    for (int i = 0; i < 9; ++i)
+    {
+        subsectors[i].StartHealth = 255;
+        subsectors[i].HPModels.fill(0);
+        world._secTypeArray[0].SubSectors.At(i % 3, i / 3) = &subsectors[i];
+    }
+    world._legoArray[0].Shield = 50;
+    world._legoArray[0].Explosions.clear();
+
+    const Common::Point centerCell(10, 10);
+    cellArea &center = world.SectorAt(centerCell);
+    center.CellId = centerCell;
+    center.type_id = 0;
+    center.owner = 6;
+    center.SectorType = 0;
+    center.PurposeType = cellArea::PT_BUILDINGS;
+    center.buildings_health.fill(120);
+    const vec3d target = World::SectorIDToCenterPos3(centerCell);
+
+    static TestHost robo;
+    robo.Bind(world, 4);
+    world._userRobo = &robo;
+
+    static TestUnit groundEnemy, airEnemy, roboEnemy, ownUnit, neutralUnit, missileEnemy;
+    groundEnemy.Bind(world, center, 6, BACT_TYPES_TANK, target);
+    airEnemy.Bind(world, center, 6, BACT_TYPES_FLYER, target - vec3d::OY(180.0));
+    roboEnemy.Bind(world, center, 6, BACT_TYPES_ROBO, target + vec3d(30.0, 0.0, 0.0));
+    ownUnit.Bind(world, center, 4, BACT_TYPES_TANK, target);
+    neutralUnit.Bind(world, center, 0, BACT_TYPES_TANK, target);
+    missileEnemy.Bind(world, center, 6, BACT_TYPES_MISSLE, target);
+
+    World::TWeaponDebuffConfig burn;
+    burn.valid = true;
+    burn.profile_id = 9;
+    burn.duration = 6000;
+    burn.tick_time = 1000;
+    burn.stack_max = 3;
+    burn.force_malus = 0.15f;
+    burn.maxrot_malus = 0.15f;
+    burn.allow_on_host_station = true;
+    burn.tick_snd.MainSample.Name = "sounds/new/burning.wav";
+
+    World::TSpecialAbilityProfile ability;
+    ability.id = 3;
+    ability.name = "Sancta_Crux";
+    ability.enable_mask = 1u << 4;
+    ability.energy_cost = 1400;
+    ability.cooldown = 240000;
+    ability.countdown = 0;
+    ability.duration = 5000;
+    ability.radius = 700.0f;
+    ability.sancta_crux = true;
+    ability.light_energy = 2000;
+    ability.light_blast_radius = 700.0f;
+    ability.light_impacts = 2;
+    ability.light_interval = 500;
+    ability.light_height = 1250.0f;
+    ability.light_robo_mult = 0.25f;
+    ability.debuff = burn;
+    world._specialAbilityDefs[3] = ability;
+
+    System::IniConf::GameSpecialAbilities.Value = true;
+    Check(world.SpecialAbilitiesActive(), "special abilities active");
+    Check(world.CanCastSpecialAbility(4, 3, target) == NC_STACK_ypaworld::ABILITY_CAST_OK, "cast is allowed");
+    const int energyBefore = robo.EnergyLife();
+    Check(world.CastSpecialAbility(4, 3, target), "cast accepted");
+    Check(robo.EnergyLife() == energyBefore - 140000, "energy cost paid from Host Station battery");
+    Check(world._specialAbilityCasts.size() == 1, "one active cast");
+    Check(world.GetSpecialAbilityCooldown(4, 3) > 0, "cooldown started");
+    Check(world._specialAbilityDefs[3].debuff.tick_snd.MainSample.Sample != nullptr,
+          "ability debuff sound is loaded before pulses");
+
+    world._frameTime = 100;
+    for (int i = 0; i < 20; ++i)
+    {
+        world._timeStamp += world._frameTime;
+        world.UpdateSpecialAbilities();
+    }
+    Check(world._specialAbilityCasts.size() == 1, "cast active during the light beam");
+    if (!world._specialAbilityCasts.empty())
+        Check(!world._specialAbilityCasts.front().sanctaImpacts.empty(), "impact bursts are active");
+    Check(groundEnemy.hits >= 2, "ground enemy hit continuously");
+    Check(airEnemy.hits >= 2, "airborne enemy hit continuously");
+    Check(roboEnemy.hits >= 2, "enemy Host Station hit continuously");
+    Check(groundEnemy.lastDamage == 2000, "ground unit takes full light damage per pulse");
+    Check(airEnemy.lastDamage == 2000, "air unit takes full light damage per pulse");
+    Check(roboEnemy.lastDamage == 500, "Host Station multiplier applied per pulse");
+    Check(ownUnit.hits == 0, "own unit is never damaged");
+    Check(neutralUnit.hits == 0, "neutral unit is never damaged");
+    Check(missileEnemy.hits == 0, "missile is never damaged");
+    Check(groundEnemy.DebuffCount() == 1 && airEnemy.DebuffCount() == 1 &&
+          roboEnemy.DebuffCount() == 1, "ray applies linked debuff to enemy units and Host Station");
+    Check(ownUnit.DebuffCount() == 0 && neutralUnit.DebuffCount() == 0 &&
+          missileEnemy.DebuffCount() == 0, "debuff excludes friendly, neutral and missile units");
+    Check(groundEnemy.DebuffStackCount(9) == 3, "repeated beam pulses stack Burning up to its cap");
+    // shield 50 => 2000 * 50 / 100 / 400 = 2 building health per pulse per slot; 3 pulses so far.
+    Check(center.buildings_health.At(0, 0) == 114 && center.buildings_health.At(2, 2) == 114 &&
+          center.buildings_health.At(1, 1) == 114, "real building health drops every pulse");
+
+    for (int i = 0; i < 40; ++i)
+    {
+        world._timeStamp += world._frameTime;
+        world.UpdateSpecialAbilities();
+    }
+    // 9 pulses => 102 health per slot; sector was below capture health all along,
+    // yet the remote beam must neither flip ownership nor stop damaging the building.
+    Check(center.owner == 6, "remote beam does not capture the damaged building sector");
+    Check(center.buildings_health.At(0, 0) == 102 && center.buildings_health.At(2, 2) == 102,
+          "building keeps taking damage below the capture threshold");
+    Check(world._specialAbilityCasts.size() == 1, "cast stays alive through opening and closing");
+    if (!world._specialAbilityCasts.empty())
+        Check(world._specialAbilityCasts.front().sanctaImpacts.empty(), "impact bursts expire after 750 ms");
+    for (int i = 0; i < 160; ++i)
+    {
+        world._timeStamp += world._frameTime;
+        world.UpdateSpecialAbilities();
+    }
+    Check(world._specialAbilityCasts.empty(), "cast expires safely after its closing tail");
+
+    // Visual-only profile: beam and impacts continue without dealing any damage.
+    {
+        world.ClearSpecialAbilityRuntime();
+        robo.EnergyLife() = 5000000;
+        groundEnemy.ClearActiveDebuff();
+        airEnemy.ClearActiveDebuff();
+        roboEnemy.ClearActiveDebuff();
+        ownUnit.ClearActiveDebuff();
+        neutralUnit.ClearActiveDebuff();
+        missileEnemy.ClearActiveDebuff();
+        groundEnemy.hits = airEnemy.hits = roboEnemy.hits = 0;
+        center.owner = 6;
+        center.buildings_health.fill(255);
+        ability.light_energy = 0;
+        world._specialAbilityDefs[3] = ability;
+        Check(world.CastSpecialAbility(4, 3, target), "visual-only cast accepted");
+        for (int i = 0; i < 20; ++i)
+        {
+            world._timeStamp += world._frameTime;
+            world.UpdateSpecialAbilities();
+        }
+        Check(groundEnemy.hits == 0 && airEnemy.hits == 0 && roboEnemy.hits == 0,
+              "visual-only light deals no unit damage");
+        Check(center.buildings_health.At(0, 0) == 255 && center.buildings_health.At(1, 1) == 255,
+              "visual-only light deals no building damage");
+        Check(groundEnemy.DebuffCount() == 1 && airEnemy.DebuffCount() == 1 &&
+              roboEnemy.DebuffCount() == 1,
+              "visual-only light still applies linked debuff to enemies");
+        Check(!world._specialAbilityCasts.empty() &&
+              !world._specialAbilityCasts.front().sanctaImpacts.empty(),
+              "visual-only impacts still spawn");
+    }
+
+    // Caster destroyed mid-beam: no damage is dealt after its death, closes cleanly.
+    {
+        world.ClearSpecialAbilityRuntime();
+        robo.EnergyLife() = 5000000;
+        groundEnemy.ClearActiveDebuff();
+        airEnemy.ClearActiveDebuff();
+        roboEnemy.ClearActiveDebuff();
+        ownUnit.ClearActiveDebuff();
+        neutralUnit.ClearActiveDebuff();
+        missileEnemy.ClearActiveDebuff();
+        groundEnemy.hits = airEnemy.hits = roboEnemy.hits = 0;
+        center.owner = 6;
+        center.buildings_health.fill(255);
+        ability.light_energy = 2000;
+        world._specialAbilityDefs[3] = ability;
+        Check(world.CastSpecialAbility(4, 3, target), "dead-caster test cast accepted");
+        for (int i = 0; i < 4; ++i)
+        {
+            world._timeStamp += world._frameTime;
+            world.UpdateSpecialAbilities();
+        }
+        Check(!world._specialAbilityCasts.empty() &&
+              world._specialAbilityCasts.front().sanctaImpacts.empty(),
+              "beam has not pulsed yet before the caster dies");
+        robo.MarkDead();
+        for (int i = 0; i < 160; ++i)
+        {
+            world._timeStamp += world._frameTime;
+            world.UpdateSpecialAbilities();
+        }
+        Check(groundEnemy.hits == 0 && airEnemy.hits == 0 && roboEnemy.hits == 0 &&
+              center.buildings_health.At(0, 0) == 255, "beam from a destroyed caster deals no damage");
+        Check(groundEnemy.DebuffCount() == 0 && airEnemy.DebuffCount() == 0 &&
+              roboEnemy.DebuffCount() == 0, "beam from a destroyed caster applies no debuff");
+        Check(world._specialAbilityCasts.empty(), "destroyed-caster cast closes cleanly");
+    }
+
+    // Laser Storm: every enemy in the blast area gets the linked debuff, even without damage.
+    {
+        world.ClearSpecialAbilityRuntime();
+        groundEnemy.ClearActiveDebuff();
+        airEnemy.ClearActiveDebuff();
+        roboEnemy.ClearActiveDebuff();
+        ownUnit.ClearActiveDebuff();
+        neutralUnit.ClearActiveDebuff();
+        missileEnemy.ClearActiveDebuff();
+
+        static TestHost laserHost;
+        laserHost.Bind(world, 6);
+        static TestUnit laserGround, laserRobo, laserOutside, laserNeutral;
+        const vec3d outsidePos = target + vec3d(3000.0, 0.0, 0.0);
+        laserGround.Bind(world, center, 4, BACT_TYPES_TANK, target);
+        laserRobo.Bind(world, center, 5, BACT_TYPES_ROBO, target + vec3d(20.0, 0.0, 0.0));
+        laserOutside.Bind(world, center, 4, BACT_TYPES_TANK, outsidePos);
+        laserNeutral.Bind(world, center, 0, BACT_TYPES_TANK, target + vec3d(40.0, 0.0, 0.0));
+        center.AddToViewMask(6);
+
+        World::TSpecialAbilityProfile laser;
+        laser.id = 2;
+        laser.name = "Laser_Storm";
+        laser.enable_mask = 1u << 6;
+        laser.countdown = 0;
+        laser.duration = 4000;
+        laser.radius = 700.0f;
+        laser.laser_storm = true;
+        laser.laser_energy = 0; // debuff must still apply with zero ray damage.
+        laser.laser_blast_radius = 2000.0f;
+        laser.laser_wave_min = laser.laser_wave_max = 1;
+        laser.laser_interval = 1000;
+        laser.laser_height = 1350.0f;
+        laser.debuff = burn;
+        world._specialAbilityDefs[2] = laser;
+        Check(world.CastSpecialAbility(6, 2, target), "laser storm cast accepted");
+        for (int i = 0; i < 10; ++i)
+        {
+            world._timeStamp += world._frameTime;
+            world.UpdateSpecialAbilities();
+        }
+        Check(laserGround.DebuffCount() == 1 && laserRobo.DebuffCount() == 1,
+              "laser storm applies linked debuff to enemy units and Host Station");
+        Check(laserOutside.DebuffCount() == 0 && laserNeutral.DebuffCount() == 0,
+              "laser storm debuff excludes units outside blast and neutral units");
+        world.ClearSpecialAbilityRuntime();
+    }
+
+    // Disabled profile: casting must fail and nothing changes.
+    ability.enable_mask = 0;
+    world._specialAbilityDefs[3] = ability;
+    world.ClearSpecialAbilityRuntime();
+    Check(world.CanCastSpecialAbility(4, 3, target) == NC_STACK_ypaworld::ABILITY_CAST_UNAVAILABLE,
+          "ability disabled for owner cannot cast");
+    System::IniConf::GameSpecialAbilities.Value = false;
+
+    std::printf("CHECKS %d FAILURES %d\n", checks, failures);
+    return failures ? 1 : 0;
+}

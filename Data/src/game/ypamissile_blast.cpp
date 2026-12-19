@@ -328,7 +328,7 @@ bool NC_STACK_ypamissile::IsArtilleryAlly(NC_STACK_ypabact *bct) const
 
 int NC_STACK_ypamissile::ApplyEnergyToBact(NC_STACK_ypabact *bct, int baseEnergy, float damageMultiplier, bool applyDebuff)
 {
-    if ( !bct )
+    if ( !bct || bct->CollisionsDisabled() )
         return 0;
 
     // This central unit-damage guard covers both the direct-hit and blast paths
@@ -817,6 +817,9 @@ void NC_STACK_ypamissile::ApplyBlastToUnits()
 
             for ( NC_STACK_ypabact *bct : cell.unitsList.safe_iter() )
             {
+                if ( bct->CollisionsDisabled() )
+                    continue;
+
                 // Blast of a mounted Unit Gun never reaches its carrier or sibling guns
                 // (damage, push and debuff).
                 if ( _mislEmitter && _mislEmitter->IsMountedFamilyWith(bct) )

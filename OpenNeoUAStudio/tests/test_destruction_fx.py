@@ -1116,7 +1116,8 @@ DEBUFF_TEXT = (
     "    debuff_random_max_offset = 90%\n    debuff_tick_time = 2000\n"
     "    debuff_duration = 900000\n    snd_debuff_sample = sounds/zap.wav\n"
     "end\n"
-    "new_debuff 3\n    debuff_duration = 4000\nend\n")
+    "new_debuff 3\n    debuff_duration = 4000\n"
+    "    debuff_base = Data/Models/Base/Experimental/Effects/Burning_Aura/Burning_Aura_Normal.BASE\nend\n")
 
 
 def test_debuff_profiles_are_read_from_script_text():
@@ -1127,6 +1128,66 @@ def test_debuff_profiles_are_read_from_script_text():
     assert spec.max_offset == 90.0 and spec.offset_percent and spec.tick_time == 2000
     assert spec.sound.sample == "sounds/zap.wav"
     assert profiles[3].vps == ()
+    assert profiles[3].mesh_base == (
+        "Data/Models/Base/Experimental/Effects/Burning_Aura/Burning_Aura_Normal.BASE")
+
+
+def test_debuff_engine_keys_are_read():
+    base = "Data/Models/Base/Experimental/Effects/Burning_Aura/Burning_Aura_Normal.BASE"
+    profiles = fx.debuff_profiles_from_text(
+        "new_debuff 14\n"
+        "    name = Burning\n"
+        "    vp = 191|191\n"
+        f"    base = {base}\n"
+        "    tint = 255|180|80|230\n"
+        "    vp_trail_tint = 255|190|100|200\n"
+        "    scale = 0.5\n"
+        "    random_max_offset = 35%\n"
+        "    tick_time = 1000\n"
+        "    duration = 6000\n"
+        "    snd_sample = sounds/new/burning.wav\n"
+        "    snd_volume = 95\n"
+        "    snd_pitch = -100~100\n"
+        "    snd_fade_inout = 20|100\n"
+        "    pal_slot = 1\n"
+        "    pal_mag0 = 0.08\n"
+        "    pal_mag1 = 0\n"
+        "    pal_time = 400\n"
+        "    pal_fade_inout = 150|150\n"
+        "    shk_slot = 2\n"
+        "    shk_mag0 = 0.04\n"
+        "    shk_mag1 = 0\n"
+        "    shk_time = 400\n"
+        "    shk_fade_inout = 150|150\n"
+        "end\n")
+    spec = profiles[14]
+    assert spec.vps == (191, 191)
+    assert spec.mesh_base == base
+    assert spec.tint == (255, 180, 80, 230)
+    assert spec.trail_tint == (255, 190, 100, 200)
+    assert spec.scale == 0.5 and spec.max_offset == 35.0 and spec.offset_percent
+    assert spec.tick_time == 1000 and spec.duration == 6000
+    assert spec.sound is not None
+    assert spec.sound.sample == "sounds/new/burning.wav"
+    assert spec.sound.volume == 95 and spec.sound.pitch == (-100, 100)
+
+
+def test_debuff_base_visual_is_previewed():
+    base = "Data/Models/Base/Experimental/Effects/Burning_Aura/Burning_Aura_Normal.BASE"
+    profiles = fx.debuff_profiles_from_text(
+        f"new_debuff 12\n    base = {base}\n    debuff_duration = 4000\nend\n"
+        f"new_debuff 13\n    debuff_base = {base}\n    debuff_duration = 4000\nend\n")
+    assert profiles[12].mesh_base == base
+    assert profiles[13].mesh_base == base
+    definition = fx.weapon_def_from_text(4, (
+        "new_weapon 4\n    vp_normal = 60\n    vp_dead = 61\n    blast_radius = 400\n"
+        f"    blast_debuff_id = 12\nend\n"))
+    simulation = fx.PreviewSimulation(
+        definition.document, fx.CONTEXT_WEAPON, fx.WEAPON_HIT_UNIT,
+        unit=definition.unit, debuffs=profiles)
+    items = [i for i in simulation.items_at(fx.WEAPON_FLIGHT_MS + 100)
+             if i.kind == "debuff"]
+    assert any(base in item.external for item in items)
 
 
 def test_delay_time_sticks_the_weapon_and_detonates_later_with_a_debuff():

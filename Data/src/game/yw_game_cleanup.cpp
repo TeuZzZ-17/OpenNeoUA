@@ -152,6 +152,9 @@ void NC_STACK_ypaworld::ProtosFreeSounds()
         proto.SndFX.ClearSounds();
         proto.GenesisFX.ClearSounds();
     }
+
+    for (auto &entry : _specialAbilityDefs)
+        entry.second.debuff.tick_snd.ClearSounds();
 }
 
 void NC_STACK_ypaworld::FFeedback_Update()

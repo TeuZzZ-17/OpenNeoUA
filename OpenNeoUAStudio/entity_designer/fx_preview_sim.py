@@ -1042,6 +1042,8 @@ class PreviewSimulation:
         visuals = [VisualRef(vp=vp) for vp in spec.vps]
         if spec.mesh3ds:
             visuals.append(VisualRef(mesh3ds=spec.mesh3ds))
+        if spec.mesh_base:
+            visuals.append(VisualRef(base_path=spec.mesh_base))
         for tick in times:
             for ref in visuals:
                 offset = tuple(_uniform(rng, -radius, radius) for _ in range(3))

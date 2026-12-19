@@ -369,7 +369,7 @@ bool NC_STACK_ypamissile::CanChainToTarget(NC_STACK_ypabact *target, NC_STACK_yp
 // Checks shared by chain jumps and cluster children: a live, real, enemy (unless allowFriendly) unit.
 bool NC_STACK_ypamissile::IsValidProjectileTarget(NC_STACK_ypabact *target, bool allowFriendly) const
 {
-    if ( !target || target == this || target == _mislEmitter )
+    if ( !target || target->CollisionsDisabled() || target == this || target == _mislEmitter )
         return false;
 
     if ( _mislEmitter && _mislEmitter->IsMountedFamilyWith(target) )

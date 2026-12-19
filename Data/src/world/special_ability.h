@@ -13,6 +13,8 @@
 namespace World
 {
 
+constexpr int SANCTA_CRUX_DEFAULT_IMPACTS = 2;
+
 struct TSpecialAbilityProfile
 {
     int32_t id = -1;            // new_ability <id>, 1..255
@@ -28,8 +30,20 @@ struct TSpecialAbilityProfile
     float radius = 0.0f;        // area of influence, world units
 
     bool ai_cast = false;       // AI Host Stations may cast it
+    int32_t debuff_id = -1;     // optional new_debuff profile ID linked to this ability
+    std::string debuff_name;    // optional new_debuff name when debuff_id is not numeric
+    TWeaponDebuffConfig debuff; // resolved Debuff applied to enemies hit by the active rays
     bool spore_vortex = false;  // native animated aperture at the spawn offset
     bool laser_storm = false;   // orbital ionization lattice + rapid sky laser strikes
+    bool sancta_crux = false;   // gothic sky emblem + continuous area light
+
+    // Sancta Crux parameters (active when sancta_crux = 1)
+    int light_energy = 0;          // raw damage per pulse to each enemy unit and building in the area
+    float light_blast_radius = 0.0f; // light damage/impact radius (0 = use radius)
+    int light_impacts = SANCTA_CRUX_DEFAULT_IMPACTS; // visual impact bursts per pulse (0..8)
+    int light_interval = 0;        // ms between pulses (min 100 ms)
+    float light_height = 0.0f;     // emblem height above target ground (0 = default)
+    float light_robo_mult = 0.25f; // damage multiplier vs Host Stations
 
     // Laser Storm parameters (active when laser_storm = 1)
     int laser_energy = 0;         // raw energy damage per strike
@@ -58,11 +72,12 @@ struct TSpecialAbilityProfile
     vec3d spawn_offset = vec3d(0.0, 0.0, 0.0); // from the ground point of the target
     bool spawn_instant = false;
 
-    // Sound, palette and shake per phase: snd/pal/shk_<cast|open|loop|close|strike>_*.
+    // Sound, palette and shake per phase: snd/pal/shk_<cast|open|loop|close|hit|strike>_*.
     TVhclSound cast_snd;
     TVhclSound open_snd;
     TVhclSound loop_snd;
     TVhclSound close_snd;
+    TVhclSound hit_snd;    // area pulse/impact; falls back to strike_snd when no sample is set
     TVhclSound strike_snd;
 
     // Host Station voice: original speech clips by name (played from the
@@ -75,7 +90,7 @@ struct TSpecialAbilityProfile
 
     TSpecialAbilityProfile()
     {
-        for (TVhclSound *snd : {&cast_snd, &open_snd, &loop_snd, &close_snd, &strike_snd})
+        for (TVhclSound *snd : {&cast_snd, &open_snd, &loop_snd, &close_snd, &hit_snd, &strike_snd})
         {
             snd->volume = 120;
             snd->sndPrm.mag0 = 1.0;
@@ -95,6 +110,10 @@ struct TSpecialAbilityProfile
 
 constexpr int SPECIAL_ABILITY_ID_MAX = 255;
 constexpr int SPORE_VORTEX_OPENING = 1250; // gameplay ticks before the first wave
+constexpr int SANCTA_CRUX_OPENING = 450;   // ticks before the light starts striking
+constexpr int SANCTA_CRUX_IMPACT_LIFE = 750; // ticks of each impact flash
+constexpr int SANCTA_CRUX_DEFAULT_INTERVAL = 500;
+constexpr float SANCTA_CRUX_DEFAULT_HEIGHT = 1250.0f;
 constexpr float LASER_STORM_DEFAULT_HEIGHT = 1350.0f;
 
 }

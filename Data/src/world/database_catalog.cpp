@@ -340,9 +340,15 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
                 std::max(0.0, out.orbiterStrikes - 1) * Average(o.strike_interval_min, o.strike_interval_max));
             out.orbiterInterval = std::max(.02, out.orbiterInterval);
         }
-        for (const auto &mount : v.unit_guns) out.mounts.push_back({mount.robo_gun_type, mount.protect != 0, out.host});
+        auto addMount = [&](const TRoboGun &mount, bool hostGun) {
+            const int gunId = mount.robo_gun_type;
+            const bool protects = mount.protect && Valid(gunId, vehicles.size()) &&
+                                  !vehicles[gunId].disable_collision;
+            out.mounts.push_back({gunId, protects, hostGun});
+        };
+        for (const auto &mount : v.unit_guns) addMount(mount, out.host);
         if (v.RoboProto)
-            for (const auto &mount : v.RoboProto->guns) out.mounts.push_back({mount.robo_gun_type, mount.protect != 0, true});
+            for (const auto &mount : v.RoboProto->guns) addMount(mount, true);
         if (v.spawn_units && !v.spawn_vehicle.empty())
         {
             out.spawn.assign(v.spawn_vehicle.begin(), v.spawn_vehicle.end());

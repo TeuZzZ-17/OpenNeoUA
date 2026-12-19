@@ -1,11 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
-    <polygon points="128,40 204,84 204,172 128,216 52,172 52,84" stroke-width="5" stroke-opacity="0.78"/>
-    <line x1="128" y1="22" x2="128" y2="72" stroke-width="6"/>
-    <line x1="128" y1="184" x2="128" y2="234" stroke-width="6"/>
-    <line x1="22" y1="128" x2="72" y2="128" stroke-width="6"/>
-    <line x1="184" y1="128" x2="234" y2="128" stroke-width="6"/>
-    <polygon points="128,96 160,128 128,160 96,128" stroke-width="6"/>
+    <polygon points="128,35 205,79 205,169 128,213 51,169 51,79" stroke-width="5" stroke-opacity="0.6"/>
+    <polygon points="128,66 177,95 177,153 128,182 79,153 79,95" stroke-width="5" stroke-dasharray="14 10"/>
+    <circle cx="128" cy="124" r="22" stroke-width="6"/>
+    <path d="M128 20v34M228 128h-34M128 228v-34M28 128h34" stroke-width="7"/>
+    <path d="M128 124 L88 178 M128 124 L168 178 M128 124 L128 196" stroke-width="6"/>
   </g>
-  <circle cx="128" cy="128" r="10" fill="#fff"/>
+  <g fill="#fff">
+    <circle cx="128" cy="124" r="10"/>
+    <circle cx="88" cy="184" r="12"/>
+    <circle cx="168" cy="184" r="12"/>
+    <circle cx="128" cy="202" r="10"/>
+  </g>
+  <g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round">
+    <path d="M74 184h28M88 170v28M154 184h28M168 170v28"/>
+  </g>
 </svg>

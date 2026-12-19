@@ -348,6 +348,47 @@ void NC_STACK_ypaworld::ResolveStatusProfileLinks()
                             "blast_debuff_id", proto.blast_debuff);
     }
 
+    for (auto &entry : _specialAbilityDefs)
+    {
+        World::TSpecialAbilityProfile &ability = entry.second;
+        if ( ability.debuff.valid )
+        {
+            ability.debuff.tick_snd.ClearSounds();
+            ability.debuff = World::TWeaponDebuffConfig();
+        }
+
+        int32_t profileId = ability.debuff_id;
+        if ( !ability.debuff_name.empty() )
+        {
+            profileId = -1;
+            for (const auto &profile : _debuffProfiles)
+            {
+                if ( !StriCmp(profile.second.name, ability.debuff_name) )
+                {
+                    profileId = profile.first;
+                    break;
+                }
+            }
+            if ( profileId < 0 )
+            {
+                ypa_log_out("WARNING: ability %d references missing debuff_id '%s'; Debuff disabled.\n",
+                            (int)ability.id, ability.debuff_name.c_str());
+                continue;
+            }
+        }
+        else if ( profileId < 0 )
+            continue;
+
+        auto it = _debuffProfiles.find(profileId);
+        if ( it == _debuffProfiles.end() )
+        {
+            ypa_log_out("WARNING: ability %d references missing debuff_id %d; Debuff disabled.\n",
+                        (int)ability.id, (int)profileId);
+            continue;
+        }
+        ability.debuff = it->second;
+    }
+
     ResolveDecalProfileLinks();
 }
 

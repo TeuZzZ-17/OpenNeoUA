@@ -3093,6 +3093,8 @@ public:
     int32_t SpawnAttachedTransientVP(int32_t modelId, NC_STACK_ypabact *owner, const vec3d &localOffset, int32_t lifeTime, float scale = 1.0, bool useOwnerTransform = false, const World::TVisualTint &tint = World::TVisualTint(), const vec3d &axisScale = vec3d(1.0, 1.0, 1.0), const vec3d &spin = vec3d(0.0, 0.0, 0.0), bool playerFirstPersonOnly = false, const vec3d &localRotation = vec3d(0.0, 0.0, 0.0), bool hideInOwnerMissileCamera = false, const TTransientVPParticleControls &particleControls = TTransientVPParticleControls(), bool followOwnerVisualTransform = false, int32_t fadeIn = 0, int32_t fadeOut = 0, const std::string &external3dsPath = std::string(), const std::string &externalBasePath = std::string());
     int32_t SpawnAttachedStatusTransientVP(int32_t modelId, NC_STACK_ypabact *owner, const vec3d &localOffset, int32_t lifeTime, bool trailOnly, bool rotateOffsetWithOwner, const vec3d &axisScale = vec3d(1.0, 1.0, 1.0), const World::TVisualTint &tint = World::TVisualTint(), const World::TVisualTint *trailTint = nullptr);
     int32_t SpawnAttachedStatusTransientMesh(const std::string &path, NC_STACK_ypabact *owner, const vec3d &localOffset, int32_t lifeTime, bool rotateOffsetWithOwner, const vec3d &axisScale = vec3d(1.0, 1.0, 1.0), const World::TVisualTint &tint = World::TVisualTint());
+    int32_t SpawnAttachedStatusTransientBase(const std::string &path, NC_STACK_ypabact *owner, const vec3d &localOffset, int32_t lifeTime, bool rotateOffsetWithOwner, const vec3d &axisScale = vec3d(1.0, 1.0, 1.0), const World::TVisualTint &tint = World::TVisualTint());
+    int32_t AttachStatusTransientModel(NC_STACK_base *base, NC_STACK_ypabact *owner, const vec3d &localOffset, int32_t lifeTime, bool rotateOffsetWithOwner, const vec3d &axisScale, const World::TVisualTint &tint);
     bool SampleAttachedFXLocalPosition(NC_STACK_ypabact *owner, const World::TAbsoluteOrPercent &randomMaxOffset, vec3d *localPosition);
     bool UpdateRandomFXTimer(int intervalMin, int intervalMax, int32_t &nextTime);
     int32_t SpawnRandomizedTransientVP(int32_t modelId, const vec3d &ownerPos, float randomPos, const World::TVisualTint &tint = World::TVisualTint(), int32_t lifeTime = 1000, float scale = 1.0, const vec3d &offset = vec3d(0.0, 0.0, 0.0), const vec3d &axisScale = vec3d(1.0, 1.0, 1.0), const vec3d &spin = vec3d(0.0, 0.0, 0.0), const TTransientVPParticleControls &particleControls = TTransientVPParticleControls(), int32_t fadeIn = 0, int32_t fadeOut = 0, const std::string &external3dsPath = std::string(), const std::string &externalBasePath = std::string());
@@ -3436,9 +3438,17 @@ public:
             uint32_t seed = 0;
         };
         std::vector<TLaserStrike> laserStrikes;
+        struct TSanctaImpact
+        {
+            vec3d pos;
+            int32_t age = 0;
+            uint32_t seed = 0;
+        };
+        std::vector<TSanctaImpact> sanctaImpacts;
         uint8_t nextStrikeSoundSlot = 0;
         GFX::TMesh vortexCore;
         GFX::TMesh vortexLight;
+        GFX::TMesh sanctaWorldLight; // world-space area beam and impact flares
         std::unique_ptr<TSndCarrier> carrier; // slots: cast, open, loop, close, strike 0..2
     };
     std::list<TSpecialAbilityCast> _specialAbilityCasts;

@@ -55,6 +55,9 @@ bool ParseFadeInOut(ScriptParser::Parser &parser,
                     const std::string &value,
                     int &fadeIn,
                     int &fadeOut);
+void ParseDebuffLink(ScriptParser::Parser &parser, const std::string &value,
+                     int32_t firstValidId, int32_t disabledId,
+                     int32_t &id, std::string &name);
 bool ParseVPScaleParam(ScriptParser::Parser &parser,
                        const std::string &prefix,
                        const std::string &p1,

@@ -227,7 +227,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 - 🔵 `add_shield = 10` — Upgrade-only: adds the value to the current shield.
 - 🔵 `add_radar = 1` — Upgrade-only: adds the value to the current radar radius.
 - 🔵 `add_unhide_radar = 1` — Upgrade-only: adds the value to unhide_radar.
-- 🟢 `disable_collision = 0` — Vehicle and Weapon: 1 disables physical contacts with units, projectiles, terrain and buildings (radius, compound spheres and `collision_shape`). Gravity, lifetime expiry, timed explosions and area damage still work, it grants no invulnerability and map bounds still apply. 0, absent or invalid = normal collisions.
+- 🟢 `disable_collision = 0` — Vehicle and Weapon: 1 disables contacts with units, shots, terrain and buildings for all collision shapes. Weapons cannot lock onto or hit the actor, blasts pass over it, and mounted guns cannot absorb carrier damage. Gravity, map bounds, lifetime and outgoing timed blasts still apply. 0, absent or invalid = normal collisions.
 - 🟢 `push_resistance = 0.5` — Resistance to weapon and event push, 0-1 (above 1 is clamped). Push intensity is multiplied by (1 - push_resistance): 0 = full push, 0.5 = half intensity (a quarter of the displacement). Also applies to Host Stations; no use for static guns. Reference values: tiny scouts 0-0.10, light 0.15-0.30, medium 0.30-0.60, heavy 0.50-0.65, super-heavy 0.85-0.90.
 - 🟢 `at_death_push_force = 1.0` — Radial push intensity 0-10 released when the unit actually dies. Units inside `at_death_push_radius` (allies included; static GUNs and missiles excluded) are pushed away by 100 x (intensity x (1 - push_resistance))^2 world units. 0, negative, invalid or absent = none. Not in network games. Reference: 0.5 tiny units and scouts, 0.75 light tanks and planes, 1.0 light aircraft and medium helicopters, 1.5 medium tanks and large aircraft, 2.0 heavy units, 2.5 super-heavy units.
 - 🟢 `at_death_push_radius = 300` — 3D radius of the death push, in world units. Needed together with `at_death_push_force`; 0, negative, invalid or absent = no push. 300 reaches the units around the dead one (squads spawn on a 100-unit grid) without covering a whole sector (1200).
@@ -431,7 +431,7 @@ Universal Unit Guns extend the Host Station gun system so guns and functional mo
 - 🟢 `unit_gun_dir_xyz = 0.0|0.0|1.0` — Mounted gun initial `X|Y|Z` direction component. Format: `x|y|z`. The turret's `gun_side_angle` is centred on this direction: point it away from the hull to keep the turret from swinging into it.
 - 🟢 `unit_gun_type = 95` — Gun/module type ID. A gun mounted on a unit that is still in Genesis is born with it: same Genesis time and scale, on the scaled mount point, turning with the carrier. Guns mounted on a unit or a Host Station die on their mount at once and use only the `airexplode` sound, palette and shake with the `air_destroyed` FX: their `explode` keys and `destroyed` FX never play, and they leave no death decal or crater on the ground. Building guns use both: `airexplode`/`air_destroyed` when destroyed (also when the building under them collapses), then `explode`/`destroyed` when they hit the ground.
 - 🟢 `unit_gun_name = FLAK` — Display/internal name assigned to this mounted gun.
-- 🟢 `unit_gun_protect = 1` — 1 makes this gun/module absorb damage and require destruction before direct damage can reach the parent vehicle. It does not make the module visible: use `unit_gun_show_ui`.
+- 🟢 `unit_gun_protect = 1` — 1 lets a gun/module with active collisions absorb direct damage for the parent vehicle. Use `unit_gun_show_ui` to show the module.
 - 🟢 `unit_gun_show_ui = 1` — 1 makes this gun/module a target of its own, on a vehicle or a Host Station: mouse cursor and life bar, weapon lock, Cycle Target and squad attack orders. It stays off the map, radar and squad lists. 0, absent or invalid = hidden, counted as the parent unit.
 - 🟢 `unit_gun_no_switch = 1` — 1 skips this mounted gun with F6 or the next-unit button. Clicking it to take control enters its parent vehicle. Hover shows the carrier's HUD unless `unit_gun_show_ui = 1` exposes the gun as its own target. 0, absent or invalid = normal control switching. Weapons fired by a mounted gun never hit the parent unit or its other mounted guns.
 
@@ -1181,7 +1181,7 @@ A unit can carry any number of different Buffs at once and they never replace ea
 
 ## Debuffs (Debuffs.cfg)
 
-Debuffs are reusable profiles linked from a Weapon with `debuff_id` (SuperItems have their own `debuff_id`). `new_debuff` may appear in any script under Data/Scripts (Debuffs.cfg is the recommended file) and never inside `new_weapon`. Host Stations stay protected from mind control and stun even when Debuffs may affect Host Stations.
+Debuffs are reusable profiles linked from a Weapon with `debuff_id`, a SuperItem with its own `debuff_id`, or a Special Ability with `debuff_id`. `new_debuff` may appear in any script under Data/Scripts (Debuffs.cfg is the recommended file) and never inside `new_weapon`. Host Stations stay protected from mind control and stun even when Debuffs may affect Host Stations.
 
 A unit can carry any number of different Debuffs at once and they never cancel or replace each other. Each profile keeps its own duration, damage ticks, icon and visuals. A new hit by a profile the unit already carries only refreshes that one (and adds a layer with `stacks`). The maluses of different Debuffs multiply, so they never pass 100% together. With several stuns the strongest `stun_motion_level` applies, and unit fire is blocked if any stun blocks it. The unit takes the tint of the newest Debuff that defines one. All Debuffs share one sound channel: the last one applied with a sound owns it.
 
@@ -1214,6 +1214,7 @@ A unit can carry any number of different Debuffs at once and they never cancel o
 - 🟢 `snd_pitch_malus = -50%` — Pitch modifier for sounds emitted by the affected unit. Negative lowers pitch, positive raises it. 0 or absent = unchanged.
 - 🟢 `vp = 123|123|123|123|123|123|123|123` — VP visuals generated by the debuff. Multiple VP IDs may be separated with `|`. If 3ds is configured, the 3DS visual is generated alongside the VPs.
 - 🟢 `3ds = Data/Models/3ds/electrified.3ds` — Optional external 3DS visual generated alongside the debuff VPs, relative to Data. If missing/unloadable, configured VP visuals remain active.
+- 🟢 `base = Data/Models/Base/Experimental/Effects/Burning_Aura/Burning_Aura_Normal.BASE` — Optional external BASE visual generated alongside the debuff VP/3DS visuals, relative to Data. If missing/unloadable, the other visuals remain active.
 - 🟢 `tint = 0|255|0|255` — RGBA tint applied to debuff VP and 3DS visuals.
 - 🟢 `scale = 1.0` — Uniform scale applied to debuff VP and 3DS visuals. Visual only: no effect on debuff gameplay values. A particle-only VP keeps its particle size and is born at the chosen offset point.
 - 🟢 `random_max_offset = 25%` — Maximum random visual offset from the unit center: % of the unit silhouette (see `damaged_fx_random_max_offset`) or, without %, a fixed distance.
@@ -1326,7 +1327,7 @@ SuperItem profiles are defined with `new_superitem <id>` in scripts loaded by St
 
 Special Abilities are Host Station powers. With `game.special_abilities = yes`, a button between Genesis and Map opens a Genesis-style list (name, icon, cost, remaining cooldown) in the same position; opening it closes Genesis and the other way round. Pick an ability, then click a target in the 3D view or on the map: a round area preview follows the cursor (faction colour = valid, red = not allowed). Right click cancels. Opening abilities cancels a selected artillery platform, and clicking your own artillery platform cancels the armed ability and selects it. A target must be inside the caster's radar view. The AI uses abilities marked `ai_cast` on visible enemy groups, Host Stations and power stations.
 
-After a cast every side gets a message, the countdown appears under the SuperItem timers and the area stays on the map; then the effect opens, releases its waves and closes. A level gives an ability to a faction with `ability = <id>` in `begin_enable`. Profiles live in `new_ability <id>` blocks of scripts loaded by Startup.cfg. Cooldowns and running effects are not saved in savegames. Times are in milliseconds.
+After a cast every side gets a message, the countdown appears under the SuperItem timers and the area stays on the map; then the effect opens, releases its waves, strikes or light and closes. A level gives an ability to a faction with `ability = <id>` in `begin_enable`. Profiles live in `new_ability <id>` blocks of scripts loaded by Startup.cfg. A profile runs one effect mode at a time (`spore_vortex`, `laser_storm` or `sancta_crux`); if several are enabled, the last one wins. Cooldowns and running effects are not saved in savegames. Times are in milliseconds.
 
 - 🟢 `new_ability 1` — Starts Special Ability ID 1 (1-255). Other IDs are ignored with a warning; a repeated ID replaces the earlier one.
 - 🟢 `name = Spore_Portal` — Name shown in the list, messages and countdown; `_` is shown as a space. Absent = `#<id>`.
@@ -1338,6 +1339,7 @@ After a cast every side gets a message, the countdown appears under the SuperIte
 - 🟢 `duration = 46000` — How long the effect stays open and releases waves. 0 or absent = it closes at once.
 - 🟢 `radius = 700` — Radius of the area preview and map marker. 0 or absent = no area drawn.
 - 🟢 `ai_cast = 1` — 1 lets AI Host Stations use it; they keep about a third of their maximum energy in reserve. 0 or absent = player only.
+- 🟢 `debuff_id = Burning` — ID or name of the new_debuff profile applied to every live enemy hit by Laser Storm strikes or Sancta Crux light pulses, including Host Stations only when the profile allows it. Also applies when the ability damage is 0; friendly, neutral and missile units never receive it. Numeric ID 0 is valid, -1/absent/unknown = no Debuff; names ignore case and the lowest matching ID wins.
 - 🟢 `spore_vortex = 1` — Draws the native animated vortex at `spawn_offset_xyz`. The first wave waits about 1.2 seconds for the aperture to open. The vortex pulses when a wave is released and collapses when the cast ends. With `spawn_instant = 1`, units appear in staggered slots and flyers leave the aperture in an upward spiral. 0 or absent = standard spawn and FX behavior.
 - 🟢 `laser_storm = 1` — Enables an orbital ionization lattice above the target zone that rains rapid, devastating sky laser strikes (`laser_*`). 0 or absent = off.
 - 🟢 `laser_energy = 7500` — Raw damage per Laser Storm strike (falls off across `laser_blast_radius` and applies to sectors/buildings). 0 or absent = visual strikes only.
@@ -1346,9 +1348,16 @@ After a cast every side gets a message, the countdown appears under the SuperIte
 - 🟢 `laser_interval = 110` — Milliseconds between Laser Storm volleys (minimum 50). 0 or absent = default 120.
 - 🟢 `laser_height = 1350` — Height of the sky orbital emitter above the target ground. 0 or absent = default 1350.
 - 🟢 `laser_robo_mult = 0.25` — Damage multiplier applied when a Laser Storm strike hits a Host Station. 0 = no Host Station damage; absent = 0.25.
-- 🟢 `ground_decal_id = 3` — Optional `new_decal` ID stamped on terrain/buildings by Laser Storm strikes. Absent or invalid = none.
-- 🟢 `ground_decal_size = 38~72` — Diameter (or `min~max`) override for Laser Storm impact decals.
-- 🟢 `crater_radius = 22~34` / `crater_depth = 18~28` / `crater_rim = 10~16` — Terrain crater geometry carved by Laser Storm strikes. Absent or invalid = no craters.
+- 🟢 `sancta_crux = 1` — Enables the gothic sky emblem above the target: once ready it pours a continuous column of holy light over the whole `light_blast_radius` (default `radius`), damaging every enemy unit and non-friendly building on each pulse and spawning bright impact bursts (`light_*`). 0 or absent = off.
+- 🟢 `light_energy = 2000` — Raw damage per pulse dealt to each enemy unit inside `light_blast_radius` and used directly for building/sector damage (enemy Host Stations use `light_robo_mult`). 0 or absent = visual light only.
+- 🟢 `light_blast_radius = 700` — Radius of the continuous light damage, beam footprint and impact bursts in world units. 0 or absent = uses `radius`.
+- 🟢 `light_impacts = 2` — Visual impact bursts spawned per pulse inside the area, 0..8; values above 8 clamp to 8; 0, negative or invalid = none; absent = 2.
+- 🟢 `light_interval = 500` — Milliseconds between damage and impact pulses (minimum 100). 0 or absent = default 500.
+- 🟢 `light_height = 1250` — Height of the sky emblem above the target ground in world units. 0 or absent = default 1250.
+- 🟢 `light_robo_mult = 0.25` — Damage multiplier applied per pulse to enemy Host Stations. 0 = no Host Station damage; absent = 0.25.
+- 🟢 `ground_decal_id = 3` — Optional `new_decal` ID stamped on terrain/buildings by Laser Storm strikes or Sancta Crux impact bursts. Absent or invalid = none.
+- 🟢 `ground_decal_size = 38~72` — Diameter (or `min~max`) override for Laser Storm and Sancta Crux impact decals.
+- 🟢 `crater_radius = 22~34` / `crater_depth = 18~28` / `crater_rim = 10~16` — Terrain crater geometry carved by Laser Storm strikes and Sancta Crux impact bursts. Absent or invalid = no craters.
 - 🟢 `spawn_vehicle = 92|51|97` — Vehicles released by the effect; each unit picks one at random, repeat an ID to raise its odds. Invalid IDs are skipped; none valid = no units.
 - 🟢 `spawn_count = 12~16` — Units per wave, fixed or `min~max` (max 64). Invalid = no units.
 - 🟢 `spawn_interval = 2000` — Time between waves (minimum 100). 0 or absent = one wave.
@@ -1358,7 +1367,7 @@ After a cast every side gets a message, the countdown appears under the SuperIte
 - 🟢 `spawn_offset_xyz = 0|-320|0` — `x|y|z` offset of the spawn point from the target (negative y = up). Absent = target point.
 - 🟢 `spawn_instant = 0` — 1 = units appear without the Genesis build-up. 0 or absent = normal Genesis appearance.
 - 🟢 `voice_cast = 21111` / `voice_open` / `voice_close` — Speech clips played at the cast, opening and closing, one after the other when the Host Station voice is free; join several with `|`. A plain name is a clip of the installed speech language; a name with `/` is a data path. Missing clips are skipped.
-- Sounds, palette flashes and shakes use the common `snd_<event>_*`, `pal_<event>_*` and `shk_<event>_*` families with the events `cast`, `open`, `loop` (repeats while the effect is open), `strike` (each Laser Storm volley) and `close`, placed at the target. An event needs its `snd_<event>_sample` to play at all. A palette flash runs only with `pal_<event>_slot`; a shake runs only when `shk_<event>_mag0` or `shk_<event>_mag1` is non-zero (absent = no shake). A looping flash or shake holds `mag0` for as long as the effect is open (for example `pal_loop_slot` and `pal_loop_mag0` tint the whole duration).
+- Sounds, palette flashes and shakes use the common `snd_<event>_*`, `pal_<event>_*` and `shk_<event>_*` families with the events `cast`, `open`, `loop` (repeats while the effect is open), `hit` (each Sancta Crux light pulse), `strike` (each Laser Storm volley) and `close`, placed at the target. Sancta Crux uses `hit` when `snd_hit_sample` is set, otherwise it falls back to `strike`. An event needs its `snd_<event>_sample` to play at all. A palette flash runs only with `pal_<event>_slot`; a shake runs only when `shk_<event>_mag0` or `shk_<event>_mag1` is non-zero (absent = no shake). A looping flash or shake holds `mag0` for as long as the effect is open (for example `pal_loop_slot` and `pal_loop_mag0` tint the whole duration).
 - 🟢 `begin_fx` — Visual effect block (`mode = visual` only) with the triggers `cast` (target marker during the countdown), `open`, `pulse` (every wave) and `close`. It accepts `count`, `offset_xyz`, the timed sizes, `duration`, `fade_inout`, `spin_xyz`, `tint` and VP/BASE/3DS models.
 
 ```
@@ -1377,6 +1386,27 @@ new_ability 1
     spawn_random_pos = 115
     spawn_offset_xyz = 0|-320|0
     spawn_instant = 1
+end
+
+new_ability 3
+    name = Sancta_Crux
+    energy_cost = 1400
+    countdown = 7000
+    duration = 14000
+    radius = 700
+    sancta_crux = 1
+    light_energy = 2000
+    light_blast_radius = 700
+    light_impacts = 2
+    light_interval = 500
+    light_height = 1250
+    light_robo_mult = 0.25
+    debuff_id = Burning
+    ground_decal_id = 3
+    ground_decal_size = 38~72
+    crater_radius = 22~34
+    crater_depth = 18~28
+    crater_rim = 10~16
 end
 ```
 

@@ -311,6 +311,8 @@ size_t NC_STACK_ypaworld::Deinit()
         profile.wave_snd.ClearSounds();
     }
     _superItemProfiles.clear();
+    for (auto &entry : _specialAbilityDefs)
+        entry.second.debuff.tick_snd.ClearSounds();
     _buffProfiles.clear();
     _debuffProfiles.clear();
     _decalProfiles.clear();

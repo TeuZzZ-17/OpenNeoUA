@@ -1,8 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <g fill="none" stroke="#fff" stroke-linecap="round">
-    <circle cx="128" cy="128" r="96" stroke-width="3" stroke-opacity="0.6"/>
-    <circle cx="128" cy="128" r="68" stroke-width="6"/>
-    <circle cx="128" cy="128" r="38" stroke-width="5" stroke-opacity="0.85"/>
+    <circle cx="128" cy="128" r="102" stroke-width="3" stroke-dasharray="18 12" stroke-opacity="0.45"/>
+    <path d="M128 128 C104 108 108 68 146 48 C172 34 210 56 204 94" stroke-width="9"/>
+    <path d="M128 128 C148 150 144 190 106 208 C80 220 44 198 52 160" stroke-width="9"/>
+    <path d="M128 128 C92 134 72 166 88 198" stroke-width="8" stroke-opacity="0.8"/>
+    <path d="M128 128 C170 122 186 88 168 58" stroke-width="8" stroke-opacity="0.8"/>
+    <circle cx="128" cy="128" r="44" stroke-width="5" stroke-opacity="0.7"/>
   </g>
-  <circle cx="128" cy="128" r="14" fill="#fff"/>
+  <g fill="#fff">
+    <circle cx="128" cy="128" r="14"/>
+    <circle cx="188" cy="66" r="10"/>
+    <circle cx="66" cy="194" r="9"/>
+    <circle cx="52" cy="88" r="7"/>
+    <circle cx="206" cy="168" r="7"/>
+  </g>
 </svg>

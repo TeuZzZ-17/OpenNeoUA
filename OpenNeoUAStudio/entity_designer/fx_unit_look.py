@@ -637,6 +637,7 @@ class DebuffSpec:
     name: str = ""
     vps: tuple[int, ...] = ()
     mesh3ds: str = ""
+    mesh_base: str = ""
     tint: Tint = WHITE
     trail_tint: Tint | None = None
     scale: float = 1.0
@@ -660,23 +661,58 @@ DELAY_PREVIEW_MAX_MS = 8000.0
 def parse_debuff(debuff_id: int, values: dict[str, str]) -> DebuffSpec:
     """The visual and sound values of one debuff profile."""
 
-    vps = parse_int_list(values.get("debuff_vp", ""), allow_zero=False) or []
-    offset_text = values.get("debuff_random_max_offset", "")
+    def pick(engine_key: str, legacy_key: str, default: str = "") -> str:
+        if engine_key in values:
+            return values[engine_key]
+        return values.get(legacy_key, default)
+
+    def tint_of(engine_key: str, legacy_key: str, default: Tint) -> Tint:
+        if engine_key in values:
+            return parse_tint(values[engine_key]) or WHITE
+        return _tint_value(values, legacy_key, default)
+
+    vps = parse_int_list(pick("vp", "debuff_vp"), allow_zero=False) or []
+    offset_text = pick("random_max_offset", "debuff_random_max_offset")
     percent = offset_text.endswith("%")
     offset = _stof(offset_text.rstrip("%")) if offset_text else 0.0
-    scale = _stof(values.get("debuff_scale", "1"))
+    scale = _stof(pick("scale", "debuff_scale", "1"))
+    sound_values = dict(values)
+    for engine_key, legacy_key in (
+        ("snd_sample", "snd_debuff_sample"),
+        ("snd_pitch", "snd_debuff_pitch"),
+        ("snd_volume", "snd_debuff_volume"),
+        ("snd_fade_inout", "snd_debuff_fade_inout"),
+        ("pal_slot", "pal_debuff_slot"),
+        ("pal_mag0", "pal_debuff_mag0"),
+        ("pal_mag1", "pal_debuff_mag1"),
+        ("pal_time", "pal_debuff_time"),
+        ("pal_fade_inout", "pal_debuff_fade_inout"),
+        ("shk_slot", "shk_debuff_slot"),
+        ("shk_mag0", "shk_debuff_mag0"),
+        ("shk_mag1", "shk_debuff_mag1"),
+        ("shk_time", "shk_debuff_time"),
+        ("shk_fade_inout", "shk_debuff_fade_inout"),
+        ("shk_mute", "shk_debuff_mute"),
+        ("shk_x", "shk_debuff_x"),
+        ("shk_y", "shk_debuff_y"),
+        ("shk_z", "shk_debuff_z"),
+    ):
+        if engine_key in values:
+            sound_values[legacy_key] = values[engine_key]
     return DebuffSpec(
         debuff_id=debuff_id, name=values.get("name", ""), vps=tuple(vps),
-        mesh3ds=values.get("debuff_3ds", ""),
-        tint=_tint_value(values, "debuff_tint", WHITE),
-        trail_tint=(_tint_value(values, "debuff_vp_trail_tint", WHITE)
-                    if "debuff_vp_trail_tint" in values else None),
+        mesh3ds=pick("3ds", "debuff_3ds"),
+        mesh_base=pick("base", "debuff_base"),
+        tint=tint_of("tint", "debuff_tint", WHITE),
+        trail_tint=(tint_of("vp_trail_tint", "debuff_vp_trail_tint", WHITE)
+                    if "vp_trail_tint" in values or "debuff_vp_trail_tint" in values
+                    else None),
         scale=scale if math.isfinite(scale) and scale > 0 else 1.0,
         max_offset=max(0.0, offset) if math.isfinite(offset) else 0.0,
         offset_percent=percent,
-        tick_time=_non_negative_int(values.get("debuff_tick_time")),
-        duration=_non_negative_int(values.get("debuff_duration")),
-        sound=sound_specs(values, ("debuff",)).get("debuff"))
+        tick_time=_non_negative_int(pick("tick_time", "debuff_tick_time")),
+        duration=_non_negative_int(pick("duration", "debuff_duration")),
+        sound=sound_specs(sound_values, ("debuff",)).get("debuff"))
 
 
 def resolved_debuff_id(number: int, name: str, debuffs: dict[int, DebuffSpec]) -> int:
