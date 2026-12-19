@@ -1327,7 +1327,7 @@ SuperItem profiles are defined with `new_superitem <id>` in scripts loaded by St
 
 Special Abilities are Host Station powers. With `game.special_abilities = yes`, a button between Genesis and Map opens a Genesis-style list (name, icon, cost, remaining cooldown) in the same position; opening it closes Genesis and the other way round. Pick an ability, then click a target in the 3D view or on the map: a round area preview follows the cursor (faction colour = valid, red = not allowed). Right click cancels. Opening abilities cancels a selected artillery platform, and clicking your own artillery platform cancels the armed ability and selects it. A target must be inside the caster's radar view. The AI uses abilities marked `ai_cast` on visible enemy groups, Host Stations and power stations.
 
-After a cast every side gets a message, the countdown appears under the SuperItem timers and the area stays on the map; then the effect opens, releases its waves, strikes or light and closes. A level gives an ability to a faction with `ability = <id>` in `begin_enable`. Profiles live in `new_ability <id>` blocks of scripts loaded by Startup.cfg. A profile runs one effect mode at a time (`spore_vortex`, `laser_storm` or `sancta_crux`); if several are enabled, the last one wins. Cooldowns and running effects are not saved in savegames. Times are in milliseconds.
+After a cast every side gets a message, the countdown appears under the SuperItem timers and the area stays on the map; then the effect opens, releases its waves, strikes or light and closes. A level gives an ability to a faction with `ability = <id>` in `begin_enable`. Profiles live in `new_ability <id>` blocks of scripts loaded by Startup.cfg. Each profile selects one effect with `mode`. Cooldowns and running effects are not saved in savegames. Times are in milliseconds.
 
 - 🟢 `new_ability 1` — Starts Special Ability ID 1 (1-255). Other IDs are ignored with a warning; a repeated ID replaces the earlier one.
 - 🟢 `name = Spore_Portal` — Name shown in the list, messages and countdown; `_` is shown as a space. Absent = `#<id>`.
@@ -1335,80 +1335,100 @@ After a cast every side gets a message, the countdown appears under the SuperIte
 - 🟢 `marker_path = Data/Graphics/Map/Markers/ability_vortex.svg` — SVG or PNG area marker (grey = aiming, not placed yet; red = cannot cast there; green = cast in progress; `ui.faction_marker_border` adds the owner-colour frame): under the cursor on the map or 3D world while aiming, then on the map after the cast. Same path rules and 3D look as the weapon key `artillery_shell_marker_path`. Absent or invalid = no marker.
 - 🟢 `energy_cost = 1500` — Cost in Genesis list units (the player pays from the Host Station battery, the AI from its energy). 0 or absent = free.
 - 🟢 `cooldown = 240000` — Time before the same faction can cast it again. 0 or absent = none.
-- 🟢 `countdown = 10000` — Delay between the cast and the effect. 0 or absent = immediate.
-- 🟢 `duration = 46000` — How long the effect stays open and releases waves. 0 or absent = it closes at once.
-- 🟢 `radius = 700` — Radius of the area preview and map marker. 0 or absent = no area drawn.
+- 🟢 `countdown = 9000` — Delay between the cast and the effect. 0 or absent = immediate.
+- 🟢 `duration = 32000` — How long the effect stays open and releases waves. 0 or absent = it closes at once.
+- 🟢 `radius = 700` — Horizontal area affected around the selected point. Strike targets, unit damage and spawn positions stay inside this area. Structures qualify if their footprint overlaps. Default = 700.
 - 🟢 `ai_cast = 1` — 1 lets AI Host Stations use it; they keep about a third of their maximum energy in reserve. 0 or absent = player only.
 - 🟢 `debuff_id = Burning` — ID or name of the new_debuff profile applied to every live enemy hit by Laser Storm strikes or Sancta Crux light pulses, including Host Stations only when the profile allows it. Also applies when the ability damage is 0; friendly, neutral and missile units never receive it. Numeric ID 0 is valid, -1/absent/unknown = no Debuff; names ignore case and the lowest matching ID wins.
-- 🟢 `spore_vortex = 1` — Draws the native animated vortex at `spawn_offset_xyz`. The first wave waits about 1.2 seconds for the aperture to open. The vortex pulses when a wave is released and collapses when the cast ends. With `spawn_instant = 1`, units appear in staggered slots and flyers leave the aperture in an upward spiral. 0 or absent = standard spawn and FX behavior.
-- 🟢 `laser_storm = 1` — Enables an orbital ionization lattice above the target zone that rains rapid, devastating sky laser strikes (`laser_*`). 0 or absent = off.
-- 🟢 `laser_energy = 7500` — Raw damage per Laser Storm strike (falls off across `laser_blast_radius` and applies to sectors/buildings). 0 or absent = visual strikes only.
-- 🟢 `laser_blast_radius = 145` — Impact splash radius in world units for each Laser Storm strike. 0 or absent = default 135.
-- 🟢 `laser_count = 2~4` — Strikes fired per Laser Storm volley, fixed or `min~max` (max 32). Invalid = none.
-- 🟢 `laser_interval = 110` — Milliseconds between Laser Storm volleys (minimum 50). 0 or absent = default 120.
-- 🟢 `laser_height = 1350` — Height of the sky orbital emitter above the target ground. 0 or absent = default 1350.
-- 🟢 `laser_robo_mult = 0.25` — Damage multiplier applied when a Laser Storm strike hits a Host Station. 0 = no Host Station damage; absent = 0.25.
-- 🟢 `sancta_crux = 1` — Enables the gothic sky emblem above the target: once ready it pours a continuous column of holy light over the whole `light_blast_radius` (default `radius`), damaging every enemy unit and non-friendly building on each pulse and spawning bright impact bursts (`light_*`). 0 or absent = off.
-- 🟢 `light_energy = 2000` — Raw damage per pulse dealt to each enemy unit inside `light_blast_radius` and used directly for building/sector damage (enemy Host Stations use `light_robo_mult`). 0 or absent = visual light only.
-- 🟢 `light_blast_radius = 700` — Radius of the continuous light damage, beam footprint and impact bursts in world units. 0 or absent = uses `radius`.
-- 🟢 `light_impacts = 2` — Visual impact bursts spawned per pulse inside the area, 0..8; values above 8 clamp to 8; 0, negative or invalid = none; absent = 2.
-- 🟢 `light_interval = 500` — Milliseconds between damage and impact pulses (minimum 100). 0 or absent = default 500.
-- 🟢 `light_height = 1250` — Height of the sky emblem above the target ground in world units. 0 or absent = default 1250.
-- 🟢 `light_robo_mult = 0.25` — Damage multiplier applied per pulse to enemy Host Stations. 0 = no Host Station damage; absent = 0.25.
+- 🟢 `mode = spore_vortex` — `spawn` uses standard spawning and FX. `spore_vortex` adds an animated portal at `height` above the target with a 1.25 s opening. `laser_storm` fires simultaneous strikes in each volley. `sancta_crux` sends golden strikes, with the first at the center. `electric_storm` sends electrical bolts. Missing or unknown values use `spawn`.
+- 🟢 `count = 2~4` — Fixed count or range picked once per wave. Counts units for spawn modes, or simultaneous damaging strikes in storm modes. Zero = no units or strikes.
+- 🟢 `interval = 600` — Milliseconds between waves, volleys or pulses. Minimum 50 for Laser Storm and 100 for the other modes. Missing or zero = one wave for spawning, 120 for Laser Storm and 500 for Sancta Crux.
+- 🟢 `energy = 4000` — Raw enemy unit damage per storm strike. Damage falls off within `blast_radius`. Missing or zero = no unit damage. Debuffs can still apply.
+- 🟢 `energy_building = 12500` — Raw structure damage per ground strike, reduced with distance and structure shield. Friendly sectors and buildings under construction are skipped. Zero or absent disables building damage.
+- 🟢 `blast_radius = 165` — Spherical splash around an individual Laser Storm, Sancta Crux or Electric Storm strike. Falls from full damage at the impact point to 45% at the edge. Zero or absent = 135.
+- 🟢 `height = 1250` — Height above the target of the storm emitter or spawn origin. Missing or zero = 1350 for Laser Storm, 1250 for Sancta Crux and Electric Storm, 0 for spawn modes.
+- 🟢 `host_damage_mult = 0.15` — Direct damage multiplier for enemy Host Stations. Zero = no direct damage. Missing = 0.25.
 - 🟢 `ground_decal_id = 3` — Optional `new_decal` ID stamped on terrain/buildings by Laser Storm strikes or Sancta Crux impact bursts. Absent or invalid = none.
-- 🟢 `ground_decal_size = 38~72` — Diameter (or `min~max`) override for Laser Storm and Sancta Crux impact decals.
-- 🟢 `crater_radius = 22~34` / `crater_depth = 18~28` / `crater_rim = 10~16` — Terrain crater geometry carved by Laser Storm strikes and Sancta Crux impact bursts. Absent or invalid = no craters.
+- 🟢 `ground_decal_size = 100~155` — Diameter (or `min~max`) override for Laser Storm and Sancta Crux impact decals.
+- 🟢 `crater_radius = 55~78` / `crater_depth = 18~27` / `crater_rim = 8~14` — Terrain crater geometry carved by Laser Storm strikes and Sancta Crux impact bursts. Absent or invalid = no craters.
 - 🟢 `spawn_vehicle = 92|51|97` — Vehicles released by the effect; each unit picks one at random, repeat an ID to raise its odds. Invalid IDs are skipped; none valid = no units.
-- 🟢 `spawn_count = 12~16` — Units per wave, fixed or `min~max` (max 64). Invalid = no units.
-- 🟢 `spawn_interval = 2000` — Time between waves (minimum 100). 0 or absent = one wave.
-- 🟢 `spawn_total = 300` — Total units for the whole effect; when reached the waves stop. 0 or absent = no limit.
-- 🟢 `spawn_max_active = 96` — Maximum units of this cast alive at once; waves wait while it is reached. 0 or absent = no limit.
+- 🟢 `spawn_total = 48` — Total units for the whole effect; when reached the waves stop. 0 or absent = no limit.
+- 🟢 `spawn_max_active = 22` — Maximum units of this cast alive at once; waves wait while it is reached. 0 or absent = no limit.
 - 🟢 `spawn_random_pos = 115` — Horizontal scatter radius around the spawn point. 0 or absent = exact horizontal point.
-- 🟢 `spawn_offset_xyz = 0|-320|0` — `x|y|z` offset of the spawn point from the target (negative y = up). Absent = target point.
 - 🟢 `spawn_instant = 0` — 1 = units appear without the Genesis build-up. 0 or absent = normal Genesis appearance.
-- 🟢 `voice_cast = 21111` / `voice_open` / `voice_close` — Speech clips played at the cast, opening and closing, one after the other when the Host Station voice is free; join several with `|`. A plain name is a clip of the installed speech language; a name with `/` is a data path. Missing clips are skipped.
-- Sounds, palette flashes and shakes use the common `snd_<event>_*`, `pal_<event>_*` and `shk_<event>_*` families with the events `cast`, `open`, `loop` (repeats while the effect is open), `hit` (each Sancta Crux light pulse), `strike` (each Laser Storm volley) and `close`, placed at the target. Sancta Crux uses `hit` when `snd_hit_sample` is set, otherwise it falls back to `strike`. An event needs its `snd_<event>_sample` to play at all. A palette flash runs only with `pal_<event>_slot`; a shake runs only when `shk_<event>_mag0` or `shk_<event>_mag1` is non-zero (absent = no shake). A looping flash or shake holds `mag0` for as long as the effect is open (for example `pal_loop_slot` and `pal_loop_mag0` tint the whole duration).
+- 🟢 `voice_cast = 21111` / `voice_open` / `voice_close` — Speech clips played at the cast, opening and closing, one after the other when the Host Station voice is free; join several with `|`. A plain name uses the installed speech language. Relative paths load from Data, and absolute paths load external files. Missing clips are skipped.
+- Sounds use `snd_<event>_*`, with the events `cast`, `open`, `loop`, `pulse` and `close`. An event needs its `snd_<event>_sample` to play. The loop stays active until the ability closes.
 - 🟢 `begin_fx` — Visual effect block (`mode = visual` only) with the triggers `cast` (target marker during the countdown), `open`, `pulse` (every wave) and `close`. It accepts `count`, `offset_xyz`, the timed sizes, `duration`, `fade_inout`, `spin_xyz`, `tint` and VP/BASE/3DS models.
 
 ```
 new_ability 1
     name = Spore_Portal
+    mode = spore_vortex
     energy_cost = 1500
-    countdown = 10000
-    duration = 46000
+    cooldown = 240000
+    countdown = 9000
+    duration = 32000
     radius = 700
-    spore_vortex = 1
+
+    count = 7~10
+    interval = 2500
     spawn_vehicle = 92|51|97
-    spawn_count = 12~16
-    spawn_interval = 2000
-    spawn_total = 300
-    spawn_max_active = 96
+    spawn_total = 48
+    spawn_max_active = 22
     spawn_random_pos = 115
-    spawn_offset_xyz = 0|-320|0
+    height = 320
     spawn_instant = 1
+end
+
+new_ability 2
+    name = Laser_Storm
+    mode = laser_storm
+    energy_cost = 1200
+    cooldown = 240000
+    countdown = 7000
+    duration = 12000
+    radius = 700
+
+    count = 2~4
+    interval = 200
+    energy = 6500
+    energy_building = 2800
+    blast_radius = 165
+    host_damage_mult = 0.15
+    debuff_id = Burning
+    ground_decal_id = 3
+    ground_decal_size = 100~155
+    crater_radius = 55~78
+    crater_depth = 18~27
+    crater_rim = 8~14
 end
 
 new_ability 3
     name = Sancta_Crux
+    mode = sancta_crux
     energy_cost = 1400
-    countdown = 7000
-    duration = 14000
-    radius = 700
-    sancta_crux = 1
-    light_energy = 2000
-    light_blast_radius = 700
-    light_impacts = 2
-    light_interval = 500
-    light_height = 1250
-    light_robo_mult = 0.25
+    cooldown = 240000
+    countdown = 8000
+    duration = 12500
+    radius = 625
+
+    count = 2
+    interval = 600
+    energy = 4000
+    energy_building = 12500
+    blast_radius = 165
+    host_damage_mult = 0.15
     debuff_id = Burning
-    ground_decal_id = 3
-    ground_decal_size = 38~72
-    crater_radius = 22~34
-    crater_depth = 18~28
+    ground_decal_id = 8
+    ground_decal_size = 135~190
+    crater_radius = 65~92
+    crater_depth = 22~32
     crater_rim = 10~16
 end
 ```
+
+With F9 collision debug enabled, active casts show the main area and current phase. Short-lived spheres show the individual strike volumes.
+
 
 ## Ground Decals (Ground_Decals.cfg)
 
@@ -1525,7 +1545,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 - 🟢 `game.new_ai = yes` — Enables Host Station strategy and build timing, direct-fire visibility checks including forward cones, retreat, close-attacker switching and flyer recovery. Ground vehicles seek clear shots, avoid walls and parked allies, resume tracking after blocked turns and spread out at friendly goals. Absent or `no` keeps vanilla AI.
   - In single player, the Host Station routes both new and reassigned ground squads around blocked corners. Each tank or car follows its own turns before rejoining formation. If no route exists from the dock, the squad waits for another order.
   - Near friendly destinations, ground vehicles in single player adjust steering and throttle to pass parked allies and turn back toward the goal. They can abandon a blocked straight maneuver and steer again toward the ordered sector.
-- 🟢 `game.ai_robo_player_behavior = yes` — Enables manual movement behavior for the player's Host Station instead of teleport-style movement. Also enables the optional flux and twist parameters for the player's Host Station.
+- 🟢 `game.ai_robo_player_behavior = yes` — Enables Host Station Flight. The player's Host Station flies to the selected destination like AI Host Stations and can use flux and twist. With `no` it teleports.
 - 🟢 `game.ai_target_acquisition_range = 2160` — Maximum automatic target-acquisition distance for AI. 0 = vanilla behavior. Positive values are also applied to the player-side acquisition path. Maximum: 2160.
 - 🟢 `game.ai_mgun_fire_alignment = 0.80` — Global forward-alignment requirement for AI MGUN fire. Lower values are more permissive. Default: 0.85.
 - 🟢 `game.ai_max_altitude_above_ground = 1800` — Maximum altitude above ground for AI-controlled airborne units. 0, absent or invalid = vanilla behavior.

@@ -278,100 +278,103 @@ void BuildLaserStormLight(TMesh &mesh, const Cast &cast, const World::TSpecialAb
     const TColorF molten(1.0f, 0.42f, 0.08f);
     const TColorF scarlet(1.0f, 0.22f, 0.05f);
     const TColorF whiteHot(1.0f, 0.94f, 0.86f);
-
-    const float skyScale = cast.phase == Cast::PHASE_COUNTDOWN
-        ? (0.35f + 0.65f * charge)
-        : (cast.phase == Cast::PHASE_OPEN ? (0.85f + 0.15f * openAmt) : (1.0f - collapse * 0.7f));
-    const float skyOpacity = opacity * (cast.phase == Cast::PHASE_COUNTDOWN ? (0.35f + 0.65f * charge) : 1.0f);
-
-    const vec3f skyCenter(0.0f, -skyH, 0.0f);
-    const float tiltA = 0.07f * std::sin(time * 1.4f);
-    const float tiltB = 0.07f * std::cos(time * 1.1f);
-
-    // Sky orbital ionization lattice: counter-rotating hexagonal & octagonal rings.
-    AddLaserRing(mesh, skyCenter, zoneR * 0.36f * skyScale, 28.0f, 6, time * 1.35f,
-                 tiltA, tiltB, molten, skyOpacity * 0.85f, additive);
-    AddLaserRing(mesh, skyCenter + vec3f(0.0f, 18.0f, 0.0f), zoneR * 0.70f * skyScale, 36.0f, 8, -time * 0.90f,
-                 -tiltB, tiltA, crimson, skyOpacity * 0.75f, additive);
-    AddLaserRing(mesh, skyCenter + vec3f(0.0f, 34.0f, 0.0f), zoneR * 1.00f * skyScale, 42.0f, 12, time * 0.45f,
-                 tiltA * 0.6f, -tiltB * 0.6f, scarlet, skyOpacity * 0.55f, additive, 1.0f);
-
-    // Crackling jagged plasma arcs bridging across the orbital canopy.
-    for (int i = 0; i < 12; ++i)
+    if (ability.mode == World::SpecialAbilityMode::LaserStorm)
     {
-        const float baseA = (TAU * i) / 12.0f + time * (i % 2 == 0 ? 0.55f : -0.45f);
-        const float r0 = zoneR * 0.34f * skyScale;
-        const float r1 = zoneR * 0.96f * skyScale;
-        const float flicker = 0.45f + 0.55f * std::fabs(std::sin(time * 9.5f + i * 2.17f));
-        const float arcAlpha = skyOpacity * flicker * (cast.phase == Cast::PHASE_OPEN ? 0.88f : 0.48f);
 
-        vec3f prev(r0 * std::cos(baseA), -skyH + 8.0f, r0 * std::sin(baseA));
-        constexpr int ARC_STEPS = 4;
-        for (int s = 1; s <= ARC_STEPS; ++s)
+        const float skyScale = cast.phase == Cast::PHASE_COUNTDOWN
+            ? (0.35f + 0.65f * charge)
+            : (cast.phase == Cast::PHASE_OPEN ? (0.85f + 0.15f * openAmt) : (1.0f - collapse * 0.7f));
+        const float skyOpacity = opacity * (cast.phase == Cast::PHASE_COUNTDOWN ? (0.35f + 0.65f * charge) : 1.0f);
+
+        const vec3f skyCenter(0.0f, -skyH, 0.0f);
+        const float tiltA = 0.07f * std::sin(time * 1.4f);
+        const float tiltB = 0.07f * std::cos(time * 1.1f);
+
+        // Sky orbital ionization lattice: counter-rotating hexagonal & octagonal rings.
+        AddLaserRing(mesh, skyCenter, zoneR * 0.36f * skyScale, 28.0f, 6, time * 1.35f,
+                     tiltA, tiltB, molten, skyOpacity * 0.85f, additive);
+        AddLaserRing(mesh, skyCenter + vec3f(0.0f, 18.0f, 0.0f), zoneR * 0.70f * skyScale, 36.0f, 8, -time * 0.90f,
+                     -tiltB, tiltA, crimson, skyOpacity * 0.75f, additive);
+        AddLaserRing(mesh, skyCenter + vec3f(0.0f, 34.0f, 0.0f), zoneR * 1.00f * skyScale, 42.0f, 12, time * 0.45f,
+                     tiltA * 0.6f, -tiltB * 0.6f, scarlet, skyOpacity * 0.55f, additive, 1.0f);
+
+        // Crackling jagged plasma arcs bridging across the orbital canopy.
+        for (int i = 0; i < 12; ++i)
         {
-            const float u = static_cast<float>(s) / ARC_STEPS;
-            const float ang = baseA + u * 0.65f * ((i % 2 == 0) ? 1.0f : -1.0f);
-            const float r = r0 + (r1 - r0) * u;
-            const float jag = s < ARC_STEPS ? std::sin(time * 18.0f + i * 3.7f + s * 2.3f) : 0.0f;
-            const vec3f next(r * std::cos(ang) + jag * 42.0f,
-                             -skyH + 8.0f + u * 26.0f + jag * 34.0f,
-                             r * std::sin(ang) - jag * 36.0f);
-            AddBeamSegment(mesh, prev, next, 12.0f, (i % 3 == 0) ? molten : crimson,
-                           arcAlpha, arcAlpha * (1.0f - 0.2f * u), additive, 2);
-            prev = next;
+            const float baseA = (TAU * i) / 12.0f + time * (i % 2 == 0 ? 0.55f : -0.45f);
+            const float r0 = zoneR * 0.34f * skyScale;
+            const float r1 = zoneR * 0.96f * skyScale;
+            const float flicker = 0.45f + 0.55f * std::fabs(std::sin(time * 9.5f + i * 2.17f));
+            const float arcAlpha = skyOpacity * flicker * (cast.phase == Cast::PHASE_OPEN ? 0.88f : 0.48f);
+
+            vec3f prev(r0 * std::cos(baseA), -skyH + 8.0f, r0 * std::sin(baseA));
+            constexpr int ARC_STEPS = 4;
+            for (int s = 1; s <= ARC_STEPS; ++s)
+            {
+                const float u = static_cast<float>(s) / ARC_STEPS;
+                const float ang = baseA + u * 0.65f * ((i % 2 == 0) ? 1.0f : -1.0f);
+                const float r = r0 + (r1 - r0) * u;
+                const float jag = s < ARC_STEPS ? std::sin(time * 18.0f + i * 3.7f + s * 2.3f) : 0.0f;
+                const vec3f next(r * std::cos(ang) + jag * 42.0f,
+                                 -skyH + 8.0f + u * 26.0f + jag * 34.0f,
+                                 r * std::sin(ang) - jag * 36.0f);
+                AddBeamSegment(mesh, prev, next, 12.0f, (i % 3 == 0) ? molten : crimson,
+                               arcAlpha, arcAlpha * (1.0f - 0.2f * u), additive, 2);
+                prev = next;
+            }
         }
-    }
 
-    // Ground tactical targeting matrix at ground level.
-    const vec3f groundCenter(0.0f, -18.0f, 0.0f);
-    if ( cast.phase == Cast::PHASE_COUNTDOWN )
-    {
-        const float lockR = zoneR * (0.95f - 0.68f * charge);
-        AddLaserRing(mesh, groundCenter, zoneR, 18.0f, 48, 0.0f, 0.0f, 0.0f,
-                     crimson, opacity * (0.35f + 0.30f * charge), additive, 1.0f);
-        AddLaserRing(mesh, groundCenter, lockR, 24.0f, 6, time * 1.8f, 0.0f, 0.0f,
-                     molten, opacity * (0.45f + 0.50f * charge), additive);
-
-        // Four converging orbital designator beams sweeping inward onto the target lock.
-        for (int i = 0; i < 4; ++i)
+        // Ground tactical targeting matrix at ground level.
+        const vec3f groundCenter(0.0f, -18.0f, 0.0f);
+        if ( cast.phase == Cast::PHASE_COUNTDOWN )
         {
-            const float a = (TAU * i) / 4.0f + time * (1.1f + 2.2f * charge);
-            const vec3f topPt(zoneR * 0.78f * std::cos(a), -skyH + 20.0f, zoneR * 0.78f * std::sin(a));
-            const vec3f botPt(lockR * std::cos(a + 0.25f), -14.0f, lockR * std::sin(a + 0.25f));
-            AddBeamSegment(mesh, topPt, botPt, 14.0f + 10.0f * charge, scarlet,
-                           opacity * (0.28f + 0.45f * charge), opacity * (0.42f + 0.55f * charge), additive, 2);
-        }
-    }
-    else if ( cast.phase == Cast::PHASE_OPEN )
-    {
-        const float pulseR = zoneR * (0.26f + 0.08f * std::sin(time * 6.0f));
-        AddLaserRing(mesh, groundCenter, zoneR, 20.0f, 48, time * 0.35f, 0.0f, 0.0f,
-                     crimson, opacity * 0.52f, additive, 1.0f);
-        AddLaserRing(mesh, groundCenter, pulseR, 18.0f, 6, -time * 2.1f, 0.0f, 0.0f,
-                     molten, opacity * 0.65f, additive);
+            const float lockR = zoneR * (0.95f - 0.68f * charge);
+            AddLaserRing(mesh, groundCenter, zoneR, 18.0f, 48, 0.0f, 0.0f, 0.0f,
+                         crimson, opacity * (0.35f + 0.30f * charge), additive, 1.0f);
+            AddLaserRing(mesh, groundCenter, lockR, 24.0f, 6, time * 1.8f, 0.0f, 0.0f,
+                         molten, opacity * (0.45f + 0.50f * charge), additive);
 
-        // Short vertical ion-rain tendrils crackling below the sky canopy.
-        for (int i = 0; i < 16; ++i)
+            // Four converging orbital designator beams sweeping inward onto the target lock.
+            for (int i = 0; i < 4; ++i)
+            {
+                const float a = (TAU * i) / 4.0f + time * (1.1f + 2.2f * charge);
+                const vec3f topPt(zoneR * 0.78f * std::cos(a), -skyH + 20.0f, zoneR * 0.78f * std::sin(a));
+                const vec3f botPt(lockR * std::cos(a + 0.25f), -14.0f, lockR * std::sin(a + 0.25f));
+                AddBeamSegment(mesh, topPt, botPt, 14.0f + 10.0f * charge, scarlet,
+                               opacity * (0.28f + 0.45f * charge), opacity * (0.42f + 0.55f * charge), additive, 2);
+            }
+        }
+        else if ( cast.phase == Cast::PHASE_OPEN )
         {
-            const float lane = static_cast<float>(i) / 16.0f;
-            const float a = i * 2.39996323f + time * 0.8f;
-            const float r = zoneR * (0.22f + 0.72f * lane);
-            const float drop = 130.0f + 150.0f * std::fabs(std::sin(time * 5.2f + i * 1.7f));
-            const float flicker = 0.35f + 0.65f * std::fabs(std::sin(time * 12.0f + i * 3.1f));
-            const vec3f p0(r * std::cos(a), -skyH + 15.0f, r * std::sin(a));
-            const vec3f p1(r * std::cos(a), -skyH + 15.0f + drop, r * std::sin(a));
-            AddBeamSegment(mesh, p0, p1, 9.0f, crimson,
-                           opacity * openAmt * flicker * 0.72f, 0.0f, additive, 2);
-        }
-    }
-    else if ( collapse > 0.0f )
-    {
-        // Final radial plasma discharge expanding outward as the storm shuts down.
-        AddLaserRing(mesh, skyCenter, zoneR * (0.60f + 1.45f * collapse), 48.0f * (1.0f - 0.5f * collapse),
-                     48, -time, 0.0f, 0.0f, molten, opacity * std::sin(3.14159265f * collapse) * 0.85f, additive);
-    }
+            const float pulseR = zoneR * (0.26f + 0.08f * std::sin(time * 6.0f));
+            AddLaserRing(mesh, groundCenter, zoneR, 20.0f, 48, time * 0.35f, 0.0f, 0.0f,
+                         crimson, opacity * 0.52f, additive, 1.0f);
+            AddLaserRing(mesh, groundCenter, pulseR, 18.0f, 6, -time * 2.1f, 0.0f, 0.0f,
+                         molten, opacity * 0.65f, additive);
 
-    // Active laser storm strikes: blinding white-hot cores, crimson bloom columns, shockwaves & sparks.
+            // Short vertical ion-rain tendrils crackling below the sky canopy.
+            for (int i = 0; i < 16; ++i)
+            {
+                const float lane = static_cast<float>(i) / 16.0f;
+                const float a = i * 2.39996323f + time * 0.8f;
+                const float r = zoneR * (0.22f + 0.72f * lane);
+                const float drop = 130.0f + 150.0f * std::fabs(std::sin(time * 5.2f + i * 1.7f));
+                const float flicker = 0.35f + 0.65f * std::fabs(std::sin(time * 12.0f + i * 3.1f));
+                const vec3f p0(r * std::cos(a), -skyH + 15.0f, r * std::sin(a));
+                const vec3f p1(r * std::cos(a), -skyH + 15.0f + drop, r * std::sin(a));
+                AddBeamSegment(mesh, p0, p1, 9.0f, crimson,
+                               opacity * openAmt * flicker * 0.72f, 0.0f, additive, 2);
+            }
+        }
+        else if ( collapse > 0.0f )
+        {
+            // Final radial plasma discharge expanding outward as the storm shuts down.
+            AddLaserRing(mesh, skyCenter, zoneR * (0.60f + 1.45f * collapse), 48.0f * (1.0f - 0.5f * collapse),
+                         48, -time, 0.0f, 0.0f, molten, opacity * std::sin(3.14159265f * collapse) * 0.85f, additive);
+        }
+
+        // Active laser storm strikes: blinding white-hot cores, crimson bloom columns, shockwaves & sparks.
+    }
     for (const Cast::TLaserStrike &strike : cast.laserStrikes)
     {
         if ( strike.life <= 0 )
@@ -389,6 +392,24 @@ void BuildLaserStormLight(TMesh &mesh, const Cast &cast, const World::TSpecialAb
             continue;
 
         const float wBase = std::max(8.0f, strike.width);
+        if (ability.mode == World::SpecialAbilityMode::ElectricStorm)
+        {
+            const TColorF glow(0.16f, 0.54f, 1.0f);
+            const TColorF core(0.83f, 0.95f, 1.0f);
+            vec3f prev = localStart;
+            for (int j = 1; j <= 9; ++j)
+            {
+                const float f = j / 9.0f;
+                vec3f next = localStart + (tip - localStart) * f;
+                const float jitter = 75.0f * std::sin(C_PI * f);
+                next.x += jitter * std::sin(float(strike.seed % 251) + j * 2.71f);
+                next.z += jitter * std::cos(float(strike.seed % 191) + j * 3.17f);
+                AddBeamSegment(mesh, prev, next, wBase * 1.7f, glow, aBeam * 0.58f, aBeam * 0.58f, additive, 3);
+                AddBeamSegment(mesh, prev, next, wBase * 0.34f, core, aBeam, aBeam, additive, 3);
+                prev = next;
+            }
+            continue;
+        }
         // Outer crimson bloom sheath.
         AddBeamSegment(mesh, localStart, tip, wBase * 2.15f * (1.0f - 0.40f * t),
                        crimson, aBeam * 0.62f, aBeam * 0.75f, additive, 3);
@@ -851,10 +872,8 @@ void BuildSanctaCruxWorldLight(TMesh &mesh, const Cast &cast,
     const TColorF amber(1.0f, 0.54f, 0.15f);
     const TColorF copper(0.90f, 0.42f, 0.14f);
 
-    const float skyH = ability.light_height > 0.0f ? ability.light_height
-                                                   : World::SANCTA_CRUX_DEFAULT_HEIGHT;
-    const float zoneR = ability.light_blast_radius > 0.0f ? ability.light_blast_radius
-                        : (ability.radius > 0.0f ? ability.radius : 700.0f);
+    const float skyH = ability.EmitterHeight();
+    const float zoneR = ability.AreaRadius();
     const vec3f sky(0.0f, -skyH, 0.0f);
     const vec3f ground(0.0f, -4.0f, 0.0f);
 
@@ -1028,9 +1047,9 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
         if ( !ability )
             continue;
 
-        if ( ability->spore_vortex )
+        if ( ability->mode == World::SpecialAbilityMode::SporeVortex )
         {
-            const vec3d center = cast.pos + ability->spawn_offset;
+            const vec3d center = ability->EmitterPosition(cast.pos);
             const vec3d viewPos = view->CalcSclRot.Transform(center - view->CalcPos);
             const float distance = viewPos.length();
             const float reach = PORTAL_RADIUS * 2.2f;
@@ -1090,10 +1109,11 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
             QueueVortexMesh(cast.vortexCore, *arg, transform, distance, false);
             QueueVortexMesh(cast.vortexLight, *arg, transform, distance, GFX::Engine.can_destblend != 0);
         }
-        else if ( ability->laser_storm )
+        else if ( ability->mode == World::SpecialAbilityMode::LaserStorm ||
+                  ability->mode == World::SpecialAbilityMode::ElectricStorm )
         {
-            const float skyH = ability->laser_height > 0.0f ? ability->laser_height : World::LASER_STORM_DEFAULT_HEIGHT;
-            const float zoneR = ability->radius > 0.0f ? ability->radius : 700.0f;
+            const float skyH = ability->EmitterHeight();
+            const float zoneR = ability->AreaRadius();
             const vec3d cullCenter = cast.pos - vec3d::OY(skyH * 0.45f);
             const vec3d cullViewPos = view->CalcSclRot.Transform(cullCenter - view->CalcPos);
             const float distance = cullViewPos.length();
@@ -1141,7 +1161,8 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
             const bool additive = GFX::Engine.can_destblend != 0;
             cast.vortexCore.Vertexes.clear();
             cast.vortexCore.Indixes.clear();
-            BuildLaserStormCore(cast.vortexCore, zoneR, skyH, time, opacity);
+            if (ability->mode == World::SpecialAbilityMode::LaserStorm)
+                BuildLaserStormCore(cast.vortexCore, zoneR, skyH, time, opacity);
             cast.vortexLight.Vertexes.clear();
             cast.vortexLight.Indixes.clear();
             BuildLaserStormLight(cast.vortexLight, cast, *ability, zoneR, skyH, time, opacity,
@@ -1149,11 +1170,10 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
             QueueVortexMesh(cast.vortexCore, *arg, transform, distance, false);
             QueueVortexMesh(cast.vortexLight, *arg, transform, distance, additive);
         }
-        else if ( ability->sancta_crux )
+        else if ( ability->mode == World::SpecialAbilityMode::SanctaCrux )
         {
-            const float skyH = ability->light_height > 0.0f ? ability->light_height : World::SANCTA_CRUX_DEFAULT_HEIGHT;
-            const float zoneR = ability->light_blast_radius > 0.0f ? ability->light_blast_radius
-                                : (ability->radius > 0.0f ? ability->radius : 700.0f);
+            const float skyH = ability->EmitterHeight();
+            const float zoneR = ability->AreaRadius();
             const vec3d portalCenter = cast.pos - vec3d::OY(skyH);
             const vec3d cullCenter = cast.pos - vec3d::OY(skyH * 0.45f);
             const vec3d cullViewPos = view->CalcSclRot.Transform(cullCenter - view->CalcPos);

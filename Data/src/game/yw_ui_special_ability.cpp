@@ -400,11 +400,11 @@ bool NC_STACK_ypaworld::GetSpecialAbilityAimPreview(vec3d *target, float *radius
         return false;
 
     const World::TSpecialAbilityProfile *ability = FindSpecialAbility(_specialAbilityArmed);
-    if ( !ability || ability->radius <= 0.0f )
+    if ( !ability )
         return false;
 
     *target = _specialAbilityTarget;
-    *radius = ability->radius;
+    *radius = ability->AreaRadius();
     // Same for every faction: grey = not placed yet, red = cannot cast here.
     // Green is left to the area marker of a cast in progress.
     *color = _specialAbilityTargetState > 0 ? SDL_Color{128, 128, 128, 255} : SDL_Color{255, 48, 48, 255};

@@ -122,73 +122,41 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
         a.ai_cast = StrGetBool(p2);
     else if ( !StriCmp(p1, "debuff_id") )
         ParseDebuffLink(parser, p2, 0, -1, a.debuff_id, a.debuff_name);
-    else if ( !StriCmp(p1, "spore_vortex") )
+    else if ( !StriCmp(p1, "mode") )
     {
-        a.spore_vortex = StrGetBool(p2);
-        if ( a.spore_vortex )
+        if ( !StriCmp(p2, "spore_vortex") )
+            a.mode = SpecialAbilityMode::SporeVortex;
+        else if ( !StriCmp(p2, "laser_storm") )
+            a.mode = SpecialAbilityMode::LaserStorm;
+        else if ( !StriCmp(p2, "electric_storm") )
+            a.mode = SpecialAbilityMode::ElectricStorm;
+        else if ( !StriCmp(p2, "sancta_crux") )
+            a.mode = SpecialAbilityMode::SanctaCrux;
+        else
         {
-            if ( a.laser_storm || a.sancta_crux )
-                ypa_log_out("WARNING: new_ability %d sets several effect modes; spore_vortex wins.\n", a.id);
-            a.laser_storm = false;
-            a.sancta_crux = false;
+            a.mode = SpecialAbilityMode::Spawn;
+            if ( StriCmp(p2, "spawn") )
+                ypa_log_out("WARNING: unknown ability mode '%s' in new_ability %d; using spawn.\n", p2.c_str(), a.id);
         }
     }
-    else if ( !StriCmp(p1, "laser_storm") )
+    else if ( !StriCmp(p1, "count") )
     {
-        a.laser_storm = StrGetBool(p2);
-        if ( a.laser_storm )
-        {
-            if ( a.spore_vortex || a.sancta_crux )
-                ypa_log_out("WARNING: new_ability %d sets several effect modes; laser_storm wins.\n", a.id);
-            a.spore_vortex = false;
-            a.sancta_crux = false;
-        }
+        a.count_min = a.count_max = 0;
+        if ( p2 != "0" && !ParsePositiveIntRangeValue(p2, 64, a.count_min, a.count_max) )
+            ypa_log_out("WARNING: invalid count '%s' in new_ability %d; using 0.\n", p2.c_str(), a.id);
     }
-    else if ( !StriCmp(p1, "sancta_crux") )
-    {
-        a.sancta_crux = StrGetBool(p2);
-        if ( a.sancta_crux )
-        {
-            if ( a.spore_vortex || a.laser_storm )
-                ypa_log_out("WARNING: new_ability %d sets several effect modes; sancta_crux wins.\n", a.id);
-            a.spore_vortex = false;
-            a.laser_storm = false;
-        }
-    }
-    else if ( !StriCmp(p1, "light_energy") )
-        a.light_energy = NonNegativeInt(parser, p2);
-    else if ( !StriCmp(p1, "light_blast_radius") )
-        a.light_blast_radius = NonNegativeFloat(parser, p2);
-    else if ( !StriCmp(p1, "light_impacts") )
-        a.light_impacts = std::min(NonNegativeInt(parser, p2), 8);
-    else if ( !StriCmp(p1, "light_interval") )
-    {
-        const int interval = NonNegativeInt(parser, p2);
-        a.light_interval = interval > 0 ? std::max(interval, 100) : 0;
-    }
-    else if ( !StriCmp(p1, "light_height") )
-        a.light_height = NonNegativeFloat(parser, p2);
-    else if ( !StriCmp(p1, "light_robo_mult") )
-        a.light_robo_mult = NonNegativeFloat(parser, p2);
-    else if ( !StriCmp(p1, "laser_energy") )
-        a.laser_energy = NonNegativeInt(parser, p2);
-    else if ( !StriCmp(p1, "laser_blast_radius") )
-        a.laser_blast_radius = NonNegativeFloat(parser, p2);
-    else if ( !StriCmp(p1, "laser_count") )
-    {
-        if ( !ParsePositiveIntRangeValue(p2, 32, a.laser_wave_min, a.laser_wave_max) )
-            ypa_log_out("WARNING: invalid laser_count '%s' in new_ability %d; no strikes are fired.\n",
-                        p2.c_str(), a.id);
-    }
-    else if ( !StriCmp(p1, "laser_interval") )
-    {
-        const int interval = NonNegativeInt(parser, p2);
-        a.laser_interval = interval > 0 ? std::max(interval, 50) : 0;
-    }
-    else if ( !StriCmp(p1, "laser_height") )
-        a.laser_height = NonNegativeFloat(parser, p2);
-    else if ( !StriCmp(p1, "laser_robo_mult") )
-        a.laser_robo_mult = NonNegativeFloat(parser, p2);
+    else if ( !StriCmp(p1, "interval") )
+        a.interval = NonNegativeInt(parser, p2);
+    else if ( !StriCmp(p1, "energy") )
+        a.energy = NonNegativeInt(parser, p2);
+    else if ( !StriCmp(p1, "energy_building") )
+        a.energy_building = NonNegativeInt(parser, p2);
+    else if ( !StriCmp(p1, "blast_radius") )
+        a.blast_radius = NonNegativeFloat(parser, p2);
+    else if ( !StriCmp(p1, "height") )
+        a.height = NonNegativeFloat(parser, p2);
+    else if ( !StriCmp(p1, "host_damage_mult") )
+        a.host_damage_mult = NonNegativeFloat(parser, p2);
     else if ( !StriCmp(p1, "ground_decal_id") )
     {
         const long id = parser.stol(p2, nullptr, 0);
@@ -209,33 +177,12 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
                 a.spawn_vehicles.push_back((int16_t)id);
         }
     }
-    else if ( !StriCmp(p1, "spawn_count") )
-    {
-        if ( !ParsePositiveIntRangeValue(p2, 64, a.spawn_wave_min, a.spawn_wave_max) )
-            ypa_log_out("WARNING: invalid spawn_count '%s' in new_ability %d; no units are released.\n",
-                        p2.c_str(), a.id);
-    }
     else if ( !StriCmp(p1, "spawn_total") )
         a.spawn_total = NonNegativeInt(parser, p2);
-    else if ( !StriCmp(p1, "spawn_interval") )
-    {
-        const int interval = NonNegativeInt(parser, p2);
-        a.spawn_interval = interval > 0 ? std::max(interval, 100) : 0;
-    }
     else if ( !StriCmp(p1, "spawn_max_active") )
         a.spawn_max_active = NonNegativeInt(parser, p2);
     else if ( !StriCmp(p1, "spawn_random_pos") )
         a.spawn_random_pos = NonNegativeFloat(parser, p2);
-    else if ( !StriCmp(p1, "spawn_offset_xyz") )
-    {
-        std::string axis[3];
-        if ( ReadTuple(p1, p2, 3, axis) )
-        {
-            a.spawn_offset.x = ParseFiniteFloatOrFallback(parser, axis[0], 0.0f);
-            a.spawn_offset.y = ParseFiniteFloatOrFallback(parser, axis[1], 0.0f);
-            a.spawn_offset.z = ParseFiniteFloatOrFallback(parser, axis[2], 0.0f);
-        }
-    }
     else if ( !StriCmp(p1, "spawn_instant") )
         a.spawn_instant = StrGetBool(p2);
     else if ( !StriCmp(p1, "voice_cast") )
@@ -244,12 +191,13 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
         a.voice_open = SplitList(p2);
     else if ( !StriCmp(p1, "voice_close") )
         a.voice_close = SplitList(p2);
+    else if ( StriCmp(p1.substr(0, 4), "snd_") )
+        return ScriptParser::RESULT_UNKNOWN;
     else if ( ParseSoundEventParam(parser, "cast", p1, p2, a.cast_snd) ||
               ParseSoundEventParam(parser, "open", p1, p2, a.open_snd) ||
               ParseSoundEventParam(parser, "loop", p1, p2, a.loop_snd) ||
               ParseSoundEventParam(parser, "close", p1, p2, a.close_snd) ||
-              ParseSoundEventParam(parser, "hit", p1, p2, a.hit_snd) ||
-              ParseSoundEventParam(parser, "strike", p1, p2, a.strike_snd) )
+              ParseSoundEventParam(parser, "pulse", p1, p2, a.pulse_snd) )
     {}
     else
         return ScriptParser::RESULT_UNKNOWN;

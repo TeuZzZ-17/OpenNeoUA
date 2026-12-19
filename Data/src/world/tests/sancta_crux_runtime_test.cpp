@@ -1,5 +1,5 @@
 // Runtime checks for the Taerkasten Sancta Crux special ability:
-// cast state, continuous area light damage (ground/air/robo/buildings), impact
+// cast state, spherical strike damage (ground/air/robo/buildings), impact
 // bursts and friendly/neutral/missile exclusions.
 #include "game/yw.h"
 #include "game/ypabact.h"
@@ -26,6 +26,7 @@ struct TestHost : NC_STACK_yparobo
 {
     void Bind(TestWorld &w, int owner);
     void MarkDead() { _status = BACT_STATUS_DEAD; }
+    void Revive() { _status = BACT_STATUS_NORMAL; }
     int &EnergyLife() { return _roboEnergyLife; }
 };
 
@@ -136,7 +137,7 @@ int main()
 
     static TestUnit groundEnemy, airEnemy, roboEnemy, ownUnit, neutralUnit, missileEnemy;
     groundEnemy.Bind(world, center, 6, BACT_TYPES_TANK, target);
-    airEnemy.Bind(world, center, 6, BACT_TYPES_FLYER, target - vec3d::OY(180.0));
+    airEnemy.Bind(world, center, 6, BACT_TYPES_FLYER, target + vec3d(145.0, -180.0, 0));
     roboEnemy.Bind(world, center, 6, BACT_TYPES_ROBO, target + vec3d(30.0, 0.0, 0.0));
     ownUnit.Bind(world, center, 4, BACT_TYPES_TANK, target);
     neutralUnit.Bind(world, center, 0, BACT_TYPES_TANK, target);
@@ -162,13 +163,14 @@ int main()
     ability.countdown = 0;
     ability.duration = 5000;
     ability.radius = 700.0f;
-    ability.sancta_crux = true;
-    ability.light_energy = 2000;
-    ability.light_blast_radius = 700.0f;
-    ability.light_impacts = 2;
-    ability.light_interval = 500;
-    ability.light_height = 1250.0f;
-    ability.light_robo_mult = 0.25f;
+    ability.mode = World::SpecialAbilityMode::SanctaCrux;
+    ability.energy = 2000;
+    ability.count_min = ability.count_max = 1;
+    ability.blast_radius = 250.0f;
+    ability.energy_building = 2000;
+    ability.interval = 500;
+    ability.height = 1250.0f;
+    ability.host_damage_mult = 0.25f;
     ability.debuff = burn;
     world._specialAbilityDefs[3] = ability;
 
@@ -196,8 +198,8 @@ int main()
     Check(airEnemy.hits >= 2, "airborne enemy hit continuously");
     Check(roboEnemy.hits >= 2, "enemy Host Station hit continuously");
     Check(groundEnemy.lastDamage == 2000, "ground unit takes full light damage per pulse");
-    Check(airEnemy.lastDamage == 2000, "air unit takes full light damage per pulse");
-    Check(roboEnemy.lastDamage == 500, "Host Station multiplier applied per pulse");
+    Check(airEnemy.lastDamage > 0 && airEnemy.lastDamage < 2000, "air unit receives spherical falloff");
+    Check(roboEnemy.lastDamage > 400 && roboEnemy.lastDamage < 500, "Host Station multiplier applied to strike falloff");
     Check(ownUnit.hits == 0, "own unit is never damaged");
     Check(neutralUnit.hits == 0, "neutral unit is never damaged");
     Check(missileEnemy.hits == 0, "missile is never damaged");
@@ -207,8 +209,8 @@ int main()
           missileEnemy.DebuffCount() == 0, "debuff excludes friendly, neutral and missile units");
     Check(groundEnemy.DebuffStackCount(9) == 3, "repeated beam pulses stack Burning up to its cap");
     // shield 50 => 2000 * 50 / 100 / 400 = 2 building health per pulse per slot; 3 pulses so far.
-    Check(center.buildings_health.At(0, 0) == 114 && center.buildings_health.At(2, 2) == 114 &&
-          center.buildings_health.At(1, 1) == 114, "real building health drops every pulse");
+    Check(center.buildings_health.At(0, 0) < 120 && center.buildings_health.At(2, 2) < 120 &&
+          center.buildings_health.At(1, 1) <= 114, "real building health drops every pulse");
 
     for (int i = 0; i < 40; ++i)
     {
@@ -218,7 +220,7 @@ int main()
     // 9 pulses => 102 health per slot; sector was below capture health all along,
     // yet the remote beam must neither flip ownership nor stop damaging the building.
     Check(center.owner == 6, "remote beam does not capture the damaged building sector");
-    Check(center.buildings_health.At(0, 0) == 102 && center.buildings_health.At(2, 2) == 102,
+    Check(center.buildings_health.At(1, 1) <= 102,
           "building keeps taking damage below the capture threshold");
     Check(world._specialAbilityCasts.size() == 1, "cast stays alive through opening and closing");
     if (!world._specialAbilityCasts.empty())
@@ -243,7 +245,8 @@ int main()
         groundEnemy.hits = airEnemy.hits = roboEnemy.hits = 0;
         center.owner = 6;
         center.buildings_health.fill(255);
-        ability.light_energy = 0;
+        ability.energy_building = 0;
+        ability.energy = 0;
         world._specialAbilityDefs[3] = ability;
         Check(world.CastSpecialAbility(4, 3, target), "visual-only cast accepted");
         for (int i = 0; i < 20; ++i)
@@ -276,7 +279,7 @@ int main()
         groundEnemy.hits = airEnemy.hits = roboEnemy.hits = 0;
         center.owner = 6;
         center.buildings_health.fill(255);
-        ability.light_energy = 2000;
+        ability.energy = 2000;
         world._specialAbilityDefs[3] = ability;
         Check(world.CastSpecialAbility(4, 3, target), "dead-caster test cast accepted");
         for (int i = 0; i < 4; ++i)
@@ -327,12 +330,12 @@ int main()
         laser.countdown = 0;
         laser.duration = 4000;
         laser.radius = 700.0f;
-        laser.laser_storm = true;
-        laser.laser_energy = 0; // debuff must still apply with zero ray damage.
-        laser.laser_blast_radius = 2000.0f;
-        laser.laser_wave_min = laser.laser_wave_max = 1;
-        laser.laser_interval = 1000;
-        laser.laser_height = 1350.0f;
+        laser.mode = World::SpecialAbilityMode::LaserStorm;
+        laser.energy = 0; // debuff must still apply with zero ray damage.
+        laser.blast_radius = 2000.0f;
+        laser.count_min = laser.count_max = 1;
+        laser.interval = 1000;
+        laser.height = 1350.0f;
         laser.debuff = burn;
         world._specialAbilityDefs[2] = laser;
         Check(world.CastSpecialAbility(6, 2, target), "laser storm cast accepted");
@@ -345,6 +348,79 @@ int main()
               "laser storm applies linked debuff to enemy units and Host Station");
         Check(laserOutside.DebuffCount() == 0 && laserNeutral.DebuffCount() == 0,
               "laser storm debuff excludes units outside blast and neutral units");
+        world.ClearSpecialAbilityRuntime();
+
+        center.owner = 4;
+        center.buildings_health.fill(255);
+        laser.radius = 40.0f;
+        laser.blast_radius = 75.0f;
+        laser.energy_building = 4000;
+        laser.debuff.valid = false;
+        world._specialAbilityDefs[2] = laser;
+        Check(world.CastSpecialAbility(6, 2, target), "laser building strike cast accepted");
+        for (int i = 0; i < 10; ++i)
+        {
+            world._timeStamp += world._frameTime;
+            world.UpdateSpecialAbilities();
+        }
+        Check(center.buildings_health.At(1, 1) == 250 && center.owner == 4,
+              "laser damages building shield and health without claiming the sector");
+        Check(center.buildings_health.At(2, 1) == 255, "laser leaves building outside its splash intact");
+        world.ClearSpecialAbilityRuntime();
+    }
+
+    // The light overlaps the eastern building's footprint without reaching its center.
+    // Explicit building energy works with zero unit damage.
+    {
+        robo.Revive();
+        robo.EnergyLife() = 5000000;
+        center.owner = 6;
+        center.buildings_health.fill(255);
+        auto edgeLight = ability;
+        edgeLight.radius = 55.0f;
+        edgeLight.energy = 0;
+        edgeLight.energy_building = 2000;
+        edgeLight.debuff.valid = false;
+        edgeLight.count_min = edgeLight.count_max = 1;
+        edgeLight.blast_radius = 55.0f;
+        world._specialAbilityDefs[3] = edgeLight;
+        Check(world.CastSpecialAbility(4, 3, target + vec3d(230, 0, 0)), "edge cast accepted");
+        for (int i = 0; i < 10; ++i)
+        {
+            world._timeStamp += world._frameTime;
+            world.UpdateSpecialAbilities();
+        }
+        Check(center.buildings_health.At(2, 1) == 253, "beam damages building footprint near its edge");
+        Check(center.buildings_health.At(1, 1) == 255, "beam leaves the next building alone");
+        Check(!world._specialAbilityCasts.front().sanctaImpacts.empty(), "structure-only strike still shows its impact");
+        world.ClearSpecialAbilityRuntime();
+    }
+
+    // Electric Storm uses the same impact sphere and sector protection.
+    {
+        auto electric = ability;
+        electric.id = 4;
+        electric.mode = World::SpecialAbilityMode::ElectricStorm;
+        electric.radius = 1.0f;
+        electric.blast_radius = 100.0f;
+        electric.energy = 2000;
+        electric.debuff.valid = false;
+        world._specialAbilityDefs[4] = electric;
+        robo.EnergyLife() = 5000000;
+        center.owner = 6;
+        center.buildings_health.fill(255);
+        const int before = groundEnemy.hits;
+        Check(world.CastSpecialAbility(4, 4, target), "electric cast accepted");
+        for (int i = 0; i < 10; ++i)
+            world.UpdateSpecialAbilities();
+        Check(groundEnemy.hits > before, "electric storm damages enemy vehicles repeatedly");
+        Check(center.buildings_health.At(1, 1) == 255, "omitted energy_building gives no structure damage");
+        world.ClearSpecialAbilityRuntime();
+        world._specialAbilityDefs[4].energy_building = 4000;
+        Check(world.CastSpecialAbility(4, 4, target), "electric structural cast accepted");
+        for (int i = 0; i < 10; ++i)
+            world.UpdateSpecialAbilities();
+        Check(center.buildings_health.At(1, 1) < 255, "electric storm damages enemy buildings");
         world.ClearSpecialAbilityRuntime();
     }
 

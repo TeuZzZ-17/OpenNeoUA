@@ -3096,6 +3096,28 @@ void RoboPositionRegression() {
             largestStep=std::max(largestStep,fabs(host._position.y-old.y));
         }
         Check(largestStep<.6,"Robo idle bob stays continuous over a complete contact cycle");
+
+        host._roboState |= NC_STACK_yparobo::ROBOSTATE_PLAYERROBO;
+        w._userRobo = &host;
+        host._playerRoboAIBehavior = false;
+        host._roboYPos = -Collision::DownExtent(*body, rotation) - body->tolerance - 4.0;
+        host._position.y = host._roboYPos;
+        w._timeStamp += 20;
+        update.gTime=1500;
+        host.wallow(&update);
+        Check(w._collisionScene->RoboGroundPenetration(&host)<.001,
+              "teleport bob requests a safe pose before the world collision pass");
+        largestStep=0;
+        for (int frame=1; frame<=300; ++frame) {
+            w._timeStamp+=20;
+            update.gTime+=20;
+            const vec3d old=host._position;
+            host.wallow(&update);
+            host.ResolveShapeMovement(old,rotation,20);
+            host.UpdateUnitGuns(&update);
+            largestStep=std::max(largestStep,fabs(host._position.y-old.y));
+        }
+        Check(largestStep<.6,"teleport bob stays continuous through a full cycle near the floor");
         w._collisionScene.reset();
     }
 }

@@ -78,20 +78,21 @@ std::string SpeechEventFindFile(std::map<std::string, World::Speech::Variants> &
 }
 }
 
-bool NC_STACK_ypaworld::VoiceMessagePlayResourceFile(const std::string &filename, NC_STACK_ypabact *unit, int priority, bool ignoreTimeScale)
+bool NC_STACK_ypaworld::VoiceMessagePlayResourceFile(const std::string &filename, NC_STACK_ypabact *unit, int priority, bool ignoreTimeScale, bool externalPath)
 {
     if ( !_userUnit || IsSpectatorControlled() )
         return false;
 
     std::string oldRsrc = Common::Env.SetPrefix("rsrc", "data:");
 
-    if ( !uaFileExist("rsrc:" + filename) )
+    if ( !externalPath && !uaFileExist("rsrc:" + filename) )
     {
         Common::Env.SetPrefix("rsrc", oldRsrc);
         return false;
     }
 
-    NC_STACK_wav *v23 = Nucleus::CInit<NC_STACK_wav>( {{NC_STACK_rsrc::RSRC_ATT_NAME, filename}} );
+    NC_STACK_wav *v23 = Nucleus::CInit<NC_STACK_wav>( {{NC_STACK_rsrc::RSRC_ATT_NAME, filename},
+                                                        {NC_STACK_wav::WAV_ATT_EXTERNAL_PATH, externalPath}} );
 
     Common::Env.SetPrefix("rsrc", oldRsrc);
 

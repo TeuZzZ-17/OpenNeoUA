@@ -392,6 +392,15 @@ vec3d cellArea::GetBuildingSlotCenter(int x, int y) const
     return pos;
 }
 
+void NC_STACK_ypaworld::ApplyBuildingEnergyDamage(cellArea &cell, int bldX, int bldY, yw_arg129 *arg)
+{
+    const int shield = _legoArray[GetLegoBld(&cell, bldX, bldY)].Shield;
+    const int64_t damage = int64_t(arg->field_10) * (100 - shield) / 40000;
+    const int64_t health = cell.buildings_health.At(bldX, bldY);
+    const int targetHealth = std::clamp<int64_t>(health - damage, 0, 255);
+    ApplyBuildingHealthChange(&cell, bldX, bldY, targetHealth, arg);
+}
+
 void NC_STACK_ypaworld::ypaworld_func129(yw_arg129 *arg)
 {
     if ( arg->unit && IsSpectatorBact(arg->unit) )
@@ -440,11 +449,7 @@ void NC_STACK_ypaworld::ypaworld_func129(yw_arg129 *arg)
                 bldY = 2 - (v14 - 1);
             }
 
-            int currentHealth = cell.buildings_health.At(bldX, bldY);
-
-            int targetHealth = currentHealth - arg->field_10 * (100 - _legoArray[GetLegoBld(&cell, bldX, bldY)].Shield) / 100 / 400;
-
-            ApplyBuildingHealthChange(&cell, bldX, bldY, targetHealth, arg);
+            ApplyBuildingEnergyDamage(cell, bldX, bldY, arg);
         }
     }
 }

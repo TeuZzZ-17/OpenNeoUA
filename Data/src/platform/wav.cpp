@@ -270,9 +270,16 @@ static bool wav_read_chunk(FSMgr::FileHandle &file, size_t size, RIFF_SUBCHUNK &
     return offset <= size && chunk.SubchunkSize <= size - offset && chunk.SubchunkSize <= INT32_MAX;
 }
 
+static FSMgr::FileHandle wav_open(IDVList &args, const std::string &filename)
+{
+    if (args.Get<bool>(NC_STACK_wav::WAV_ATT_EXTERNAL_PATH, false))
+        return FSMgr::FileHandle(filename, "rb");
+    return uaOpenFile("rsrc:" + filename, "rb");
+}
+
 static rsrc * wav_load_pcm_wav(NC_STACK_wav *obj, IDVList &stak, const std::string &filname, std::string *reason)
 {
-    auto file = uaOpenFile("rsrc:" + filname, "rb");
+    auto file = wav_open(stak, filname);
 
     if (!file.OK())
     {
@@ -423,7 +430,7 @@ static rsrc * wav_load_pcm_wav(NC_STACK_wav *obj, IDVList &stak, const std::stri
 static rsrc * wav_load_legacy_raw_wav(NC_STACK_wav *obj, IDVList &stak, const std::string &filname, std::string *reason)
 {
     rsrc *res = nullptr;
-    auto file = uaOpenFile("rsrc:" + filname, "rb");
+    auto file = wav_open(stak, filname);
 
     if (!file.OK())
     {
@@ -666,7 +673,7 @@ static SwrContext * wav_create_resampler(AVCodecContext *codecCtx, int outChanne
 
 static rsrc * wav_load_modern_audio(NC_STACK_wav *obj, IDVList &stak, const std::string &filname, std::string *reason)
 {
-    auto file = uaOpenFile("rsrc:" + filname, "rb");
+    auto file = wav_open(stak, filname);
 
     if (!file.OK())
     {

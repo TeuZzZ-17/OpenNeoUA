@@ -23,11 +23,22 @@
 
 void NC_STACK_yparobo::wallow(update_msg *arg)
 {
-    _position.y = sin(arg->gTime * C_PI / 3000.0) * 25.0 + _roboYPos;
+    double amplitude = 25.0;
     _shapeWallowPending = HasCollisionShape();
+    _position.y = _roboYPos;
+    if (IsPlayerRobo() && !_playerRoboAIBehavior && _world && _world->_collisionScene &&
+        (_shapeWallowPending || (_roboWFlags & 1)))
+    {
+        // Fit the whole bob above the floor so its trough cannot fight the collision solver.
+        const double margin = 2.0;
+        const double blocked = _world->_collisionScene->RoboGroundPenetration(this, amplitude + margin);
+        amplitude = std::max(0.0, amplitude - blocked);
+    }
+    _position.y += sin(arg->gTime * C_PI / 3000.0) * amplitude;
     _shapeWallowRequestedY = _position.y;
 
-    PositionRoboGuns();}
+    PositionRoboGuns();
+}
 
 void NC_STACK_yparobo::yparobo_func70__sub2__sub0()
 {

@@ -6,9 +6,9 @@
 3001 = Do you really want to quit the game?
 3002 = Database
 3003 = Browse game database
-3004 = Host Station AI Behavior
+3004 = Host Station Flight
 3005 = Spectator Mode
-3006 = Makes the player Host Station move and behave more like enemy Host Stations
+3006 = Fly the player Host Station to its destination like AI Host Stations. Turn off to teleport.
 3007 = Observe the battle through a dedicated spectator vehicle.
 3008 = Return Camera to the Spectator Vehicle
 3009 = Windowed Mode

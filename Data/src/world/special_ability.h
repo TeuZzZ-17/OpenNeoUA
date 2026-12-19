@@ -6,6 +6,7 @@
 
 #include "protos.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -13,7 +14,14 @@
 namespace World
 {
 
-constexpr int SANCTA_CRUX_DEFAULT_IMPACTS = 2;
+enum class SpecialAbilityMode
+{
+    Spawn,
+    SporeVortex,
+    LaserStorm,
+    SanctaCrux,
+    ElectricStorm
+};
 
 struct TSpecialAbilityProfile
 {
@@ -33,52 +41,61 @@ struct TSpecialAbilityProfile
     int32_t debuff_id = -1;     // optional new_debuff profile ID linked to this ability
     std::string debuff_name;    // optional new_debuff name when debuff_id is not numeric
     TWeaponDebuffConfig debuff; // resolved Debuff applied to enemies hit by the active rays
-    bool spore_vortex = false;  // native animated aperture at the spawn offset
-    bool laser_storm = false;   // orbital ionization lattice + rapid sky laser strikes
-    bool sancta_crux = false;   // gothic sky emblem + continuous area light
+    SpecialAbilityMode mode = SpecialAbilityMode::Spawn;
+    int count_min = -1;        // -1 = mode default, 0 = no units, strikes or bursts
+    int count_max = -1;
+    int interval = 0;          // ms between waves, volleys or pulses
+    int energy = 0;            // raw unit damage per strike or pulse
+    int energy_building = 0;    // raw structure damage per strike
+    float blast_radius = 0.0f; // spherical splash around a strike
+    float height = 0.0f;       // sky effect height above the impact area
+    float host_damage_mult = 0.25f;
 
-    // Sancta Crux parameters (active when sancta_crux = 1)
-    int light_energy = 0;          // raw damage per pulse to each enemy unit and building in the area
-    float light_blast_radius = 0.0f; // light damage/impact radius (0 = use radius)
-    int light_impacts = SANCTA_CRUX_DEFAULT_IMPACTS; // visual impact bursts per pulse (0..8)
-    int light_interval = 0;        // ms between pulses (min 100 ms)
-    float light_height = 0.0f;     // emblem height above target ground (0 = default)
-    float light_robo_mult = 0.25f; // damage multiplier vs Host Stations
+    float AreaRadius() const { return radius > 0.0f ? radius : 700.0f; }
+    float BlastRadius() const { return blast_radius > 0.0f ? blast_radius : 135.0f; }
+    float EmitterHeight() const
+    {
+        if (height > 0.0f)
+            return height;
+        switch (mode)
+        {
+        case SpecialAbilityMode::LaserStorm: return 1350.0f;
+        case SpecialAbilityMode::SanctaCrux:
+        case SpecialAbilityMode::ElectricStorm: return 1250.0f;
+        default: return 0.0f;
+        }
+    }
 
-    // Laser Storm parameters (active when laser_storm = 1)
-    int laser_energy = 0;         // raw energy damage per strike
-    float laser_blast_radius = 0.0f; // impact blast radius in world units
-    int laser_wave_min = 0;       // strikes per volley (min..max)
-    int laser_wave_max = 0;
-    int laser_interval = 0;       // ms between volleys (min 50 ms)
-    float laser_height = 0.0f;    // sky emitter height above target ground (0 = default)
-    float laser_robo_mult = 0.25f; // damage multiplier vs Host Stations
+    vec3d EmitterPosition(const vec3d &target) const { return target - vec3d::OY(EmitterHeight()); }
+
+    int PulseInterval() const
+    {
+        if (mode == SpecialAbilityMode::LaserStorm)
+            return interval > 0 ? std::max(50, interval) : 120;
+        if (mode == SpecialAbilityMode::SanctaCrux || mode == SpecialAbilityMode::ElectricStorm)
+            return interval > 0 ? std::max(100, interval) : 500;
+        return interval > 0 ? std::max(100, interval) : 0;
+    }
+
     int32_t ground_decal_id = -1;
     TDecalSizeOverride ground_decal_size;
     bool ground_decal_enable = false;
     TChainFXConfig ground_decal;
     TCraterConfig crater;
 
-    // Units released while open, same keys as a spawner vehicle. Every wave
-    // (spawn_interval) releases spawn_count units picked at random from
-    // spawn_vehicle; spawn_total caps the whole effect.
+    // Units released by the spawn modes. Each wave picks from spawn_vehicles.
     std::vector<int16_t> spawn_vehicles;
-    int spawn_wave_min = 0;
-    int spawn_wave_max = 0;
     int spawn_total = 0;
-    int spawn_interval = 0;     // ms between waves, also the pulse trigger rate
     int spawn_max_active = 0;   // live units of this effect at once, 0 = no cap
     float spawn_random_pos = 0.0f;
-    vec3d spawn_offset = vec3d(0.0, 0.0, 0.0); // from the ground point of the target
     bool spawn_instant = false;
 
-    // Sound, palette and shake per phase: snd/pal/shk_<cast|open|loop|close|hit|strike>_*.
+    // Sound per phase: snd_<cast|open|loop|close|pulse>_*.
     TVhclSound cast_snd;
     TVhclSound open_snd;
     TVhclSound loop_snd;
     TVhclSound close_snd;
-    TVhclSound hit_snd;    // area pulse/impact; falls back to strike_snd when no sample is set
-    TVhclSound strike_snd;
+    TVhclSound pulse_snd;
 
     // Host Station voice: original speech clips by name (played from the
     // installed speech folder of the current language) or data paths, in order.
@@ -90,7 +107,7 @@ struct TSpecialAbilityProfile
 
     TSpecialAbilityProfile()
     {
-        for (TVhclSound *snd : {&cast_snd, &open_snd, &loop_snd, &close_snd, &hit_snd, &strike_snd})
+        for (TVhclSound *snd : {&cast_snd, &open_snd, &loop_snd, &close_snd, &pulse_snd})
         {
             snd->volume = 120;
             snd->sndPrm.mag0 = 1.0;
@@ -112,9 +129,6 @@ constexpr int SPECIAL_ABILITY_ID_MAX = 255;
 constexpr int SPORE_VORTEX_OPENING = 1250; // gameplay ticks before the first wave
 constexpr int SANCTA_CRUX_OPENING = 450;   // ticks before the light starts striking
 constexpr int SANCTA_CRUX_IMPACT_LIFE = 750; // ticks of each impact flash
-constexpr int SANCTA_CRUX_DEFAULT_INTERVAL = 500;
-constexpr float SANCTA_CRUX_DEFAULT_HEIGHT = 1250.0f;
-constexpr float LASER_STORM_DEFAULT_HEIGHT = 1350.0f;
 
 }
 

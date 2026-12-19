@@ -2956,6 +2956,7 @@ public:
                                      double fadeElapsed,
                                      double fadeDuration);
     void ApplyCustomSuperItemFront(int id, float lastRadius, float currentRadius);
+    void ApplyBuildingEnergyDamage(cellArea &cell, int bldX, int bldY, yw_arg129 *arg);
     void ApplyBuildingHealthChange(cellArea *cell, int bldX, int bldY, int targetHealth, yw_arg129 *arg);
     bool LoadBlgMap(const std::string &mapName);
     bool LoadHightMap(const std::string &mapName);
@@ -2988,7 +2989,7 @@ public:
 
     void VoiceMessageUpdate();
     bool VoiceMessagePlayFile(const std::string &flname, NC_STACK_ypabact *unit, int priority, bool ignoreTimeScale = false);
-    bool VoiceMessagePlayResourceFile(const std::string &filename, NC_STACK_ypabact *unit, int priority, bool ignoreTimeScale = false);
+    bool VoiceMessagePlayResourceFile(const std::string &filename, NC_STACK_ypabact *unit, int priority, bool ignoreTimeScale = false, bool externalPath = false);
     void VoiceMessagePlayMsg(NC_STACK_ypabact *unit, int priority, int msgID, bool ignoreTimeScale = false);
     void VoiceMessageCalcPositionToUnit();
 

@@ -1214,6 +1214,18 @@ void NC_STACK_ypaworld::debug_draw_coll_spheres()
                 GFX::GFXEngine::DrawLine(scr,Common::Line(x0,y0,x1,y1),255,220,30);
         }
 
+    for (const auto &cast : _specialAbilityCasts)
+    {
+        const auto *ability = FindSpecialAbility(cast.abilityId);
+        if (!ability || (cast.pos - camPos).length() > RING_MAX_DIST)
+            continue;
+        const char *phase = cast.phase == TSpecialAbilityCast::PHASE_COUNTDOWN ? "COUNTDOWN" :
+                            cast.phase == TSpecialAbilityCast::PHASE_OPEN ? "ACTIVE" : "CLOSE";
+        drawFlatRing(cast.pos - vec3d::OY(12.0f), ability->AreaRadius(), 110, 255, 160);
+        const auto label = fmt::sprintf("%s / %s", ability->name, phase);
+        drawLabel(cast.pos - vec3d::OY(90.0f), label.c_str(), 110, 255, 160);
+    }
+
     // --- TRANSIENT DEBUG RADII (lifetime is maintained independently of rendering) ---
     for (const DebugBlastRing &ring : _debugBlastRings)
     {

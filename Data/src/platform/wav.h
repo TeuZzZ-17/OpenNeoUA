@@ -17,6 +17,8 @@ public:
         return __ClassName;
     };
 
+    static constexpr uint32_t WAV_ATT_EXTERNAL_PATH = 0x800011F0;
+
     //Data
     static constexpr const char * __ClassName = "wav.class";
 };
