@@ -278,6 +278,16 @@ bool SaveBact::SaveBactParser(ScriptParser::Parser &parser, NC_STACK_ypabact *b,
     {
         b->_invisibleUnrevealed = StrGetBool(p2);
     }
+    else if ( !StriCmp(p1, "active_buff_id") )
+    {
+        const int id = parser.stoi(p2);
+        if ( NC_STACK_ypaworld *world = b->getBACT_pWorld() )
+        {
+            const auto profile = world->_buffProfiles.find(id);
+            if ( profile != world->_buffProfiles.end() )
+                b->ApplyBuff(profile->second);
+        }
+    }
     else if ( !StriCmp(p1, "buff_deflect_charges") )
     {
         const int remaining = parser.stoi(p2);

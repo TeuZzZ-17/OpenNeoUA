@@ -5,6 +5,7 @@
 #include "tools.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <limits>
 #include "parsers_internal.h"
@@ -122,6 +123,13 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
         a.ai_cast = StrGetBool(p2);
     else if ( !StriCmp(p1, "debuff_id") )
         ParseDebuffLink(parser, p2, 0, -1, a.debuff_id, a.debuff_name);
+    else if ( !StriCmp(p1, "buff_id") )
+    {
+        int32_t id = -1;
+        const char *end = p2.data() + p2.size();
+        const auto result = std::from_chars(p2.data(), end, id);
+        a.buff_id = result.ec == std::errc{} && result.ptr == end && id >= 0 ? id : -1;
+    }
     else if ( !StriCmp(p1, "mode") )
     {
         if ( !StriCmp(p2, "spore_vortex") )
@@ -132,6 +140,8 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
             a.mode = SpecialAbilityMode::ElectricStorm;
         else if ( !StriCmp(p2, "sancta_crux") )
             a.mode = SpecialAbilityMode::SanctaCrux;
+        else if ( !StriCmp(p2, "signal_hijack") )
+            a.mode = SpecialAbilityMode::SignalHijack;
         else
         {
             a.mode = SpecialAbilityMode::Spawn;

@@ -1377,6 +1377,106 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
             }
             QueueVortexMesh(cast.vortexLight, *arg, transform, distance, additive);
         }
+        else if ( ability->mode == World::SpecialAbilityMode::SignalHijack )
+        {
+            const float radius = ability->AreaRadius();
+            const vec3d emitter = ability->EmitterPosition(cast.pos);
+            const vec3d anchor = view->CalcSclRot.Transform(emitter - view->CalcPos);
+            const float distance = anchor.length();
+            if ( distance >= limit || !GFX::Engine.IsViewSphereVisible(anchor, radius + ability->EmitterHeight()) )
+                continue;
+
+            const bool charging = cast.phase == Cast::PHASE_COUNTDOWN;
+            const bool closing = cast.phase == Cast::PHASE_CLOSING;
+            const float age = closing ? cast.vortexCloseFrom + Cast::CLOSING_TAIL - cast.timer : cast.timer;
+            if ( closing && (cast.vortexCloseFrom < 0 || age > ability->duration + 520) )
+                continue;
+            const float charge = charging ? Smooth(1.0f - age / std::max(1, ability->countdown)) : 1.0f;
+            const float wave = charging ? 0.0f : Smooth(age / World::SIGNAL_HIJACK_SWEEP);
+            const float fade = charging ? 0.22f + 0.68f * charge :
+                1.0f - Smooth((age - World::SIGNAL_HIJACK_SWEEP) / 1100.0f);
+            const float spin = (charging ? ability->countdown - age : ability->countdown + age) * 0.002f;
+            const bool additive = GFX::Engine.can_destblend != 0;
+            const TColorF violet(0.65f, 0.20f, 1.0f, 1.0f);
+            const TColorF mint(0.34f, 1.0f, 0.83f, 1.0f);
+            auto &mesh = cast.vortexLight;
+            mesh.Vertexes.clear();
+            mesh.Indixes.clear();
+            const vec3f origin(0.0f, 0.0f, 0.0f);
+            if ( charging )
+                AddLaserRing(mesh, origin, radius, 10.0f, 72, 0.0f, 0.0f, 0.0f,
+                             violet, fade * 0.45f, additive, 1.0f);
+
+            auto surfacePoint = [&](float angle, float ringRadius)
+            {
+                vec3f point(cosf(angle) * ringRadius, 0.0f, sinf(angle) * ringRadius);
+                point.y = GetBareTerrainHeight(emitter.x + point.x, emitter.z + point.z, cast.pos.y)
+                          - emitter.y - 36.0f;
+                return point;
+            };
+            for (int i = 0; i < 3; ++i)
+            {
+                const float sweep = charging ? 0.26f + 0.64f * (1.0f - charge) :
+                    std::max(0.0f, wave - i * 0.115f);
+                const float rotation = spin * (i == 1 ? -1.0f : 1.0f);
+                const auto &hue = i == 0 ? mint : violet;
+                if ( charging )
+                {
+                    AddLaserRing(mesh, vec3f(0.0f, -i * 54.0f, 0.0f), radius * sweep,
+                                 23.0f - i * 5.0f, i == 0 ? 72 : 24, rotation,
+                                 0.0f, 0.0f, hue, fade, additive, i != 0);
+                    continue;
+                }
+
+                const float descent = Smooth((age - i * 55.0f) /
+                                             (World::SIGNAL_HIJACK_SWEEP - i * 55.0f));
+                const float ringRadius = radius * (0.26f + 0.74f * sweep);
+                const int sides = i == 0 ? 72 : 48;
+                for (int segment = 0; segment <= sides; ++segment)
+                {
+                    const float angle = rotation + TAU * segment / sides;
+                    auto point = surfacePoint(angle, ringRadius);
+                    point.y = point.y * descent - i * 54.0f * (1.0f - descent);
+                    const auto row = static_cast<GFX::IndexType>(mesh.Vertexes.size());
+                    const float mask = i != 0 && segment % 2 ? 0.32f : 1.0f;
+                    AddGlowRibbonPoint(mesh, point, vec3f(cosf(angle), 0.0f, sinf(angle)),
+                                       23.0f - i * 5.0f, hue, fade * mask, additive);
+                    if ( segment > 0 )
+                        JoinRows(mesh, row, 5);
+                }
+            }
+            if ( cast.lastSpawnWave >= 0 )
+            {
+                const float contact = Smooth((age - cast.lastSpawnWave) / 420.0f);
+                const float glow = (1.0f - contact) * fade;
+                for (int i = 0; i < 16 && glow > 0.01f; ++i)
+                {
+                    const auto point = surfacePoint(TAU * i / 16.0f, radius * (0.80f + 0.20f * contact));
+                    AddBeamSegment(mesh, point, point - vec3f(0.0f, 105.0f + contact * 90.0f, 0.0f),
+                                   12.0f, mint, glow, 0.0f, additive, 2);
+                }
+            }
+            const float column = ability->EmitterHeight() * (0.25f + 0.75f * wave);
+            AddBeamSegment(mesh, origin, vec3f(0.0f, column, 0.0f), 35.0f,
+                           violet, fade, fade * 0.15f, additive);
+            for (const auto &impact : cast.sanctaImpacts)
+            {
+                const auto offset = impact.pos - emitter;
+                const vec3f pos(offset.x, offset.y - 20.0f, offset.z);
+                const float t = std::clamp(float(impact.age) / World::SANCTA_CRUX_IMPACT_LIFE, 0.0f, 1.0f);
+                const float intensity = 1.0f - Smooth(t);
+                AddLaserRing(mesh, pos, 24.0f + 100.0f * t, 14.0f, 12, -spin, 0.0f, 0.0f,
+                             mint, intensity, additive);
+                AddBeamSegment(mesh, pos, pos - vec3f(0.0f, 230.0f, 0.0f), 15.0f,
+                               mint, intensity, 0.0f, additive, 2);
+            }
+            mat4x4 transform(view->CalcSclRot);
+            transform.m03 = anchor.x;
+            transform.m13 = anchor.y;
+            transform.m23 = anchor.z;
+            if ( !mesh.Indixes.empty() )
+                QueueVortexMesh(mesh, *arg, transform, distance, additive);
+        }
         else if ( ability->mode == World::SpecialAbilityMode::SanctaCrux )
         {
             const float skyH = ability->EmitterHeight();

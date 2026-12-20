@@ -20,7 +20,8 @@ enum class SpecialAbilityMode
     SporeVortex,
     LaserStorm,
     SanctaCrux,
-    ElectricStorm
+    ElectricStorm,
+    SignalHijack
 };
 
 struct TSpecialAbilityProfile
@@ -41,6 +42,8 @@ struct TSpecialAbilityProfile
     int32_t debuff_id = -1;     // optional new_debuff profile ID linked to this ability
     std::string debuff_name;    // optional new_debuff name when debuff_id is not numeric
     TWeaponDebuffConfig debuff; // resolved Debuff applied to enemies hit by the active rays
+    int buff_id = -1;           // optional new_buff profile ID
+    TVehicleBuffConfig buff;    // resolved Buff applied to allied units hit by an ability
     SpecialAbilityMode mode = SpecialAbilityMode::Spawn;
     int count_min = -1;        // -1 = mode default, 0 = no units, strikes or bursts
     int count_max = -1;
@@ -61,6 +64,7 @@ struct TSpecialAbilityProfile
         {
         case SpecialAbilityMode::LaserStorm: return 1350.0f;
         case SpecialAbilityMode::SanctaCrux:
+        case SpecialAbilityMode::SignalHijack:
         case SpecialAbilityMode::ElectricStorm: return 1250.0f;
         default: return 0.0f;
         }
@@ -129,6 +133,7 @@ constexpr int SPECIAL_ABILITY_ID_MAX = 255;
 constexpr int SPORE_VORTEX_OPENING = 1250; // gameplay ticks before the first wave
 constexpr int SANCTA_CRUX_OPENING = 450;   // ticks before the light starts striking
 constexpr int SANCTA_CRUX_IMPACT_LIFE = 750; // ticks of each impact flash
+constexpr int SIGNAL_HIJACK_SWEEP = 650;
 
 }
 

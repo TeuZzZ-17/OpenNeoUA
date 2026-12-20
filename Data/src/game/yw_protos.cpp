@@ -351,6 +351,17 @@ void NC_STACK_ypaworld::ResolveStatusProfileLinks()
     for (auto &entry : _specialAbilityDefs)
     {
         World::TSpecialAbilityProfile &ability = entry.second;
+        ability.buff = World::TVehicleBuffConfig();
+        if ( ability.buff_id >= 0 )
+        {
+            const auto buff = _buffProfiles.find(ability.buff_id);
+            if ( buff != _buffProfiles.end() )
+                ability.buff = buff->second;
+            else
+                ypa_log_out("WARNING: ability %d references missing buff_id %d; Buff disabled.\n",
+                            ability.id, ability.buff_id);
+        }
+
         if ( ability.debuff.valid )
         {
             ability.debuff.tick_snd.ClearSounds();

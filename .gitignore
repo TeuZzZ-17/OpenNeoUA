@@ -48,6 +48,30 @@
 !/Data/
 /Data/*
 
+# Taerlandia: track custom assets only. The local base set, inherited
+# SET.SDF and Set2 atlas (TLTAER.ILBM) are supplied by installed game data.
+!/Data/Sets/
+/Data/Sets/*
+!/Data/Sets/Set7/
+/Data/Sets/Set7/*
+!/Data/Sets/Set7/OBJECTS/
+/Data/Sets/Set7/OBJECTS/*
+!/Data/Sets/Set7/OBJECTS/TL_*.bas
+!/Data/Sets/Set7/Loose/
+/Data/Sets/Set7/Loose/*
+!/Data/Sets/Set7/Loose/SKLT/
+/Data/Sets/Set7/Loose/SKLT/*
+!/Data/Sets/Set7/Loose/SKLT/TL_*.sklt
+!/Data/Sets/Set7/Loose/ILBM/
+/Data/Sets/Set7/Loose/ILBM/*
+!/Data/Sets/Set7/Loose/ILBM/TLTRR.ILBM
+!/Data/Sets/Set7/Loose/ILBM/TLWEG.ILBM
+!/Data/Sets/Set7/Loose/ILBM/TLP0[1-3].ILBM
+!/Data/Sets/Set7/Loose/ILBM/BODEN3.ILBM
+!/Data/Sets/Set7/SCRIPTS/
+/Data/Sets/Set7/SCRIPTS/*
+!/Data/Sets/Set7/SCRIPTS/override.lst
+
 # ============================================================
 # WIRELESS
 # ============================================================

@@ -3143,6 +3143,7 @@ public:
 
     uint32_t GetGemUnlockDuration() const;
     float GetGemPopupY() const;
+    double GetBareTerrainHeight(double x, double z, double fallback);
     void StartRoboDeathTimeScale(const NC_STACK_ypabact *destroyedRobo);
     bool HasActiveRoboDeathTimeScale() const;
     int32_t GetGameplayRenderTimeStamp() const;

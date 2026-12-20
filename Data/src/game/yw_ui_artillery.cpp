@@ -339,7 +339,7 @@ bool NC_STACK_ypaworld::GetArtilleryShellAimPreview(vec3d *target, SDL_Color *co
 
 // Height of the bare terrain from the sector grid: every sector is flat and two
 // neighbours are joined by a 300 wide ramp. Buildings and units are ignored.
-static double yw_BareTerrainHeight(NC_STACK_ypaworld *world, double x, double z, double fallback)
+double NC_STACK_ypaworld::GetBareTerrainHeight(double x, double z, double fallback)
 {
     auto axis = [](double value, int &first, int &second, double &blend)
     {
@@ -366,7 +366,7 @@ static double yw_BareTerrainHeight(NC_STACK_ypaworld *world, double x, double z,
     auto height = [&](int sectorX, int sectorY) -> double
     {
         const Common::Point id(sectorX, sectorY);
-        return world->IsSector(id) ? world->SectorAt(id).height : fallback;
+        return IsSector(id) ? SectorAt(id).height : fallback;
     };
 
     const double top = height(x0, y0) + (height(x1, y0) - height(x0, y0)) * blendX;
@@ -393,7 +393,7 @@ static void yw_BuildGroundAreaMesh(NC_STACK_ypaworld *world, GFX::TMesh &mesh,
             // Same orientation as the map: the top of the art points to +Z.
             vec3d point(center.x + (u * 2.0f - 1.0f) * radius, center.y,
                         center.z + (1.0f - v * 2.0f) * radius);
-            point.y = yw_BareTerrainHeight(world, point.x, point.z, center.y) - LIFT;
+            point.y = world->GetBareTerrainHeight(point.x, point.z, center.y) - LIFT;
             mesh.Vertexes.emplace_back(vec3f(point - center), tUtV(u, v),
                                        GFX::TColorF(1.0, 1.0, 1.0, 1.0));
         }

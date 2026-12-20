@@ -182,7 +182,16 @@ int main()
     ability.height = 1250.0f;
     ability.host_damage_mult = 0.25f;
     ability.debuff = burn;
+    ability.buff_id = 5;
+    World::TVehicleBuffConfig buff;
+    buff.valid = true;
+    buff.profile_id = 5;
+    buff.deflect_charges = 4;
+    world._buffProfiles.emplace(buff.profile_id, buff);
     world._specialAbilityDefs[3] = ability;
+    world.ResolveStatusProfileLinks();
+    // Keep the synthetic Debuff used by the damage and stacking checks.
+    world._specialAbilityDefs[3].debuff = burn;
 
     System::IniConf::GameSpecialAbilities.Value = true;
     Check(world.SpecialAbilitiesActive(), "special abilities active");
@@ -211,6 +220,10 @@ int main()
     Check(airEnemy.lastDamage > 0 && airEnemy.lastDamage < 2000, "air unit receives spherical falloff");
     Check(roboEnemy.lastDamage > 400 && roboEnemy.lastDamage < 500, "Host Station multiplier applied to strike falloff");
     Check(ownUnit.hits == 0, "own unit is never damaged");
+    Check(ownUnit._buff_list.size() == 1 && ownUnit._buff.deflect_charges == 4,
+          "repeated hits grant one linked Buff to the friendly unit");
+    Check(groundEnemy._buff_list.empty() && neutralUnit._buff_list.empty() &&
+          missileEnemy._buff_list.empty(), "Buff excludes enemies, neutral units and missiles");
     Check(neutralUnit.hits == 0, "neutral unit is never damaged");
     Check(missileEnemy.hits == 0, "missile is never damaged");
     Check(groundEnemy.DebuffCount() == 1 && airEnemy.DebuffCount() == 1 &&
@@ -377,6 +390,7 @@ int main()
               "laser damages building shield and health without claiming the sector");
         Check(center.buildings_health.At(2, 1) == 255, "laser leaves building outside its splash intact");
         world.ClearSpecialAbilityRuntime();
+        laserGround._owner = 0;
     }
 
     // The light overlaps the eastern building's footprint without reaching its center.
@@ -414,6 +428,7 @@ int main()
         electric.radius = 1.0f;
         electric.blast_radius = 100.0f;
         electric.energy = 2000;
+        electric.buff = buff;
         std::map<int32_t, World::TWeaponDebuffConfig> debuffs;
         ScriptParser::HandlersList handlers{new World::Parsers::DebuffProfileParser(&debuffs)};
         Check(ScriptParser::ParseFile("data:scripts/Debuffs.cfg", handlers,
@@ -421,6 +436,7 @@ int main()
         electric.debuff = debuffs[10];
         groundEnemy.ClearActiveDebuff();
         ownUnit.ClearActiveDebuff();
+        ownUnit.ResetBuffState();
         world._specialAbilityDefs[4] = electric;
         robo.EnergyLife() = 5000000;
         center.owner = 6;
@@ -432,6 +448,8 @@ int main()
         Check(groundEnemy.hits > before, "electric storm damages enemy vehicles repeatedly");
         Check(groundEnemy.DebuffCount() == 1 && ownUnit.DebuffCount() == 0,
               "storm overload only applies to the enemy");
+        Check(ownUnit._buff_list.size() == 1 && ownUnit._buff_list.front().config.profile_id == 5,
+              "electric storm applies the linked Buff to allies");
         Check(std::abs(groundEnemy.ForceMalus() - 0.30f) < 0.001f &&
               std::abs(groundEnemy.TurnMalus() - 0.18f) < 0.001f, "storm slows movement and turning");
         const int beforeTick = groundEnemy.hits;
@@ -464,6 +482,60 @@ int main()
     world.ClearSpecialAbilityRuntime();
     Check(world.CanCastSpecialAbility(4, 3, target) == NC_STACK_ypaworld::ABILITY_CAST_UNAVAILABLE,
           "ability disabled for owner cannot cast");
+
+    {
+        static TestUnit secondGround, thirdGround, outside, aboveEmitter;
+        const auto groundOffset = vec3d(80.0, 0.0, 0.0);
+        secondGround.Bind(world, center, 6, BACT_TYPES_TANK, target + groundOffset);
+        thirdGround.Bind(world, center, 6, BACT_TYPES_TANK, target - groundOffset);
+        outside.Bind(world, center, 6, BACT_TYPES_TANK, target + vec3d(280.0, 0.0, 0.0));
+        airEnemy._position.y = -800.0;
+        aboveEmitter.Bind(world, center, 6, BACT_TYPES_FLYER, target - vec3d::OY(1400.0));
+        robo._owner = 5;
+        robo.Revive();
+        robo.EnergyLife() = 5000000;
+        world._userRobo = nullptr;
+        center.AddToViewMask(5);
+
+        World::TSpecialAbilityProfile hijack;
+        hijack.id = 5;
+        hijack.enable_mask = 1u << 5;
+        hijack.mode = World::SpecialAbilityMode::SignalHijack;
+        hijack.ai_cast = true;
+        hijack.duration = 2100;
+        hijack.radius = 250.0f;
+        hijack.height = 1250.0f;
+        hijack.debuff.valid = true;
+        hijack.debuff.profile_id = 11;
+        hijack.debuff.duration = 750;
+        hijack.debuff.mindcontrol = true;
+        world._specialAbilityDefs[5] = hijack;
+        world._timeStamp = 61000;
+        ownUnit._owner = 5;
+        thirdGround._owner = 5;
+        world.UpdateSpecialAbilities();
+        Check(world._specialAbilityCasts.empty(), "AI does not count aircraft above the emitter");
+        thirdGround._owner = 6;
+        world._specialAbilityAiThink[5] = 0;
+        for (int i = 0; i < 10; ++i)
+            world.UpdateSpecialAbilities();
+        Check(world._specialAbilityCasts.size() == 1, "Black Sect AI casts at four eligible targets");
+        Check(groundEnemy._owner == 5 && airEnemy._owner == 5 &&
+              secondGround._owner == 5 && thirdGround._owner == 5,
+              "area converts every eligible unit, including high aircraft");
+        Check(roboEnemy._owner == 6 && outside._owner == 6 && neutralUnit._owner == 0 &&
+              missileEnemy._owner == 6, "hijack excludes hosts, units outside the radius, neutrals and missiles");
+        Check(aboveEmitter._owner == 6, "hijack excludes aircraft above the emitter");
+        Check(groundEnemy._parent == &robo && airEnemy._parent == &groundEnemy &&
+              secondGround._parent == &groundEnemy && thirdGround._parent == &groundEnemy &&
+              airEnemy._commandID == groundEnemy._commandID &&
+              secondGround._commandID == groundEnemy._commandID &&
+              thirdGround._commandID == groundEnemy._commandID,
+              "one impulse forms one squad led by the nearest captured unit");
+        Check(ownUnit._parent != &groundEnemy, "hijack leaves existing allied units out of the new squad");
+        world.ClearSpecialAbilityRuntime();
+    }
+
     System::IniConf::GameSpecialAbilities.Value = false;
 
     std::printf("CHECKS %d FAILURES %d\n", checks, failures);

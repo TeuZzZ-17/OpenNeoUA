@@ -398,14 +398,16 @@ bool NC_STACK_ypamissile::BeginBoomerangReturn()
     return true;
 }
 
-void NC_STACK_ypamissile::FinishBoomerangReturn()
+void NC_STACK_ypamissile::FinishBoomerangReturn(bool reachedEmitter)
 {
     _boomerangReturning = false;
     setState_msg state{};
     state.newStatus = BACT_STATUS_DEAD;
-    SetStateInternal(&state, false);
+    SetStateInternal(&state, false, reachedEmitter);
     SetVP(nullptr);
-    _yls_time = 0;
+    // Keep the normal projectile death timer for the hit sound, shake and palette.
+    if (!reachedEmitter)
+        _yls_time = 0;
     ResetViewing();
 }
 
@@ -436,7 +438,7 @@ void NC_STACK_ypamissile::UpdateBoomerangReturn(update_msg *arg)
     NC_STACK_ypabact *emitter = _world->FindLiveBactByGid(_boomerangEmitterGid);
     if (!emitter || arg->frameTime > 30000 - _boomerangReturnElapsed)
     {
-        FinishBoomerangReturn();
+        FinishBoomerangReturn(false);
         return;
     }
     _boomerangReturnElapsed += std::max(0, arg->frameTime);
@@ -448,7 +450,7 @@ void NC_STACK_ypamissile::UpdateBoomerangReturn(update_msg *arg)
     if (distance <= step + 0.001f)
     {
         _position = target;
-        FinishBoomerangReturn();
+        FinishBoomerangReturn(true);
         return;
     }
     _old_pos = _position;

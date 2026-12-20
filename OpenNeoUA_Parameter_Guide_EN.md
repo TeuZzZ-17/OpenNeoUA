@@ -775,7 +775,7 @@ Spiral and Chaos are alternative projectile-motion modifiers. If both are config
 
 - 🟢 `chaos_factor = 2.5` — Visual chaotic-motion strength: increases the frequency of smooth random direction changes. Range 0-10, decimals allowed; 0 = disabled.
 - 🟢 `chaos_radius = 30` — Maximum random-deviation radius around the central projectile trajectory. Runtime range 0-1000.
-- 🟢 `boomerang_return_mode = lifetime` — lifetime returns after life_time; lifetime_or_impact also returns after normal impact damage. Return follows the current muzzle, can hit each unit once, and ends on arrival, launcher loss or after 30 seconds. Missing/invalid = off. Excludes laser, artillery_shell, kamikaze, delay_time and cluster children.
+- 🟢 `boomerang_return_mode = lifetime` — lifetime returns after life_time; lifetime_or_impact also returns after normal impact damage. Follows the current muzzle and can hit each unit once. Arrival plays configured hit sound, shake and palette effects. Launcher loss or a 30-second timeout cancels the return. Missing/invalid = off. Excludes laser, artillery_shell, kamikaze, delay_time and cluster children.
 
 ### Rate of fire and bursts
 
@@ -1339,14 +1339,17 @@ After a cast every side gets a message, the countdown appears under the SuperIte
 - 🟢 `duration = 32000` — How long the effect stays open and releases waves. 0 or absent = it closes at once.
 - 🟢 `radius = 700` — Horizontal area affected around the selected point. Strike targets, unit damage and spawn positions stay inside this area. Structures qualify if their footprint overlaps. Default = 700.
 - 🟢 `ai_cast = 1` — 1 lets AI Host Stations use it; they keep about a third of their maximum energy in reserve. 0 or absent = player only.
-- 🟢 `debuff_id = Burning` — ID or name of the new_debuff profile applied to every live enemy hit by Laser Storm strikes or Sancta Crux light pulses, including Host Stations only when the profile allows it. Also applies when the ability damage is 0; friendly, neutral and missile units never receive it. Numeric ID 0 is valid, -1/absent/unknown = no Debuff; names ignore case and the lowest matching ID wins.
-- 🟢 `mode = spore_vortex` — `spawn` uses standard spawning and FX. `spore_vortex` adds an animated portal at `height` above the target with a 1.25 s opening. `laser_storm` fires simultaneous strikes in each volley. `sancta_crux` sends golden strikes, with the first at the center. `electric_storm` gathers a cloud that releases branching bolts and links its slowdown and periodic damage through `debuff_id`. Missing or unknown values use `spawn`.
+- 🟢 `debuff_id = Burning` — ID or name of the new_debuff profile applied to live enemies hit by ability strikes, including Host Stations when the profile allows it. Works with 0 damage. Neutral units and missiles are excluded. Numeric ID 0 is valid; -1, absent or unknown = no Debuff. Names ignore case; the lowest matching ID wins.
+- 🟢 `buff_id = 5` — Numeric ID of the new_buff profile applied to live units of the caster's faction hit by ability strikes, even with 0 damage. Lasts until the unit dies and shares normal Buff refresh rules. Spawn-only modes have no strike. ID 0 is valid; absent, negative, invalid or unknown = no Buff.
+- 🟢 `mode = spore_vortex` — `spawn` uses standard spawning and FX. `spore_vortex` adds an animated portal with a 1.25 s opening. `laser_storm` fires simultaneous strikes. `sancta_crux` starts with a golden strike at the center. `electric_storm` releases branching bolts. `signal_hijack` sweeps the target area once. Missing or unknown values use `spawn`.
+  - `signal_hijack` starts its rings at `height` and lowers them to the terrain as the sweep completes. It applies a `mindcontrol = 1` Debuff to eligible enemies within the horizontal `radius` at or below the emitter. Use a `duration` greater than 650 ms so the sweep can complete. The AI scores visible locations by eligible units in range and casts from four targets.
+  - Each Signal Hijack pulse forms a fresh squad from the units it converts. The captured unit closest to the target in the horizontal plane leads the squad.
 - 🟢 `count = 2~4` — Fixed count or range picked once per wave. Counts units for spawn modes, or simultaneous damaging strikes in storm modes. Zero = no units or strikes.
 - 🟢 `interval = 600` — Milliseconds between waves, volleys or pulses. Minimum 50 for Laser Storm and 100 for the other modes. Missing or zero = one wave for spawning, 120 for Laser Storm and 500 for Sancta Crux.
 - 🟢 `energy = 4000` — Raw enemy unit damage per storm strike. Damage falls off within `blast_radius`. Missing or zero = no unit damage. Debuffs can still apply.
 - 🟢 `energy_building = 12500` — Raw structure damage per ground strike, reduced with distance and structure shield. Friendly sectors and buildings under construction are skipped. Zero or absent disables building damage.
 - 🟢 `blast_radius = 165` — Spherical splash around an individual Laser Storm, Sancta Crux or Electric Storm strike. Falls from full damage at the impact point to 45% at the edge. Zero or absent = 135.
-- 🟢 `height = 1250` — Height above the target of the storm emitter or spawn origin. Missing or zero = 1350 for Laser Storm, 1250 for Sancta Crux and Electric Storm, 0 for spawn modes.
+- 🟢 `height = 1250` — Height above the target of the ability emitter or spawn origin. Missing or zero = 1350 for Laser Storm, 1250 for Sancta Crux, Electric Storm and Signal Hijack, 0 for spawn modes.
 - 🟢 `host_damage_mult = 0.15` — Direct damage multiplier for enemy Host Stations. Zero = no direct damage. Missing = 0.25.
 - 🟢 `ground_decal_id = 3` — Optional `new_decal` ID stamped on terrain/buildings by Laser Storm strikes or Sancta Crux impact bursts. Absent or invalid = none.
 - 🟢 `ground_decal_size = 100~155` — Diameter (or `min~max`) override for Laser Storm and Sancta Crux impact decals.

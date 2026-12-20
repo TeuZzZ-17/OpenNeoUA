@@ -203,7 +203,7 @@ protected:
     const char *GetAreaPushSkipReason(NC_STACK_ypabact *bct) const;
     bool CanCollideWithWeapon(NC_STACK_ypamissile *other);
     void DetonateWeaponCollision(NC_STACK_ypamissile *other);
-    size_t SetStateInternal(setState_msg *arg, bool allowConfiguredEffects);
+    size_t SetStateInternal(setState_msg *arg, bool allowConfiguredEffects, bool playHitEffects = true);
     bool IsDirectHitUnit(NC_STACK_ypabact *bct) const;
     void RememberDirectHitUnit(NC_STACK_ypabact *bct);
     bool IsDirectPushRecipient(NC_STACK_ypabact *bct) const;
@@ -255,7 +255,7 @@ protected:
     bool ContinueOrbiterSiege(NC_STACK_ypabact *target);
     bool BeginBoomerangReturn();
     void UpdateBoomerangReturn(update_msg *arg);
-    void FinishBoomerangReturn();
+    void FinishBoomerangReturn(bool reachedEmitter);
     void ApplyBoomerangWorldImpact(const vec3d &position);
     vec3d GetWeaponTracerPosition() const;
     void UpdateWeaponTracer();

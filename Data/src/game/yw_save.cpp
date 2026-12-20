@@ -575,7 +575,7 @@ void yw_write_energymap(NC_STACK_ypaworld *yw, FSMgr::FileHandle *fil)
 
 int yw_write_bact(NC_STACK_ypabact *bct, FSMgr::FileHandle *fil)
 {
-    bool saveInvisibleState = bct->IsInvisibleUnrevealed();
+    bool saveInvisibleState = bct->IsInvisibleUnrevealed() || bct->_buff.invisible;
     NC_STACK_ypaworld *world = bct->getBACT_pWorld();
     const World::TVhclProto *runtimeProto =
         world && world->FindVhclProto(bct->_vehicleID) ? world->FindVhclProto(bct->GetRuntimeVehicleID()) : nullptr;
@@ -643,6 +643,14 @@ int yw_write_bact(NC_STACK_ypabact *bct, FSMgr::FileHandle *fil)
         fil->printf("    genesis_produced = yes\n");
     if ( bct->_genesisExitPending )
         fil->printf("    genesis_exit_pending = yes\n");
+
+    for ( const TActiveBuffState &entry : bct->_buff_list )
+    {
+        if ( entry.expire_time == 0 &&
+             (!runtimeProto || std::find(runtimeProto->buff_ids.begin(), runtimeProto->buff_ids.end(),
+                                         entry.config.profile_id) == runtimeProto->buff_ids.end()) )
+            fil->printf("    active_buff_id = %d\n", entry.config.profile_id);
+    }
 
     if ( saveInvisibleState )
         fil->printf("    invisible_unrevealed = %s\n", bct->IsInvisibleUnrevealed() ? "yes" : "no");

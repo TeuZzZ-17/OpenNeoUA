@@ -199,9 +199,11 @@ int main()
     {
         std::map<int32_t, World::TSpecialAbilityProfile> profiles;
         Check(Parse(profiles, {
-            "new_ability 11", "mode = sancta_crux", "debuff_id = 0", "end",
+            "new_ability 11", "mode = sancta_crux", "debuff_id = 0", "buff_id = 0", "end",
             "new_ability 12", "mode = sancta_crux", "debuff_id = Burning", "end",
-            "new_ability 13", "mode = sancta_crux", "end"
+            "new_ability 13", "mode = sancta_crux", "buff_id = 5", "buff_id = -1", "end",
+            "new_ability 14", "buff_id = 5abc", "end",
+            "new_ability 15", "buff_id = 2147483648", "end"
         }), "ability debuff link blocks parse");
         Check(profiles[11].debuff_id == 0 && profiles[11].debuff_name.empty(),
               "numeric debuff_id 0 is valid and disables no profile");
@@ -209,6 +211,9 @@ int main()
               "named debuff_id stored as name");
         Check(profiles[13].debuff_id == -1 && profiles[13].debuff_name.empty(),
               "absent debuff_id disables the link");
+        Check(profiles[11].buff_id == 0 && profiles[12].buff_id == -1 &&
+              profiles[13].buff_id == -1 && profiles[14].buff_id == -1 &&
+              profiles[15].buff_id == -1, "buff link accepts 0 and rejects invalid IDs");
     }
 
     // Debuff base visual key is stored and optional.
@@ -280,9 +285,13 @@ int main()
               Near(abilities[1].EmitterPosition(vec3d(20, 50, 30)).y, -270.0f),
               "shipped portal uses shared height above the selected point");
         Check(abilities[4].mode == World::SpecialAbilityMode::ElectricStorm &&
-              abilities[4].energy_building == 4600 && Near(abilities[4].BlastRadius(), 215.0f) &&
-              abilities[4].debuff_name == "Storm_Overload" && abilities[4].ground_decal_id == 9,
+              abilities[4].energy_building == 15000 && Near(abilities[4].BlastRadius(), 215.0f) &&
+              abilities[4].debuff_name == "Storm_Overload" && abilities[4].ground_decal_id == 2 &&
+              abilities[4].buff_id == 5,
               "shipped Electric Storm shares strike parameters");
+        Check(abilities[5].mode == World::SpecialAbilityMode::SignalHijack &&
+              abilities[5].ai_cast && abilities[5].debuff_name == "Signal_Hijack",
+              "shipped Signal Hijack links the conversion profile and enables AI");
     }
     {
         std::map<int32_t, World::TSpecialAbilityProfile> profiles;

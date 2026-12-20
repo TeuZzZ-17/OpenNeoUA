@@ -530,7 +530,7 @@ size_t NC_STACK_ypamissile::SetStateInternal(setState_msg *arg)
     return SetStateInternal(arg, true);
 }
 
-size_t NC_STACK_ypamissile::SetStateInternal(setState_msg *arg, bool allowConfiguredEffects)
+size_t NC_STACK_ypamissile::SetStateInternal(setState_msg *arg, bool allowConfiguredEffects, bool playHitEffects)
 {
     SFXEngine::SFXe.sub_424000(&_soundcarrier, 2);
     SFXEngine::SFXe.sub_424000(&_soundcarrier, 0);
@@ -560,7 +560,8 @@ size_t NC_STACK_ypamissile::SetStateInternal(setState_msg *arg, bool allowConfig
         SetVP(_vp_dead);
 
         SFXEngine::SFXe.StopCarrier(&_mislArmorPenetrationSoundCarrier);
-        SFXEngine::SFXe.startSound(&_soundcarrier, 2);
+        if (playHitEffects)
+            SFXEngine::SFXe.startSound(&_soundcarrier, World::TWeapProto::SND_HIT);
 
         if ( allowConfiguredEffects )
         {

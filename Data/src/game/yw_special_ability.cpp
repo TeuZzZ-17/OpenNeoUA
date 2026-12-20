@@ -173,6 +173,25 @@ NC_STACK_ypaworld::CanCastSpecialAbility(int owner, int32_t id, const vec3d &tar
     return ABILITY_CAST_OK;
 }
 
+namespace
+{
+vec3d AbilityGroundPoint(NC_STACK_ypaworld *world, const vec3d &target, SpecialAbilityMode mode)
+{
+    vec3d ground = target;
+    ground.y = world->SectorAt(World::PositionToSectorID(target)).height;
+    if ( mode != SpecialAbilityMode::Spawn )
+    {
+        ypaworld_arg136 ray{};
+        ray.stPos = ground - vec3d::OY(4096);
+        ray.vect = vec3d::OY(8192);
+        world->ypaworld_func136(&ray);
+        if ( ray.isect )
+            ground.y = ray.isectPos.y;
+    }
+    return ground;
+}
+}
+
 bool NC_STACK_ypaworld::CastSpecialAbility(int owner, int32_t id, const vec3d &target)
 {
     if ( CanCastSpecialAbility(owner, id, target) != ABILITY_CAST_OK )
@@ -187,19 +206,7 @@ bool NC_STACK_ypaworld::CastSpecialAbility(int owner, int32_t id, const vec3d &t
         EnergyPool(this, robo) -= GetSpecialAbilityEnergyCost(ability);
     _specialAbilityCooldowns[owner][id] = ability.cooldown;
 
-    const Common::Point cellId = World::PositionToSectorID(target);
-    vec3d ground = target;
-    ground.y = SectorAt(cellId).height;
-    if ( ability.mode != SpecialAbilityMode::Spawn )
-    {
-        // Keep the mouth / target anchor on the actual surface on slopes and over tall buildings.
-        ypaworld_arg136 ray{};
-        ray.stPos = ground - vec3d::OY(4096);
-        ray.vect = vec3d::OY(8192);
-        ypaworld_func136(&ray);
-        if ( ray.isect )
-            ground.y = ray.isectPos.y;
-    }
+    const vec3d ground = AbilityGroundPoint(this, target, ability.mode);
 
     _specialAbilityCasts.emplace_back();
     TSpecialAbilityCast &cast = _specialAbilityCasts.back();
@@ -309,6 +316,13 @@ int ScaleDamage(int energy, double scale)
 void ApplyAbilityUnitHit(NC_STACK_yparobo *robo, NC_STACK_ypabact *unit,
                          World::TSpecialAbilityProfile &ability, double falloff)
 {
+    if ( unit->_owner == robo->_owner )
+    {
+        if ( ability.buff.valid && ypabact_CanUseGameplayStatusMechanics(unit) )
+            unit->ApplyBuff(ability.buff);
+        return;
+    }
+
     if (ability.energy > 0)
     {
         const double hostMult = unit->_bact_type == BACT_TYPES_ROBO ? ability.host_damage_mult : 1.0;
@@ -495,6 +509,87 @@ void SpawnWave(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
         dword_5B1128++;
 }
 
+bool CanHijack(NC_STACK_ypabact *unit, NC_STACK_yparobo *robo)
+{
+    return ypabact_CanUseGameplayStatusMechanics(unit) &&
+           ypabact_CanBeMindcontrolled(unit, robo);
+}
+
+void ApplyAbilityAreaHit(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
+                         World::TSpecialAbilityProfile &ability,
+                         NC_STACK_ypaworld::TSpecialAbilityCast &cast,
+                         const vec3d &hitPos, float blastR)
+{
+    const bool hijack = ability.mode == SpecialAbilityMode::SignalHijack;
+    const float emitterY = ability.EmitterPosition(cast.pos).y;
+    if ( ability.energy > 0 || ability.debuff.valid || ability.buff.valid )
+    {
+        std::vector<NC_STACK_ypabact *> victims;
+        std::vector<NC_STACK_ypabact *> captured;
+        NC_STACK_ypabact *leader = nullptr;
+        float leaderDistance = std::numeric_limits<float>::max();
+        const Common::Point impactCell = World::PositionToSectorID(hitPos);
+        const int blastSpan = std::max(1, (int)std::ceil(blastR / World::CVSectorLength));
+        const int bx0 = std::max(0, impactCell.x - blastSpan);
+        const int bx1 = std::min(yw->_mapSize.x - 1, impactCell.x + blastSpan);
+        const int by0 = std::max(0, impactCell.y - blastSpan);
+        const int by1 = std::min(yw->_mapSize.y - 1, impactCell.y + blastSpan);
+
+        for (int sy = by0; sy <= by1; ++sy)
+        {
+            for (int sx = bx0; sx <= bx1; ++sx)
+            {
+                for (NC_STACK_ypabact *u : yw->SectorAt(sx, sy).unitsList)
+                    victims.push_back(u);
+            }
+        }
+
+        for (NC_STACK_ypabact *u : victims)
+        {
+            if ( !IsLiveUnit(u) || u->_owner == 0 ||
+                 (u->_owner == cast.owner && !ability.buff.valid) ||
+                 u->_bact_type == BACT_TYPES_MISSLE )
+                continue;
+
+            if ( hypotf(u->_position.x - cast.pos.x, u->_position.z - cast.pos.z) > ability.AreaRadius() )
+                continue;
+            auto delta = u->_position - hitPos;
+            if ( hijack )
+            {
+                if ( u->_position.y < emitterY ||
+                     (u->_owner != cast.owner && !CanHijack(u, robo)) )
+                    continue;
+                delta.y = 0;
+            }
+            const float dist = delta.length();
+            if ( dist <= blastR )
+            {
+                const bool enemy = u->_owner != cast.owner;
+                ApplyAbilityUnitHit(robo, u, ability, 1.0 - 0.55 * dist / blastR);
+                if ( hijack && enemy && u->_owner == cast.owner )
+                {
+                    captured.push_back(u);
+                    if ( dist < leaderDistance )
+                    {
+                        leader = u;
+                        leaderDistance = dist;
+                    }
+                    if ( cast.sanctaImpacts.size() < SANCTA_CRUX_MAX_IMPACTS )
+                        cast.sanctaImpacts.push_back({u->_position, 0, static_cast<uint32_t>(u->_gid)});
+                }
+            }
+        }
+
+        for (NC_STACK_ypabact *unit : captured)
+        {
+            if ( unit == leader )
+                continue;
+            unit->_commandID = leader->_commandID;
+            leader->AddSubject(unit);
+        }
+    }
+}
+
 void SpawnStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
                            World::TSpecialAbilityProfile &ability,
                            NC_STACK_ypaworld::TSpecialAbilityCast &cast)
@@ -636,38 +731,7 @@ void SpawnStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
         }
         firedAny = true;
 
-        if ( ability.energy > 0 || ability.debuff.valid )
-        {
-            std::vector<NC_STACK_ypabact *> victims;
-            const Common::Point impactCell = World::PositionToSectorID(hitPos);
-            const int blastSpan = std::max(1, (int)std::ceil(blastR / World::CVSectorLength));
-            const int bx0 = std::max(0, impactCell.x - blastSpan);
-            const int bx1 = std::min(yw->_mapSize.x - 1, impactCell.x + blastSpan);
-            const int by0 = std::max(0, impactCell.y - blastSpan);
-            const int by1 = std::min(yw->_mapSize.y - 1, impactCell.y + blastSpan);
-
-            for (int sy = by0; sy <= by1; ++sy)
-            {
-                for (int sx = bx0; sx <= bx1; ++sx)
-                {
-                    for (NC_STACK_ypabact *u : yw->SectorAt(sx, sy).unitsList)
-                        victims.push_back(u);
-                }
-            }
-
-            for (NC_STACK_ypabact *u : victims)
-            {
-                if ( !IsLiveUnit(u) || u == robo || u->_owner == cast.owner || u->_owner == 0 ||
-                     u->_bact_type == BACT_TYPES_MISSLE )
-                    continue;
-
-                if ( hypotf(u->_position.x - cast.pos.x, u->_position.z - cast.pos.z) > zoneR )
-                    continue;
-                const float dist = (u->_position - hitPos).length();
-                if ( dist <= blastR )
-                    ApplyAbilityUnitHit(robo, u, ability, 1.0 - 0.55 * dist / blastR);
-            }
-        }
+        ApplyAbilityAreaHit(yw, robo, ability, cast, hitPos, blastR);
 
         if ( !directAirHit )
             DamageAbilityBuildings(yw, robo, ability, hitPos, blastR, cast.pos);
@@ -716,6 +780,8 @@ void OpenCast(NC_STACK_ypaworld *yw, World::TSpecialAbilityProfile &ability,
         yw->AddFlashLight(cast.pos - vec3d::OY(skyH), 1500.0f, 1.0f, 0.88f, 0.52f, 900);
         yw->AddFlashLight(cast.pos - vec3d::OY(24.0f), 820.0f, 1.0f, 0.82f, 0.42f, 650);
     }
+    else if ( ability.mode == SpecialAbilityMode::SignalHijack )
+        cast.nextWave = World::SIGNAL_HIJACK_SWEEP;
     else
         cast.nextWave = 0;
     TriggerFX(yw, ability, World::TChainFXConfig::TRIGGER_ABILITY_OPEN, cast.pos);
@@ -772,11 +838,17 @@ struct AiTarget
     vec3d pos;
 };
 
-AiTarget FindAiTarget(NC_STACK_ypaworld *yw, int owner)
+AiTarget FindAiTarget(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
+                      const World::TSpecialAbilityProfile &ability)
 {
+    const int owner = robo->_owner;
+    const bool hijack = ability.mode == SpecialAbilityMode::SignalHijack;
+    const float radius = ability.AreaRadius();
+    const int span = hijack ? (int)std::ceil(radius / World::CVSectorLength) : 1;
     const int width = yw->_mapSize.x;
     const int height = yw->_mapSize.y;
     std::vector<int> cellScore((size_t)std::max(0, width * height), 0);
+    std::vector<float> emitterY(hijack ? cellScore.size() : 0, std::numeric_limits<float>::quiet_NaN());
 
     for (int y = 0; y < height; y++)
         for (int x = 0; x < width; x++)
@@ -791,22 +863,38 @@ AiTarget FindAiTarget(NC_STACK_ypaworld *yw, int owner)
                 if ( !IsLiveUnit(unit) || unit->_owner == owner || unit->_owner == 0 ||
                      unit->_bact_type == BACT_TYPES_MISSLE )
                     continue;
-                score += unit->_bact_type == BACT_TYPES_ROBO ? 15 : 1;
+                if ( !hijack )
+                    score += unit->_bact_type == BACT_TYPES_ROBO ? 15 : 1;
+                else if ( CanHijack(unit, robo) )
+                    for (int ty = std::max(1, y - span); ty <= std::min(height - 2, y + span); ++ty)
+                        for (int tx = std::max(1, x - span); tx <= std::min(width - 2, x + span); ++tx)
+                        {
+                            const auto pos = World::SectorIDToCenterPos3(Common::Point(tx, ty));
+                            if ( !yw->SectorAt(tx, ty).IsCanSee(owner) ||
+                                 hypotf(unit->_position.x - pos.x, unit->_position.z - pos.z) > radius )
+                                continue;
+                            const int index = ty * width + tx;
+                            if ( std::isnan(emitterY[index]) )
+                                emitterY[index] = ability.EmitterPosition(AbilityGroundPoint(yw, pos, ability.mode)).y;
+                            if ( unit->_position.y >= emitterY[index] )
+                                ++cellScore[index];
+                        }
             }
             if ( cell.owner != owner && cell.owner != 0 && cell.PurposeType == cellArea::PT_POWERSTATION )
                 score += 4;
-            cellScore[y * width + x] = score;
+            if ( !hijack )
+                cellScore[y * width + x] = score;
         }
 
     AiTarget best;
     for (int y = 1; y < height - 1; y++)
         for (int x = 1; x < width - 1; x++)
         {
-            if ( !cellScore[y * width + x] )
+            if ( !cellScore[y * width + x] || (hijack && !yw->SectorAt(x, y).IsCanSee(owner)) )
                 continue;
 
-            int score = 0;
-            for (int dy = -1; dy <= 1; dy++)
+            int score = hijack ? cellScore[y * width + x] : 0;
+            for (int dy = -1; !hijack && dy <= 1; dy++)
                 for (int dx = -1; dx <= 1; dx++)
                     score += cellScore[(y + dy) * width + x + dx];
 
@@ -851,8 +939,8 @@ void UpdateAi(NC_STACK_ypaworld *yw)
         if ( !pick )
             continue;
 
-        const AiTarget target = FindAiTarget(yw, owner);
-        if ( target.score >= AI_MIN_SCORE )
+        const AiTarget target = FindAiTarget(yw, robo, *pick);
+        if ( target.score >= (pick->mode == SpecialAbilityMode::SignalHijack ? 4 : AI_MIN_SCORE) )
             yw->CastSpecialAbility(owner, pick->id, target.pos);
     }
 }
@@ -947,6 +1035,14 @@ void NC_STACK_ypaworld::UpdateSpecialAbilities()
                 {
                     SpawnStormVolley(this, robo, ability, cast);
                     cast.lastSpawnWave = cast.timer;
+                }
+                else if (ability.mode == SpecialAbilityMode::SignalHijack)
+                {
+                    ApplyAbilityAreaHit(this, robo, ability, cast, cast.pos, ability.AreaRadius());
+                    AddFlashLight(ability.EmitterPosition(cast.pos), ability.AreaRadius(), 0.55f, 0.23f, 0.90f, 430);
+                    PlayPulseSound(cast, ability);
+                    cast.lastSpawnWave = cast.timer;
+                    cast.nextWave = ability.duration;
                 }
                 else
                 {

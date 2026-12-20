@@ -1678,6 +1678,9 @@ struct BoomerangMissileProbe : NC_STACK_ypamissile {
         _position += vec3d(0, 0, 100);
         _old_pos = _position;
     }
+    void PlaceAtReturnMuzzle(const NC_STACK_ypabact &emitter) {
+        _position = emitter.GetBodyPosition() + emitter._rotation.Transpose().Transform(_boomerangFireLocal);
+    }
     void PrepareGuidedBomb(int driveTime, bool limited) {
         _mislType = MISL_BOMB; _mislLifeTime = 8000; _mislDriveTime = driveTime;
         _mislGuidedBombDriveLimit = limited; _mislHomingTimeRemaining = -1;
@@ -1695,8 +1698,16 @@ void TestBoomerangLifetimeReturn() {
     emitter.Bind(world, 1, 920, vec3d(2400, -500, -2400));
     emitter._bact_type = BACT_TYPES_TANK;
     emitter._kidRef = world._unitsList.push_back(&emitter);
+    TSampleData hitSample;
+    World::TVhclSound hitEffects;
     BoomerangMissileProbe missile;
     missile.Bind(world, emitter, 208);
+    TSoundSource &hit = missile._soundcarrier.Sounds[World::TWeapProto::SND_HIT];
+    hit.PSample = &hitSample;
+    hit.PPFx = &hitEffects.sndPrm;
+    hit.PShkFx = &hitEffects.sndPrm_shk;
+    hit.SetPFx(true);
+    hit.SetShk(true);
     update_msg frame{};
     frame.frameTime = 16;
     missile.AI_layer3(&frame);
@@ -1708,7 +1719,27 @@ void TestBoomerangLifetimeReturn() {
     emitter._status = BACT_STATUS_DEAD;
     missile.AI_layer3(&frame);
     Check(missile._status == BACT_STATUS_DEAD, "return ends when emitter dies");
+    Check(!hit.IsEnabled() && !hit.IsPFxEnabled() && !hit.IsShkEnabled(),
+          "cancelled return does not start hit effects");
     emitter._status = BACT_STATUS_NORMAL;
+    BoomerangMissileProbe arrivedMissile;
+    arrivedMissile.Bind(world, emitter, 208);
+    arrivedMissile.setBACT_yourLastSeconds(3000);
+    auto &arrivedHit = arrivedMissile._soundcarrier.Sounds[World::TWeapProto::SND_HIT];
+    arrivedHit.PSample = &hitSample;
+    arrivedHit.PPFx = &hitEffects.sndPrm;
+    arrivedHit.PShkFx = &hitEffects.sndPrm_shk;
+    arrivedHit.SetPFx(true);
+    arrivedHit.SetShk(true);
+    arrivedMissile.AI_layer3(&frame);
+    Check(!arrivedHit.IsEnabled() && !arrivedHit.IsPFxEnabled() && !arrivedHit.IsShkEnabled(),
+          "starting the return does not trigger hit effects");
+    arrivedMissile.PlaceAtReturnMuzzle(emitter);
+    arrivedMissile.AI_layer3(&frame);
+    Check(arrivedMissile._status == BACT_STATUS_DEAD && arrivedMissile.getBACT_yourLastSeconds() > 0,
+          "arrival retires the projectile and keeps its sound carrier alive");
+    Check(arrivedHit.IsEnabled() && arrivedHit.IsPFxEnabled() && arrivedHit.IsShkEnabled(),
+          "arrival starts hit sound, palette and shake");
     Check(ParseWeapons(world, {"new_weapon 209", "model = missile", "boomerang_return_mode = lifetime_or_impact", "end"}),
           "impact-return fixture parsed");
     BoomerangMissileProbe impactMissile;
@@ -2352,6 +2383,11 @@ void TestAntiAirMissileBehavior() {
 }
 
 int main(int argc, char **argv) {
+    if (argc > 1 && std::string(argv[1]) == "--boomerang") {
+        TestBoomerangLifetimeReturn();
+        std::printf("CHECKS=%d FAILED=%d\n", checks, failures);
+        return failures ? 1 : 0;
+    }
     if (argc > 1 && std::string(argv[1]) == "--scope-priority") {
         TestScopeTargetPriority();
         TestAntiAirMissileBehavior();
