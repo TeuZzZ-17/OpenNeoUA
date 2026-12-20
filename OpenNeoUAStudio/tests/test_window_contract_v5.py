@@ -260,7 +260,7 @@ class WindowContractV5Tests(unittest.TestCase):
             self.assertEqual(
                 [action.text() for action in window.file_import_menu.actions()],
                 [
-                    "Import BAS Archive", "Import Model",
+                    "Import Archive (.BAS)", "Import Model (.BASE)",
                     "Import Whole Model from Archive (.ONUA)",
                 ],
             )
@@ -276,8 +276,8 @@ class WindowContractV5Tests(unittest.TestCase):
                 action.text() for toolbar in window.findChildren(
                     QToolBar)
                 for action in toolbar.actions() if action.text()]
-            self.assertNotIn("Import BAS Archive", toolbar_texts)
-            self.assertNotIn("Import Model", toolbar_texts)
+            self.assertNotIn("Import Archive (.BAS)", toolbar_texts)
+            self.assertNotIn("Import Model (.BASE)", toolbar_texts)
             self.assertFalse(any(
                 "extra asset root" in label.casefold()
                 or "report" in label.casefold()

@@ -102,7 +102,7 @@ int main()
             "snd_cast_sample = sounds/Stahlbr.WAV",
             "snd_cast_volume = 110",
             "snd_cast_pitch = -3500",
-            "snd_open_sample = sounds/new/Stoudson_2.wav",
+            "snd_open_sample = sounds/OpenNeoUA/Stoudson_2.wav",
             "snd_open_volume = 127",
             "snd_open_pitch = -1000",
             "snd_open_fade_inout = 0|600",
@@ -113,7 +113,7 @@ int main()
             "snd_pulse_sample = sounds/BRONBUMM.WAV",
             "snd_pulse_volume = 118",
             "snd_pulse_pitch = -1200~300",
-            "snd_close_sample = sounds/new/Stoudson_1.wav",
+            "snd_close_sample = sounds/OpenNeoUA/Stoudson_1.wav",
             "snd_close_volume = 115",
             "snd_close_pitch = -2000",
             "end"}), "shipped-style Sancta Crux block parses");
@@ -251,7 +251,7 @@ int main()
               burn->second.name == "Burning" &&
               burn->second.icon == "Graphics/StatusIcons/OpenNeoUA/burning.svg" &&
               burn->second.meshBase == "Data/Models/Base/Experimental/Effects/Burning_Aura/Burning_Aura_Normal.BASE" &&
-              burn->second.tick_snd.MainSample.Name == "sounds/new/burning.wav",
+              burn->second.tick_snd.MainSample.Name == "sounds/OpenNeoUA/burning.wav",
               "shipped Burning profile parsed");
 
         const auto storm = debuffs.find(10);

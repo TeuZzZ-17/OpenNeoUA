@@ -43,6 +43,7 @@ class UVVertexInsertion:
     edge_uvs: tuple[tuple[int, int], tuple[int, int]]
     point: tuple[float, float, float]
     uv: tuple[int, int]
+    edge_fraction: float
 
 
 @dataclass(frozen=True)
@@ -88,12 +89,19 @@ def plan_uv_vertex_insertion(
 
     polygon, uvs = _editable_uv_group(
         model, block, poly_id, atts_index)
+    if len(polygon) >= 0x7FFF:
+        raise UVTopologyError("the OLPL signed 16-bit vertex limit was reached")
+    return plan_uv_edge_insertion(
+        model, poly_id, atts_index, polygon, uvs, edge_start, target_uv)
+
+
+def plan_uv_edge_insertion(model, poly_id, atts_index, polygon, uvs,
+                           edge_start, target_uv=None) -> UVVertexInsertion:
+    """Use one UV edge to locate the new point on its matching 3D edge."""
     if not (0 <= edge_start < len(polygon)):
         raise UVTopologyError("select exactly one UV handle first")
     if len(model.points) >= 0x10000:
         raise UVTopologyError("POO2 already uses every unsigned 16-bit index")
-    if len(polygon) >= 0x7FFF:
-        raise UVTopologyError("the OLPL signed 16-bit vertex limit was reached")
 
     edge_end = (edge_start + 1) % len(polygon)
     point_indices = (polygon[edge_start], polygon[edge_end])
@@ -143,6 +151,7 @@ def plan_uv_vertex_insertion(
         edge_uvs=edge_uvs,
         point=point,
         uv=uv,
+        edge_fraction=t,
     )
 
 

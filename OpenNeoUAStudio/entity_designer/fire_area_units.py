@@ -20,6 +20,7 @@ from entity_designer.destruction_fx import (
     split_tuple,
     top_level_values,
 )
+from entity_designer.fx_values import _stof
 from entity_designer.script_model import find_script_blocks
 
 _WEAPON_KEYS = ("weapon", "weapon_2", "weapon_3", "weapon_4")
@@ -71,6 +72,8 @@ class FiringUnit:
     # Look of the main model from the script: tint (None = neutral) and spin_xyz.
     tint: tuple[int, int, int, int] | None = None
     spin: tuple[float, float, float] = (0.0, 0.0, 0.0)
+
+    weapon_spread: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
     @property
     def x_span(self) -> tuple[float, float]:
@@ -175,6 +178,8 @@ def unit_from_values(vehicle_id: int, values: dict[str, str],
     mode = values.get("fire_x_mode", "").strip().casefold()
     mode = mode if mode in FIRE_X_MODES else "vanilla"
     tint = _tint_value(values, "tint", WHITE)
+    spread = tuple(_stof(part) for part in
+                   (split_tuple(values.get("weapon_spread_xyz"), 3) or ("0", "0", "0")))
     return FiringUnit(
         vehicle_id=vehicle_id,
         name=values.get("name", "").strip('"') or f"Vehicle {vehicle_id}",
@@ -193,6 +198,8 @@ def unit_from_values(vehicle_id: int, values: dict[str, str],
         vp_zero_valid=vp_zero_valid,
         tint=None if tint == WHITE else tint,
         spin=_spin_strength(values, ""),
+        weapon_spread=tuple(value if math.isfinite(value) and value > 0 else 0.0
+                            for value in spread),
     )
 
 

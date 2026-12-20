@@ -251,16 +251,38 @@ def test_the_dialog_previews_in_memory_and_writes_only_ticked_states(flak):
         dialog = StateSyncDialog(window)
     assert dialog.states.topLevelItemCount() == 1
     item = dialog.states.topLevelItem(0)
-    assert item.text(2) == "1 textures"
+    assert item.text(1) == "1 material edits"
     assert not hasattr(dialog, "origin_check")
     assert dialog._current_slot().fam_obj.skeleton.points == normal_before
     assert not dialog.apply_button.isEnabled()
     assert normal_path.read_bytes() == disk_before, "a preview must not write"
+    slot = dialog._current_slot()
+    dialog.original_button.click()
+    assert all(group.block is block for group, block in
+               zip(slot.fam_obj.materials, slot.fam_obj.base_object.ades))
+    dialog.result_button.click()
+    assert "After" in dialog.preview_status.text()
 
+    wait_path = flak / "Kyt_Flak_Wait.BASE"
+    wait_path.write_bytes(disk_before)
+    other = dialog._add_slot(StateCandidate("Wait", wait_path))
+    dialog.textures_check.setChecked(False)
+    dialog.states.setCurrentItem(other)
+    assert dialog.textures_check.isChecked()
+    dialog.states.setCurrentItem(item)
+    assert not dialog.textures_check.isChecked()
+    dialog.textures_check.setChecked(True)
+
+    with patch("model_editor.state_sync_dialog.os.access", return_value=False):
+        dialog._refresh_rows()
+        assert item.text(1) == "Files are read-only"
+        assert not item.flags() & Qt.ItemFlag.ItemIsUserCheckable
+    dialog._refresh_rows()
     item.setCheckState(0, Qt.CheckState.Checked)
     assert dialog.apply_button.isEnabled()
     dialog._apply()
     assert normal_path.read_bytes() != disk_before
+    assert wait_path.read_bytes() == disk_before
     normal_after = load(flak, "Normal")[1].skeleton.points
     assert normal_after == normal_before
     dialog.preview.clear()
@@ -343,6 +365,12 @@ def test_the_mcp_copies_from_another_state(flak, monkeypatch):
 
 
 def test_a_genesis_takes_the_whole_shape_of_the_source_and_stays_a_genesis(tmp_path):
+    from unittest.mock import patch
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication, QMainWindow
+    from model_editor.state_sync_dialog import StateSyncDialog
+
+    app = QApplication.instance() or QApplication([])
     data = Path(os.environ.get("NME_GAME_DATA", ""))
     original = data / "Models/Base/New/Ghorkov/Ghorkov_Radar"
     if not original.is_dir():
@@ -352,14 +380,47 @@ def test_a_genesis_takes_the_whole_shape_of_the_source_and_stays_a_genesis(tmp_p
     normal = load_asset_family(folder / "Ghorkov_Radar_Normal.BASE")
     source = normal.root_object
     source.skeleton.points[0] = (500.0, 0.0, 0.0)   # the person reshaped the model
-    genesis = load_asset_family(folder / "Ghorkov_Radar_Genesis.BASE")
-    lm = LooseModel.from_family(genesis, genesis.root_object, writable=True)
-    plan = build_plan(source, genesis.root_object, None)
-    assert plan.match_share == 0.0                     # nothing to pair: all faces are animated
-    apply_plan(lm, plan, normal, source, SyncOptions(rebuild_genesis=True))
-    lm.commit("test")
+    path = folder / "Ghorkov_Radar_Genesis.BASE"
+    window = QMainWindow()
+    window._family = normal
+    window._owner_to_obj = {source.owner_path: source}
+    window._selected_owner = source.owner_path
+    window._workbench_obj = source
+    window._extra_roots = []
+    window._setbas = None
+    with patch("model_editor.state_sync_dialog.discover_states",
+               return_value=[StateCandidate("Genesis", path)]):
+        dialog = StateSyncDialog(window)
+    item = dialog.states.currentItem()
+    assert item.text(1) == "Shared skeleton"
+    assert not item.flags() & Qt.ItemFlag.ItemIsUserCheckable
+    target = dialog._current_slot().fam_obj
+    old_reference = target.base_object.skeleton_name
+    old_skeleton = Path(target.skeleton_ref.path)
+    new_name = "_" + old_skeleton.name[1:]
+    (old_skeleton.parent / new_name).write_bytes(old_skeleton.read_bytes())
+    old_filename = old_reference.replace("\\", "/").rsplit("/", 1)[-1]
+    new_reference = old_reference[:-len(old_filename)] + new_name
+    path.write_bytes(path.read_bytes().replace(
+        old_reference.encode("latin-1"), new_reference.encode("latin-1"), 1))
+    dialog.close()
     DirectoryIndex.clear_cache()
-    saved = load_asset_family(folder / "Ghorkov_Radar_Genesis.BASE").root_object
+    with patch("model_editor.state_sync_dialog.discover_states",
+               return_value=[StateCandidate("Genesis", path)]):
+        dialog = StateSyncDialog(window)
+    item = dialog.states.currentItem()
+    assert item.text(1) == "Rebuild Genesis shape"
+    dialog.original_button.click()
+    assert dialog._current_slot().fam_obj.skeleton.points[0] != (500.0, 0.0, 0.0)
+    dialog.result_button.click()
+    assert dialog._current_slot().fam_obj.skeleton.points[0] == (500.0, 0.0, 0.0)
+    item.setCheckState(0, Qt.CheckState.Checked)
+    assert dialog.apply_button.isEnabled()
+    dialog._apply()
+    dialog.preview.clear()
+    dialog.close()
+    DirectoryIndex.clear_cache()
+    saved = load_asset_family(path).root_object
     assert saved.skeleton.polygons == source.skeleton.polygons
     assert saved.skeleton.points[0] == pytest.approx((500.0, 0.0, 0.0))
     blocks = [b for b in saved.base_object.ades if (b.class_id or "").casefold() == "area.class"]

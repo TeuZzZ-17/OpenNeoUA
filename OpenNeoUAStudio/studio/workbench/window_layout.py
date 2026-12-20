@@ -75,13 +75,14 @@ class _LayoutMixin:
         self.file_menu = file_menu
         self.open_bas_archive_action = create_import_bas_archive_action(
             self, self.open_bas_archive_dialog)
+        self.open_bas_archive_action.setText("Import Archive (.BAS)")
         # Retain the public action attribute used by existing integrations;
         # its UI meaning remains the read-only archive import.
         self.open_base_action = self.open_bas_archive_action
         # "Import Model" is the guided family import: the BASE entry point plus
         # its skeleton, textures and animations, resolved together against
         # loose files or an optional SET.BAS archive.
-        self.open_family_action = QAction("Import Model", self)
+        self.open_family_action = QAction("Import Model (.BASE)", self)
         self.open_family_action.triggered.connect(self.open_family_dialog)
         self.import_onua_action = QAction("Import Whole Model from Archive (.ONUA)", self)
         self.import_onua_action.triggered.connect(self._import_onua_archive)

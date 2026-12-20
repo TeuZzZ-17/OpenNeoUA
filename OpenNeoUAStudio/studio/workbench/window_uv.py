@@ -45,19 +45,23 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
             return "Enter Edit Mode before changing UV topology."
         if self.viewport.paste_preview_active:
             return "Finish or cancel the active paste preview first."
+        if handle is None:
+            selected = self.uv_editor.selected_handles()
+            if len(selected) != 1:
+                if len(self._selected_polys) > 1:
+                    return "Select exactly one editable UV loop/polygon first."
+                return "Select exactly one UV handle first."
+            handle = next(iter(selected))
+        if handle[0][0] == "@VANM":
+            try:
+                self._plan_animated_uv_topology(operation, handle)
+            except UVTopologyError as exc:
+                return self._uv_reason_text(exc)
+            return ""
         if len(self._uv_contexts) != 1 or self.uv_editor.loop_count() != 1:
             return "Select exactly one editable UV loop/polygon first."
         key, context = next(iter(self._uv_contexts.items()))
-        if key[0] == "@VANM":
-            return (
-                "VANM supports coordinate editing only; changing the UV "
-                "group length would invalidate its frame layout.")
         fam_obj, block, _block_index, atts_index, poly_id = context
-        selected = self.uv_editor.selected_handles()
-        if handle is None:
-            if len(selected) != 1:
-                return "Select exactly one UV handle first."
-            handle = next(iter(selected))
         if handle[0] != key or not (0 <= handle[1] < len(
                 block.olpl[atts_index]
                 if atts_index < len(block.olpl) else [])):
@@ -791,8 +795,7 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
         add_reason = self._uv_topology_reason("add", handle)
         self._configure_uv_menu_action(
             add, add_reason,
-            "Insert one midpoint in POO2, POL2 and OLPL after the selected "
-            "handle.")
+            "Insert a corner after the selected handle in the polygon and its UVs.")
         add.triggered.connect(
             lambda _checked=False: self._run_uv_topology_from_handle(
                 "add", handle))
@@ -800,7 +803,7 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
         delete_reason = self._uv_topology_reason("delete", handle)
         self._configure_uv_menu_action(
             delete, delete_reason,
-            "Remove this winding/OLPL vertex without compacting POO2.")
+            "Remove this corner from the polygon and its UVs.")
         delete.triggered.connect(
             lambda _checked=False: self._run_uv_topology_from_handle(
                 "delete", handle))
@@ -865,13 +868,14 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
 
         menu = QMenu(self.uv_editor)
         add = menu.addAction("Add New Vertex Here")
-        add_reason = self._uv_add_here_reason()
+        key = self._uv_add_here_key()
+        add_reason = self._uv_add_here_reason(key)
         self._configure_uv_menu_action(
             add, add_reason,
             "Insert a vertex at the pointer position on the nearest edge of "
             "the visible UV loop and connect it.")
         add.triggered.connect(
-            lambda _checked=False: self._add_uv_vertex_here(uv))
+            lambda _checked=False: self._add_uv_vertex_here(uv, key))
         menu.addSeparator()
         # Copy works on the selected handle's loop, else on the only loop shown.
         selected = sorted(self.uv_editor.selected_handles(), key=repr)
@@ -881,22 +885,30 @@ class _UvTexturesMixin(_UvEditMixin, _UvTextureFilesMixin):
         self._add_uv_common_menu_actions(menu, copy_key)
         menu.exec(global_position)
 
-    def _uv_add_here_reason(self) -> str:
-        """Same checks as Add Vertex, but no handle selection is required."""
-
+    def _uv_add_here_key(self):
         keys = self.uv_editor.loop_keys()
-        if len(keys) != 1 or len(self._uv_contexts) != 1:
-            return "Select exactly one editable UV loop/polygon first."
-        return self._uv_topology_reason("add", (keys[0], 0))
+        if self._uv_timeline is not None and keys and keys[0][0] == "@VANM":
+            _, frame_provider, frame_keys, _, _ = self._uv_timeline
+            selected = self.uv_phase_combo.currentData()
+            return selected or frame_keys[min(max(0, frame_provider()), len(frame_keys) - 1)]
+        if len(keys) == 1 and len(self._uv_contexts) == 1:
+            return keys[0]
+        return None
 
-    def _add_uv_vertex_here(self, uv) -> None:
+    def _uv_add_here_reason(self, key) -> str:
+        if key is None:
+            return "Select exactly one editable UV loop/polygon first."
+        return self._uv_topology_reason("add", (key, 0))
+
+    def _add_uv_vertex_here(self, uv, key=None) -> None:
         """Insert a vertex at ``uv`` on the loop edge closest to it."""
 
-        reason = self._uv_add_here_reason()
+        if key is None:
+            key = self._uv_add_here_key()
+        reason = self._uv_add_here_reason(key)
         if reason:
             self._notify(f"Add Vertex refused: {reason}", 8000)
             return
-        key = self.uv_editor.loop_keys()[0]
         points = self.uv_editor.loop_uvs()[key]
 
         def edge_distance(index: int) -> float:

@@ -162,7 +162,7 @@ int main()
     burn.force_malus = 0.15f;
     burn.maxrot_malus = 0.15f;
     burn.allow_on_host_station = true;
-    burn.tick_snd.MainSample.Name = "sounds/new/burning.wav";
+    burn.tick_snd.MainSample.Name = "sounds/OpenNeoUA/burning.wav";
 
     World::TSpecialAbilityProfile ability;
     ability.id = 3;

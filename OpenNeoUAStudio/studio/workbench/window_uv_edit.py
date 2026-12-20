@@ -5,11 +5,13 @@ from __future__ import annotations
 import copy
 import json
 from PySide6.QtWidgets import QMessageBox
+from studio.formats.animation import AnmParseError, delete_anm_vertex, insert_anm_vertex
 from studio.ui.uv_editor import (
     apply_uv_vertex_deletion,
     apply_uv_vertex_insertion,
     build_unified_uv_proxy,
     evaluate_unified_uv_proxy,
+    plan_uv_edge_insertion,
     plan_uv_vertex_deletion,
     plan_uv_vertex_insertion,
     spread_unified_uvs,
@@ -247,36 +249,119 @@ class _UvEditMixin:
             return
         self._apply_uv_topology_edit("delete")
 
+    def _plan_animated_uv_topology(self, operation, handle, target_uv=None):
+        key, vertex = handle
+        context = self._uv_contexts.get(key)
+        if context is None or not self.uv_editor.loop_editable(key):
+            raise UVTopologyError("select an editable animated UV handle")
+        obj, _, name, group, poly_id = context
+        if poly_id is None or self._selected_polys != {poly_id}:
+            raise UVTopologyError("select exactly one animated polygon")
+        entry = self._animation_for_name(name)
+        if entry is None:
+            raise UVTopologyError("the animation is unavailable")
+        canonical, animation = entry
+        matches = [
+            (owner, block) for owner in self._family.all_objects()
+            for block in owner.base_object.ades
+            if block.texture is not None
+            and block.texture.kind == "bmpanim"
+            and block.texture.name.casefold() == canonical.casefold()
+        ]
+        if (len(matches) != 1 or matches[0][0] is not obj
+                or matches[0][1].ade_poly_id != poly_id):
+            raise UVTopologyError("use a dedicated animation before changing this polygon's vertices")
+        base_path = self._family.base_path
+        if base_path is not None:
+            try:
+                token = canonical.lower().encode("ascii")
+                if any(token in path.read_bytes().lower()
+                       for path in base_path.parent.iterdir()
+                       if path != base_path and path.is_file()
+                       and path.suffix.casefold() == ".base"):
+                    raise UVTopologyError("this animation is shared with another BASE model")
+            except (OSError, UnicodeError) as exc:
+                raise UVTopologyError("could not check whether the animation is shared") from exc
+        model = obj.skeleton
+        polygon = model.polygons[poly_id]
+        plan = None
+        try:
+            if operation == "add":
+                # The engine's POL2 reader stores at most GFX_MAX_VERTEX indices.
+                if len(polygon) >= 12:
+                    raise UVTopologyError("POL2 supports at most 12 vertices per polygon")
+                plan = plan_uv_edge_insertion(
+                    model, poly_id, group, polygon, animation.texcoord_groups[group],
+                    vertex, target_uv)
+                updated = insert_anm_vertex(
+                    animation, vertex, len(polygon), group, plan.uv, plan.edge_fraction)
+            else:
+                updated = delete_anm_vertex(animation, vertex, len(polygon))
+        except AnmParseError as exc:
+            raise UVTopologyError(str(exc)) from exc
+        return canonical, updated, plan
+
     def _apply_uv_topology_edit(
             self, operation: str, target_uv=None) -> None:
-        key, context = next(iter(self._uv_contexts.items()))
+        key, selected = next(iter(self.uv_editor.selected_handles()))
+        context = self._uv_contexts[key]
         fam_obj, block, _block_index, atts_index, poly_id = context
         owner = fam_obj.owner_path
         model = fam_obj.skeleton
-        selected = next(iter(self.uv_editor.selected_handles()))[1]
         label = "Add Vertex" if operation == "add" else "Delete Vertex"
-        before = self._capture_topology_state(owner)
+        animated = key[0] == "@VANM"
+        try:
+            if animated:
+                name, updated_animation, plan = self._plan_animated_uv_topology(
+                    operation, (key, selected), target_uv)
+        except UVTopologyError as exc:
+            self._notify(f"{label} refused: {exc}.", 8000)
+            return
+        before = self._capture_topology_state(owner, name if animated else None)
         if before is None:
             self._notify(
                 f"{label} refused: topology snapshot unavailable.", 8000)
             return
-        had_topology_original = owner in self._topology_original
+        previous_topology_original = self._topology_original.get(owner)
         previous_geom_original = copy.deepcopy(
             self._geom_original.get(owner))
         previous_dirty = self._geom_dirty.get(owner)
         previous_undo = list(self._edit_undo_stack)
         previous_redo = list(self._edit_redo_stack)
         try:
-            if operation == "add":
+            if not animated and operation == "add":
                 plan = plan_uv_vertex_insertion(
                     model, block, poly_id, atts_index, selected,
                     target_uv=target_uv)
-            else:
+            elif not animated:
                 plan = plan_uv_vertex_deletion(
                     model, block, poly_id, atts_index, selected)
             self._topology_original.setdefault(owner, copy.deepcopy(before))
             self._remember_geometry_original(owner)
-            if operation == "add":
+            if animated:
+                if name not in self._topology_original[owner]["animations"]:
+                    baseline = copy.deepcopy(self._topology_original[owner])
+                    baseline["animations"][name] = copy.deepcopy(before["animations"][name])
+                    baseline["vanm_uv_original"].update({
+                        key: copy.deepcopy(uvs)
+                        for key, uvs in before["vanm_uv_original"].items()
+                        if key[0] == name
+                    })
+                    self._topology_original[owner] = baseline
+                polygon = model.polygons[poly_id]
+                if plan is not None:
+                    model.points.append(plan.point)
+                    polygon.insert(plan.insert_at, plan.new_point_index)
+                    selected_handle = plan.insert_at
+                else:
+                    polygon.pop(selected)
+                    selected_handle = min(selected, len(polygon) - 1)
+                self._family.animations[name] = updated_animation
+                for tracked_key in list(self._vanm_uv_original):
+                    if tracked_key[0] == name:
+                        del self._vanm_uv_original[tracked_key]
+                selected_vertex = polygon[selected_handle]
+            elif operation == "add":
                 apply_uv_vertex_insertion(model, block, plan)
                 selected_handle = plan.insert_at
                 selected_vertex = plan.new_point_index
@@ -320,7 +405,11 @@ class _UvEditMixin:
             self._fill_polygon_inspector(poly_id)
             self.uv_editor.select_handle(key, selected_handle)
             self._sync_edit_action_states()
-            if operation == "add":
+            if animated and operation == "add":
+                message = "Added a vertex to the polygon and every UV phase. Undo is available."
+            elif animated:
+                message = "Removed the corner from the polygon and every UV phase. Undo is available."
+            elif operation == "add":
                 message = (
                     f"Added POO2 #{plan.new_point_index} and connected it "
                     f"between winding vertices {plan.edge_start} and "
@@ -342,8 +431,10 @@ class _UvEditMixin:
                 self._log(
                     f"{label} rollback UI refresh failed after data restore: "
                     f"{rollback_exc}")
-            if not had_topology_original:
+            if previous_topology_original is None:
                 self._topology_original.pop(owner, None)
+            else:
+                self._topology_original[owner] = previous_topology_original
             if previous_geom_original is None:
                 self._geom_original.pop(owner, None)
             else:
@@ -857,7 +948,12 @@ class _UvEditMixin:
         texture_keys = [key for key in self._texture_original
                         if key[0] == owner]
         uv_keys = [key for key in self._uv_original if key[0] == owner]
-        vanm_uv_keys = self._owner_vanm_uv_keys(owner)
+        topology_original = self._topology_original.get(owner)
+        topology_animations = (topology_original or {}).get("animations", {})
+        vanm_uv_keys = [
+            key for key in self._owner_vanm_uv_keys(owner)
+            if key[0] not in topology_animations
+        ]
         before_state = {
             "topology": self._capture_topology_state(owner)
             if owner in self._topology_original else None,
@@ -886,7 +982,6 @@ class _UvEditMixin:
         if self.viewport.is_edit_mode:
             self.viewport.exit_edit_mode()
         original = self._geom_original.get(owner)
-        topology_original = self._topology_original.get(owner)
         if topology_original is not None:
             self._restore_topology_state(owner, topology_original)
         elif model is not None and original is not None:
@@ -903,7 +998,7 @@ class _UvEditMixin:
                 continue
             self._restore_uv(key, uvs)
             del self._uv_original[key]
-        for key in list(vanm_uv_keys):
+        for key in self._owner_vanm_uv_keys(owner):
             self._restore_uv(
                 ("@VANM", key[0], key[1]),
                 self._vanm_uv_original[key])

@@ -359,7 +359,7 @@ Common::Ini::Key IniConf::UiWireframeTintOwner5("ui.wireframe_tints_owner_5", Co
 Common::Ini::Key IniConf::UiWireframeTintOwner6("ui.wireframe_tints_owner_6", Common::Ini::KT_WORD, std::string("0"));
 Common::Ini::Key IniConf::UiWireframeTintOwner7("ui.wireframe_tints_owner_7", Common::Ini::KT_WORD, std::string("0"));
 
-Common::Ini::Key IniConf::GameHandBrakeSound("game.handbrake_sound", Common::Ini::KT_STRING, std::string("sounds/new/handbrake.wav"));
+Common::Ini::Key IniConf::GameHandBrakeSound("game.handbrake_sound", Common::Ini::KT_STRING, std::string("sounds/OpenNeoUA/handbrake.wav"));
 // OpenNeoUA: optional global mission ambience. A level may override both the
 // sample/folder and its volume through begin_level. A directory selects one
 // supported audio file randomly at each level start. Empty disables ambience.

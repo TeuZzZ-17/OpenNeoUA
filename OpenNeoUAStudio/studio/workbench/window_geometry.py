@@ -949,7 +949,7 @@ class _GeometryEditMixin(_GeometryOpsMixin, _GeometryHistoryMixin):
                     continue
                 self._uv_original[(owner, ref.block_index, ref.atts_index)] = copy.deepcopy(original)
 
-    def _capture_topology_state(self, owner: str) -> dict | None:
+    def _capture_topology_state(self, owner: str, animation_name: str | None = None) -> dict | None:
         fam_obj = self._owner_to_obj.get(owner)
         model = getattr(fam_obj, "skeleton", None)
         if model is None:
@@ -959,7 +959,19 @@ class _GeometryEditMixin(_GeometryOpsMixin, _GeometryHistoryMixin):
             tuple(sorted(session.selection))
             if session is not None and self.viewport.edit_owner == owner
             else ())
+        animation_names = set(self._topology_original.get(owner, {}).get("animations", {}))
+        if animation_name is not None:
+            animation_names.add(animation_name)
         return {
+            "animations": {
+                name: copy.deepcopy(animation)
+                for name, animation in getattr(self._family, "animations", {}).items()
+                if name in animation_names
+            },
+            "vanm_uv_original": {
+                key: copy.deepcopy(uvs) for key, uvs in self._vanm_uv_original.items()
+                if key[0] in animation_names
+            },
             "uv_original": {key: copy.deepcopy(value) for key, value in self._uv_original.items() if key[0] == owner},
             # Pending texture previews are keyed by block index: they travel with the blocks.
             "texture_original": {key: value for key, value in self._texture_original.items() if key[0] == owner},
@@ -1029,6 +1041,13 @@ class _GeometryEditMixin(_GeometryOpsMixin, _GeometryHistoryMixin):
         model.points[:] = [tuple(point) for point in state["points"]]
         model.polygons[:] = [list(polygon) for polygon in state["polygons"]]
         model.parsed_polygon_count = state["parsed_polygon_count"]
+        if self._family is not None:
+            animations = state.get("animations", {})
+            self._family.animations.update(copy.deepcopy(animations))
+            for key in list(self._vanm_uv_original):
+                if key[0] in animations:
+                    del self._vanm_uv_original[key]
+            self._vanm_uv_original.update(copy.deepcopy(state.get("vanm_uv_original", {})))
         self._fx_aliases = {key: value for key, value in self._fx_aliases.items() if key[0] != owner}
         self._fx_aliases.update(state.get("fx_aliases", {}))
         self._uv_original = {key: value for key, value in self._uv_original.items() if key[0] != owner}

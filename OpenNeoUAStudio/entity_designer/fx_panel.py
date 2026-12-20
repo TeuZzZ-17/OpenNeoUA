@@ -786,6 +786,7 @@ class DestructionFxPanel(QWidget):
     sourceSaved = Signal(object)
     # Script changes were saved: the editor reloads the definition.
     visualsSaved = Signal()
+    previewRestarted = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -1619,6 +1620,8 @@ class DestructionFxPanel(QWidget):
         self.frameChanged.emit()
 
     def restart(self) -> None:
+        if self.is_playing():
+            self.previewRestarted.emit()
         self.seek(0.0)
         self.play_button.setChecked(True)
 
@@ -1648,7 +1651,8 @@ class DestructionFxPanel(QWidget):
             QStyle.StandardPixmap.SP_MediaPause if playing else QStyle.StandardPixmap.SP_MediaPlay))
         self.play_button.setToolTip("Pause destruction preview" if playing else "Play destruction preview")
         if playing:
-            if self.time_ms >= self._length():
+            if self.time_ms <= 0.0 or self.time_ms >= self._length():
+                self.previewRestarted.emit()
                 self.seek(0.0)
             elif self._sound_cursor >= 0:
                 self.sound.resume(self._sound_events, self.time_ms)
@@ -1769,6 +1773,7 @@ class DestructionFxPanel(QWidget):
         length = self._length()
         if time_ms > length + LOOP_TAIL_MS:
             if self.loop_button.isChecked():
+                self.previewRestarted.emit()
                 time_ms = 0.0
             else:
                 time_ms = length

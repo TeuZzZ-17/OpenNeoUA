@@ -13,7 +13,7 @@ from studio.exchange.portable import find_existing_path
 
 # Same list as yw_IsAmbientAudioFile in the engine.
 AUDIO_SUFFIXES = {'.wav', '.ogg', '.mp3', '.flac', '.opus', '.m4a', '.aac', '.wma'}
-DEFAULT_FOLDER = ('Sounds', 'New', 'Ambient')
+DEFAULT_FOLDER = ('Sounds', 'OpenNeoUA', 'Ambient')
 
 
 def ambient_sound_value(value) -> str:
@@ -49,7 +49,7 @@ def relative_to_data(data: Path, path: Path) -> str | None:
 
 
 def default_folder(data: Path, create: bool = False) -> Path | None:
-    """Sounds/New/Ambient as spelled on disk (matched without case, so Linux finds `sounds/new/ambient`).
+    """Sounds/OpenNeoUA/Ambient as spelled on disk (matched without case, so Linux finds `sounds/openneoua/ambient`).
 
     With `create`, missing parts are created using the default spelling.
     """
@@ -66,7 +66,7 @@ def default_folder(data: Path, create: bool = False) -> Path | None:
 
 
 def import_into_data(data: Path, source: Path) -> str:
-    """Copy a sound from outside Data into Sounds/New/Ambient and return its level value.
+    """Copy a sound from outside Data into Sounds/OpenNeoUA/Ambient and return its level value.
 
     Raises FileExistsError when a different file with the same name is already there.
     """

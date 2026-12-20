@@ -261,6 +261,35 @@ def edit_anm_phase(anm: VanmData, index: int, *, duplicate: bool,
     return _rewrite_anm_tables(anm, data, groups, frames)
 
 
+def _validate_anm_winding(anm: VanmData, polygon_size: int) -> None:
+    if not anm.texcoord_groups or any(
+            len(group) != polygon_size for group in anm.texcoord_groups):
+        raise AnmParseError("all UV phases must match the polygon winding")
+
+
+def insert_anm_vertex(anm: VanmData, edge: int, polygon_size: int,
+                      active_group: int, uv: tuple[int, int],
+                      fraction: float) -> VanmData:
+    """Insert a corner at the same place in the winding of every UV phase."""
+    _validate_anm_winding(anm, polygon_size)
+    groups = []
+    for index, group in enumerate(anm.texcoord_groups):
+        start, end = group[edge], group[(edge + 1) % polygon_size]
+        point = uv if index == active_group else tuple(
+            round(a + (b - a) * fraction) for a, b in zip(start, end))
+        groups.append(group[:edge + 1] + [point] + group[edge + 1:])
+    return _rewrite_anm_tables(anm, export_anm_bytes(anm), groups, anm.frames)
+
+
+def delete_anm_vertex(anm: VanmData, vertex: int, polygon_size: int) -> VanmData:
+    """Remove the same corner from every UV phase of one animated face."""
+    if polygon_size <= 3 or not 0 <= vertex < polygon_size:
+        raise AnmParseError("the face must keep at least three vertices")
+    _validate_anm_winding(anm, polygon_size)
+    groups = [group[:vertex] + group[vertex + 1:] for group in anm.texcoord_groups]
+    return _rewrite_anm_tables(anm, export_anm_bytes(anm), groups, anm.frames)
+
+
 def _rewrite_anm_tables(anm: VanmData, data: bytes, groups, frames) -> VanmData:
     """Write new UV groups + frame table into the VANM bytes ``data`` and verify the round trip."""
 

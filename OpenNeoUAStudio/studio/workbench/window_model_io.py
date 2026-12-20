@@ -1251,16 +1251,16 @@ class _ModelFilesMixin:
         if inplace:
             self._pending_origin_deltas.pop(owner, None)
         self._geom_original[owner] = list(model.points)
-        if owner in self._topology_original:
-            current = self._capture_topology_state(owner)
-            if current is not None:
-                self._topology_original[owner] = current
         for key in [key for key in self._uv_original if key[0] == owner]:
             del self._uv_original[key]
         for key in [key for key in self._texture_original if key[0] == owner]:
             del self._texture_original[key]
         for key in self._owner_vanm_uv_keys(owner):
             del self._vanm_uv_original[key]
+        if owner in self._topology_original:
+            current = self._capture_topology_state(owner)
+            if current is not None:
+                self._topology_original[owner] = current
         self._sync_geometry_save_controls()
         self._update_editor_status()
         self._sync_uv_add_vertex_button()

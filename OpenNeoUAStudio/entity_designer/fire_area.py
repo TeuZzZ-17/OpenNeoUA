@@ -96,6 +96,51 @@ def shot_path(shape: str, size, muzzle: Vec3, ground_y: float = 0.0,
     return launch, (launch[0], ground_y, launch[2] + reach)
 
 
+def shot_with_spread(shot: Segment, spread: Vec3, rng, *, bomb_model: str = "",
+                     start_speed: float = 0.0) -> Segment:
+    """Sample launch dispersion in UA coordinates (+X right, +Y down, +Z forward)."""
+
+    launch, target = shot
+    spread_x, spread_y, spread_z = spread
+    height = max(0.0, -launch[1])
+
+    if bomb_model:
+        # ApplyBombSpreadKick adds ground-plane velocity at a reference speed of
+        # 20. The preview carrier is stationary and the ground is flat.
+        gravity = 9.80665 if bomb_model == "vertical_bomb" else 39.2266
+        downward_speed = start_speed * 0.2
+        fall_distance = height / 6.0
+        impact_speed = math.hypot(downward_speed, math.sqrt(2.0 * gravity * fall_distance))
+        flight_time = (2.0 * fall_distance / (impact_speed + downward_speed)
+                       if fall_distance > 0 else 0.0)
+        kick_distance = 20.0 * 6.0 * flight_time
+        return launch, (
+            target[0] + kick_distance * _spread_offset(min(89.0, spread_x), rng),
+            target[1],
+            target[2] + kick_distance * _spread_offset(min(89.0, spread_z), rng),
+        )
+
+    # ApplyDirectionalSpread samples independent offsets on the plane
+    # perpendicular to the shot. Each muzzle aims in the vehicle's Y/Z plane.
+    vertical, forward = target[1] - launch[1], target[2] - launch[2]
+    reach = math.hypot(vertical, forward)
+    if reach == 0.0:
+        return shot
+    shift_x = _spread_offset(spread_x, rng)
+    shift_y = _spread_offset(spread_y, rng)
+    direction = (shift_x, (vertical + forward * shift_y) / reach,
+                 (forward - vertical * shift_y) / reach)
+    distance = reach / math.hypot(*direction)
+    if height > 0.0 and direction[1] > 0.0:
+        distance = min(distance, height / direction[1])
+    return launch, tuple(point + component * distance
+                         for point, component in zip(launch, direction))
+
+
+def _spread_offset(degrees: float, rng) -> float:
+    return rng.uniform(-1.0, 1.0) * math.tan(math.radians(degrees)) if degrees > 0 else 0.0
+
+
 def valid_size(shape: str, size) -> bool:
     """The engine's rule: three positive finite values, cone angles below 180."""
 

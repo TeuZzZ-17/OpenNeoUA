@@ -2,12 +2,13 @@
 
 import os
 import unittest
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from studio.assets.animated_polygons import convert_polygon_to_animation, new_animation_name
 from studio.assets.mapping import MappingEditError
@@ -323,6 +324,74 @@ class OverwriteWritesTheAnmTests(unittest.TestCase):
                 self.assertEqual([round(f.duration_ms) for f in parse_anm_file(anm).frames], [250, 800])
             finally:
                 window.close()
+
+    def test_add_animated_vertex_from_background_updates_all_phases_and_undo(self):
+        family, obj = _two_polygon_family()
+        name = "UVA001.ANM"
+        convert_polygon_to_animation(family, obj, 0, name)
+        original = family.animations[name]
+        window = _open_memory_window(family, obj)
+        try:
+            window._on_polygon_picked(0)
+            key = ("@VANM", name, 1)
+            window._show_uv_timeline(name, original, obj, 0, lambda: 1)
+            self.assertEqual(window._uv_add_here_key(), key)
+            self.assertEqual(window._uv_add_here_reason(key), "")
+            start, end = original.texcoord_groups[1][:2]
+            click = tuple(round((a + b) / 2) for a, b in zip(start, end))
+            point_count = len(obj.skeleton.points)
+            window._add_uv_vertex_here(click, key)
+            edited = family.animations[name]
+            self.assertEqual(obj.skeleton.polygons[0][1], point_count)
+            self.assertEqual(edited.texcoord_groups[1][1], click)
+            self.assertEqual([len(group) for group in edited.texcoord_groups], [5, 5])
+            self.assertEqual(edited.frames, original.frames)
+            export_anm_bytes(edited)
+            window._undo_edit()
+            self.assertEqual(len(obj.skeleton.points), point_count)
+            self.assertEqual(family.animations[name].texcoord_groups, original.texcoord_groups)
+            window._redo_edit()
+            self.assertEqual(family.animations[name].texcoord_groups, edited.texcoord_groups)
+        finally:
+            window.close()
+
+    def test_delete_animated_vertex_updates_all_phases_and_undo(self):
+        family, obj = _two_polygon_family()
+        name = "UVA001.ANM"
+        convert_polygon_to_animation(family, obj, 0, name)
+        original = family.animations[name]
+        window = _open_memory_window(family, obj)
+        try:
+            window._on_polygon_picked(0)
+            handle = (("@VANM", name, 0), 1)
+            self.assertEqual(window._uv_topology_reason("delete", handle), "")
+            window._run_uv_topology_from_handle("delete", handle)
+            edited = family.animations[name]
+            self.assertEqual(len(obj.skeleton.polygons[0]), 3)
+            self.assertEqual(edited.frames, original.frames)
+            self.assertEqual(edited.texcoord_groups, [
+                group[:1] + group[2:] for group in original.texcoord_groups])
+            export_anm_bytes(edited)
+            window._undo_edit()
+            self.assertEqual(len(obj.skeleton.polygons[0]), 4)
+            self.assertEqual(family.animations[name].texcoord_groups, original.texcoord_groups)
+            window._redo_edit()
+            self.assertEqual(len(obj.skeleton.polygons[0]), 3)
+            self.assertEqual(family.animations[name].texcoord_groups, edited.texcoord_groups)
+            key = ("@VANM", name, 0)
+            moved = [(u, (v + 1) % 256) for u, v in edited.texcoord_groups[0]]
+            window._on_uv_changed({key: moved})
+            window._on_uv_edit_finished()
+            with patch.object(QMessageBox, "warning", return_value=QMessageBox.StandardButton.Yes):
+                window._reset_model()
+            self.assertEqual(len(obj.skeleton.polygons[0]), 4)
+            self.assertEqual(family.animations[name].texcoord_groups, original.texcoord_groups)
+            window._undo_edit()
+            self.assertEqual(len(obj.skeleton.polygons[0]), 3)
+            self.assertEqual(family.animations[name].texcoord_groups[0], moved)
+        finally:
+            window.close()
+
 
     def test_multi_anm_selection_links_and_updates_all_selected_animations(self):
         family, obj = _two_polygon_family()

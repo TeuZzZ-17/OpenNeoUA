@@ -1145,7 +1145,7 @@ def test_debuff_engine_keys_are_read():
         "    random_max_offset = 35%\n"
         "    tick_time = 1000\n"
         "    duration = 6000\n"
-        "    snd_sample = sounds/new/burning.wav\n"
+        "    snd_sample = sounds/OpenNeoUA/burning.wav\n"
         "    snd_volume = 95\n"
         "    snd_pitch = -100~100\n"
         "    snd_fade_inout = 20|100\n"
@@ -1168,7 +1168,7 @@ def test_debuff_engine_keys_are_read():
     assert spec.scale == 0.5 and spec.max_offset == 35.0 and spec.offset_percent
     assert spec.tick_time == 1000 and spec.duration == 6000
     assert spec.sound is not None
-    assert spec.sound.sample == "sounds/new/burning.wav"
+    assert spec.sound.sample == "sounds/OpenNeoUA/burning.wav"
     assert spec.sound.volume == 95 and spec.sound.pitch == (-100, 100)
 
 

@@ -7,7 +7,9 @@ and the shared move gizmo stay in ``CollisionEditorWindow``.
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
+from random import Random
 
 from PySide6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget
 
@@ -15,6 +17,7 @@ from entity_designer import destruction_fx as fx
 from entity_designer import fire_area as fa
 from entity_designer.fire_area_panel import FireAreaPanel
 from entity_designer.fire_area_units import find_firing_units
+from entity_designer.fx_values import _stof
 from entity_designer.script_model import (
     WEAPON,
     fire_area_data_lines,
@@ -38,6 +41,9 @@ class FireAreaEditingMixin:
         self._fire_area_drag_start = None
         self._fire_area_weapon_family: str | None = None
         self._fire_area_both_ways = False
+        self._fire_area_bomb_model = ""
+        self._fire_area_start_speed = 0.0
+        self._fire_area_shot_seed = 1
         self._fire_area_framed_definition = None
         # Vehicles that fire the loaded weapon and the one shown (None = only the
         # weapon at its muzzle).
@@ -71,6 +77,7 @@ class FireAreaEditingMixin:
         panel.aimChosen.connect(self._fire_area_aim_chosen)
         # The unit's own animation runs and pauses with the shot.
         self.fx_panel.play_button.toggled.connect(self._fire_area_transport_toggled)
+        self.fx_panel.previewRestarted.connect(self._fire_area_restart_shot)
         layout.addWidget(panel, 1)
 
         self.fire_area_turret_page = QWidget(page)
@@ -108,8 +115,13 @@ class FireAreaEditingMixin:
         def value(key: str) -> str:
             return fx.top_level_value(text, block.start_line, block.end_line, key) or ""
 
-        self._fire_area_weapon_family = fa.usable_family(value("model"))
-        self._fire_area_both_ways = value("model").strip().casefold() == "vertical_bomb"
+        model = value("model").strip().casefold()
+        self._fire_area_weapon_family = fa.usable_family(model)
+        self._fire_area_both_ways = model == "vertical_bomb"
+        self._fire_area_bomb_model = model if self._fire_area_weapon_family == "vertical" else ""
+        speed = _stof(value("start_speed"))
+        self._fire_area_start_speed = speed if math.isfinite(speed) and speed > 0.0 else 0.0
+        self._fire_area_shot_seed = 1
         self._fire_area_handle = ""
         self._fire_area_drafts = {}
         self._fire_area_loaded = self.project.fire_area
@@ -162,6 +174,25 @@ class FireAreaEditingMixin:
         unit = self._fire_area_unit()
         return unit.x_span if unit is not None else (0.0, 0.0)
 
+    def _fire_area_spread(self) -> fa.Vec3:
+        unit = self._fire_area_unit()
+        if unit is None:
+            return (0.0, 0.0, 0.0)
+        x, y, z = unit.weapon_spread
+        if self._fire_area_bomb_model:
+            return (x, 0.0, z)
+        if self._fire_area_weapon_family == "forward":
+            return (x, y, 0.0)
+        return (0.0, 0.0, 0.0)
+
+    def _fire_area_restart_shot(self) -> None:
+        if not self._is_fire_area_tab_active() or not any(self._fire_area_spread()):
+            return
+        self._fire_area_shot_seed += 1
+        shots = self._fire_area_shots()
+        if shots:
+            self.fx_panel.set_shot(shots[0], shots[1:])
+
     def _fire_area_shots(self) -> list:
         """(launch, target) of every projectile of the first firing event, one per
         sideways muzzle position of the unit (fire_x and its modes); empty without
@@ -182,6 +213,12 @@ class FireAreaEditingMixin:
                 tilt, self._fire_area_aim))
         if self._fire_area_weapon_family == "both":
             shots = [(launch, shared_target) for launch, _target in shots]
+        spread = self._fire_area_spread()
+        if any(spread):
+            rng = Random(self._fire_area_shot_seed)
+            shots = [fa.shot_with_spread(
+                shot, spread, rng, bomb_model=self._fire_area_bomb_model,
+                start_speed=self._fire_area_start_speed) for shot in shots]
         return shots
 
     def _fire_area_extra_vps(self) -> set[int]:
