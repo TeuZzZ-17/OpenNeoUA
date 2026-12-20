@@ -477,35 +477,41 @@ static mat3x3 TiltFromImpulse(const mat3x3 &rotation, const vec3d &direction, fl
 
 bool NC_STACK_ypabact::ApplyConfiguredAirImpulse(const vec3d &dir, float distance)
 {
-    const double length = dir.length();
-    if ( !std::isfinite(length) || length <= 0.001 ||
-         !std::isfinite(_mass) || _mass <= 0.0 || !std::isfinite(_airconst) || _airconst <= 0.0 )
+    vec3d direction = dir;
+    if ( !dir.IsFinite() || !ypabact_NormalizeXZ(&direction) ||
+         !std::isfinite(_mass) || _mass <= 0.0 || !std::isfinite(_airconst_static) )
         return false;
 
-    // Flight moves at six world units per velocity unit per second. Convert the
-    // same nominal push distance to a velocity kick using the current drag rate.
-    const vec3d direction = dir / length;
-    const double dragRate = _airconst / _mass;
-    const double speed = 85.0 * std::tanh(distance * dragRate / (6.0 * 85.0));
-    vec3d kick = direction * speed;
-    // Reduce vertical kicks so altitude control can catch them without bouncing.
-    kick.y = std::clamp(kick.y * 0.15, -2.0, 2.0);
-    vec3d velocity = _fly_dir * _fly_dir_length + kick;
+    // Use normal flight momentum and collision handling. Bound the conversion
+    // so low-drag aircraft still react promptly and high drag cannot spike it.
+    constexpr double maxSpeed = 48.0;
+    const double dragRate = std::clamp(double(_airconst_static) / _mass, 1.0, 3.0);
+    const double speed = maxSpeed * std::tanh(distance * dragRate / (6.0 * maxSpeed));
+    vec3d velocity = _fly_dir * _fly_dir_length + direction * speed;
     if ( !velocity.IsFinite() )
         return false;
     _fly_dir_length = velocity.normalise();
     if ( _fly_dir_length > 0.0 )
         _fly_dir = velocity;
 
-    const double horizontal = direction.XZ().length();
-    if ( horizontal <= 0.001 )
-        return true;
-    const float angle = 0.28 * horizontal * distance / (45.0 + distance);
-    const mat3x3 tilted = TiltFromImpulse(_rotation, direction.X0Z() / horizontal, angle);
-    // Repeated hits can bank a unit without forcing it past 55 degrees.
-    if ( tilted.AxisY().y >= std::min(0.573576, double(_rotation.AxisY().y)) )
-        _rotation = tilted;
+    // Bank the model briefly while keeping flight controls and the view stable.
+    constexpr double maxTilt = 0.16;
+    _configuredAirPushTilt += direction * (maxTilt * distance / (45.0 + distance));
+    const double tilt = _configuredAirPushTilt.length();
+    if ( tilt > maxTilt )
+        _configuredAirPushTilt *= maxTilt / tilt;
     return true;
+}
+
+mat3x3 NC_STACK_ypabact::GetConfiguredAirPushVisualRotation() const
+{
+    const double tilt = _configuredAirPushTilt.length();
+    if ( tilt <= 0.001 || (_status_flg & BACT_STFLAG_LAND) ||
+         (_oflags & BACT_OFLAG_VIEWER) )
+        return _rotation;
+    const double pitch = -_configuredAirPushTilt.dot(_rotation.AxisZ());
+    const double roll = _configuredAirPushTilt.dot(_rotation.AxisX());
+    return mat3x3::RotateX(pitch) * mat3x3::RotateZ(roll) * _rotation;
 }
 
 void NC_STACK_ypabact::ApplyImpulse(bact_arg83 *arg)

@@ -236,8 +236,7 @@ bool ypabact_IsBlastPushGroundAlignedUnit(NC_STACK_ypabact *unit)
     if ( !(unit->_status_flg & BACT_STFLAG_LAND) )
         return false;
 
-    return unit->_bact_type == BACT_TYPES_TANK ||
-           unit->_bact_type == BACT_TYPES_CAR;
+    return unit->IsGroundUnit() || ypabact_IsAirVehicle(unit);
 }
 
 bool ypabact_IsGroundRecoilSurfaceUnit(const NC_STACK_ypabact *unit)
@@ -255,17 +254,16 @@ bool ypabact_IsGroundRecoilSurfaceUnit(const NC_STACK_ypabact *unit)
            unit->_bact_type == BACT_TYPES_CAR;
 }
 
-bool ypabact_ProbeLocalRecoilSupport(NC_STACK_ypabact *unit,
-                                             ypaworld_arg136 *support)
+static bool ypabact_ProbeLocalPushSupport(NC_STACK_ypabact *unit, ypaworld_arg136 *support)
 {
-    if ( !unit || !support || !ypabact_IsGroundRecoilSurfaceUnit(unit) )
+    if ( !unit || !support )
         return false;
 
     NC_STACK_ypaworld *world = unit->getBACT_pWorld();
     if ( !world )
         return false;
 
-    // Recoil must stay attached to the surface immediately below the actor.
+    // Ground push must stay attached to the surface immediately below the actor.
     // Probe world-down rather than actor AxisY because gun pitch is an aiming
     // transform. Starting near the body also excludes roofs/bridges above it.
     const float probeReach =
@@ -283,11 +281,11 @@ bool ypabact_ProbeLocalRecoilSupport(NC_STACK_ypabact *unit,
 
 bool ypabact_GetRecoilSupportNormal(NC_STACK_ypabact *unit, vec3d *normal)
 {
-    if ( !normal )
+    if ( !normal || !ypabact_IsGroundRecoilSurfaceUnit(unit) )
         return false;
 
     ypaworld_arg136 support;
-    if ( !ypabact_ProbeLocalRecoilSupport(unit, &support) ||
+    if ( !ypabact_ProbeLocalPushSupport(unit, &support) ||
          !support.skel || support.polyID < 0 ||
          (size_t)support.polyID >= support.skel->polygons.size() )
         return false;
@@ -360,7 +358,7 @@ bool ypabact_ResolveRecoilDirection(NC_STACK_ypabact *unit,
 bool ypabact_SnapBlastPushGroundUnit(NC_STACK_ypabact *unit)
 {
     ypaworld_arg136 ground;
-    if ( !ypabact_ProbeLocalRecoilSupport(unit, &ground) )
+    if ( !ypabact_ProbeLocalPushSupport(unit, &ground) )
     {
         // Keep the old long-range fallback for steep drops, but never accept a
         // surface above the unit. Otherwise an overhead roof becomes the first
@@ -385,7 +383,7 @@ bool ypabact_SnapBlastPushGroundUnit(NC_STACK_ypabact *unit)
 bool ypabact_SnapRecoilGroundUnit(NC_STACK_ypabact *unit)
 {
     ypaworld_arg136 ground;
-    if ( !ypabact_ProbeLocalRecoilSupport(unit, &ground) )
+    if ( !ypabact_ProbeLocalPushSupport(unit, &ground) )
         return false;
 
     unit->_position.y = ground.isectPos.y -
@@ -465,7 +463,8 @@ void ypabact_UpdateFakePushVel(NC_STACK_ypabact *unit, vec3d *pushVel, update_ms
     if ( !world )
         return;
 
-    bool groundAligned = ypabact_IsBlastPushGroundAlignedUnit(unit);
+    const bool groundAligned = recoilMotion ? ypabact_IsGroundRecoilSurfaceUnit(unit)
+                                           : ypabact_IsBlastPushGroundAlignedUnit(unit);
     if ( ypabact_ShouldFlattenAirKnockback(unit) || (groundAligned && !recoilMotion) )
         pushVel->y = 0.0f;
 
@@ -578,6 +577,8 @@ void NC_STACK_ypabact::ApplyConfiguredPush(const vec3d &dir, float intensity)
         return;
 
     const float distance = World::ConfiguredPushDistance(intensity);
+    if ( distance <= 0.0f )
+        return;
     if ( ypabact_ShouldFlattenAirKnockback(this) && ApplyConfiguredAirImpulse(dir, distance) )
         return;
     QueueConfiguredPush(dir, distance);
@@ -593,7 +594,7 @@ void NC_STACK_ypabact::QueueConfiguredPush(const vec3d &dir, float distance)
 
     vec3d pushDir = dir;
 
-    if ( ypabact_ShouldFlattenAirKnockback(this) || ypabact_IsBlastPushGroundAlignedUnit(this) )
+    if ( IsGroundUnit() || ypabact_IsAirVehicle(this) )
     {
         if ( !ypabact_NormalizeXZ(&pushDir) )
             return;
@@ -652,6 +653,10 @@ void NC_STACK_ypabact::ApplyRecoil(const vec3d &dir, float recoil)
 void NC_STACK_ypabact::UpdateConfiguredPush(update_msg *arg)
 {
     ypabact_UpdateFakePushVel(this, &_blastPushVel, arg, blast_PUSH_TAU, false);
+    if ( (_status_flg & BACT_STFLAG_LAND) || _configuredAirPushTilt.length() < 0.001 )
+        _configuredAirPushTilt = vec3d(0.0, 0.0, 0.0);
+    else if ( arg->frameTime > 0 )
+        _configuredAirPushTilt *= std::exp(-double(arg->frameTime) / 160.0);
 }
 
 void NC_STACK_ypabact::UpdateRecoilPush(update_msg *arg)

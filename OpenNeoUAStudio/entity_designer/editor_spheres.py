@@ -25,6 +25,8 @@ from entity_designer.script_model import (
     CollisionSphere,
     fire_point_positions,
     GunPoint,
+    import_weapon_particle_scale,
+    import_weapon_spin_axes,
     import_turret_limits,
     LEGACY,
     OPENNEOUA,
@@ -32,7 +34,9 @@ from entity_designer.script_model import (
     TurretLimits,
     TYPE_LABELS,
     VEHICLE,
+    WEAPON,
 )
+from entity_designer.shape import visual_transform_point
 from entity_designer.sphere_generator import (
     ACCURACY_PRESETS,
     generate_collision_spheres,
@@ -105,15 +109,6 @@ class _SpheresMixin:
         if preset is None:
             raise ValueError(
                 f"Unsupported collision-sphere accuracy: {preset_key}")
-        animated_indices = []
-        triangles = self.viewport.local_owner_triangles(
-            self._current_owner, animated_indices=animated_indices)
-        if not triangles:
-            QMessageBox.warning(
-                self, "No model geometry",
-                "Load and select a model with usable surface geometry first.")
-            return
-
         if self.project.compound and not self._confirm_generated_replacement():
             return
 
@@ -122,9 +117,7 @@ class _SpheresMixin:
         QApplication.processEvents()
         QApplication.setOverrideCursor(studio_cursor("busy"))
         try:
-            result = generate_collision_spheres(
-                triangles, preset.key, max_spheres=UNIT_COLL_MAX_COUNT,
-                animated_triangles=animated_indices)
+            result, _ = self.suggest_collision_spheres(preset.key)
         except ValueError as exc:
             QMessageBox.warning(
                 self, "Collision sphere generation failed", str(exc))
@@ -155,6 +148,34 @@ class _SpheresMixin:
         self.statusBar().showMessage(
             f"Generated {len(result.spheres)} collision spheres — "
             f"{preset.label}{symmetry_note}{cap_note}{coverage_note}", 8000)
+
+    def suggest_collision_spheres(self, preset_key):
+        """Generate the same read-only suggestion for the editor and MCP."""
+        projectile = (self.project.target_category == WEAPON
+                      and not self._is_laser_weapon() and not self._is_kamikaze_weapon())
+        animated = []
+        viewport = self.viewport
+        triangles = viewport.local_owner_triangles(
+            self._current_owner, animated_indices=animated, include_particles=not projectile)
+        if not triangles:
+            raise ValueError("Load and select a model with usable surface geometry first.")
+        glows = []
+        spin_axes = ()
+        if projectile:
+            placement = viewport.model_preview_scale, viewport.model_preview_rotation
+            triangles = [tuple(visual_transform_point(point, *placement) for point in triangle)
+                         for triangle in triangles]
+            reference = self._active_model_reference
+            particle_scale = 1.0
+            if reference is not None and self._active_script_path:
+                text, _, _ = read_script_file(self._active_script_path)
+                particle_scale = import_weapon_particle_scale(text, reference.block)
+                spin_axes = import_weapon_spin_axes(text, reference.block)
+            glows = [(visual_transform_point(point, *placement), size * particle_scale / 2)
+                     for point, size in viewport.local_owner_emission_sources(self._current_owner)]
+        return generate_collision_spheres(
+            triangles, preset_key, animated_triangles=animated,
+            projectile=projectile, compact_glows=glows, spin_axes=spin_axes), len(triangles)
 
     def _confirm_generated_replacement(self) -> bool:
         confirmation = QMessageBox(self)

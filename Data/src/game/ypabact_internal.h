@@ -263,7 +263,6 @@ bool ypabact_IsBlastPushGroundAlignedUnit(NC_STACK_ypabact *unit);
 bool ypabact_ShouldFlattenAirKnockback(const NC_STACK_ypabact *unit);
 bool ypabact_NormalizeXZ(vec3d *dir);
 bool ypabact_IsGroundRecoilSurfaceUnit(const NC_STACK_ypabact *unit);
-bool ypabact_ProbeLocalRecoilSupport(NC_STACK_ypabact *unit, ypaworld_arg136 *support);
 bool ypabact_GetRecoilSupportNormal(NC_STACK_ypabact *unit, vec3d *normal);
 bool ypabact_ResolveRecoilDirection(NC_STACK_ypabact *unit, const vec3d &requestedDir, vec3d *resolvedDir);
 bool ypabact_SnapBlastPushGroundUnit(NC_STACK_ypabact *unit);

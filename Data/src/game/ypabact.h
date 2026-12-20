@@ -639,6 +639,7 @@ public:
     void QueueConfiguredPush(const vec3d &dir, float distance);
     void ApplyConfiguredPush(const vec3d &dir, float intensity);
     bool ApplyConfiguredAirImpulse(const vec3d &dir, float distance);
+    mat3x3 GetConfiguredAirPushVisualRotation() const;
     void ApplyRecoil(const vec3d &dir, float recoil); // OpenNeoUA: physical Weapon recoil engine
     void UpdateConfiguredPush(update_msg *arg);
     void UpdateRecoilPush(update_msg *arg);      // integrate Weapon recoil push; render envelope is clock-driven
@@ -1235,6 +1236,7 @@ public:
     int _recoilPlayerRecoveryEndTime = 0; // OpenNeoUA: short player tank window for dynamic recoil-vs-thrust composition
     vec3d _recoilPushVel = vec3d(0.0, 0.0, 0.0);
     vec3d _blastPushVel = vec3d(0.0, 0.0, 0.0);
+    vec3d _configuredAirPushTilt = vec3d(0.0, 0.0, 0.0);
 
     vec3d _position; //Current pos
     vec3d _old_pos; //Prev pos

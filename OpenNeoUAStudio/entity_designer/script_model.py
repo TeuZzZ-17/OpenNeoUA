@@ -1413,6 +1413,24 @@ def _last_top_level_value(text: str, block: ScriptBlock, key: str) -> str:
     return value
 
 
+def import_weapon_particle_scale(text: str, block: ScriptBlock) -> float:
+    raw = _last_top_level_value(text, block, "vp_trail_scale_xyz")
+    try:
+        x, y, _ = _float_tuple(raw, 3, "vp_trail_scale_xyz")
+    except CollisionScriptError:
+        return 1.0
+    return max(0.0, x, y)
+
+
+def import_weapon_spin_axes(text: str, block: ScriptBlock) -> tuple[int, ...]:
+    raw = _last_top_level_value(text, block, "spin_xyz")
+    try:
+        speeds = _float_tuple(raw, 3, "spin_xyz")
+    except CollisionScriptError:
+        return ()
+    return tuple(axis for axis, speed in enumerate(speeds) if speed > 0)
+
+
 def import_type_icon_block(text: str, block: ScriptBlock) -> int:
     """Key of the definition's type_icon (0 when absent or invalid)."""
 

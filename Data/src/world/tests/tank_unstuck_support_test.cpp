@@ -9,6 +9,7 @@
 #include "game/ypagun.h"
 #include "game/ypamissile.h"
 #include "game/ypaflyer.h"
+#include "game/ypaufo.h"
 #include "system/inivals.h"
 #include "nucleus/skeleton.h"
 #include <algorithm>
@@ -855,8 +856,9 @@ void TestAirHitUsesFlightPhysics()
     const vec3d velocity = flyer._fly_dir * flyer._fly_dir_length;
     Check(velocity.x > 5.0 && std::fabs(velocity.z - 20.0) < 0.001,
           "side hit adds to real flight velocity and preserves forward momentum");
-    Check(std::fabs(flyer._rotation.AxisX().y) > 0.02,
-          "side hit rolls the aircraft around its longitudinal axis");
+    Check(std::fabs(flyer.GetConfiguredAirPushVisualRotation().AxisX().y) > 0.02 &&
+          std::fabs(flyer._rotation.AxisX().y) < 0.001,
+          "side hit rolls the aircraft model without steering the aircraft");
 
     update_msg update{};
     update.frameTime = 20;
@@ -877,8 +879,8 @@ void TestAirHitUsesFlightPhysics()
     blast.Blast(&w, flyer._position - blastOffset, 1.0f, 120.0f);
     const vec3d blastVelocity = flyer._fly_dir * flyer._fly_dir_length;
     Check(blastVelocity.x > 5.0 && blastVelocity.x < velocity.x &&
-          blastVelocity.y < 0.0 && std::fabs(blastVelocity.y) <= 2.0,
-          "radial blast loses strength with distance and adds a bounded vertical kick");
+          std::fabs(blastVelocity.y) < 0.001,
+          "radial blast loses strength with distance and pushes sideways");
 
     w.GetVhclProtos().resize(2);
     flyer._vehicleID = 1;
@@ -894,13 +896,150 @@ void TestAirHitUsesFlightPhysics()
     w.GetVhclProtos()[1].push_resistance = 0.5f;
     frontalHit.HitUnit(&w, &flyer, flyer._position - frontShot * 30.0, frontShot, 1.0f);
     const vec3d frontalVelocity = flyer._fly_dir * flyer._fly_dir_length;
-    Check(frontalVelocity.z < blastVelocity.z && std::fabs(flyer._rotation.AxisZ().y) > 0.02,
-          "frontal hit slows forward flight and pitches the aircraft");
+    Check(frontalVelocity.z < blastVelocity.z &&
+          std::fabs(flyer.GetConfiguredAirPushVisualRotation().AxisZ().y) > 0.02,
+          "frontal hit slows forward flight and pitches the aircraft model");
 
     for (int i = 0; i < 10; ++i)
         flyer.ApplyConfiguredPush(sideshot, 10.0f);
-    Check(flyer._rotation.AxisY().y >= 0.573576,
-          "repeated impacts cannot overturn the aircraft");
+    Check(flyer.GetConfiguredAirPushVisualRotation().AxisY().y >= std::cos(0.16) - 0.00001,
+          "repeated impacts keep visual roll within its limit");
+    for ( int f = 0; f < 60; ++f )
+        flyer.UpdateConfiguredPush(&update);
+    Check(std::fabs(flyer.GetConfiguredAirPushVisualRotation().AxisX().y) < 0.001,
+          "visual roll settles once impacts stop");
+    w._collisionScene.reset();
+}
+
+void TestWaspImpactResponse()
+{
+    UnstuckWorld w;
+    w.hasWall = false;
+    w.GetVhclProtos().resize(7);
+    w.GetVhclProtos()[6].push_resistance = 0.15f;
+    const vec3d origin(2400.0, -250.0, -2400.0);
+    const vec3d target = origin + vec3d(0.0, 0.0, 600.0);
+
+    auto travel = [&](int attack)
+    {
+        GroundActor<NC_STACK_ypabact> wasp;
+        wasp.Setup(w, 70, origin, target, nullptr, BACT_TYPES_BACT);
+        wasp._vehicleID = 6;
+        wasp._mass = 400;
+        wasp._force = 7000;
+        wasp._airconst = wasp._airconst_static = 110;
+        wasp._thraction = wasp._mass * 9.80665;
+        wasp._energy = wasp._energy_max = 9000;
+        wasp._invulnerable = true;
+        wasp._status_flg = 0;
+        MissileProbe shot;
+        if ( attack == 1 )
+            shot.HitUnit(&w, &wasp, origin - vec3d(15.0, -30.0, 0.0), vec3d(1.0, -2.0, 0.0), 1.75f);
+        if ( attack == 2 )
+            shot.Blast(&w, origin - vec3d(40.0, -20.0, 0.0), 1.50f, 90.0f);
+        if ( attack == 3 )
+            shot.HitUnit(&w, &wasp, origin - vec3d(30.0, 0.0, 0.0), vec3d(1.0, 0.0, 0.0), 0.66f);
+
+        Check(wasp._energy == 9000, "invulnerable Wasp keeps its energy during impact");
+        for ( int f = 0; f < 15; ++f )
+            StepGround(wasp, w);
+        const vec3d delta = wasp._position - origin;
+        w._collisionScene->Forget(&wasp);
+        wasp._cellRef.Detach();
+        return delta;
+    };
+
+    const vec3d control = travel(0);
+    const vec3d tiger = travel(1) - control;
+    const vec3d splash = travel(2) - control;
+    const vec3d tienYing = travel(3) - control;
+    std::printf("WASP_300MS lateral tiger=%.2f splash=%.2f tienYing=%.2f\n", tiger.x, splash.x, tienYing.x);
+    Check(tiger.x > 40.0 && std::fabs(tiger.y) < 10.0,
+          "Tiger rocket pushes a flying Wasp laterally even when fired upwards");
+    Check(splash.x > 10.0 && std::fabs(splash.y) < 8.0,
+          "Tiger blast at half radius displaces a flying Wasp sideways");
+    Check(tienYing.x > 7.0 && std::fabs(tienYing.y) < 5.0,
+          "Tien Ying plasma noticeably deflects a Wasp during AI flight");
+
+    GroundActor<NC_STACK_ypabact> landed;
+    const vec3d pad(2400.0, -13.0, -2400.0);
+    landed.Setup(w, 71, pad, pad, nullptr, BACT_TYPES_BACT);
+    landed._vehicleID = 6;
+    landed._energy = landed._energy_max = 9000;
+    MissileProbe shot;
+    shot.HitUnit(&w, &landed, pad + vec3d(-12.0, 20.0, 0.0), vec3d(1.0, -1.0, 0.0), 1.75f);
+    update_msg update{};
+    update.frameTime = 20;
+    for ( int f = 0; f < 15; ++f )
+        landed.UpdateConfiguredPush(&update);
+    const vec3d slide = landed._position - pad;
+    std::printf("LANDED_HELI_300MS lateral=%.2f height=%.2f landed=%d\n",
+                slide.x, -slide.y, (landed._status_flg & BACT_STFLAG_LAND) != 0);
+    Check((landed._status_flg & BACT_STFLAG_LAND) && slide.x > 40.0 && std::abs(slide.y) < 0.01,
+          "direct hit slides a landed helicopter along its support");
+    landed._cellRef.Detach();
+
+    GroundActor<NC_STACK_ypaufo> viewer;
+    viewer.Setup(w, 72, origin, target, nullptr, BACT_TYPES_UFO);
+    viewer._status_flg = 0;
+    viewer._oflags |= BACT_OFLAG_USERINPT | BACT_OFLAG_VIEWER;
+    viewer._energy = viewer._energy_max = 9000;
+    MissileProbe sideHit;
+    sideHit.HitUnit(&w, &viewer, origin - vec3d(30.0, 0.0, 0.0), vec3d(1.0, 0.0, 0.0), 1.65f);
+    Check((viewer._rotation.AxisY() - vec3d::OY(1.0)).length() < 0.001 &&
+          (viewer.GetConfiguredAirPushVisualRotation().AxisY() - vec3d::OY(1.0)).length() < 0.001 &&
+          viewer._fly_dir.x > 0.9,
+          "side impact translates the Scout without turning its cockpit");
+    w._collisionScene.reset();
+}
+
+void TestWeaselDefensiveVolley()
+{
+    UnstuckWorld w;
+    w.hasWall = false;
+    w.GetVhclProtos().resize(21);
+    w.GetVhclProtos()[20].push_resistance = 0.30f;
+    const vec3d origin(2600.0, -180.0, -2200.0);
+    const vec3d weasel(2600.0, -13.0, -2700.0);
+
+    auto advance = [&](int shots)
+    {
+        GroundActor<NC_STACK_ypabact> heli;
+        heli.Setup(w, 73, origin, weasel, nullptr, BACT_TYPES_BACT);
+        heli._vehicleID = 20;
+        heli._mass = 400;
+        heli._force = 5700;
+        heli._maxrot = 0.9f;
+        heli._airconst = heli._airconst_static = 110;
+        heli._status_flg = 0;
+        heli._energy = heli._energy_max = 18000;
+        heli._rotation = mat3x3::RotateY(C_PI);
+        heli._fly_dir = heli._rotation.AxisZ();
+        heli._fly_dir_length = 22.0f;
+        for ( int f = 0; f < 20; ++f )
+        {
+            if ( f % 5 == 0 && f / 5 < shots )
+            {
+                MissileProbe dart;
+                vec3d dir = heli._position - weasel;
+                dir.normalise();
+                dart.HitUnit(&w, &heli, heli._position - dir * 30.0, dir, 1.25f);
+            }
+            StepGround(heli, w);
+        }
+        const double forwardProgress = origin.z - heli._position.z;
+        w._collisionScene->Forget(&heli);
+        heli._cellRef.Detach();
+        return forwardProgress;
+    };
+
+    const double normal = advance(0);
+    const double single = normal - advance(1);
+    const double volley = normal - advance(3);
+    std::printf("WEASEL_400MS ghargoil_approach=%.2f single_delay=%.2f volley_delay=%.2f\n",
+                normal, single, volley);
+    Check(single > 22.0 && single < normal, "one Weasel hit slows the approaching Ghargoil");
+    Check(volley > normal + 10.0, "three Weasel hits drive the approaching Ghargoil back");
     w._collisionScene.reset();
 }
 
@@ -952,6 +1091,8 @@ int main()
     TestNoFalseTrigger();
     TestGroundHitNoVerticalHop();
     TestAirHitUsesFlightPhysics();
+    TestWaspImpactResponse();
+    TestWeaselDefensiveVolley();
     TestZeppelinWallNoTeleport();
     TestHostTiming();
     TestSupportProduction();

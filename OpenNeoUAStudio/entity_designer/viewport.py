@@ -466,7 +466,8 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
         ]
         self._model_preview_base_owner_bounds = dict(self._owner_bounds)
 
-    def local_owner_triangles(self, owner: str | set[str] | None, *, animated_indices=None):
+    def local_owner_triangles(self, owner: str | set[str] | None, *, animated_indices=None,
+                              include_particles=True):
         """Return selected-owner triangles before preview scale and overeof."""
 
         triangles = []
@@ -474,6 +475,8 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
         for face, vertices in zip(
                 self._faces, self._model_preview_base_faces):
             if owners is not None and face.owner not in owners:
+                continue
+            if not include_particles and face.emitter_block >= 0:
                 continue
             if len(vertices) < 3:
                 continue
@@ -486,6 +489,13 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
                 for index in range(1, len(vertices) - 1)
             )
         return triangles
+
+    def local_owner_emission_sources(self, owner):
+        """Return drawable VP particle anchors and sizes at birth, in model space."""
+        return [(emitter.origin, emitter.attributes.start_size)
+                for emitter in self._particle_emitters
+                if emitter.owner == owner and emitter.duration_ticks
+                and emitter.stages and emitter.stages[0][0] >= 0]
 
     def _preview_point(self, point):
         transformed = visual_transform_point(

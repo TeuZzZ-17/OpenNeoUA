@@ -205,17 +205,15 @@ static bool ypamissile_GetDirectPushDir(NC_STACK_ypamissile *missile, NC_STACK_y
     if ( airborne )
     {
         // A guided projectile may approach from a different direction than its
-        // launcher. Use the actual incoming direction for the flight impulse.
+        // launcher. Use the actual incoming heading for the flight impulse.
         for (vec3d dir : {missile->_fly_dir, travel, fallback})
         {
-            const double length = dir.length();
-            if ( std::isfinite(length) && length > 0.001 )
+            if ( ypamissile_NormalizeXZ(&dir) )
             {
-                *outDir = dir / length;
+                *outDir = dir;
                 return true;
             }
         }
-        return false;
     }
 
     vec3d dir;
@@ -390,12 +388,19 @@ int NC_STACK_ypamissile::ApplyEnergyToBact(NC_STACK_ypabact *bct, int baseEnergy
     return damage;
 }
 
+bool NC_STACK_ypamissile::HasConfiguredPush() const
+{
+    return (isfinite(_mislDirectPush) && _mislDirectPush > 0.0f) ||
+           (isfinite(_mislBlastPush) && _mislBlastPush > 0.0f &&
+            isfinite(_mislBlastRadius) && _mislBlastRadius > 0.0f);
+}
+
 void NC_STACK_ypamissile::ApplyDirectHitToBact(NC_STACK_ypabact *bct, bool applyDamage, float damageMultiplier)
 {
     if ( !bct )
         return;
 
-    if ( !bct->IsGroundUnit() &&
+    if ( !HasConfiguredPush() && !bct->IsGroundUnit() &&
          bct->_bact_type != BACT_TYPES_ROBO &&
          bct->_bact_type != BACT_TYPES_GUN )
         bct->_status_flg &= ~BACT_STFLAG_LAND;

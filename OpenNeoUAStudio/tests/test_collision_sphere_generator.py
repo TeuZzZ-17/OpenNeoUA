@@ -17,6 +17,7 @@ from entity_designer.sphere_generator import (
     UNIT_COLL_MAX_COUNT,
     generate_collision_spheres,
 )
+from entity_designer.script_model import WEAPON
 
 
 def _box(x0, y0, z0, x1, y1, z1):
@@ -112,6 +113,45 @@ class CollisionSphereGeneratorTests(unittest.TestCase):
         for result in results:
             self.assertFalse(any(_inside((0, 1.8, 0), sphere)
                                  for sphere in result.spheres))
+
+    def test_projectile_accuracy_refines_the_full_scaled_body_and_keeps_source_glow(self):
+        core = _box(-2, -2, -15, 2, 2, 15)
+        trail = _box(-5, -5, -80, 5, 5, -25)
+        results = [generate_collision_spheres(
+            core + trail, preset.key, projectile=True,
+            animated_triangles=range(len(core), len(core) + len(trail)),
+            compact_glows=[((0, 0, -15), 6)],
+        ) for preset in ACCURACY_PRESETS]
+        counts = [len(result.spheres) for result in results]
+        self.assertEqual(counts, sorted(set(counts)))
+        for result in results:
+            for point in [(0, 0, 18), (2.4, 2.4, 0), (7.2, 0, -15)]:
+                self.assertTrue(any(_inside(point, s) for s in result.spheres), point)
+            self.assertFalse(any(_inside((0, 0, -35), s) for s in result.spheres))
+        self.assertLess(max(s.radius for s in results[-1].spheres if s.z >= 0),
+                        max(s.radius for s in results[0].spheres if s.z >= 0))
+
+    def test_projectile_spin_covers_the_rotating_shape_and_off_axis_glow(self):
+        core = _box(0, -1, -12, 4, 1, 12)
+        result = generate_collision_spheres(
+            core, "high", projectile=True, spin_axes=(2,),
+            compact_glows=[((3, 0, -12), 3)])
+        self.assertTrue(all(s.x == s.y == 0 for s in result.spheres))
+        for point in [(0, 4.8, 8), (-4.8, 0, 10), (0, -6.6, -12)]:
+            self.assertTrue(any(_inside(point, s) for s in result.spheres), point)
+
+    def test_projectile_editor_uses_the_same_scaled_spheres_as_the_suggestion(self):
+        window = self._window()
+        window.project.target_category = WEAPON
+        window.viewport.set_model_preview_scale(2, 1, .5)
+        with patch.object(window.viewport, "local_owner_triangles", return_value=
+                          _box(-2, -2, -12, 2, 2, 12)):
+            generated, _ = window.suggest_collision_spheres("high")
+            window.generate_collision_spheres("high")
+        self.assertEqual([(s.x, s.y, s.z, s.radius) for s in generated.spheres],
+                         [(s.x, s.y, s.z, s.radius) for s in window.project.compound])
+        self.assertTrue(any(_inside((4.8, 0, 0), s) for s in generated.spheres))
+        self.assertFalse(any(_inside((0, 0, 12), s) for s in generated.spheres))
 
     def test_nested_compact_solids_do_not_create_a_surface_sphere_layer(self):
         outer = _box(-15, -23, -15, 15, 8, 15)

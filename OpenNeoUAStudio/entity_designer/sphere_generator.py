@@ -8,6 +8,7 @@ No reference spheres, unit names or model-specific polygon IDs enter generation.
 from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
+import math
 from typing import Iterable
 import numpy as np
 
@@ -555,12 +556,124 @@ def sphere_union_mask(body: CollisionBody, spheres):
     return union
 
 
+def _clip_projectile_polygon(polygon, plane, direction):
+    result = []
+    for start, end in zip(polygon, polygon[1:] + polygon[:1]):
+        inside = (start[0] - plane) * direction >= 0
+        end_inside = (end[0] - plane) * direction >= 0
+        if inside:
+            result.append(start)
+        if inside != end_inside:
+            result.append(start + (end - start) * ((plane - start[0]) / (end[0] - start[0])))
+    return result
+
+
+def _projectile_spheres(triangles, animated, compact_glows, spin_axes, preset, cap):
+    animated = set(animated)
+    faces = [triangle for index, triangle in enumerate(triangles) if index not in animated]
+    if not faces:
+        faces = triangles
+    body = np.asarray(faces, dtype=float)
+    if not len(body) or not np.isfinite(body).all():
+        raise ValueError("No usable projectile geometry was found.")
+    points = np.unique(body.reshape(-1, 3), axis=0)
+    if np.linalg.matrix_rank(points - points.mean(axis=0)) < 3:
+        raise ValueError("No physical projectile body was found. Flat effects cannot define its collision.")
+
+    low, high = points.min(axis=0), points.max(axis=0)
+    origin = (low + high) / 2
+    if len(spin_axes) == 1:
+        axis = spin_axes[0]
+        origin = np.eye(3)[axis] * origin[axis]
+        axes = np.roll(np.eye(3), -axis, axis=0)
+    else:
+        _, _, axes = np.linalg.svd(points - origin, full_matrices=False)
+        if axes[0, np.argmax(np.abs(axes[0]))] < 0:
+            axes[0] *= -1
+    local = (body - origin) @ axes.T * 1.2
+    start = local[:, :, 0].min(axis=1)
+    end = local[:, :, 0].max(axis=1)
+    length = float(end.max() - start.min())
+    width = float(np.ptp(local, axis=(0, 1))[1:].max())
+    detail = ACCURACY_PRESETS.index(preset) + 1
+    desired = min(16, max(2, math.ceil(length / max(1.0, width * 2)))) * detail
+
+    # Keep the attached core of an emitter. A large smoke billboard can start
+    # on the shot, but its full width must not become a collision volume.
+    longest = float((high - low).max())
+    glows = {
+        (tuple(center), (radius if radius <= longest * .75 else longest / 2) * 1.2)
+        for center, radius in compact_glows
+        if radius > 0 and np.all(center >= low - width * .15)
+        and np.all(center <= high + width * .15)
+    }
+    if len(faces) < len(triangles):
+        # A compact transverse cap is part of some crossed-plane missiles.
+        # Longitudinal animated faces are trails and stay outside the fit.
+        cards = {}
+        for index in animated:
+            if not 0 <= index < len(triangles):
+                continue
+            card = (np.asarray(triangles[index]) - origin) @ axes.T
+            card_size = np.ptp(card, axis=0)
+            if card_size[0] <= max(card_size[1:]) * .25:
+                axial_center = (card[:, 0].min() + card[:, 0].max()) / 2
+                plane = round(float(axial_center) / max(.001, width * .1))
+                cards.setdefault(plane, []).extend(card)
+        for vertices in cards.values():
+            card = np.asarray(vertices)
+            card_size = np.ptp(card, axis=0)
+            radius = float(max(card_size[1:]) / 2)
+            center = (card.min(axis=0) + card.max(axis=0)) / 2
+            if (width / 2 < radius <= longest * .75
+                    and min(card_size[1:]) >= radius * .7 and card_size[0] <= radius * .25
+                    and start.min() / 1.2 <= center[0] <= end.max() / 1.2):
+                glows.add((tuple(origin + center @ axes), radius * 1.2))
+    glows = sorted(glows)
+    if len(spin_axes) > 1:
+        body_radius = float(np.linalg.norm((body - origin) * 1.2 + origin, axis=2).max())
+        radius = max([body_radius, *(math.dist((0, 0, 0), center) + r for center, r in glows)])
+        sphere = GeneratedSphere(0.0, 0.0, 0.0, math.ceil((radius + .001) * 1000) / 1000)
+        return SphereGenerationResult((sphere,), len(points), 0.0, 0.0, False)
+    if spin_axes:
+        glows = [(tuple((np.asarray(center) @ axes[0]) * axes[0]),
+                  radius + float(np.linalg.norm(np.asarray(center) @ axes[1:].T)))
+                 for center, radius in glows]
+    sections = min(desired, max(1, cap - len(glows)))
+    spheres = []
+    stops = np.linspace(start.min(), end.max(), sections + 1)
+    for left, right in zip(stops[:-1], stops[1:]):
+        clipped = [point for triangle in local[(start <= right) & (end >= left)]
+                   for point in _clip_projectile_polygon(
+                       _clip_projectile_polygon(list(triangle), left, 1), right, -1)]
+        if not clipped:
+            continue
+        samples = np.asarray(clipped)
+        center = (samples.min(axis=0) + samples.max(axis=0)) / 2
+        if spin_axes:
+            center[1:] = 0
+        radius = float(np.linalg.norm(samples - center, axis=1).max())
+        spheres.append((tuple(origin + center @ axes), radius))
+    spheres.extend(glows)
+    if len(spheres) > cap:
+        center = tuple(origin)
+        spheres = [(center, max(math.dist(center, b) + r for b, r in spheres))]
+    result = tuple(GeneratedSphere(*map(float, np.round(center, 3)),
+                                   math.ceil((radius + .001) * 1000) / 1000)
+                   for center, radius in spheres)
+    return SphereGenerationResult(result, len(points), 0.0, 0.0, desired > sections,
+                                  excluded_triangle_count=len(triangles) - len(faces))
+
+
 def generate_collision_spheres(
     triangles: Iterable[Triangle3],
     preset: str,
     *,
     max_spheres: int = UNIT_COLL_MAX_COUNT,
     animated_triangles=(),
+    projectile: bool = False,
+    compact_glows=(),
+    spin_axes=(),
 ):
     """Generate normal editable spheres, with atomic mirrored pairs when appropriate."""
     key = str(preset).strip().casefold().replace(" accuracy", "")
@@ -568,6 +681,9 @@ def generate_collision_spheres(
     if config is None:
         raise ValueError(f"Unknown collision-sphere accuracy preset: {preset}")
     cap = max(1, min(int(max_spheres), UNIT_COLL_MAX_COUNT))
+    if projectile:
+        return _projectile_spheres(
+            list(triangles), animated_triangles, compact_glows, spin_axes, config, cap)
     body = build_collision_body(triangles, animated_triangles=animated_triangles)
     spheres, coverage, count, capped = _fit_body(
         body.mask, body.axes, body.spacing, body.symmetric, config, body.importance, cap

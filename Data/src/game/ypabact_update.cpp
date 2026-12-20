@@ -256,7 +256,8 @@ void NC_STACK_ypabact::Update(update_msg *arg)
     if ( _groundVisualOffsetY != 0.0f )
         _tForm.Pos.y += _groundVisualOffsetY;
 
-    const mat3x3 renderRot = (IsGroundUnit() && _groundVisualPoseActive) ? GetGroundVisualRotation() : _rotation;
+    const mat3x3 renderRot = (IsGroundUnit() && _groundVisualPoseActive)
+        ? GetGroundVisualRotation() : GetConfiguredAirPushVisualRotation();
     if ( _status_flg & BACT_STFLAG_SCALE )
         _tForm.SclRot = renderRot.Transpose() * mat3x3::Scale( _scale );
     else

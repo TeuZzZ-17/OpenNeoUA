@@ -732,11 +732,7 @@ void NC_STACK_ypamissile::Impact()
     /* FIXME:
        Needs to check all near sectors too if effective radius affect it*/
 
-    const bool validDirectPush = isfinite(_mislDirectPush) && _mislDirectPush > 0;
-    const bool validBlastPush = isfinite(_mislBlastPush) && _mislBlastPush > 0 &&
-                             isfinite(_mislBlastRadius) &&
-                             _mislBlastRadius > 0.0f;
-    bool modernPushWeapon = validDirectPush || validBlastPush;
+    const bool modernPushWeapon = HasConfiguredPush();
     bool hasLegacyImpulseTarget = false;
 
     for( NC_STACK_ypabact* &bct : _pSector->unitsList )
