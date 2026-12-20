@@ -238,8 +238,11 @@ void NC_STACK_ypamissile::ApplyDeflectExtras(NC_STACK_ypabact *deflector)
         _arcGrenadeVelocity = dir * _fly_dir_length;
 }
 
-bool NC_STACK_ypamissile::TubeCollisionTest(bool applyDirectDamage, NC_STACK_ypabact **hitTarget, bool *deflected)
+bool NC_STACK_ypamissile::TubeCollisionTest(bool applyDirectDamage, NC_STACK_ypabact **hitTarget,
+                                           bool *deflected, std::optional<vec3d> *visualContact)
 {
+    if ( visualContact )
+        visualContact->reset();
     if ( !applyDirectDamage )
         _mislAttachedDamageMultiplier = 1.0f;
 
@@ -260,6 +263,7 @@ bool NC_STACK_ypamissile::TubeCollisionTest(bool applyDirectDamage, NC_STACK_ypa
     float compoundImpactTravel = 2.0f;
     bool hasCompoundImpactPosition = false;
     bool preserveLegacyImpactPosition = false;
+    float visualContactTravel = 2.0f;
 
     bool a5 = _mislEmitter->getBACT_inputting();
 
@@ -513,6 +517,8 @@ bool NC_STACK_ypamissile::TubeCollisionTest(bool applyDirectDamage, NC_STACK_ypa
             if (applyDirectDamage) ApplyDirectHitToBact(bct, true, multiplier);
             else _mislAttachedDamageMultiplier = multiplier;
             _position = contact.point;
+            if ( visualContact )
+                *visualContact = contact.point;
             return true;
         }
 
@@ -643,6 +649,32 @@ bool NC_STACK_ypamissile::TubeCollisionTest(bool applyDirectDamage, NC_STACK_ypa
                         // Exact contact is optional for the modern path.
                         // If it cannot be resolved, keep the safe legacy placement.
                         preserveLegacyImpactPosition = true;
+                    }
+
+                    if ( visualContact && !UsesLegacyRadiusCollision() )
+                    {
+                        // Find the earliest surface contact for the accepted target.
+                        // Sphere declaration order still controls the gameplay collision.
+                        for (size_t i = 0; i < sphereCount; ++i)
+                        {
+                            const float radius = newWeaponSpheres[i].legacy
+                                ? legacyWeaponRadiusForTarget(bct) : newWeaponSpheres[i].radius;
+                            if ( radius <= 0.0f )
+                                continue;
+
+                            for (const auto &sphere : targetSpheres)
+                            {
+                                vec3d point;
+                                float travel;
+                                if ( ypamissile_GetCompoundImpactPoint(oldWeaponSpheres[i].center,
+                                         newWeaponSpheres[i].center, radius, sphere.center,
+                                         sphere.radius, &point, &travel) && travel < visualContactTravel )
+                                {
+                                    visualContactTravel = travel;
+                                    *visualContact = point;
+                                }
+                            }
+                        }
                     }
 
                     if ( hitTarget && !*hitTarget )

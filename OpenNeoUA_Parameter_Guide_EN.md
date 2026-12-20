@@ -905,7 +905,7 @@ Weapon particles use the same unified `particle_fx_*` system as Vehicles, with o
 Weapon `begin_fx` uses the same Bruch reference and emission fields as [Vehicle effects](#destruction-and-effects).
 
 - 🟢 `begin_fx` — Starts an effect reference. Close the block with `end`.
-- 🟢 `trigger = impact_world|detonate|launch` — Runs on terrain or building impact, detonation or launch. Laser detonation on world contact uses the real beam endpoint. Launch starts at the projectile or beam origin. Join events with `|`. Any unknown trigger rejects the block.
+- 🟢 `trigger = impact_world|detonate|launch` — Runs on terrain or building impact, detonation or launch. Laser impacts use the real beam endpoint. On immediate contact, projectile visual FX use the resolved shape or compound sphere contact when available. Launch starts at the projectile or beam origin. Join events with `|`. Any unknown trigger rejects the block.
 - 🟢 `bruch_id = 1001` — Uses the same [Bruch lookup](#bruch-bruchcfg) as Vehicle effects.
 
 ### Debuffs

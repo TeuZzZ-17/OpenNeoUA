@@ -4,6 +4,7 @@
 
 #include <array>
 #include <deque>
+#include <optional>
 #include <vector>
 
 #include "nucleus/nucleas.h"
@@ -164,7 +165,8 @@ public:
     virtual float GetStartHeight();
 
     vec3d CalcForceVector();
-    bool TubeCollisionTest(bool applyDirectDamage = true, NC_STACK_ypabact **hitTarget = nullptr, bool *deflected = nullptr);
+    bool TubeCollisionTest(bool applyDirectDamage = true, NC_STACK_ypabact **hitTarget = nullptr, bool *deflected = nullptr,
+                           std::optional<vec3d> *visualContact = nullptr);
     void SetWeaponSoundEventsEnabled(bool enabled)
     { _weaponSoundEventsEnabled = enabled; }
     bool WeaponSoundEventsEnabled() const
@@ -203,7 +205,8 @@ protected:
     const char *GetAreaPushSkipReason(NC_STACK_ypabact *bct) const;
     bool CanCollideWithWeapon(NC_STACK_ypamissile *other);
     void DetonateWeaponCollision(NC_STACK_ypamissile *other);
-    size_t SetStateInternal(setState_msg *arg, bool allowConfiguredEffects, bool playHitEffects = true);
+    size_t SetStateInternal(setState_msg *arg, bool allowConfiguredEffects, bool playHitEffects = true,
+                            const vec3d *visualContact = nullptr);
     bool IsDirectHitUnit(NC_STACK_ypabact *bct) const;
     void RememberDirectHitUnit(NC_STACK_ypabact *bct);
     bool IsDirectPushRecipient(NC_STACK_ypabact *bct) const;

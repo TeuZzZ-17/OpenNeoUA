@@ -1052,7 +1052,8 @@ public:
                      const World::TChainFXConfig &chain = {});
     bool StartChainFXByTrigger(uint8_t trigger, const ypaworld_arg136 *worldHit = nullptr,
                                const std::vector<World::TChainFXConfig> *fxOverride = nullptr,
-                               const vec3d *impactPos = nullptr, const mat3x3 *impactRot = nullptr);
+                               const vec3d *impactPos = nullptr, const mat3x3 *impactRot = nullptr,
+                               const vec3d *visualContact = nullptr);
 
     void DoTargetWaypoint();
     void FixSectorFall();

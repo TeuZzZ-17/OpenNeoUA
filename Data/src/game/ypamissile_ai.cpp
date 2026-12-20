@@ -211,7 +211,9 @@ void NC_STACK_ypamissile::AI_layer3(update_msg *arg)
 
             NC_STACK_ypabact *hitTarget = nullptr;
             bool deflected = false;
-            if ( TubeCollisionTest(_mislDelayTime <= 0, &hitTarget, &deflected) )
+            std::optional<vec3d> visualContact;
+            if ( TubeCollisionTest(_mislDelayTime <= 0, &hitTarget, &deflected,
+                                   _mislDelayTime <= 0 ? &visualContact : nullptr) )
             {
                 // A launched orbiter with more strikes turns this hit into strike 1.
                 if ( hitTarget && hitTarget->_bact_type != BACT_TYPES_MISSLE && _mislDelayTime <= 0 &&
@@ -244,7 +246,7 @@ void NC_STACK_ypamissile::AI_layer3(update_msg *arg)
                 arg78.unsetFlags = 0;
                 arg78.setFlags = 0;
 
-                SetState(&arg78);
+                SetStateInternal(&arg78, true, true, visualContact ? &*visualContact : nullptr);
 
                 return;
             }
@@ -326,7 +328,9 @@ void NC_STACK_ypamissile::AI_layer3(update_msg *arg)
                     arg78.unsetFlags = 0;
                     arg78.newStatus = BACT_STATUS_NOPE;
 
-                    SetState(&arg78);
+                    const vec3d *worldContact = HasManualCompoundCollision() && !UsesLegacyRadiusCollision()
+                        ? &arg136.isectPos : nullptr;
+                    SetStateInternal(&arg78, true, true, worldContact);
 
                     if ( applySectorDamage )
                     {
@@ -530,7 +534,8 @@ size_t NC_STACK_ypamissile::SetStateInternal(setState_msg *arg)
     return SetStateInternal(arg, true);
 }
 
-size_t NC_STACK_ypamissile::SetStateInternal(setState_msg *arg, bool allowConfiguredEffects, bool playHitEffects)
+size_t NC_STACK_ypamissile::SetStateInternal(setState_msg *arg, bool allowConfiguredEffects, bool playHitEffects,
+                                            const vec3d *visualContact)
 {
     SFXEngine::SFXe.sub_424000(&_soundcarrier, 2);
     SFXEngine::SFXe.sub_424000(&_soundcarrier, 0);
@@ -565,7 +570,8 @@ size_t NC_STACK_ypamissile::SetStateInternal(setState_msg *arg, bool allowConfig
 
         if ( allowConfiguredEffects )
         {
-            StartChainFXByTrigger(World::TChainFXConfig::TRIGGER_DETONATE);
+            StartChainFXByTrigger(World::TChainFXConfig::TRIGGER_DETONATE,
+                                  nullptr, nullptr, nullptr, nullptr, visualContact);
             StartDestFXByType(World::DestFX::FX_DEATH);
         }
         else
@@ -612,7 +618,8 @@ size_t NC_STACK_ypamissile::SetStateInternal(setState_msg *arg, bool allowConfig
         SFXEngine::SFXe.StopCarrier(&_mislArmorPenetrationSoundCarrier);
         SFXEngine::SFXe.startSound(&_soundcarrier, 2);
 
-        StartChainFXByTrigger(World::TChainFXConfig::TRIGGER_IMPACT_WORLD);
+        StartChainFXByTrigger(World::TChainFXConfig::TRIGGER_IMPACT_WORLD,
+                              nullptr, nullptr, nullptr, nullptr, visualContact);
         StartDestFXByType(World::DestFX::FX_MEGADETH);
 
         _fly_dir_length = 0;

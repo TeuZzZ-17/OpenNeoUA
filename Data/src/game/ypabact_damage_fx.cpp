@@ -179,7 +179,7 @@ void NC_STACK_ypabact::StartDestFXByType(uint8_t type)
 bool NC_STACK_ypabact::StartChainFXByTrigger(
     uint8_t trigger, const ypaworld_arg136 *worldHit,
     const std::vector<World::TChainFXConfig> *fxOverride,
-    const vec3d *impactPos, const mat3x3 *impactRot)
+    const vec3d *impactPos, const mat3x3 *impactRot, const vec3d *visualContact)
 {
     const std::vector<World::TChainFXConfig> &chainFX = fxOverride ? *fxOverride : _chainFX;
     if ( !_world || chainFX.empty() )
@@ -252,15 +252,16 @@ bool NC_STACK_ypabact::StartChainFXByTrigger(
 
         if ( fx.mode == World::TChainFXConfig::MODE_VISUAL )
         {
-            vec3d visualPos = impactPos ? *impactPos : _position;
+            const vec3d *visualOrigin = visualContact ? visualContact : impactPos;
+            vec3d visualPos = visualOrigin ? *visualOrigin : _position;
             mat3x3 visualRot = impactRot ? *impactRot : _rotation;
             vec3d compoundCenter;
-            if ( !impactPos && ypabact_GetCompoundFXGeometry(this, &compoundCenter, nullptr) )
+            if ( !visualOrigin && ypabact_GetCompoundFXGeometry(this, &compoundCenter, nullptr) )
                 visualPos += _rotation.Transpose().Transform(compoundCenter);
 
             vec3d visualOffset;
             mat3x3 visualRotationDelta;
-            if ( !impactPos && GetProjectileVisualMotionDelta(&visualOffset, &visualRotationDelta) )
+            if ( !visualOrigin && GetProjectileVisualMotionDelta(&visualOffset, &visualRotationDelta) )
             {
                 visualPos += visualOffset;
                 visualRot = (_rotation.Transpose() * visualRotationDelta).Transpose();
