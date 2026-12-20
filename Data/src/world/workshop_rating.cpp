@@ -43,6 +43,7 @@ struct Effect { Damage load{}; double severity = 0, dot = 0, shieldMalus = 0; in
 struct Attack
 {
     Damage damage{};
+    Damage displacement{}; // nominal displacement per second on reference targets
     std::map<int, Effect> effects;
     double cost = 0;
     bool upgradeable = false;
@@ -51,6 +52,7 @@ void Merge(Attack &out, const Attack &in, double factor = 1)
 {
     if (factor <= 0) return;
     Add(out.damage, in.damage, factor);
+    Add(out.displacement, in.displacement, factor);
     out.cost = Pos(out.cost + in.cost * factor);
     out.upgradeable = out.upgradeable || (factor > 0 && in.upgradeable);
     for (const auto &entry : in.effects)
@@ -93,7 +95,10 @@ void Finish(Attack &attack, Raw &raw)
     Damage impairment;
     for (size_t i = 0; i < TargetCount; ++i)
     {
-        impairment[i] = 1.0 - notControlled[i];
+        // The reference target has 50% resistance, leaving a quarter of the
+        // nominal displacement. Position disruption is control, not damage.
+        const double pushControl = std::min(.35, attack.displacement[i] * .25 / 150.0);
+        impairment[i] = 1.0 - notControlled[i] * (1.0 - pushControl);
         // Against a reference 50% shield, a 20% shield malus changes damage
         // taken from 50% to 60%. Periodic debuff damage is accounted for separately.
         raw.damage[i] = Pos(raw.damage[i] + attack.damage[i] * (1.0 - shieldRemaining[i]));
@@ -224,6 +229,8 @@ private:
             (generation == 0 || (w.clusterGenerations > 0 && generation < w.clusterGenerations)) &&
             Valid(model.weapons, w.cluster) && w.clusterCount > 0;
         const bool replaces = splits && w.clusterReplacesParent;
+        const double contactPush = w.directPush > 0 ? w.directPush : w.blastPush * blastShare;
+        const double nearbyPush = w.blastPush * w.blastPushCoverage * blastShare;
         Damage connection{};
         const double area = .35 * UnitFraction(w.jumpRadius / 300.0);
         double chain = 0, power = 1;
@@ -239,6 +246,8 @@ private:
             const double direct = laserMean >= 0 ? Pos(laserMean) : Pos(w.direct);
             const double base = replaces ? 0.0 : direct * (1.0 + chain + .35 * Clip(w.penetration, 8)) + Pos(w.splash) * blastShare;
             out.damage[i] = Pos(base * chance * hits * damageMult * w.energyScale);
+            if (!replaces && i != Gun)
+                out.displacement[i] = Pos((contactPush + nearbyPush) * chance * hits);
         }
         out.cost = Pos(w.energyCost * events);
         if (!replaces)
@@ -348,6 +357,10 @@ private:
         // Buffs are bounded expected mitigation, not an infinite HP value or an unrelated support bonus.
         if (u.invulnerable || shield >= 100) raw.durability = std::max(raw.durability, ReferenceHP * 4.0);
         if (u.invisible) raw.durability *= 1.15;
+        // Modest stability credit for resisting forced movement, matching the
+        // runtime squared attenuation. It does not change effective shields.
+        const double pushTaken = 1.0 - UnitFraction(u.pushResistance);
+        raw.durability *= 1.0 + .08 * (1.0 - pushTaken * pushTaken);
         // Recharge restores ONE charge per interval, not a full set. A deflection
         // only avoids a physical, non-penetrating hit within the authored threshold.
         // Beams and other attacks still hurt the hull. This is a conservative
@@ -461,6 +474,8 @@ private:
         }
         if (u.deathDamage > 0 && u.deathRadius > 0)
             for (auto &value : attack.damage) value = Pos(value + u.deathDamage * UnitFraction(u.deathRadius / 300.0) / Window);
+        for (size_t target = 0; target < Gun; ++target)
+            attack.displacement[target] += Pos(u.deathPush) / Window;
 
         for (const auto &mount : u.mounts)
         {

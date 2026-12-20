@@ -577,13 +577,10 @@ void NC_STACK_ypabact::ApplyConfiguredPush(const vec3d &dir, float intensity)
     if ( !CanReceiveConfiguredPush() || !isfinite(intensity) || intensity <= 0.0f )
         return;
 
-    const float pushIntensity =
-        std::min(intensity, CONFIGURED_PUSH_MAX_INTENSITY);
-    const float mechanicalDistance =
-        pushIntensity * pushIntensity *
-        CONFIGURED_PUSH_DISTANCE_PER_SQUARED_LEVEL;
-
-    QueueConfiguredPush(dir, mechanicalDistance);
+    const float distance = World::ConfiguredPushDistance(intensity);
+    if ( ypabact_ShouldFlattenAirKnockback(this) && ApplyConfiguredAirImpulse(dir, distance) )
+        return;
+    QueueConfiguredPush(dir, distance);
 }
 
 void NC_STACK_ypabact::QueueConfiguredPush(const vec3d &dir, float distance)

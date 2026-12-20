@@ -779,6 +779,19 @@ inline float BlastPushFalloffFactor(float distance, float radius, bool falloff)
     return ComputeSpatialFalloff(distance, radius);
 }
 
+inline float ClampPushIntensity(float intensity)
+{
+    if ( !std::isfinite(intensity) || intensity <= 0.0f )
+        return 0.0f;
+    return std::min(intensity, 10.0f);
+}
+
+inline float ConfiguredPushDistance(float intensity)
+{
+    intensity = ClampPushIntensity(intensity);
+    return 100.0f * intensity * intensity;
+}
+
 
 Common::PlaneBytes GetPlaneBytesFromBitmap(NC_STACK_bitmap *bitmap);
 Common::PlaneBytes LoadMapDataFromImage(const std::string &fileName);

@@ -17,6 +17,17 @@ int main()
     auto base=m.Vehicle(1);auto ratings=Rate(base);
     check(near(base.damage[Tank],5000)&&near(ratings[Offense],5),"reference DPS maps to 5");
     check(near(base.durability,40000)&&near(ratings[Defense],5),"shield-adjusted HP maps to 5");
+    m.weapons[1].directPush = 150;
+    m.weapons[1].blastPush = 100;
+    m.weapons[1].blastPushCoverage = .1;
+    u.pushResistance = .5;
+    const auto knockback = m.Vehicle(1);
+    check(knockback.control > 0 && near(knockback.damage[Tank], base.damage[Tank]),
+          "configured push adds control without adding damage");
+    check(knockback.durability > base.durability && Score(Rate(knockback)) > Score(ratings),
+          "resistance and displacement contribute to the Workshop and Database score");
+    m.weapons[1].directPush = m.weapons[1].blastPush = m.weapons[1].blastPushCoverage = 0;
+    u.pushResistance = 0;
     check(near(ratings[Radar],5)&&ratings[Power]==0,"radar is not power");
     Workshop::VehicleLevels l;l.Set(Stat::Attack,1);l.Set(Stat::Defense,1);l.Set(Stat::Speed,1);l.Set(Stat::Radar,1);
     auto up=Rate(m.Vehicle(1,l));

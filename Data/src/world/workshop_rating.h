@@ -32,6 +32,7 @@ struct Weapon
 {
     bool valid = false, suicide = false, laser = false, orbiter = false, artillery = false;
     double direct = 0, splash = 0; // intrinsic per-hit damage, never scaled by target class
+    double directPush = 0, blastPush = 0, blastPushCoverage = 0; // nominal distances and nearby target share
     double energyScale = 1; // energy_all: real power against every target
     Damage reach{}; // expected fraction connecting in each reference scenario
     double interval = 0, rampInterval = 0, rampTime = 0, burstDelay = 0;
@@ -72,6 +73,7 @@ struct Unit
     std::vector<int> spawn, deathSpawn;
     double spawnCount = 0, spawnCap = 0, spawnInterval = 0, deathCount = 0;
     double deathDamage = 0, deathRadius = 0;
+    double pushResistance = 0, deathPush = 0;
 };
 struct Structure
 {

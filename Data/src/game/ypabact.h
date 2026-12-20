@@ -636,8 +636,9 @@ public:
     void UpdateEnergyStatusFX(update_msg *arg);
     float GetPushResistanceMultiplier() const;
     bool CanReceiveConfiguredPush() const;
-    void QueueConfiguredPush(const vec3d &dir, float distance); // queue smooth weapon knockback
-    void ApplyConfiguredPush(const vec3d &dir, float intensity); // shared 0..10 adapter to the mechanical QueueConfiguredPush path
+    void QueueConfiguredPush(const vec3d &dir, float distance);
+    void ApplyConfiguredPush(const vec3d &dir, float intensity);
+    bool ApplyConfiguredAirImpulse(const vec3d &dir, float distance);
     void ApplyRecoil(const vec3d &dir, float recoil); // OpenNeoUA: physical Weapon recoil engine
     void UpdateConfiguredPush(update_msg *arg);
     void UpdateRecoilPush(update_msg *arg);      // integrate Weapon recoil push; render envelope is clock-driven

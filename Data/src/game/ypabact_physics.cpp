@@ -201,10 +201,9 @@ void NC_STACK_ypabact::FixBeyondTheWorld()
 
 bool ypabact_ShouldFlattenAirKnockback(const NC_STACK_ypabact *unit)
 {
-    // OpenNeoUA recoil/push stability: airborne vehicle controllers fight hard to
-    // maintain altitude.  Feeding them vertical recoil / aoe push creates the
-    // observed up/down bouncing after attacks.  Keep knockback horizontal while
-    // the unit is flying; landed air vehicles still use their normal ground state.
+    // Keep position-based recoil and ejection horizontal in flight so they
+    // do not fight altitude control. Configured impact push uses the same
+    // airborne check to route into flight velocity instead.
     return ypabact_IsAirVehicle(unit) && !(unit->_status_flg & BACT_STFLAG_LAND);
 }
 
@@ -466,6 +465,49 @@ size_t NC_STACK_ypabact::SetPosition(bact_arg80 *arg)
     return 1;
 }
 
+static mat3x3 TiltFromImpulse(const mat3x3 &rotation, const vec3d &direction, float angle)
+{
+    const vec3d forward = rotation.AxisZ();
+    const float alignment = direction.dot(forward);
+    if ( std::fabs(alignment) > 0.7071 )
+        return mat3x3::RotateX(alignment > 0.0 ? -angle : angle) * rotation;
+
+    return mat3x3::RotateZ(direction.XZ().cross(forward.XZ()) >= 0.0 ? angle : -angle) * rotation;
+}
+
+bool NC_STACK_ypabact::ApplyConfiguredAirImpulse(const vec3d &dir, float distance)
+{
+    const double length = dir.length();
+    if ( !std::isfinite(length) || length <= 0.001 ||
+         !std::isfinite(_mass) || _mass <= 0.0 || !std::isfinite(_airconst) || _airconst <= 0.0 )
+        return false;
+
+    // Flight moves at six world units per velocity unit per second. Convert the
+    // same nominal push distance to a velocity kick using the current drag rate.
+    const vec3d direction = dir / length;
+    const double dragRate = _airconst / _mass;
+    const double speed = 85.0 * std::tanh(distance * dragRate / (6.0 * 85.0));
+    vec3d kick = direction * speed;
+    // Reduce vertical kicks so altitude control can catch them without bouncing.
+    kick.y = std::clamp(kick.y * 0.15, -2.0, 2.0);
+    vec3d velocity = _fly_dir * _fly_dir_length + kick;
+    if ( !velocity.IsFinite() )
+        return false;
+    _fly_dir_length = velocity.normalise();
+    if ( _fly_dir_length > 0.0 )
+        _fly_dir = velocity;
+
+    const double horizontal = direction.XZ().length();
+    if ( horizontal <= 0.001 )
+        return true;
+    const float angle = 0.28 * horizontal * distance / (45.0 + distance);
+    const mat3x3 tilted = TiltFromImpulse(_rotation, direction.X0Z() / horizontal, angle);
+    // Repeated hits can bank a unit without forcing it past 55 degrees.
+    if ( tilted.AxisY().y >= std::min(0.573576, double(_rotation.AxisY().y)) )
+        _rotation = tilted;
+    return true;
+}
+
 void NC_STACK_ypabact::ApplyImpulse(bact_arg83 *arg)
 {
     float v81 = 50.0 / _mass;
@@ -504,25 +546,8 @@ void NC_STACK_ypabact::ApplyImpulse(bact_arg83 *arg)
 
     _status_flg &= ~BACT_STFLAG_LAND;
 
-    float angle = v81 * 0.01 * v79 / distance;
-
-    float cos_len = v60.dot(_rotation.AxisZ());
-
-    // cos(45) == 0.7071
-    if ( fabs(cos_len) > 0.7071 )
-    {
-        if ( cos_len > 0.7071 )
-            _rotation = mat3x3::RotateX(-angle) * _rotation;
-        else
-            _rotation = mat3x3::RotateX(angle) * _rotation;
-    }
-    else
-    {
-        if ( v60.XZ().cross( _rotation.AxisZ().XZ() ) >= 0.0 )
-            _rotation = mat3x3::RotateZ(angle) * _rotation;
-        else
-            _rotation = mat3x3::RotateZ(-angle) * _rotation;
-    }
+    const float angle = v81 * 0.01 * v79 / distance;
+    _rotation = TiltFromImpulse(_rotation, v60, angle);
 }
 
 bool NC_STACK_ypabact::ypabact_func85(vec3d *arg)

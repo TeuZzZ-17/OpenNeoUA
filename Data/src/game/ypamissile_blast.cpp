@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <math.h>
 #include "game/ypamissile_internal.h"
+#include "game/ypabact_internal.h"
 
 bool ypamissile_IsAliveForDeathPush(NC_STACK_ypabact *target)
 {
@@ -196,11 +197,26 @@ int ypamissile_ScaleBlastEnergy(int energy, float factor)
     return (int)((float)energy * factor);
 }
 
-bool ypamissile_GetDirectPushDir(NC_STACK_ypamissile *missile, NC_STACK_ypabact *target,
-                                        const vec3d &fallbackDir, vec3d *outDir)
+static bool ypamissile_GetDirectPushDir(NC_STACK_ypamissile *missile, NC_STACK_ypabact *target,
+                                      bool airborne, vec3d *outDir)
 {
-    if ( !missile || !target || !outDir )
+    const vec3d travel = missile->_position - missile->_old_pos;
+    const vec3d fallback = target->_position - missile->_position;
+    if ( airborne )
+    {
+        // A guided projectile may approach from a different direction than its
+        // launcher. Use the actual incoming direction for the flight impulse.
+        for (vec3d dir : {missile->_fly_dir, travel, fallback})
+        {
+            const double length = dir.length();
+            if ( std::isfinite(length) && length > 0.001 )
+            {
+                *outDir = dir / length;
+                return true;
+            }
+        }
         return false;
+    }
 
     vec3d dir;
 
@@ -214,7 +230,7 @@ bool ypamissile_GetDirectPushDir(NC_STACK_ypamissile *missile, NC_STACK_ypabact 
         }
     }
 
-    dir = missile->_position - missile->_old_pos;
+    dir = travel;
     if ( ypamissile_NormalizeXZ(&dir) )
     {
         *outDir = dir;
@@ -228,7 +244,7 @@ bool ypamissile_GetDirectPushDir(NC_STACK_ypamissile *missile, NC_STACK_ypabact 
         return true;
     }
 
-    dir = fallbackDir;
+    dir = fallback;
     if ( ypamissile_NormalizeXZ(&dir) )
     {
         *outDir = dir;
@@ -499,9 +515,9 @@ bool NC_STACK_ypamissile::ApplyDirectPushToBact(NC_STACK_ypabact *bct, vec3d *ap
     // A transferred GUN hit keeps the original impact geometry for direction,
     // while eligibility, resistance and the physical impulse belong to the parent.
     NC_STACK_ypabact *pushDirectionTarget = directionTarget ? directionTarget : bct;
-    vec3d fallbackDir = pushDirectionTarget->_position - _position;
     vec3d pushDir;
-    if ( !ypamissile_GetDirectPushDir(this, pushDirectionTarget, fallbackDir, &pushDir) )
+    if ( !ypamissile_GetDirectPushDir(this, pushDirectionTarget,
+                                    ypabact_ShouldFlattenAirKnockback(bct), &pushDir) )
         return false;
 
     float pushStrength = _mislDirectPush * ypamissile_GetTargetPushMultiplier(bct);

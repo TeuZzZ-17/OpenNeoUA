@@ -27,7 +27,6 @@ bool ypamissile_GetCompoundImpactPoint(const vec3d &oldWeaponCenter, const vec3d
 float ypamissile_BlastFalloffFactor(float distance, float radius, bool falloff);
 int ypamissile_ScaleBlastEnergy(int energy, float factor);
 bool ypamissile_NormalizeXZ(vec3d *dir);
-bool ypamissile_GetDirectPushDir(NC_STACK_ypamissile *missile, NC_STACK_ypabact *target, const vec3d &fallbackDir, vec3d *outDir);
 NC_STACK_ypabact *ypamissile_FindLiveBactByGid(World::RefBactList &list, int32_t gid);
 bool ypamissile_IsGuidedBombProto(const World::TWeapProto &wproto);
 bool ypamissile_IsGuidedBomb(NC_STACK_ypamissile *missile);

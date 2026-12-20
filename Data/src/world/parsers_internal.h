@@ -28,7 +28,6 @@ float ParseNormalizedOrPercent(const std::string &value);
 bool ParseSmartVPList(const std::string &value, std::vector<int16_t> &out);
 float Clamp01(float value);
 float NonNegativeFiniteOrZero(float value);
-float ClampPushIntensity(float value);
 // at_death_spawn_* keys: one reader for Vehicles and Debuffs. False = not one of these keys.
 bool ParseDeathSpawnParam(ScriptParser::Parser &parser,
                           const std::string &p1,

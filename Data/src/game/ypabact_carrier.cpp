@@ -511,14 +511,13 @@ void ypabact_ApplyEjectForce(NC_STACK_ypabact *unit, float force)
     if (!unit || !std::isfinite(force) || force <= 0.0f)
         return;
 
-    // Uses the shared configured-push path (same one as at_death_push_force), because
-    // the per-class flight code (e.g. helicopter braking) would erase a direct fly_dir write.
-    // Air units flying freely get the horizontal part only.
+    // Ejection must separate newly spawned units even when their flight controller
+    // is braking, so use the position-based movement here.
     const float vertical = 2.0f * ((float)rand() / (float)RAND_MAX) - 1.0f;
     const float angle = ((float)rand() / (float)RAND_MAX) * (2.0f * C_PI);
     const float horizontal = sqrtf(std::max(0.0f, 1.0f - vertical * vertical));
     const vec3d direction(cosf(angle) * horizontal, vertical, sinf(angle) * horizontal);
-    unit->ApplyConfiguredPush(direction, force);
+    unit->QueueConfiguredPush(direction, World::ConfiguredPushDistance(force));
 }
 
 NC_STACK_ypabact *ypabact_CreateSpawnAtDeathUnit(NC_STACK_ypabact *parent, const vec3d &pos, int vehicleId)

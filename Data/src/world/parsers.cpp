@@ -148,14 +148,6 @@ float NonNegativeFiniteOrZero(float value)
     return std::isfinite(value) && value > 0.0f ? value : 0.0f;
 }
 
-float ClampPushIntensity(float value)
-{
-    if ( !std::isfinite(value) || value <= 0.0f )
-        return 0.0f;
-
-    return std::min(value, 10.0f);
-}
-
 bool ParseDeathSpawnParam(ScriptParser::Parser &parser,
                           const std::string &p1,
                           const std::string &p2,

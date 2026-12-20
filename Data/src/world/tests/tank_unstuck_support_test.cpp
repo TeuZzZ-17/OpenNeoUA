@@ -723,12 +723,13 @@ void TestNoFalseTrigger()
 
 struct MissileProbe : NC_STACK_ypamissile
 {
-    void HitGroundUnit(NC_STACK_ypaworld *w, NC_STACK_ypabact *target, const vec3d &pos, const vec3d &dir, float directPush)
+    void HitUnit(NC_STACK_ypaworld *w, NC_STACK_ypabact *target, const vec3d &pos, const vec3d &dir, float directPush)
     {
         _world = w;
         _position = pos;
         _fly_dir = dir;
         _fly_dir.normalise();
+        _old_pos = _position - _fly_dir * 10.0;
         _mislDirectPush = directPush;
         _mislBlastPush = 0.0f;
         _mislBlastEnergy = 0;
@@ -736,6 +737,17 @@ struct MissileProbe : NC_STACK_ypamissile
         _owner = 2;
         _mislEmitter = nullptr;
         ApplyDirectHitToBact(target, true, 1.0f);
+    }
+
+    void Blast(NC_STACK_ypaworld *w, const vec3d &pos, float force, float radius)
+    {
+        _world = w;
+        _position = pos;
+        _owner = 2;
+        _mislBlastPush = force;
+        _mislBlastRadius = radius;
+        _mislBlastFalloff = 1;
+        ApplyBlastToUnits();
     }
 };
 
@@ -753,7 +765,7 @@ void TestGroundHitNoVerticalHop()
 
     // 1. Direct hit from above-front with configured push
     MissileProbe shot;
-    shot.HitGroundUnit(&w, &tank, vec3d(2400.0, -50.0, -2440.0), vec3d(0.0, 0.7, 0.7), 4.0f);
+    shot.HitUnit(&w, &tank, vec3d(2400.0, -50.0, -2440.0), vec3d(0.0, 0.7, 0.7), 4.0f);
 
     Check((tank._status_flg & BACT_STFLAG_LAND) != 0,
           "direct projectile hit on grounded tank preserves BACT_STFLAG_LAND");
@@ -829,6 +841,69 @@ struct FlyerActor : GroundActor<NC_STACK_ypaflyer>
     }
 };
 
+void TestAirHitUsesFlightPhysics()
+{
+    UnstuckWorld w;
+    w.hasWall = false;
+    FlyerActor flyer;
+    flyer.SetupZeppelin(w, MakeBoxShape(30.0, 40.0, 85.0, 0.25));
+    flyer._energy = flyer._energy_max = 100000;
+    const vec3d start = flyer._position;
+    const vec3d sideshot(1.0, 0.0, 0.0);
+    MissileProbe shot;
+    shot.HitUnit(&w, &flyer, start - sideshot * 30.0, sideshot, 1.0f);
+    const vec3d velocity = flyer._fly_dir * flyer._fly_dir_length;
+    Check(velocity.x > 5.0 && std::fabs(velocity.z - 20.0) < 0.001,
+          "side hit adds to real flight velocity and preserves forward momentum");
+    Check(std::fabs(flyer._rotation.AxisX().y) > 0.02,
+          "side hit rolls the aircraft around its longitudinal axis");
+
+    update_msg update{};
+    update.frameTime = 20;
+    flyer.UpdateConfiguredPush(&update);
+    Check((flyer._position - start).length() < 0.001,
+          "flight impulse does not add a separate positional push");
+    move_msg move{};
+    move.field_0 = 0.02f;
+    flyer.Move(&move);
+    Check(flyer._position.x > start.x + 0.5,
+          "normal aircraft movement integrates the hit");
+
+    flyer._rotation = mat3x3::Ident();
+    flyer._fly_dir = flyer._rotation.AxisZ();
+    flyer._fly_dir_length = 20.0f;
+    const vec3d blastOffset(60.0, -10.0, 0.0);
+    MissileProbe blast;
+    blast.Blast(&w, flyer._position - blastOffset, 1.0f, 120.0f);
+    const vec3d blastVelocity = flyer._fly_dir * flyer._fly_dir_length;
+    Check(blastVelocity.x > 5.0 && blastVelocity.x < velocity.x &&
+          blastVelocity.y < 0.0 && std::fabs(blastVelocity.y) <= 2.0,
+          "radial blast loses strength with distance and adds a bounded vertical kick");
+
+    w.GetVhclProtos().resize(2);
+    flyer._vehicleID = 1;
+    w.GetVhclProtos()[1].push_resistance = 1.0f;
+    MissileProbe resistedBlast;
+    resistedBlast.Blast(&w, flyer._position - blastOffset, 1.0f, 120.0f);
+    Check((flyer._fly_dir * flyer._fly_dir_length - blastVelocity).length() < 0.001,
+          "full resistance blocks a configured airborne blast");
+
+    flyer._rotation = mat3x3::Ident();
+    const vec3d frontShot(0.0, 0.0, -1.0);
+    MissileProbe frontalHit;
+    w.GetVhclProtos()[1].push_resistance = 0.5f;
+    frontalHit.HitUnit(&w, &flyer, flyer._position - frontShot * 30.0, frontShot, 1.0f);
+    const vec3d frontalVelocity = flyer._fly_dir * flyer._fly_dir_length;
+    Check(frontalVelocity.z < blastVelocity.z && std::fabs(flyer._rotation.AxisZ().y) > 0.02,
+          "frontal hit slows forward flight and pitches the aircraft");
+
+    for (int i = 0; i < 10; ++i)
+        flyer.ApplyConfiguredPush(sideshot, 10.0f);
+    Check(flyer._rotation.AxisY().y >= 0.573576,
+          "repeated impacts cannot overturn the aircraft");
+    w._collisionScene.reset();
+}
+
 void TestZeppelinWallNoTeleport()
 {
     UnstuckWorld w;
@@ -876,6 +951,7 @@ int main()
     TestSlopeAntiSpin();
     TestNoFalseTrigger();
     TestGroundHitNoVerticalHop();
+    TestAirHitUsesFlightPhysics();
     TestZeppelinWallNoTeleport();
     TestHostTiming();
     TestSupportProduction();

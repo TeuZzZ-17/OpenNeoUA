@@ -1,6 +1,7 @@
 #include "database_catalog.h"
 #include "game/yw.h"
 #include "world/protos.h"
+#include "world/tools.h"
 #include "game/ypagun.h"
 
 #include <algorithm>
@@ -186,6 +187,16 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
         // Direct victim is excluded from the blast pass; splash counts nearby units.
         out.direct = w.energy > 0 ? w.energy : blast ? w.blast_energy : 0;
         out.splash = blast ? .35 * Fraction(w.blast_radius / 300.0) * w.blast_energy : 0;
+        if (!out.laser)
+        {
+            out.directPush = ConfiguredPushDistance(w.push);
+            if (w.blast_radius > 0)
+            {
+                out.blastPush = ConfiguredPushDistance(w.blast_push);
+                const double midpointFalloff = BlastPushFalloffFactor(w.blast_radius * .5f, w.blast_radius, w.blast_falloff);
+                out.blastPushCoverage = .35 * Fraction(w.blast_radius / 300.0) * midpointFalloff * midpointFalloff;
+            }
+        }
         for (size_t i = 0; i < SR::TargetCount; ++i)
             out.reach[i] = Connection(w, TargetClasses[i]);
         out.interval = Seconds(std::max(1, w.shot_time));
@@ -363,6 +374,13 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
         }
         out.deathDamage = v.at_death_energy;
         out.deathRadius = v.at_death_energy_radius;
+        out.pushResistance = gun ? 0 : v.push_resistance;
+        if (v.at_death_push_radius > 0)
+        {
+            const float falloff = BlastPushFalloffFactor(v.at_death_push_radius * .5f, v.at_death_push_radius, v.at_death_push_falloff);
+            out.deathPush = ConfiguredPushDistance(v.at_death_push_force * falloff) *
+                Fraction(v.at_death_push_radius / 300.0);
+        }
     }
     for (size_t id = 1; id < buildings.size(); ++id)
     {
