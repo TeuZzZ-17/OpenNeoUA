@@ -937,6 +937,8 @@ int main(int argc, char *argv[])
     ShutdownWorld();
     Gui::UA::Deinit();
 
+    // Needs the window, SDL and SDL_ttf, so it cannot wait for the destructor.
+    GFX::Engine.Deinit();
     System::Deinit();
     CrashDiag::Shutdown();
 
