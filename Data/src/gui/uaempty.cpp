@@ -1,3 +1,4 @@
+// Urban Assault styled empty panel.
 #include "uaempty.h"
 
 namespace Gui

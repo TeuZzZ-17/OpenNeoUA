@@ -1,3 +1,4 @@
+// Urban Assault styled message box.
 #include "uamsgbox.h"
 #include "../system/sound.h"
 #include "game/yw.h"

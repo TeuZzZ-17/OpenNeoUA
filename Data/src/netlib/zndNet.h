@@ -1,3 +1,4 @@
+// zndNet: UDP networking library of the multiplayer game, shared base and tuning constants.
 #ifndef ZNDNET_H_INCLUDED
 #define ZNDNET_H_INCLUDED
 

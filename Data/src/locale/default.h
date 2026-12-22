@@ -1,3 +1,4 @@
+// Built-in text tables, empty on purpose: vanilla text comes from the original LANGUAGE.DLL.
 #ifndef WORLD_DEFSTR_H
 #define WORLD_DEFSTR_H
 

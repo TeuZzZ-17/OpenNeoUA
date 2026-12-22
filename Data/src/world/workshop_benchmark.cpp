@@ -1,3 +1,4 @@
+// Workshop benchmark: runs a unit in a throw-away world to measure offense, defense, agility and recovery.
 #include "world/workshop_benchmark.h"
 #include "world/database_catalog.h"
 #include "game/yw.h"

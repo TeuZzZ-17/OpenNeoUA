@@ -1,3 +1,4 @@
+// Helpers shared by the in-game GUI files, yw_game_ui*.cpp and yw_ui_*.cpp (not a public interface).
 #ifndef YW_GAME_UI_INTERNAL_H_INCLUDED
 #define YW_GAME_UI_INTERNAL_H_INCLUDED
 

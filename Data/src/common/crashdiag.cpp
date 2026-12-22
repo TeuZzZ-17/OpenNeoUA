@@ -1,3 +1,4 @@
+// Crash and freeze diagnostics (game.crash_diagnostics): run logs, crash reports and stack traces.
 #include "common/crashdiag.h"
 
 #include <array>

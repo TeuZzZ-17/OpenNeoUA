@@ -1,3 +1,4 @@
+// Urban Assault styled buttons (one tile, text, tiles).
 #include "uabutton.h"
 
 namespace Gui

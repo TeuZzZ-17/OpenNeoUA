@@ -1,3 +1,4 @@
+// zndNet client: connection, session join/leave and packet handling.
 #ifndef ZNDNET_CLIENT_H_INCLUDED
 #define ZNDNET_CLIENT_H_INCLUDED
 

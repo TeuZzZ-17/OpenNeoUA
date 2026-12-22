@@ -1,3 +1,4 @@
+// Gui::UA: tile sets, fonts and drawing helpers of the Urban Assault styled widgets.
 #ifndef GUI_UACOMMON_H_INCLUDED
 #define GUI_UACOMMON_H_INCLUDED
 

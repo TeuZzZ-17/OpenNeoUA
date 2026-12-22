@@ -1,3 +1,4 @@
+// Gui::Root: window stack, input dispatch, timers and drawing of the new GUI widgets.
 #include "root.h"
 #include "widget.h"
 

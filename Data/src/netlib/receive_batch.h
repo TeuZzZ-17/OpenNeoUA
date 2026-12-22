@@ -1,3 +1,4 @@
+// zndNet: receive buffers handed to UdpRecv in one batch.
 #pragma once
 
 #include "zndNet.h"

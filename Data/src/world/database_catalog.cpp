@@ -1,3 +1,4 @@
+// Database/Workshop catalog: entries, unlock state and stats collected from the prototypes.
 #include "database_catalog.h"
 #include "game/yw.h"
 #include "world/protos.h"

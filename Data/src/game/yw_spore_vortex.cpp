@@ -1,3 +1,4 @@
+// Special Ability visuals in the world: spore vortex, laser storm, Sancta Crux portal, electric storm.
 #include "game/yw.h"
 #include "game/yw_internal.h"
 #include "nucleus/base.h"

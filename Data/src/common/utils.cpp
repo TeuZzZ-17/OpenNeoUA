@@ -1,5 +1,5 @@
-#include <array>
 // General helpers: string handling, byte swapping, file helpers used all over the engine.
+#include <array>
 #include <algorithm>
 #include <cctype>
 #include <cstring>

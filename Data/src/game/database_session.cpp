@@ -1,3 +1,4 @@
+// State of the open Database/Workshop screen (lists, card, preview, font, audio), its layout and the benchmark run mode.
 #include "game/database_session.h"
 #include "world/workshop_benchmark.h"
 #include "game/yw.h"

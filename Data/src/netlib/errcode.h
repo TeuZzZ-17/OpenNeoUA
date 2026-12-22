@@ -1,3 +1,4 @@
+// zndNet: error codes.
 #ifndef ZNDNET_ERRCODE_H_INCLUDED
 #define ZNDNET_ERRCODE_H_INCLUDED
 

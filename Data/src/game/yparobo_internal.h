@@ -1,3 +1,4 @@
+// Helpers shared by the yparobo*.cpp files (not a public interface).
 #ifndef YPAROBO_INTERNAL_H_INCLUDED
 #define YPAROBO_INTERNAL_H_INCLUDED
 

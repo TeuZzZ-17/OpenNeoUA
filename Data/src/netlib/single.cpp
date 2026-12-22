@@ -1,3 +1,4 @@
+// zndNet single: host that is client and server together, used by the game.
 #include "zndNet.h"
 
 namespace ZNDNet

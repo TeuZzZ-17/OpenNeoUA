@@ -1,11 +1,15 @@
 """Compile a focused probe against the current CMake production objects.
 
-Run from Data: python src/world/tests/run_native_probe.py <probe.cpp>.
+One probe:  python Data/src/world/tests/run_native_probe.py <probe.cpp or its name>
+All of them: python Data/src/world/tests/run_native_probe.py --all [part of the names]
+--all runs them in parallel, prints only the failures and keeps one log per
+probe in Data/Build/probes/logs.
 Every probe gets what it needs from here (arguments, throw-away folders, build
 variant), so the same command works for all of them.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import os
 import re
@@ -64,11 +68,39 @@ def fixtures(name, root, work):
     return cwd, args, env
 
 
+def run_all(words, jobs):
+    """Run every probe whose name has all the words, each in its own process."""
+    tests = Path(__file__).resolve().parent
+    logs = tests.parents[2] / "Build" / "probes" / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    names = [path.stem for path in sorted(tests.glob("*.cpp")) if all(word in path.stem for word in words)]
+
+    def run(name):
+        with open(logs / f"{name}.log", "w", encoding="utf-8") as log:
+            return name, subprocess.run([sys.executable, __file__, name], stdin=subprocess.DEVNULL,
+                                        stdout=log, stderr=subprocess.STDOUT).returncode
+
+    with ThreadPoolExecutor(jobs) as pool:
+        failed = [(name, code) for name, code in pool.map(run, names) if code]
+    for name, code in failed:
+        print(f"FAIL {name} (exit code {code}): {logs / name}.log")
+        print("".join((logs / f"{name}.log").open(encoding="utf-8", errors="replace").readlines()[-8:]))
+    print(f"{len(names) - len(failed)} of {len(names)} probes passed")
+    return 1 if failed or not names else 0
+
+
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("source", type=Path)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("source", nargs="?", default="")
     parser.add_argument("probe_args", nargs="*")
+    parser.add_argument("--all", action="store_true", help="run every probe in parallel")
+    parser.add_argument("-j", "--jobs", type=int, default=max(1, (os.cpu_count() or 2) * 3 // 5))
     args = parser.parse_args()
+    if args.all or not args.source:
+        return run_all([word for word in [args.source, *args.probe_args] if word], args.jobs)
+    args.source = Path(args.source)
+    if not args.source.is_file():
+        args.source = Path(__file__).resolve().with_name(args.source.stem + ".cpp")
     root = Path(__file__).resolve().parents[3]
     build = root / "Build"
     cache = dict(re.findall(r"^(\w+):\w+=(.*)$", (build / "CMakeCache.txt").read_text(encoding="utf-8"), re.M))

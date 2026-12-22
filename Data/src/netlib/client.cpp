@@ -1,3 +1,4 @@
+// zndNet client: connection, session join/leave and packet handling.
 #include "zndNet.h"
 
 namespace ZNDNet

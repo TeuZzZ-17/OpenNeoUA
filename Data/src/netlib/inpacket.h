@@ -1,3 +1,4 @@
+// zndNet: incoming raw, partial and complete packets.
 #ifndef ZNDNET_INPKT_H_INCLUDED
 #define ZNDNET_INPKT_H_INCLUDED
 

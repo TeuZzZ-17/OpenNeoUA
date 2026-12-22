@@ -1,3 +1,4 @@
+// Helpers shared by the ypaworld files (yw.cpp, yw_shell.cpp, yw_sprint.cpp...; not a public interface).
 #ifndef YW_IMPL_H_INCLUDED
 #define YW_IMPL_H_INCLUDED
 

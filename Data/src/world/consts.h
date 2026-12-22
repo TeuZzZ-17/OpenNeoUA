@@ -1,3 +1,4 @@
+// World constants (sector size, map and player limits, demo wait).
 #ifndef WORLD_CONSTS_H
 #define WORLD_CONSTS_H
 

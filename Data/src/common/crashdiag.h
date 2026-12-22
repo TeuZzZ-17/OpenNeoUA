@@ -1,3 +1,4 @@
+// Crash and freeze diagnostics (game.crash_diagnostics): run logs, crash reports and stack traces.
 #ifndef OPENUA_CRASHDIAG_H_INCLUDED
 #define OPENUA_CRASHDIAG_H_INCLUDED
 

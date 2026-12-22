@@ -1,3 +1,4 @@
+// Database/Workshop catalog: entries, unlock state and stats collected from the prototypes.
 #ifndef WORLD_DATABASE_CATALOG_H
 #define WORLD_DATABASE_CATALOG_H
 

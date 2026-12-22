@@ -1,3 +1,4 @@
+// zndNet: packet header offsets, packet flags and shared types.
 #ifndef ZNDNET_TYPES_H_INCLUDED
 #define ZNDNET_TYPES_H_INCLUDED
 

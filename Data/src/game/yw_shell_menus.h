@@ -1,3 +1,4 @@
+// Helpers shared by the shell menu files (yw_func2, yw_options, yw_database, yw_input_config, yw_shell_input*).
 #ifndef YW_SHELL_MENUS_H_INCLUDED
 #define YW_SHELL_MENUS_H_INCLUDED
 

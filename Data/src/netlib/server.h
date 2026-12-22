@@ -1,3 +1,4 @@
+// zndNet server: users, sessions, packets and delivery.
 #ifndef ZNDNET_SERVER_H_INCLUDED
 #define ZNDNET_SERVER_H_INCLUDED
 

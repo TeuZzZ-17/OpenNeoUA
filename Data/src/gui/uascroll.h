@@ -1,3 +1,4 @@
+// Urban Assault styled scroll bar.
 #ifndef GUI_UASCROLL_H_INCLUDED
 #define GUI_UASCROLL_H_INCLUDED
 

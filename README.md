@@ -106,6 +106,10 @@ The Launcher (`OpenNeoUA.exe`) is statically linked against the C++ runtime and 
    ```
    (Clicking **Open Studio** in the Linux Launcher runs this script automatically with `ONUA_DATA` set.)
 
+### Working on the code
+
+[`Data/src/CODEMAP.md`](Data/src/CODEMAP.md) tells where everything is, how to search the sources and how to run the tests.
+
 ---
 
 ## OpenNeoUA Parameter Guide

@@ -1,3 +1,4 @@
+// Master in-game clock (game time scale and pause).
 #ifndef SYSTEM_GAMETIME_H_INCLUDED
 #define SYSTEM_GAMETIME_H_INCLUDED
 

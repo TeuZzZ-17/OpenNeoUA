@@ -1,3 +1,4 @@
+// zndNet server: receive, send and update threads.
 #include "receive_batch.h"
 
 namespace ZNDNet

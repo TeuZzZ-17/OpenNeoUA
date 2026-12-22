@@ -1,3 +1,4 @@
+// Closest point on a terrain triangle, used to place ground decals.
 #ifndef OPENNEOUA_GROUNDDECAL_CONTACT_H
 #define OPENNEOUA_GROUNDDECAL_CONTACT_H
 

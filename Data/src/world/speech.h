@@ -1,3 +1,4 @@
+// Unit voice/speech selection.
 #ifndef WORLD_SPEECH_H_INCLUDED
 #define WORLD_SPEECH_H_INCLUDED
 

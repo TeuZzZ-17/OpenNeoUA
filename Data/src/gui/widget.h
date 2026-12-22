@@ -1,3 +1,4 @@
+// Gui::Widget: base class of the new GUI (tree, geometry, events).
 #ifndef GUI_WIDGET_H_INCLUDED
 #define GUI_WIDGET_H_INCLUDED
 

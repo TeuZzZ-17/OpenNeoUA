@@ -1,3 +1,4 @@
+// Urban Assault styled window (frame, title, close and resize).
 #include "uawindow.h"
 #include "../system/sound.h"
 #include "game/yw.h"

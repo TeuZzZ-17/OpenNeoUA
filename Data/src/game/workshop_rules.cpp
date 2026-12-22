@@ -1,3 +1,4 @@
+// Workshop upgrade rules: level limits, multipliers and Plasma costs.
 #include "workshop_rules.h"
 #include <algorithm>
 #include <cmath>

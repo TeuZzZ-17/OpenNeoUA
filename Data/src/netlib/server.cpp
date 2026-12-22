@@ -1,3 +1,4 @@
+// zndNet server: users, packets and delivery.
 #include "zndNet.h"
 #include "errcode.h"
 

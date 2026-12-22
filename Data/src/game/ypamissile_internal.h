@@ -1,3 +1,4 @@
+// Helpers shared by the ypamissile*.cpp files (not a public interface).
 #ifndef YPAMISSILE_INTERNAL_H_INCLUDED
 #define YPAMISSILE_INTERNAL_H_INCLUDED
 

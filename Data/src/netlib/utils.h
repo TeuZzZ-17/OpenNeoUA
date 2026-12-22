@@ -1,3 +1,4 @@
+// zndNet: bounded packet reader and byte writers.
 #ifndef ZNDNET_UTILS_H_INCLUDED
 #define ZNDNET_UTILS_H_INCLUDED
 

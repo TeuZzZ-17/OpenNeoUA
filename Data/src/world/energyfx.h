@@ -1,3 +1,4 @@
+// Visual profile of the energy status effect (regen/drain).
 #ifndef WORLD_ENERGYFX_H_INCLUDED
 #define WORLD_ENERGYFX_H_INCLUDED
 

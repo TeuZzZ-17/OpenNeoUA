@@ -1,3 +1,4 @@
+// Built-in text tables, empty on purpose: vanilla text comes from the original LANGUAGE.DLL.
 #include "default.h"
 
 namespace Locale {

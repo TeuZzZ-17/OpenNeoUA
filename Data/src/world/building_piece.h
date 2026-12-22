@@ -1,3 +1,4 @@
+// One destructible piece (LEGO) of a building.
 #ifndef WORLD_BUILDING_PIECE_H_INCLUDED
 #define WORLD_BUILDING_PIECE_H_INCLUDED
 

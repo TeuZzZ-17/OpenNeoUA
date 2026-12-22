@@ -1,3 +1,4 @@
+// Level history events: conquests, kills, power, upgrades (debriefing and saves).
 #ifndef WORLD_HISTORY_H_INCLUDED
 #define WORLD_HISTORY_H_INCLUDED
 

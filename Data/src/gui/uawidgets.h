@@ -1,3 +1,4 @@
+// Convenience header: every Urban Assault styled widget.
 #ifndef GUI_UAWIDGETS_H_INCLUDED
 #define GUI_UAWIDGETS_H_INCLUDED
 

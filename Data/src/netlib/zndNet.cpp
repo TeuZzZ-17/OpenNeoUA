@@ -1,3 +1,4 @@
+// zndNet: UDP networking library of the multiplayer game, shared base of client, server and single.
 #include "zndNet.h"
 #include <regex>
 

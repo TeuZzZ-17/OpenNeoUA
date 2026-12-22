@@ -1,3 +1,4 @@
+// Urban Assault styled empty panel.
 #ifndef GUI_UAEMPTY_H_INCLUDED
 #define GUI_UAEMPTY_H_INCLUDED
 

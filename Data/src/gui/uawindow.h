@@ -1,3 +1,4 @@
+// Urban Assault styled window (frame, title, close and resize).
 #ifndef GUI_UAWINDOW_H_INCLUDED
 #define GUI_UAWINDOW_H_INCLUDED
 

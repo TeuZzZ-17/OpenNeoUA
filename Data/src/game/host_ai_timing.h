@@ -1,3 +1,4 @@
+// Host station AI timers: delay ranges and ranking of the ready tasks.
 #pragma once
 
 #include <algorithm>

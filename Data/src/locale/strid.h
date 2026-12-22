@@ -1,3 +1,4 @@
+// Identifiers of the localised strings.
 #ifndef LOCALE_STRID_H
 #define LOCALE_STRID_H
 

@@ -1,3 +1,4 @@
+// Workshop upgrade rules: level limits, multipliers and Plasma costs.
 #ifndef GAME_WORKSHOP_RULES_H_INCLUDED
 #define GAME_WORKSHOP_RULES_H_INCLUDED
 

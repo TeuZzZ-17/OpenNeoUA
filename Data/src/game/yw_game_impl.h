@@ -1,3 +1,4 @@
+// Helpers shared by the yw_game*.cpp files (not a public interface).
 #ifndef YW_GAME_IMPL_H_INCLUDED
 #define YW_GAME_IMPL_H_INCLUDED
 

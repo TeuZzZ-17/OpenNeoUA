@@ -1,3 +1,4 @@
+// State of the open Database/Workshop screen (lists, card, preview, font, audio), its layout and the benchmark run mode.
 #ifndef GAME_DATABASE_SESSION_H
 #define GAME_DATABASE_SESSION_H
 

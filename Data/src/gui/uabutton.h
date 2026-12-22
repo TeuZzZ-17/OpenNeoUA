@@ -1,3 +1,4 @@
+// Urban Assault styled buttons (one tile, text, tiles).
 #ifndef GUI_UABUTTON_H_INCLUDED
 #define GUI_UABUTTON_H_INCLUDED
 

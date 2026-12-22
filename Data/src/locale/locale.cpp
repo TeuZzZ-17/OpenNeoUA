@@ -1,3 +1,4 @@
+// Localised text: language loading, vanilla strings and OpenNeoUA strings.
 #include "locale.h"
 
 #include <algorithm>

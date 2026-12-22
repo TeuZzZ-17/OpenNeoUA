@@ -1,3 +1,4 @@
+// zndNet: data waiting to be sent.
 #ifndef ZNDNET_SENDSTORAGE_H_INCLUDED
 #define ZNDNET_SENDSTORAGE_H_INCLUDED
 

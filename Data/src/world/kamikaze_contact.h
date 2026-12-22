@@ -1,3 +1,4 @@
+// Swept contact test of kamikaze units.
 #ifndef OPENNEOUA_KAMIKAZE_CONTACT_H
 #define OPENNEOUA_KAMIKAZE_CONTACT_H
 

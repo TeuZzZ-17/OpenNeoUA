@@ -1,3 +1,4 @@
+// zndNet: sessions and their public description.
 #ifndef ZNDNET_NETSESSION_H_INCLUDED
 #define ZNDNET_NETSESSION_H_INCLUDED
 

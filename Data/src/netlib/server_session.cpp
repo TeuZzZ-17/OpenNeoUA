@@ -1,3 +1,4 @@
+// zndNet server: sessions (create, join, leave, close, lobby).
 #include "zndNet.h"
 
 namespace ZNDNet

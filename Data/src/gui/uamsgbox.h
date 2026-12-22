@@ -1,3 +1,4 @@
+// Urban Assault styled message box.
 #ifndef GUI_UAMSGBOX_H_INCLUDED
 #define GUI_UAMSGBOX_H_INCLUDED
 

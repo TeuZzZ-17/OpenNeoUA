@@ -1,5 +1,5 @@
-#include <array>
 // NC_STACK_wav: WAV sample loader.
+#include <array>
 #include <inttypes.h>
 #include <cstring>
 #include <vector>

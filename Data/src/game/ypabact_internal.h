@@ -1,3 +1,4 @@
+// Helpers shared by the ypabact*.cpp files (not a public interface).
 #ifndef YPABACT_INTERNAL_H_INCLUDED
 #define YPABACT_INTERNAL_H_INCLUDED
 

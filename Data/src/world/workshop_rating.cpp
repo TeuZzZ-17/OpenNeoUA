@@ -1,3 +1,4 @@
+// Workshop static rating: combat and strategic estimate computed from the prototypes only.
 #include "world/workshop_rating.h"
 
 #include <algorithm>

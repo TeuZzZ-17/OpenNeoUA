@@ -1,3 +1,4 @@
+// Helpers shared by the yw_net*.cpp files (not a public interface).
 #ifndef YW_NET_INTERNAL_H_INCLUDED
 #define YW_NET_INTERNAL_H_INCLUDED
 

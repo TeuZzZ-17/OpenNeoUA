@@ -1,3 +1,4 @@
+// zndNet: users of a session.
 #ifndef ZNDNET_NETUSER_H_INCLUDED
 #define ZNDNET_NETUSER_H_INCLUDED
 

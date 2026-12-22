@@ -1,3 +1,4 @@
+// Workshop static rating: combat and strategic estimate computed from the prototypes only.
 #ifndef WORLD_WORKSHOP_RATING_H_INCLUDED
 #define WORLD_WORKSHOP_RATING_H_INCLUDED
 

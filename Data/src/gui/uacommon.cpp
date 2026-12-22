@@ -1,3 +1,4 @@
+// Gui::UA: tile sets, fonts and drawing helpers of the Urban Assault styled widgets.
 #include "uacommon.h"
 #include "common/utils.h"
 #include "game/yw.h"

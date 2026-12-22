@@ -1,3 +1,4 @@
+// Render-only model assembly (vehicle, guns, decorations) shared by briefing, Database and Workshop.
 #ifndef GAME_MODEL_PREVIEW_H
 #define GAME_MODEL_PREVIEW_H
 

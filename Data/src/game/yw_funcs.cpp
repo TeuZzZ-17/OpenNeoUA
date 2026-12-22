@@ -1,5 +1,4 @@
-// Split from this file:
-//   yw_menu_lists.cpp - Shell menu list drawing: network sessions and save/load lists
+// Splash and movie playback, briefing/debriefing data setup, level score, new game profile reset (UserData::clear), override models.
 #include "common/glyph_key.h"
 #include <inttypes.h>
 #include <cctype>

@@ -1,3 +1,4 @@
+// Localised text: language loading, vanilla strings and OpenNeoUA strings.
 #ifndef LOCALE_H
 #define LOCALE_H
 

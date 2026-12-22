@@ -1,3 +1,4 @@
+// NC_STACK_ypagun: gun/flak turret attached to a host station or building.
 #include <inttypes.h>
 #include <stdio.h>
 #include <stddef.h>

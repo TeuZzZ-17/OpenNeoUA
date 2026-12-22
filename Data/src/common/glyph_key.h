@@ -1,3 +1,4 @@
+// Keys of the font glyphs: one legacy byte, one UTF-8 character or U+XXXX.
 #ifndef OPENNEOUA_GLYPH_KEY_H
 #define OPENNEOUA_GLYPH_KEY_H
 

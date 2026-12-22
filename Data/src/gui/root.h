@@ -1,3 +1,4 @@
+// Gui::Root: window stack, input dispatch, timers and drawing of the new GUI widgets.
 #ifndef GUI_ROOT_H_INCLUDED
 #define GUI_ROOT_H_INCLUDED
 

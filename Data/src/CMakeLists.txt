@@ -51,7 +51,6 @@ set(SOURCES
     nucleus/image.cpp
     common/ini.cpp
     platform/itimer.cpp
-    platform/iwimp.cpp
     common/log.cpp
     nucleus/loaders.cpp
     locale/default.cpp

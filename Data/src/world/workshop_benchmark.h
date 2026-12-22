@@ -1,3 +1,4 @@
+// Workshop benchmark: runs a unit in a throw-away world to measure offense, defense, agility and recovery.
 #ifndef WORLD_WORKSHOP_BENCHMARK_H_INCLUDED
 #define WORLD_WORKSHOP_BENCHMARK_H_INCLUDED
 

@@ -1,3 +1,4 @@
+// Scripted spin strength (0..10) of visual elements.
 #ifndef WORLD_SPIN_H_INCLUDED
 #define WORLD_SPIN_H_INCLUDED
 

@@ -1,3 +1,4 @@
+// Database and Workshop screens: lists, cards, model preview, stats and upgrades.
 #include "game/yw_shell_menus.h"
 #include "game/database_session.h"
 #include "game/yw_game_ui_internal.h"

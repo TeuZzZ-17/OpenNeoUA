@@ -1,3 +1,4 @@
+// Urban Assault styled scroll bar.
 #include "uascroll.h"
 
 namespace Gui

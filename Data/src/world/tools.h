@@ -1,3 +1,4 @@
+// World helpers: absolute/percent values, ranges and tolerant script value readers.
 #ifndef WORLD_TOOLS_H
 #define WORLD_TOOLS_H
 

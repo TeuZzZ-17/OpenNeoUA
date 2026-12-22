@@ -1,3 +1,4 @@
+// zndNet: 64-bit millisecond clock.
 #ifndef ZNDNET_TICK_H_INCLUDED
 #define ZNDNET_TICK_H_INCLUDED
 

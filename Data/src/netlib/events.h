@@ -1,3 +1,4 @@
+// zndNet: events queued for the game.
 #ifndef ZNDNET_EVENT_H_INCLUDED
 #define ZNDNET_EVENT_H_INCLUDED
 

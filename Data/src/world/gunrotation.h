@@ -1,3 +1,4 @@
+// Initial orientation of the guns mounted on units and host stations.
 #ifndef WORLD_GUNROTATION_H
 #define WORLD_GUNROTATION_H
 

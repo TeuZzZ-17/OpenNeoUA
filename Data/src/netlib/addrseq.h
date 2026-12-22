@@ -1,3 +1,4 @@
+// zndNet: address and sequence number pair, identifies a multipart packet.
 #ifndef ZNDNET_ADDRSEQ_H_INCLUDED
 #define ZNDNET_ADDRSEQ_H_INCLUDED
 

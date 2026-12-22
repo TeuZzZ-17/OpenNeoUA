@@ -1,3 +1,4 @@
+// Gui::Widget: base class of the new GUI (tree, geometry, events).
 #include "widget.h"
 
 

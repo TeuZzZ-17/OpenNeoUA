@@ -1,3 +1,4 @@
+// zndNet single: host that is client and server together, used by the game.
 #ifndef ZNDNET_SINGLE_H_INCLUDED
 #define ZNDNET_SINGLE_H_INCLUDED
 
