@@ -118,8 +118,19 @@ int Parser::ParseRoutine(const std::string &filename, HandlersList &callbacks, i
                 continue;
             }
 
-            Parser include(p2);
-            if ( !include.ParseFile(p2, callbacks, flags) )
+            // A script that includes itself would otherwise recurse until the stack ends.
+            static thread_local int includeDepth = 0;
+            if ( includeDepth >= MAX_INCLUDE_DEPTH )
+            {
+                ypa_log_out("ERROR: script %s line #%d more than %d nested includes; include loop?\n", filename.c_str(), _line, int(MAX_INCLUDE_DEPTH));
+                return RESULT_BAD_DATA;
+            }
+
+            ++includeDepth;
+            const bool included = ParseFile(p2, callbacks, flags);
+            --includeDepth;
+
+            if ( !included )
             {
                 ypa_log_out("ERROR: script %s line #%d include %s failed!\n", filename.c_str(), _line, p2.c_str());
                 return RESULT_BAD_DATA;
@@ -250,7 +261,7 @@ long Parser::stol(const std::string& str, std::size_t* __idx, int __base)
         std::string errmsg = fmt::sprintf("Invalid value detected in %s, line %d:\n%s\nvalue %s overflow integer: %d - %d:\n",
                      _Name.c_str(), _line, _lastLine.c_str(), str.c_str(), std::numeric_limits<int32_t>::min(), std::numeric_limits<int32_t>::max());
 
-        ypa_log_out(errmsg.c_str());
+        ypa_log_out("%s", errmsg.c_str());
 
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error parsing file", errmsg.c_str(), nullptr);
 
@@ -262,7 +273,7 @@ long Parser::stol(const std::string& str, std::size_t* __idx, int __base)
         std::string errmsg = fmt::sprintf("Invalid value detected in %s, line %d:\n%s\ninvalid long value: %s\n",
                      _Name.c_str(), _line, _lastLine.c_str(), str.c_str());
 
-        ypa_log_out(errmsg.c_str());
+        ypa_log_out("%s", errmsg.c_str());
 
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error parsing file", errmsg.c_str(), nullptr);
 
@@ -279,7 +290,7 @@ int Parser::stoi(const std::string& str, std::size_t* __idx, int __base)
         std::string errmsg = fmt::sprintf("Invalid value detected in %s, line %d:\n%s\nvalue %s overflow integer: %d - %d:\n",
                      _Name.c_str(), _line, _lastLine.c_str(), str.c_str(), std::numeric_limits<int32_t>::min(), std::numeric_limits<int32_t>::max());
 
-        ypa_log_out(errmsg.c_str());
+        ypa_log_out("%s", errmsg.c_str());
 
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error parsing file", errmsg.c_str(), nullptr);
 
@@ -291,7 +302,7 @@ int Parser::stoi(const std::string& str, std::size_t* __idx, int __base)
         std::string errmsg = fmt::sprintf("Invalid value detected in %s, line %d:\n%s\ninvalid integer value: %s\n",
                      _Name.c_str(), _line, _lastLine.c_str(), str.c_str());
 
-        ypa_log_out(errmsg.c_str());
+        ypa_log_out("%s", errmsg.c_str());
 
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error parsing file", errmsg.c_str(), nullptr);
 
@@ -308,7 +319,7 @@ float Parser::stof(const std::string& str, std::size_t* __idx)
         std::string errmsg = fmt::sprintf("Invalid value detected in %s, line %d:\n%s\ninvalid float value: %s\n",
                      _Name.c_str(), _line, _lastLine.c_str(), str.c_str());
 
-        ypa_log_out(errmsg.c_str());
+        ypa_log_out("%s", errmsg.c_str());
 
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error parsing file", errmsg.c_str(), nullptr);
 
@@ -325,7 +336,7 @@ double Parser::stod(const std::string& str, std::size_t* __idx)
         std::string errmsg = fmt::sprintf("Invalid value detected in %s, line %d:\n%s\ninvalid double value: %s\n",
                      _Name.c_str(), _line, _lastLine.c_str(), str.c_str());
 
-        ypa_log_out(errmsg.c_str());
+        ypa_log_out("%s", errmsg.c_str());
 
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error parsing file", errmsg.c_str(), nullptr);
 

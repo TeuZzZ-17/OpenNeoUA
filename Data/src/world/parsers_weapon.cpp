@@ -191,6 +191,14 @@ bool WeaponProtoParser::IsScope(ScriptParser::Parser &parser, const std::string 
         _isModify = false;
         _collID = -1;
         _wpnID = parser.stol(opt, nullptr, 0);
+
+        if ( _wpnID < 0 || (size_t)_wpnID >= _o._weaponProtos.size() )
+        {
+            ypa_log_out("WARNING: new_weapon ignored invalid prototype ID %d.\n", _wpnID);
+            _wpn = nullptr;
+            return false;
+        }
+
         _wpn = &_o._weaponProtos[_wpnID];
 
         *_wpn = TWeapProto();
@@ -443,11 +451,15 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "enable") )
     {
-        _wpn->enable_mask |= 1 << parser.stol(p2, nullptr, 0);
+        const int faction = ParseFactionIndex(p1, p2);
+        if ( faction >= 0 )
+            _wpn->enable_mask |= 1 << faction;
     }
     else if ( !StriCmp(p1, "disable") )
     {
-        _wpn->enable_mask &= ~(1 << parser.stol(p2, nullptr, 0));
+        const int faction = ParseFactionIndex(p1, p2);
+        if ( faction >= 0 )
+            _wpn->enable_mask &= ~(1 << faction);
     }
     else if ( !StriCmp(p1, "name") )
     {

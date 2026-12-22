@@ -1008,7 +1008,8 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         uamessage_bldVhcl *bvMsg = (uamessage_bldVhcl *)msg->data;
         szmsg = sizeof(uamessage_bldVhcl);
 
-        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) || !bvMsg->vhcl[0].protoID )
+        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown)
+             || !World::IsBuildingGunPrototype(yw->GetVhclProtos(), bvMsg->vhcl[0].protoID) )
             break;
 
         NC_STACK_ypabact *bhost = yw->yw_getHostByOwner(bvMsg->owner);
@@ -1042,9 +1043,12 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
                 netDebug_AddCreated(bhost->_owner, kmnd->_gid);
 
-                int idid = 0;
-                while (bvMsg->vhcl[idid].protoID != 0)
+                // Mount 0 is the commander created above; the others follow it.
+                for (size_t idid = 1; idid < std::size(bvMsg->vhcl) && bvMsg->vhcl[idid].protoID != 0; idid++)
                 {
+                    if ( !World::IsBuildingGunPrototype(yw->GetVhclProtos(), bvMsg->vhcl[idid].protoID) )
+                        continue;
+
                     newVhcl.vehicle_id = bvMsg->vhcl[idid].protoID;
                     newVhcl.pos = bvMsg->vhcl[idid].pos;
 
@@ -1071,7 +1075,6 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
                         netDebug_AddCreated(bhost->_owner, slv->_gid);
                     }
-                    idid++;
                 }
             }
         }

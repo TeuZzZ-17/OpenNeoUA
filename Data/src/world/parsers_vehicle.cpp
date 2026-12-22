@@ -333,12 +333,15 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "enable") )
     {
-        int fraction = parser.stol(p2, nullptr, 0);
-        _vhcl->disable_enable_bitmask |= 1 << fraction;
+        const int faction = ParseFactionIndex(p1, p2);
+        if ( faction >= 0 )
+            _vhcl->disable_enable_bitmask |= 1 << faction;
     }
     else if ( !StriCmp(p1, "disable") )
     {
-        _vhcl->disable_enable_bitmask &= ~(1 << parser.stol(p2, nullptr, 0));
+        const int faction = ParseFactionIndex(p1, p2);
+        if ( faction >= 0 )
+            _vhcl->disable_enable_bitmask &= ~(1 << faction);
     }
     else if ( !StriCmp(p1, "name") )
     {
@@ -1646,6 +1649,11 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         if ( _vhcl->model_id == BACT_TYPES_ROBO )
             _unitGunID = _gunID;
     }
+    else if ( !StriCmp(p1.substr(0, 9), "robo_gun_") && (_gunID < 0 || (size_t)_gunID >= robo->guns.size()) )
+    {
+        ypa_log_out("WARNING: vehicle %d: %s ignored, robo_act_gun %d is outside robo_num_guns %d.\n",
+                    _vhclID, p1.c_str(), _gunID, (int)robo->guns.size());
+    }
     else if ( !StriCmp(p1, "robo_gun_pos_x") )
     {
         robo->guns[ _gunID ].pos.x = parser.stof(p2, 0);
@@ -1908,6 +1916,12 @@ bool VhclProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &w
         _vhclID = _forcedVhclID >= 0 ? _forcedVhclID : parser.stol(opt, nullptr, 0);
         if ( bruch && (_vhclID <= 0 || _vhclID > 65535) )
             return false;
+        if ( !bruch && (_vhclID < 0 || (size_t)_vhclID >= _o._vhclProtos.size()) )
+        {
+            ypa_log_out("WARNING: new_vehicle ignored invalid prototype ID %d.\n", _vhclID);
+            _vhcl = nullptr;
+            return false;
+        }
         _vhcl = bruch ? &_o._bruchProtos[_vhclID] : &_o._vhclProtos.at(_vhclID);
 
         *_vhcl = TVhclProto();

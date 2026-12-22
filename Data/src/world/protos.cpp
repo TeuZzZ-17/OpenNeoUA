@@ -14,6 +14,13 @@
 
 namespace World
 {
+bool IsBuildingGunPrototype(const std::vector<TVhclProto> &vehicles, int id)
+{
+    return id > 0 && size_t(id) < vehicles.size() &&
+           vehicles[id].Index >= 0 && vehicles[id].model_id == BACT_TYPES_GUN &&
+           !vehicles[id].is_mimic;
+}
+
 bool ParseVisualTint(const std::string &text, TVisualTint *out, bool alphaOptional)
 {
     if ( !out )

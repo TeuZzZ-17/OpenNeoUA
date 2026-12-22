@@ -13,6 +13,8 @@ namespace Parsers
 {
 
 int ParsePositiveIntOrZero(const std::string &value);
+// Owner number for an 8-bit faction mask: 0..7, or -1 (logged) for anything else.
+int ParseFactionIndex(const std::string &key, const std::string &value);
 float ParseBuildingTime(const std::string &value);
 void ParseSoundPitchRange(const std::string &value, TVhclSound &sound);
 // snd_<event>_*, pal_<event>_* and shk_<event>_* keys of one event. False = not one of them.

@@ -1834,6 +1834,9 @@ VehicleCombatClass ResolveVehicleCombatClass(const NC_STACK_ypabact *unit);
 // True when the vehicle authors at least one fine-grained job_fight<class>.
 bool HasSpecificFightJobs(const TVhclProto &proto);
 
+// Building mounts are always driven as guns: any other prototype on them is skipped.
+bool IsBuildingGunPrototype(const std::vector<TVhclProto> &vehicles, int id);
+
 // Fine-grained job value for a combat class. A legacy-only vehicle returns
 // false so callers keep the historical heli/tank/flyer grouping; a vehicle that
 // authors any fine job gets 0 for every fine class it leaves out.

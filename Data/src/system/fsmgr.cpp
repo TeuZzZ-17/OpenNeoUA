@@ -945,7 +945,8 @@ bool FileHandle::ReadLine(std::string *out)
 	{
 		ok = true;
 		(*out) += buf;
-		if (out->back() == '\n' || out->back() == '\r')
+		// A line that starts with a zero byte adds nothing to `out`.
+		if (!out->empty() && (out->back() == '\n' || out->back() == '\r'))
 			break;
 	}
 	return ok;

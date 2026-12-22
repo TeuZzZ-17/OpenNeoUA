@@ -29,6 +29,8 @@ namespace Parsers
 
 bool BuildProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &word, const std::string &opt)
 {
+    _gunID = size_t(-1); // each block selects its own gun slot with sbact_act
+
     if (!StriCmp(word, "new_building"))
     {
         _isModify = false;
@@ -152,12 +154,15 @@ int BuildProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1
     }
     else if ( !StriCmp(p1, "enable") )
     {
-        int fraction = parser.stol(p2, nullptr, 0);
-        _bld->EnableMask |= 1 << fraction;
+        const int faction = ParseFactionIndex(p1, p2);
+        if ( faction >= 0 )
+            _bld->EnableMask |= 1 << faction;
     }
     else if ( !StriCmp(p1, "disable") )
     {
-        _bld->EnableMask &= ~(1 << parser.stol(p2, nullptr, 0));
+        const int faction = ParseFactionIndex(p1, p2);
+        if ( faction >= 0 )
+            _bld->EnableMask &= ~(1 << faction);
     }
     else if ( !StriCmp(p1, "name") )
     {
@@ -279,8 +284,12 @@ int BuildProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1
     }
     else if ( !StriCmp(p1, "sbact_act") )
     {
-        _gunID = parser.stol(p2, nullptr, 0);
-        if (_gunID >= _bld->Guns.size())
+        const long slot = parser.stol(p2, nullptr, 0);
+        if ( slot < 0 || slot > 65535 )
+            return ScriptParser::RESULT_BAD_DATA;
+
+        _gunID = slot;
+        if ( _gunID >= _bld->Guns.size() )
             _bld->Guns.resize(_gunID + 1);
     }
     else
@@ -291,7 +300,11 @@ int BuildProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1
         TBuildingProto::TGun &pGun = _bld->Guns.at(_gunID);
         if ( !StriCmp(p1, "sbact_vehicle") )
         {
-            pGun.VhclID = parser.stol(p2, nullptr, 0);
+            const long id = parser.stol(p2, nullptr, 0);
+            if ( id < 0 || (size_t)id >= _o._vhclProtos.size() )
+                return ScriptParser::RESULT_BAD_DATA;
+
+            pGun.VhclID = id;
         }
         else if ( !StriCmp(p1, "sbact_pos_x") )
         {

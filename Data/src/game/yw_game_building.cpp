@@ -124,12 +124,20 @@ void NC_STACK_ypaworld::sb_0x456384(const Common::Point &cellId, int ownerid2, i
 
                 robo->setROBO_commCount(v39);
 
+                size_t netMounts = 0;
+
                 for ( size_t i = 0; i < bld->Guns.size(); i++)
                 {
                     World::TBuildingProto::TGun &GunProto = bld->Guns[i];
 
                     if ( !GunProto.VhclID )
                         break;
+
+                    if ( !World::IsBuildingGunPrototype(_vhclProtos, GunProto.VhclID) )
+                    {
+                        ypa_log_out("WARNING: building %d: sbact_vehicle %d is not a gun; mount skipped.\n", blg_id, GunProto.VhclID);
+                        continue;
+                    }
 
                     ypaworld_arg146 v33;
                     v33.vehicle_id = GunProto.VhclID;
@@ -138,13 +146,12 @@ void NC_STACK_ypaworld::sb_0x456384(const Common::Point &cellId, int ownerid2, i
                     NC_STACK_ypabact *gun_obj = ypaworld_func146(&v33);
                     NC_STACK_ypagun *gunn = dynamic_cast<NC_STACK_ypagun *>(gun_obj);
 
-                    if ( gun_obj )
+                    if ( gunn )
                     {
                         gun_obj->_owner = ownerid2;
                         ApplyWorkshopBuildingGunUpgrades(gun_obj, blg_id);
 
-                        if (gunn)
-                            gunn->ypagun_func128(GunProto.Dir, false);
+                        gunn->ypagun_func128(GunProto.Dir, false);
 
                         setState_msg v34;
                         v34.newStatus = BACT_STATUS_CREATE;
@@ -166,14 +173,16 @@ void NC_STACK_ypaworld::sb_0x456384(const Common::Point &cellId, int ownerid2, i
                         // clean attached actors.
                         gun_obj->InheritActiveStatusFromParent(robo);
 
-                        if ( _isNetGame && i < 8 )
+                        // The list in the message ends at the first empty entry: keep it without holes.
+                        if ( _isNetGame && netMounts < std::size(bvMsg.vhcl) )
                         {
                             gun_obj->_gid |= ownerid2 << 24;
 
-                            bvMsg.vhcl[i].id = gun_obj->_gid;
-                            bvMsg.vhcl[i].base = GunProto.Dir;
-                            bvMsg.vhcl[i].pos = gun_obj->_position;
-                            bvMsg.vhcl[i].protoID = GunProto.VhclID;
+                            bvMsg.vhcl[netMounts].id = gun_obj->_gid;
+                            bvMsg.vhcl[netMounts].base = GunProto.Dir;
+                            bvMsg.vhcl[netMounts].pos = gun_obj->_position;
+                            bvMsg.vhcl[netMounts].protoID = GunProto.VhclID;
+                            netMounts++;
                         }
 
                         if ( commander )

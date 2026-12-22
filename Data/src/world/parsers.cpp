@@ -127,6 +127,16 @@ float ParseNormalizedOrPercent(const std::string &value)
     return std::max(0.0f, std::min(parsed.value, 1.0f));
 }
 
+int ParseFactionIndex(const std::string &key, const std::string &value)
+{
+    int32_t faction = -1;
+    if ( StrParseInt32(value, &faction) && faction >= 0 && faction < 8 )
+        return faction;
+
+    ypa_log_out("WARNING: %s ignored invalid faction '%s'; expected 0-7.\n", key.c_str(), value.c_str());
+    return -1;
+}
+
 bool ParseSmartVPList(const std::string &value, std::vector<int16_t> &out)
 {
     return ParsePositiveInt16ListValue(value, out);

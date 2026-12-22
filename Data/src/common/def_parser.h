@@ -79,6 +79,7 @@ private:
         MODE_FILE  = 1,
         MODE_SLIST = 2
     };
+    enum { MAX_INCLUDE_DEPTH = 64 };
 
 public:
     static bool ParseFile(const std::string &filename, HandlersList &callbacks, int flags = 0);

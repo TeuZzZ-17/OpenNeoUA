@@ -1026,7 +1026,9 @@ bool LevelEnableParser::IsScope(ScriptParser::Parser &parser, const std::string 
     if ( StriCmp(word, "begin_enable") )
         return false;
 
-    _fraction = parser.stol(opt, nullptr, 0);
+    _fraction = ParseFactionIndex(word, opt);
+    if ( _fraction < 0 )
+        return true; // the whole block is read and ignored
 
     for (TVhclProto &vhcl : _o._vhclProtos)
         vhcl.disable_enable_bitmask &= ~(1 << _fraction);
@@ -1044,6 +1046,9 @@ int LevelEnableParser::Handle(ScriptParser::Parser &parser, const std::string &p
 {
     if ( !StriCmp(p1, "end") )
         return ScriptParser::RESULT_SCOPE_END;
+
+    if ( _fraction < 0 )
+        return ScriptParser::RESULT_OK;
 
     if ( !StriCmp(p1, "vehicle") )
     {

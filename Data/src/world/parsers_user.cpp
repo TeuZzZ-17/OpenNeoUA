@@ -1001,7 +1001,12 @@ bool LevelStatusParser::IsScope(ScriptParser::Parser &parser, const std::string 
     if ( StriCmp(word, "begin_levelstatus") )
         return false;
 
-    _levelId = parser.stoi(opt);
+    _levelId = parser.stoi(opt); // decimal: saves may write 008
+    if ( _levelId < 0 || (size_t)_levelId >= _o._globalMapRegions.MapRegions.size() )
+    {
+        ypa_log_out("WARNING: begin_levelstatus ignored invalid level '%s'.\n", opt.c_str());
+        _levelId = -1;
+    }
     return true;
 }
 
@@ -1009,6 +1014,9 @@ int LevelStatusParser::Handle(ScriptParser::Parser &parser, const std::string &p
 {
     if ( !StriCmp(p1, "end") )
         return ScriptParser::RESULT_SCOPE_END;
+
+    if ( _levelId < 0 )
+        return ScriptParser::RESULT_OK;
 
     if ( _setFlag )
         _o._GameShell->savedDataFlags |= World::SDF_SCORE;
