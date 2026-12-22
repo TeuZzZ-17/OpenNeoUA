@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 
 TOPICS = ("start", "design", "conventions", "selectors", "uv", "recipes", "wireframe", "ops", "sets", "set_ops",
-          "textures")
+          "textures", "game")
 
 START = """WORKFLOW (read-only steps are always safe)
 1. Find a model: studio_list_vp (Set.BAS models) or studio_list_models (loose models under Data/Models).
@@ -307,15 +307,24 @@ def _ops_text() -> str:
     return "\n".join(lines)
 
 
+GAME = """GAME DATA (read-only, short answers; the files themselves are 100-500 KB, do not open them whole)
+- studio_find_param('crater_radius') or ('homing speed', section='Weapons'): syntax, range, default, guide line.
+- studio_script('vehicle') lists id + name; ('vehicle', 'weasel') or ('vehicle', '1') shows one block with its line
+  numbers in the .cfg; ('weapon', '', keys=['energy', 'shot_time']) compares values; ('vehicle', 'model=robo') and
+  ('vehicle', 'crater_radius') filter by value or by presence of a key.
+- studio_level('L0101'): set, size, owners, buildings, host stations, plus the Map Editor's own checks.
+To change a script edit the .cfg at the lines shown. Data/Scripts/Bruch.cfg holds the vanilla effects: never edit it."""
+
+
 def help_text(topic: str = "start") -> str:
     topic = (topic or "start").strip().lower()
     if topic == "all":
         return "\n\n".join(help_text(t) for t in TOPICS)
     if topic == "start":
         return START + ("\nMore: studio_help('design' | 'conventions' | 'selectors' | 'uv' | 'recipes' | 'wireframe' | "
-                        "'ops' | 'sets' | 'set_ops' | 'textures' | 'all')")
+                        "'ops' | 'sets' | 'set_ops' | 'textures' | 'game' | 'all')")
     texts = {"design": DESIGN, "conventions": CONVENTIONS, "selectors": SELECTORS, "uv": UV, "recipes": RECIPES,
-             "wireframe": WIREFRAME, "sets": SETS}
+             "wireframe": WIREFRAME, "sets": SETS, "game": GAME}
     if topic == "ops":
         return _ops_text()
     if topic == "set_ops":

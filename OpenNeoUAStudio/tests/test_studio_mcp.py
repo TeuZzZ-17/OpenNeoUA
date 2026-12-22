@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import re
 import shutil
 import sys
 import unittest
@@ -13,7 +14,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 STUDIO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(STUDIO))
 
-from studio_mcp import analysis, core, edit, edit_build, guide, history, meshmath, shapes, uvs, wire  # noqa: E402
+from studio_mcp import analysis, core, edit, edit_build, guide, history, lookup, meshmath, shapes, uvs, wire  # noqa: E402
 from studio_mcp.loose import LooseModel  # noqa: E402
 from studio_mcp.select import MeshView, select_points, select_polygons  # noqa: E402
 
@@ -22,6 +23,33 @@ try:
     HAVE_DATA = bool(core.list_sets())
 except core.McpToolError:
     HAVE_DATA = False
+
+
+@unittest.skipUnless(HAVE_DATA, "game data not available")
+class LookupDataTests(unittest.TestCase):
+    """Lookups on the installed scripts, guide and levels."""
+
+    def test_guide_puts_the_exact_name_first(self):
+        found = lookup.find_params("crater_radius", section="Weapons")
+        self.assertTrue(found["parameters"][0]["syntax"].startswith("crater_radius"))
+        with self.assertRaises(core.McpToolError):
+            lookup.find_params("")
+
+    def test_every_kind_is_readable(self):
+        for kind, script in lookup.SCRIPTS.items():
+            if (core.data_root() / "Scripts" / script).is_file():
+                with self.subTest(kind=kind):
+                    self.assertTrue(lookup.find_definitions(kind)["found"])
+        with self.assertRaises(core.McpToolError):
+            lookup.find_definitions("spaceship")
+
+    def test_level_report(self):
+        levels = [p for p in (core.data_root() / "Levels").rglob("*") if p.suffix.lower() == ".ldf"]
+        if not levels:
+            self.skipTest("no levels installed")
+        self.assertIn(" x ", lookup.level_report(str(levels[0]))["size"])
+        with self.assertRaises(core.McpToolError):
+            lookup.level_report("no_such_level")
 
 
 class PureHelperTests(unittest.TestCase):
@@ -44,6 +72,34 @@ class PureHelperTests(unittest.TestCase):
             select_points({"bogus": 1}, self.view)
         with self.assertRaises(core.McpToolError):
             select_points([99], self.view)
+
+    def test_guide_lines_keep_name_section_and_text(self):
+        entries = lookup.parse_guide("## Weapons\n### Craters\n- 🟢 `crater_radius = 1~2` — Radius.\n"
+                                     "- 🔵 **Vanilla**: legend — not a parameter\n- 🔵🟢 `a` / `b` — Two names.")
+        self.assertEqual([(e["line"], e["marker"], e["syntax"]) for e in entries],
+                         [(3, "🟢", "crater_radius = 1~2"), (5, "🔵🟢", "a / b")])
+        self.assertEqual(entries[0]["section"], "Weapons > Craters")
+
+    def test_script_blocks_skip_nested_values_and_comments(self):
+        text = ("new_vehicle 1 ; first\n name = Fox\n energy = 10 ; low\n begin_fx\n  energy = 99\n end\nend\n"
+                ";new_vehicle 2\nmodify_vehicle 3\n energy = 7\nend\nnew_weapon 1\nend\n")
+        blocks = lookup.parse_definitions(text, "vehicle")
+        self.assertEqual([(b["id"], b["verb"], b["name"], b["first"], b["last"]) for b in blocks],
+                         [(1, "new", "Fox", 1, 7), (3, "modify", "", 9, 11)])
+        self.assertEqual(blocks[0]["values"], [("name", "Fox"), ("energy", "10")])
+
+    def test_readme_names_every_tool(self):
+        """Every fixed tool by full name and every modeling operation, so the README cannot fall behind."""
+        folder = STUDIO / "studio_mcp"
+        readme = (folder / "README.md").read_text(encoding="utf-8")
+        fixed = re.findall(r"@mcp\.tool\(.*\)\ndef (studio_\w+)", (folder / "server.py").read_text(encoding="utf-8"))
+        self.assertGreater(len(fixed), 30)
+        missing = [name for name in fixed if f"`{name}`" not in readme]
+        for op in edit.OPS:
+            tool = edit.tool_name(op)
+            if not any(f"`{name}`" in readme for name in (op, tool, tool.removeprefix("studio_"))):
+                missing.append(op)
+        self.assertEqual(missing, [])
 
     def test_polygon_selectors(self):
         self.assertEqual(select_polygons({"block": 1}, self.view), [0, 1])
@@ -549,6 +605,8 @@ class ServerRoundTripTests(unittest.TestCase):
         shutil.rmtree(out, ignore_errors=True)
         base = core.export_model(core.resolve_source("set1:VPwGLID2"), str(out), "Probe", "VPKGLID2")["base_file"]
 
+        lookups = {}
+
         async def run():
             params = StdioServerParameters(command=sys.executable, args=["-m", "studio_mcp.server"], cwd=str(STUDIO))
             async with stdio_client(params) as streams:
@@ -564,6 +622,10 @@ class ServerRoundTripTests(unittest.TestCase):
                     batch = await session.call_tool("studio_edit_batch", {
                         "model": base, "operations": [{"op": "flip", "select": [0]}], "dry_run": True})
                     swatches = await session.call_tool("studio_swatches", {"faction": "ghorkov"})
+                    for name, arguments in (("studio_level", {"level": "L0101"}),
+                                            ("studio_script", {"kind": "vehicle", "which": "1"}),
+                                            ("studio_find_param", {"query": "crater_radius"})):
+                        lookups[name] = (await session.call_tool(name, arguments)).content[0].text
                     return tools, listing, render, helped, edited, batch, swatches
 
         tools, listing, render, helped, edited, batch, swatches = asyncio.run(run())
@@ -576,6 +638,9 @@ class ServerRoundTripTests(unittest.TestCase):
         self.assertIn("SELECTORS", helped.content[0].text)
         self.assertIn('"dry_run": true', edited.content[0].text)
         self.assertIn('"flip"', batch.content[0].text)
+        self.assertIn('"issue_count"', lookups["studio_level"])
+        self.assertIn("new_vehicle 1", lookups["studio_script"])
+        self.assertIn("crater_radius", lookups["studio_find_param"])
         self.assertIn("ghorkov.hull", swatches.content[0].text)
         self.assertIn("image", [c.type for c in swatches.content])
 

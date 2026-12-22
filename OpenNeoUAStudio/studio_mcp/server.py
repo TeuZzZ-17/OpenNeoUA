@@ -31,17 +31,19 @@ except ImportError:  # mcp 1.x
 from PIL import Image as PilImage, ImageDraw
 from pydantic import Field
 
-from studio_mcp import analysis, core, edit, guide, history, sets, textures, wire
+from studio_mcp import analysis, core, edit, guide, history, lookup, sets, textures, wire
 from studio_mcp.loose import resolve_base
 from studio_mcp.select import select_points, select_polygons, view_of_object
 
 INSTRUCTIONS = """OpenNeoUA Studio tools for Urban Assault 3D models, HUD wireframes, textures, sets and sectors
-(inspect, render, EDIT, undo). FIRST call studio_help() (or 'design', 'wireframe', 'sets', 'textures', 'ops', 'set_ops').
+(inspect, render, EDIT, undo). FIRST call studio_help() (or 'design', 'wireframe', 'sets', 'textures', 'game', 'ops', 'set_ops').
 Sources: 'set1:77' (VP number from studio_list_vp), 'set1:VPwGLID2' (object name) or a path to a .BASE file
 (absolute, or relative to the game Data folder). Editing a Set.BAS model needs a loose copy: studio_export_model first
 (or studio_new_model for a brand-new design). Coordinates: x right, y DOWN (negative = up), z forward.
 Writes are limited to Data/Models, Data/Wireless, Data/Sets and Data/Collisions; every edit keeps an undo snapshot.
-Several edits can be chained atomically with studio_edit_batch / studio_wire_edit / studio_set_edit."""
+Several edits can be chained atomically with studio_edit_batch / studio_wire_edit / studio_set_edit.
+Any question on script parameters, units, weapons, buildings or levels: studio_find_param, studio_script, studio_level
+(short answers) instead of opening the guide or Data/Scripts, which are huge."""
 
 mcp = _Server("openneoua-studio", instructions=INSTRUCTIONS)
 
@@ -69,8 +71,8 @@ def _guard(function, *args, **kwargs) -> str:
 
 @mcp.tool()
 def studio_help(topic: str = "start") -> str:
-    """Manual for modeling, wireframes, textures and sets/sectors with this server.
-    Topics: start, design, conventions, selectors, uv, recipes, wireframe, ops, sets, set_ops, textures, all."""
+    """Manual for modeling, wireframes, textures, sets/sectors and game data lookups with this server.
+    Topics: start, design, conventions, selectors, uv, recipes, wireframe, ops, sets, set_ops, textures, game, all."""
     return guide.help_text(topic)
 
 
@@ -79,6 +81,41 @@ def studio_status() -> str:
     """Show the game Data folder, the sets found and where writes are allowed."""
     return _guard(lambda: {"data_root": str(core.data_root()), "sets": core.list_sets(),
                            "writable_roots": [str(p) for p in core.writable_roots()]})
+
+
+@mcp.tool()
+def studio_find_param(
+        query: Annotated[str, Field(description="Parameter name or words, e.g. 'crater_radius' or 'homing speed'")] = "",
+        section: Annotated[str, Field(description="Only chapters containing this text, e.g. 'Weapons', 'World.ini'")] = "",
+        limit: int = 12) -> str:
+    """Search the OpenNeoUA parameter guide (scripts, ini files, levels): syntax, range, default and guide line.
+    Exact names come first, then names and descriptions containing all the words."""
+    return _guard(lookup.find_params, query, section, limit)
+
+
+@mcp.tool()
+def studio_script(
+        kind: Annotated[str, Field(description="vehicle, weapon, building, buff, debuff, field, superitem, ability, decal")],
+        which: Annotated[str, Field(description="id, part of the name, 'key' (has it) or 'key=value'; empty = all")] = "",
+        keys: Annotated[list[str] | None, Field(description="Only these values, e.g. ['energy', 'speed']")] = None,
+        full: Annotated[bool, Field(description="Whole text of every match (one match is always whole)")] = False,
+        limit: int = 60) -> str:
+    """Read definitions from Data/Scripts/*.cfg: list them, compare a few values, or show one block with its lines."""
+    return _guard(lookup.find_definitions, kind, which, keys, full, limit)
+
+
+@mcp.tool()
+def studio_level(
+        level: Annotated[str, Field(description="Name (L0101), number (1) or path of an .ldf file")],
+        check: Annotated[bool, Field(description="Also run the Map Editor's map checks (about 2 seconds)")] = True) -> str:
+    """Summary of a level (set, size, owners, buildings, host stations, gates) and the problems the Map Editor finds."""
+    def run():
+        report = lookup.level_report(level)
+        if check:
+            result = _run_worker({"level": report["file"]}, _render_dir(), 300, "studio_mcp.level_worker")
+            report["checks"] = result if not result.pop("ok") else {k: result[k] for k in ("issue_count", "issues")}
+        return report
+    return _guard(run)
 
 
 @mcp.tool()
