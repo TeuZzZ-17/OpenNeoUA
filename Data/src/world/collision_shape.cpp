@@ -304,6 +304,18 @@ void ContactPair(Detector &detector, btCollisionObject &a, btCollisionObject &b,
     if (!TestAabbAgainstAabb2(aMin, aMax, bMin, bMax)) return;
     detector.world.contactPairTest(&a, &b, result);
 }
+// Most sweeps are pure translations: skip the quaternion round trip (acosf) for them.
+void SweepVelocity(const btTransform &from, const btTransform &to,
+                   btVector3 &linear, btVector3 &angular)
+{
+    if (from.getBasis() == to.getBasis())
+    {
+        linear = to.getOrigin() - from.getOrigin();
+        angular.setZero();
+        return;
+    }
+    btTransformUtil::calculateVelocity(from, to, 1, linear, angular);
+}
 struct TerrainCastResult : btCollisionWorld::ClosestConvexResultCallback
 {
     int triangle = -1;
@@ -356,7 +368,7 @@ void CastTerrain(const btConvexShape *shape,const btTransform &from,const btTran
     const btTransform inverse=object.getWorldTransform().inverse();
     const btTransform localFrom=inverse*from,localTo=inverse*to;
     btVector3 linear,angular,minimum,maximum;
-    btTransformUtil::calculateVelocity(localFrom,localTo,1,linear,angular);
+    SweepVelocity(localFrom,localTo,linear,angular);
     shape->calculateTemporalAabb(localFrom,linear,angular,1,minimum,maximum);
     static_cast<const btBvhTriangleMeshShape *>(object.getCollisionShape())->processAllTriangles(
         &query,minimum,maximum);
@@ -369,7 +381,7 @@ SweepBounds SweptBounds(const btConvexShape *shape, const btTransform &from,
                        const btTransform &to)
 {
     btVector3 linear, angular;
-    btTransformUtil::calculateVelocity(from, to, 1, linear, angular);
+    SweepVelocity(from, to, linear, angular);
     SweepBounds bounds;
     shape->calculateTemporalAabb(from, linear, angular, 1, bounds.minimum, bounds.maximum);
     return bounds;
@@ -379,9 +391,9 @@ bool Cast(const btConvexShape *a, const btTransform &a0, const btTransform &a1,
           Contact *out)
 {
     btVector3 linear, angular, aMin, aMax, bMin, bMax;
-    btTransformUtil::calculateVelocity(a0, a1, 1, linear, angular);
+    SweepVelocity(a0, a1, linear, angular);
     a->calculateTemporalAabb(a0, linear, angular, 1, aMin, aMax);
-    btTransformUtil::calculateVelocity(b0, b1, 1, linear, angular);
+    SweepVelocity(b0, b1, linear, angular);
     b->calculateTemporalAabb(b0, linear, angular, 1, bMin, bMax);
     // A detailed model can have thousands of hull pairs near another model.
     // Only pairs whose complete swept bounds overlap need a convex cast.
@@ -722,6 +734,13 @@ struct Body
     mat3x3 resolvedRotation;
     int resolvedStamp = -1;
     int lastMovedStamp = -1;
+    // Parked aircraft: last support probe that ended blocked by terrain alone.
+    int restStamp = -1;
+    vec3d restPosition;
+    mat3x3 restRotation;
+    // Pose whose bounds were computed with no motion; they stay valid until it changes.
+    bool stillBounds = false;
+    btTransform stillPose;
     std::set<NC_STACK_ypabact *> pendingDamage;
     Contact worldContact;
     bool hasWorldContact = false;
@@ -834,6 +853,11 @@ struct Scene::Impl
         }
         const btTransform pose = Pose(a->GetBodyPosition(), a->_rotation);
         if (!newFrame && body.object.getWorldTransform() == pose) return;
+        const bool still = body.oldPose == pose;
+        if (still && body.stillBounds && body.stillPose == pose &&
+            body.object.getWorldTransform() == pose) return;
+        body.stillBounds = still;
+        body.stillPose = pose;
         body.object.setWorldTransform(pose);
         body.sweptParts.resize(body.parts.size());
         body.currentParts.resize(body.parts.size());
@@ -1083,15 +1107,26 @@ struct TerrainFootprintSurface : btTriangleCallback
         : lo(low), hi(high), y(ground), floorOnly(floorOnly) {}
     void processTriangle(btVector3 *triangle, int, int) override
     {
-        std::vector<btVector3> polygon;
-        for (int i=0;i<3;++i) polygon.push_back(pose * triangle[i]);
+        // A clip plane at most doubles the points of a triangle: 3 -> 48 after four
+        // planes. Fixed storage keeps this per-triangle callback off the heap.
+        struct Polygon
+        {
+            btVector3 points[48];
+            int count = 0;
+            void push_back(const btVector3 &v) { points[count++] = v; }
+            const btVector3 *begin() const { return points; }
+            const btVector3 *end() const { return points + count; }
+        } polygons[2];
+        int active = 0;
+        for (int i=0;i<3;++i) polygons[0].push_back(pose * triangle[i]);
         if (floorOnly)
         {
-            const btVector3 normal = (polygon[1] - polygon[0]).cross(polygon[2] - polygon[0]);
+            const btVector3 *p = polygons[0].points;
+            const btVector3 normal = (p[1] - p[0]).cross(p[2] - p[0]);
             if (normal.length2() < 1e-12 || fabs(normal.y()) < normal.length() * 0.45)
                 return; // Walls must not raise a hovering Host Station.
         }
-        for (int plane=0;plane<4 && !polygon.empty();++plane)
+        for (int plane=0;plane<4 && polygons[active].count;++plane)
         {
             const int axis = plane < 2 ? 0 : 2;
             const bool lower = (plane % 2) == 0;
@@ -1099,8 +1134,10 @@ struct TerrainFootprintSurface : btTriangleCallback
             auto inside = [&](const btVector3 &v) {
                 return lower ? v[axis] >= limit : v[axis] <= limit;
             };
-            std::vector<btVector3> clipped;
-            auto previous = polygon.back();
+            const Polygon &polygon = polygons[active];
+            Polygon &clipped = polygons[1 - active];
+            clipped.count = 0;
+            auto previous = polygon.points[polygon.count - 1];
             bool previousInside = inside(previous);
             for (const auto &current : polygon)
             {
@@ -1111,16 +1148,17 @@ struct TerrainFootprintSurface : btTriangleCallback
                 if (currentInside) clipped.push_back(current);
                 previous=current; previousInside=currentInside;
             }
-            polygon.swap(clipped);
+            active = 1 - active;
         }
+        const Polygon &polygon = polygons[active];
         for (const auto &v : polygon) y=std::min(y, double(v.y()));
-        if(polygon.empty())return;
+        if(!polygon.count)return;
         const auto normal=(pose*triangle[1]-pose*triangle[0]).cross(pose*triangle[2]-pose*triangle[0]);
         if(normal.y()<=normal.length()*.6)return;
         double top=std::numeric_limits<double>::infinity();
         btVector3 centre(0,0,0);
         for(const auto &v:polygon){top=std::min(top,double(v.y()));centre+=v;}
-        centre/=polygon.size();
+        centre/=btScalar(polygon.count);
         if(top<walkableY) {walkableY=top;walkablePoint=centre;hasWalkablePoint=true;}
     }
 };
@@ -1566,6 +1604,14 @@ bool Scene::TraceProjectile(NC_STACK_ypabact *projectile, NC_STACK_ypabact *targ
     return found;
 }
 
+static bool SamePose(const NC_STACK_ypabact *a, const vec3d &position, const mat3x3 &rotation)
+{
+    return (a->_position - position).square() < 1e-10 &&
+           (a->_rotation.AxisX() - rotation.AxisX()).square() < 1e-10 &&
+           (a->_rotation.AxisY() - rotation.AxisY()).square() < 1e-10 &&
+           (a->_rotation.AxisZ() - rotation.AxisZ()).square() < 1e-10;
+}
+
 bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
                     const mat3x3 &oldRotation, int frameTime)
 {
@@ -1592,14 +1638,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         fromPosition = self.resolvedPosition;
         fromRotation = self.resolvedRotation;
     }
-    const auto sameRotation = [](const mat3x3 &lhs, const mat3x3 &rhs)
-    {
-        return (lhs.AxisX() - rhs.AxisX()).square() < 1e-10 &&
-               (lhs.AxisY() - rhs.AxisY()).square() < 1e-10 &&
-               (lhs.AxisZ() - rhs.AxisZ()).square() < 1e-10;
-    };
-    const bool poseUnchanged = (a->_position - fromPosition).square() < 1e-10 &&
-                               sameRotation(a->_rotation, fromRotation);
+    const bool poseUnchanged = SamePose(a, fromPosition, fromRotation);
     // Hand the frame's contacts (including those Move already stopped at)
     // to gameplay once per actor frame, then apply the pending damage.
     const auto settleFrame = [&](const std::set<NC_STACK_ypabact *> &damageContacts)
@@ -1636,6 +1675,11 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         if (frameTime > 0) settleFrame({});
         return false;
     }
+    if (poseUnchanged && RestingOnTerrain(a))
+    {
+        self.resolvedStamp = impl->world._timeStamp;
+        return false;
+    }
     if (!poseUnchanged || a->_status != BACT_STATUS_IDLE || !(a->_status_flg & BACT_STFLAG_LAND))
         self.lastMovedStamp = impl->world._timeStamp;
     else if (self.lastMovedStamp >= 0 && (impl->world._timeStamp - self.lastMovedStamp) > 250)
@@ -1643,6 +1687,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         self.resolvedStamp = impl->world._timeStamp;
         return false;
     }
+    bool blockedSupportProbe = false;
     const vec3d bodyOffset = a->GetBodyPosition() - a->_position;
     const btTransform start = Pose(fromPosition + bodyOffset, fromRotation);
     const btTransform end = self.object.getWorldTransform();
@@ -1933,7 +1978,10 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         if (!first.actor && first.normal.y <= -.6 && (a->_status_flg & BACT_STFLAG_LAND) &&
             (a->_bact_type == BACT_TYPES_FLYER || a->_bact_type == BACT_TYPES_BACT || a->_bact_type == BACT_TYPES_UFO) &&
             motion.y > 0 && motion.x == 0 && motion.z == 0 && fromRotation.angleShortestPath(toRotation) < 1e-5)
+        {
+            blockedSupportProbe = true;
             break;
+        }
         vec3d remaining = desiredPosition - a->_position;
         const double intoPlane = remaining.dot(first.normal);
         if (intoPlane < 0) remaining -= first.normal * intoPlane;
@@ -2127,9 +2175,31 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
     // Move can stop at the CCD skin before shared Update handles gameplay.
     // Carry that real contact to Update even if the corrected bodies no
     // longer overlap; the frame boundary and Forget clear stale actors.
+    const bool touchedUnit = self.touchedUnit;
     settleFrame(damageContacts);
     impl->Update(a);
+    const bool rested = blockedSupportProbe && !touchedUnit && SamePose(a, fromPosition, fromRotation);
+    const auto selfNow = impl->actors.find(a); // Contact gameplay may have retired this actor.
+    if (selfNow != impl->actors.end())
+    {
+        selfNow->second->restStamp = rested ? impl->world._timeStamp : -1;
+        selfNow->second->restPosition = a->_position;
+        selfNow->second->restRotation = a->_rotation;
+    }
     a->UpdateGenesisHostExit();
     return changed;
+}
+
+bool Scene::RestingOnTerrain(NC_STACK_ypabact *a) const
+{
+    // Short enough that an aircraft starts falling at once when its roof is destroyed.
+    constexpr int probeInterval = 100;
+    const auto it = impl->actors.find(a);
+    if (it == impl->actors.end()) return false;
+    const Body &body = *it->second;
+    const int elapsed = impl->world._timeStamp - body.restStamp;
+    return body.restStamp >= 0 && elapsed >= 0 && elapsed < probeInterval &&
+        a->_status == BACT_STATUS_IDLE && (a->_status_flg & BACT_STFLAG_LAND) &&
+        SamePose(a, body.restPosition, body.restRotation);
 }
 }

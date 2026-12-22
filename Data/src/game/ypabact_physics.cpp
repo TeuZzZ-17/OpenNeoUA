@@ -666,6 +666,7 @@ void NC_STACK_ypabact::MaintainIdleGroundSupport(int frameTime)
             // surface, including when a destroyed roof is replaced by lower geometry.
             constexpr double descentSpeed = 40.0;
             _fly_dir_length = 0.0f;
+            if (_world->_collisionScene->RestingOnTerrain(this)) return;
             const vec3d start = _position;
             _position.y += descentSpeed * frameTime / 1000.0;
             ResolveShapeMovement(start, _rotation, frameTime);

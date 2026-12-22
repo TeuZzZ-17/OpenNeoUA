@@ -105,9 +105,13 @@ PlayerSprintConfig yw_GetPlayerSprintConfig()
 
 bool NC_STACK_ypaworld::IsPlayerSprintEnabledFor(const NC_STACK_ypabact *bact) const
 {
+    // Asked for every unit every frame: only the player's one needs the parsed settings.
+    if ( !bact || bact != _userUnit )
+        return false;
+
     const PlayerSprintConfig config = yw_GetPlayerSprintConfig();
     if ( _isNetGame || !config.complete || config.forceUp.value <= 0.0f ||
-         !bact || bact != _userUnit || bact->_isDummy || IsSpectatorBact(bact) ||
+         bact->_isDummy || IsSpectatorBact(bact) ||
          bact->IsActiveDebuffStunning() ||
          !bact->getBACT_inputting() ||
          (config.energyCost.value > 0.0f && bact->_energy <= 0) ||
@@ -132,10 +136,10 @@ bool NC_STACK_ypaworld::IsPlayerSprintEnabledFor(const NC_STACK_ypabact *bact) c
 
 float NC_STACK_ypaworld::GetPlayerSprintForce(const NC_STACK_ypabact *bact) const
 {
-    const PlayerSprintConfig config = yw_GetPlayerSprintConfig();
     if ( !IsPlayerSprintEnabledFor(bact) || bact != _playerSprintUnit )
         return bact ? bact->_force : 0.0f;
 
+    const PlayerSprintConfig config = yw_GetPlayerSprintConfig();
     const float increase = config.forceUp.percent
         ? bact->_force * config.forceUp.value * 0.01f
         : config.forceUp.value;
@@ -144,10 +148,10 @@ float NC_STACK_ypaworld::GetPlayerSprintForce(const NC_STACK_ypabact *bact) cons
 
 float NC_STACK_ypaworld::GetPlayerSprintPitchScale(const NC_STACK_ypabact *bact) const
 {
-    const PlayerSprintConfig config = yw_GetPlayerSprintConfig();
     if ( !IsPlayerSprintEnabledFor(bact) || bact != _playerSprintUnit )
         return 0.0f;
 
+    const PlayerSprintConfig config = yw_GetPlayerSprintConfig();
     return config.pitchUpPercent * 0.01f * _playerSprintFactor;
 }
 

@@ -73,6 +73,8 @@ public:
     bool ActorFootprint(NC_STACK_ypabact *actor, vec2d *minimum, vec2d *maximum);
     bool TakeWorldContact(NC_STACK_ypabact *actor, Contact *contact);
     bool TakeUnitContact(NC_STACK_ypabact *actor, Contact *contact);
+    // True while a landed aircraft's last support probe is recent and still valid.
+    bool RestingOnTerrain(NC_STACK_ypabact *actor) const;
     bool Resolve(NC_STACK_ypabact *actor, const vec3d &oldPosition,
                  const mat3x3 &oldRotation, int frameTime);
     bool PairContact(NC_STACK_ypabact *a, NC_STACK_ypabact *b, Contact *contact);

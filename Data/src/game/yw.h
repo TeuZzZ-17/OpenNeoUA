@@ -3363,6 +3363,8 @@ public:
 
     Common::PlaneVector<EnergyAccum> _energyAccumMap;
     std::map<int32_t, TPowerStationInfo> _powerStations;
+    std::vector<NC_STACK_ypabact *> _mobileGenerators; // generator carriers, collected once per frame
+    int32_t _mobileGeneratorsStamp = -1;
 
     int32_t _nextPSForUpdate = 0;
     int32_t _setId = 0;

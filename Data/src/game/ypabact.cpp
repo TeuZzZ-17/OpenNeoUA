@@ -887,6 +887,7 @@ size_t NC_STACK_ypabact::Deinit()
     CrashDiag::Breadcrumb("UNIT_DELETE", "gid=%d vehicle=%d owner=%d status=%d flags=0x%x",
                            _gid, _vehicleID, _owner, _status, _status_flg);
     if (_world && _world->_collisionScene) _world->_collisionScene->Forget(this);
+    if (_world) std::erase(_world->_mobileGenerators, this);
     _deinitInProgress = true;
     SFXEngine::SFXe.StopCarrier(&_soundcarrier);
     SFXEngine::SFXe.StopCarrier(&_debuff_soundcarrier);

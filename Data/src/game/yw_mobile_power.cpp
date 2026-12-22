@@ -115,8 +115,13 @@ bool yw_IsValidMobilePowerGenerator(NC_STACK_ypaworld *yw, NC_STACK_ypabact *uni
          unit->_status == BACT_STATUS_BEAM ||
          (unit->_status_flg & (BACT_STFLAG_DEATH1 | BACT_STFLAG_DEATH2)) ||
          unit->_bact_type == BACT_TYPES_MISSLE ||
-         unit->_bact_type == BACT_TYPES_ROBO ||
-         !yw->FindVhclProto(unit->GetRuntimeVehicleID()) )
+         unit->_bact_type == BACT_TYPES_ROBO )
+        return false;
+
+    // Runs for every unit pair: reject the common powerless vehicles before the type check.
+    const World::TVhclProto *proto = yw->FindVhclProto(unit->GetRuntimeVehicleID());
+    if ( !proto || proto->power <= 0 ||
+         !(proto->power_radius_xyz.x > 0.0) || !(proto->power_radius_xyz.z > 0.0) )
         return false;
 
     // OpenNeoUA: normal guns/flaks/radars never become power generators merely
@@ -130,8 +135,7 @@ bool yw_IsValidMobilePowerGenerator(NC_STACK_ypaworld *yw, NC_STACK_ypabact *uni
             return false;
     }
 
-    const World::TVhclProto &proto = *yw->FindVhclProto(unit->GetRuntimeVehicleID());
-    return proto.power > 0 && proto.power_radius_xyz.x > 0.0 && proto.power_radius_xyz.z > 0.0;
+    return true;
 }
 
 // Distance of a world-axis offset inside the generator's X/Z ellipse: 1 = on the edge.
@@ -380,10 +384,9 @@ void yw_AddMobilePowerInfluenceFromGenerator(NC_STACK_ypaworld *yw,
 
     // A unit never regenerates from its own generator (nor do the guns mounted on it):
     // only another unit's mobile power can heal it.
-    const bool ownGenerator = generator->_owner == target->_owner &&
-        yw_MobilePowerCarrierBody(generator) == yw_MobilePowerCarrierBody(target);
-
-    if ( !ownGenerator && yw_IsValidMobilePowerGenerator(yw, generator) )
+    if ( yw_IsValidMobilePowerGenerator(yw, generator) &&
+         (generator->_owner != target->_owner ||
+          yw_MobilePowerCarrierBody(generator) != yw_MobilePowerCarrierBody(target)) )
     {
         const World::TVhclProto &proto = yw->_vhclProtos[generator->GetRuntimeVehicleID()];
 
@@ -419,8 +422,18 @@ void yw_AddMobilePowerInfluenceFromGenerator(NC_STACK_ypaworld *yw,
         }
     }
 
-    for (NC_STACK_ypabact *kid : generator->_kidList)
-        yw_AddMobilePowerInfluenceFromGenerator(yw, target, kid, influence);
+}
+
+// Every unit whose vehicle carries a generator, whatever its current state.
+static void yw_CollectMobileGenerators(NC_STACK_ypaworld *yw, NC_STACK_ypabact *unit,
+                                       std::vector<NC_STACK_ypabact *> &generators)
+{
+    const World::TVhclProto *proto = yw->FindVhclProto(unit->GetRuntimeVehicleID());
+    if ( proto && proto->power > 0 )
+        generators.push_back(unit);
+
+    for (NC_STACK_ypabact *kid : unit->_kidList)
+        yw_CollectMobileGenerators(yw, kid, generators);
 }
 
 TMobilePowerInfluence NC_STACK_ypaworld::FindMobilePowerInfluenceForUnit(NC_STACK_ypabact *target)
@@ -436,7 +449,18 @@ TMobilePowerInfluence NC_STACK_ypaworld::FindMobilePowerInfluenceForUnit(NC_STAC
          target->_bact_type == BACT_TYPES_MISSLE )
         return influence;
 
-    for (NC_STACK_ypabact *generator : _unitsList)
+    // One walk of the unit tree per frame instead of one per target. The list holds only
+    // candidates: owner, status and position are read live. NC_STACK_ypabact::Deinit removes
+    // units destroyed in the meantime.
+    if ( _mobileGeneratorsStamp != _timeStamp )
+    {
+        _mobileGeneratorsStamp = _timeStamp;
+        _mobileGenerators.clear();
+        for (NC_STACK_ypabact *unit : _unitsList)
+            yw_CollectMobileGenerators(this, unit, _mobileGenerators);
+    }
+
+    for (NC_STACK_ypabact *generator : _mobileGenerators)
         yw_AddMobilePowerInfluenceFromGenerator(this, target, generator, influence);
 
     return influence;
