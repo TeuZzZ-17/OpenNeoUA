@@ -1091,7 +1091,23 @@ public:
     void sub_46B0E0();
     void ExitFromLanguageMenu();
 
+    // yw_shell_input*.cpp: one method per screen, called in this order.
     void GameShellUiHandleInput();
+    bool ShellInputMessageBox();
+    void ShellInputCommon();
+    void ShellInputRefreshBars();
+    void ShellInputConfirmDialog();
+    void ShellInputTitle();
+    void ShellInputLowerBar();
+    void ShellInputKeyConfig();
+    void ShellInputSettings();
+    void ShellInputSaveLoad();
+    void ShellInputLanguage();
+    void ShellInputAbout();
+    void ShellInputNetButtons();
+    void ShellInputNetList();
+    void ShellInputNetKeyboard();
+    void ShellInputNetRefresh();
     void ConnectToServer(std::string connStr);
     void ExitFromNetworkToMain();
     void yw_NetPrintStartInfo();

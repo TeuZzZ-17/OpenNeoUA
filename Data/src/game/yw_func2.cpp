@@ -1,4 +1,4 @@
-// Game shell menus: save/load, language, about, network entry, sounds and the big shell input handler (GameShellUiHandleInput).
+// Game shell menus: save/load, language, about, network entry and sounds. Per-frame input: yw_shell_input*.cpp.
 // Related areas live in yw_options.cpp (options, atmosphere and graphic profiles), yw_database.cpp (the database screen)
 // and yw_input_config.cpp (key configuration). Shared helpers: yw_shell_menus.h.
 #include <inttypes.h>

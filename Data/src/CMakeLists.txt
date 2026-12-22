@@ -155,6 +155,9 @@ set(SOURCES
     game/yw_load_set.cpp
     game/yw_func2.cpp
     game/yw_shell_input.cpp
+    game/yw_shell_input_settings.cpp
+    game/yw_shell_input_disk.cpp
+    game/yw_shell_input_net.cpp
     game/yw_database.cpp
     game/model_preview.cpp
     game/database_session.cpp
