@@ -55,8 +55,10 @@ size_t NC_STACK_button::Init(IDVList &stak)
 
     if ( w > 0 && h > 0 )
     {
-        screen_width = GFX::Engine.GetScreenW();
-        screen_height = GFX::Engine.GetScreenH();
+        // Buttons are drawn on the logical menu canvas, not at the size of the screen.
+        const Common::Point canvas = GFX::Engine.GetVirtualUIResolution();
+        screen_width = canvas.x;
+        screen_height = canvas.y;
     }
     else
     {
