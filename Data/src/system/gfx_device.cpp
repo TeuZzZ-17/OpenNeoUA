@@ -85,32 +85,10 @@ void GFXEngine::SetDeviceByGUID(const std::string &guid, bool writefile)
 
     if ( !found )
     {
-        for( TGFXDeviceInfo &dev: _devices )
-        {
-            if (dev.guid == "<primary>")
-            {
-                dev.isCurrent = true;
-                found = true;
-                guidWrite = "<primary>";
-            }
-        }
-
-        for( TGFXDeviceInfo &dev: _devices )
-        {
-            if (dev.guid == "<software>")
-            {
-                dev.isCurrent = true;
-                found = true;
-                guidWrite = "<software>";
-            }
-        }
-
         if (!_devices.empty())
         {
-            TGFXDeviceInfo &dev = _devices[0];
-            found = true;
-            dev.isCurrent = true;
-            guidWrite = dev.guid;
+            _devices[0].isCurrent = true;
+            guidWrite = _devices[0].guid;
         }
     }
 

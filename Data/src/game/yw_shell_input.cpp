@@ -2385,7 +2385,8 @@ void UserData::GameShellUiHandleInput()
         network_button->Enable(&v410);
     }
 
-    if ( !nInputMode && (netSelMode != NETSCREEN_ENTER_NAME || netSelMode != NETSCREEN_ENTER_IP) )
+    // The mode switch already sets nInputMode for the screens that need the text box.
+    if ( !nInputMode )
     {
         v410.butID = UIWidgets::NETWORK_MENU_WIDGET_IDS::TXTBOX;
         network_button->Disable(&v410);
@@ -2748,46 +2749,11 @@ void UserData::GameShellUiHandleInput()
 
         for (size_t i = 0; i < World::CVMaxNetPlayers; i++)
         {
-            int v370;
+            const int btID = 1210 + i;
+            const int v370 = 1214 + i;
             TDPPlayerData pData;
-            bool v304 = p_YW->_netDriver->GetPlayerData(i, &pData);
-
-            std::string name = " ";
-            int btID;
-
-            switch ( i )
-            {
-            case 0:
-                v370 = 1214;
-                btID = 1210;
-                if ( v304 )
-                    name = pData.name;
-                break;
-
-            case 1:
-                v370 = 1215;
-                btID = 1211;
-                if ( v304 )
-                    name = pData.name;
-                break;
-
-            case 2:
-                v370 = 1216;
-                btID = 1212;
-                if ( v304 )
-                    name = pData.name;
-                break;
-
-            case 3:
-                v370 = 1217;
-                btID = 1213;
-                if ( v304 )
-                    name = pData.name;
-                break;
-
-            default:
-                break;
-            }
+            const bool v304 = p_YW->_netDriver->GetPlayerData(i, &pData);
+            const std::string name = v304 ? pData.name : " ";
 
             network_button->SetText(btID, name);
 

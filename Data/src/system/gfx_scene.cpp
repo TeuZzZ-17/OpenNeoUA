@@ -215,17 +215,6 @@ static bool HorizonDarkFogEnabled(float fogLength)
         && HorizonDarkFogLength(fogLength) > 0.0f;
 }
 
-static float HorizonFogFactor(const vec3d &viewPos, float start, float length)
-{
-    if (length <= 0.0f)
-        return 0.0f;
-
-    const float radialDistance = (float)sqrt(viewPos.x * viewPos.x +
-                                             viewPos.z * viewPos.z);
-    float t = HorizonClamp01((radialDistance - start) / length);
-    return t * t * (3.0f - 2.0f * t);
-}
-
 // Fog of a node: the same result for meshes and for the decals painted on them.
 void GFXEngine::ApplyFogStates(uint32_t flags, float fogStart, float fogLength)
 {

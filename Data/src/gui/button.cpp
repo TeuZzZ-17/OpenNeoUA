@@ -1,5 +1,6 @@
 // NC_STACK_button: the classic clickable button/slider set of the in-game menus.
 #include <inttypes.h>
+#include <algorithm>
 #include "common/includes.h"
 #include "nucleus/nucleas.h"
 #include "gui/button.h"
@@ -98,7 +99,7 @@ void NC_STACK_button::UpdateSlider(button_str2 *sbt)
     if ( v7 < 6 )
         v7 = 6;
 
-    sbttt->field_6_ = (float)((sbttt->value - sbttt->min) * (sbt->width - v7) / (sbttt->max - sbttt->min)) + 0.5;
+    sbttt->field_6_ = (float)((sbttt->value - sbttt->min) * (sbt->width - v7) / std::max(1, sbttt->max - sbttt->min)) + 0.5;
 
     if ( sbttt->field_6_ < 0 )
         sbttt->field_6_ = 0;

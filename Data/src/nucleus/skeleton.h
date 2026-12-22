@@ -86,18 +86,6 @@ struct skeleton_arg_132
     float maxZ;
 };
 
-struct skeleton_arg133
-{
-    int polyID;
-    int field_4;
-    tUtV *texCoords;
-    float minZ;
-    float maxZ;
-    float shadeVal;
-    float fadeStart;
-    float fadeLength;
-};
-
 class NC_STACK_skeleton: public NC_STACK_rsrc
 {
 public:
@@ -106,7 +94,6 @@ public:
     virtual size_t rsrc_func65(rsrc *pres) override;
     virtual size_t skeleton_func131(int *arg);
     virtual size_t skeleton_func132(skeleton_arg_132 *arg);
-    virtual bool skeleton_func133(skeleton_arg133 *arg);
 
     NC_STACK_skeleton() {};
     virtual ~NC_STACK_skeleton() {};
@@ -130,7 +117,6 @@ public:
     virtual int getSKEL_polyCount();
 
 protected:
-    bool PolygonCheckInvisible(const std::vector<UAskeleton::Vertex> &in, const UAskeleton::Polygon &pol, std::vector<vec3d> *out);
     bool TransformVertexes(skeleton_arg_132 *arg, const std::vector<UAskeleton::Vertex> &in, std::vector<UAskeleton::Vertex> *out);
 
 

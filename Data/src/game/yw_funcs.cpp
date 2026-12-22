@@ -1125,13 +1125,21 @@ int NC_STACK_ypaworld::sub_4DA41C(TLevelDescription *mapp, const std::string &fn
         new World::Parsers::VhclProtoParser(this),
         new World::Parsers::WeaponProtoParser(this),
         new World::Parsers::BuildProtoParser(this),
+        // Network levels include a whole prototype manifest, profiles included.
+        new World::Parsers::BuffProfileParser(&_buffProfiles),
+        new World::Parsers::DebuffProfileParser(&_debuffProfiles),
+        new World::Parsers::DecalProfileParser(&_decalProfiles),
+        new World::Parsers::SuperItemProfileParser(&_superItemDefs),
+        new World::Parsers::SpecialAbilityProfileParser(&_specialAbilityDefs),
+        new World::Parsers::AtmosphericFXProfileParser(&_fieldProfiles),
         new World::Parsers::LevelEnableParser(this),
         new World::Parsers::LevelMapsParser(this, mapp),
         new World::Parsers::LevelDebMapParser(mapp),
         new World::Parsers::LevelSuperItemsParser(this),
     };
 
-    const bool parsed = ScriptParser::ParseFile(fname, parsers, ScriptParser::FLAG_NO_SCOPE_SKIP);
+    const bool parsed = ScriptParser::ParseFile(fname, parsers,
+        ScriptParser::FLAG_NO_SCOPE_SKIP | ScriptParser::FLAG_SKIP_MISSING_INCLUDES);
     if ( parsed ) {
         ResolveStatusProfileLinks();
         _locations=mapp->Locations;

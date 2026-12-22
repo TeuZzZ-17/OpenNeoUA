@@ -62,16 +62,6 @@ bool ParseInt(const std::string &text, int *out)
     return *out = (int)number, true;
 }
 
-bool ParseDouble(const std::string &text, double *out)
-{
-    const std::string value = Trim(text);
-    char *end = nullptr;
-    const double number = std::strtod(value.c_str(), &end);
-    if (value.empty() || *end != '\0')
-        return false;
-    return *out = number, true;
-}
-
 const char *YesNo(bool value)
 {
     return value ? "yes" : "no";

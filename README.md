@@ -119,7 +119,7 @@ All vanilla (🔵), OpenNeoUA-new (🟢), and extended (🔵🟢) parameters for
 ## Troubleshooting
 
 If startup or a level fails, inspect **`OpenNeoUA\Data\Env\ypa_log.txt`** (rewritten on each launch):
-- `missing include ...; skipped` — normal for `Vehicles.cfg`, `Weapons.cfg`, `Buildings.cfg` and `Bruch.cfg` (not distributed, see [Getting OpenNeoUA](#getting-openneoua)); missing original `.scr` means original UA data is incomplete.
+- `missing include ...; skipped` — normal for `Vehicles.cfg`, `Weapons.cfg`, `Buildings.cfg` and `Bruch.cfg` (not distributed, see [Getting OpenNeoUA](#getting-openneoua)); also normal for `startup2.scr`, which most original levels name and the `.cfg` layout does not need.
 - `PARSE ERROR` or `include ... failed` — syntax or asset reference error in the reported script and line.
 - `no host robo for squad` — check earlier log errors, `Data\Scripts\Startup.cfg`, original `STARTUP.SCR`, and the level's models.
 - Missing files under `Levels`, `Locale`, or `Sets` — verify original UA files were copied directly into `Data\` without `Data\Data\` nesting.

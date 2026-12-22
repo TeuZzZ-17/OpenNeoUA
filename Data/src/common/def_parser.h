@@ -17,7 +17,7 @@ enum FLAGS
 {
     FLAG_NO_SCOPE_SKIP  = 1,
     FLAG_NO_INCLUDE	    = 2,
-    FLAG_SKIP_MISSING_INCLUDES = 4
+    FLAG_SKIP_MISSING_INCLUDES = 4 // also redirects the network manifests, see ModernInclude()
 };
 
 enum RESULTS

@@ -1,6 +1,7 @@
 // Multiplayer game logic: message handling and synchronisation of units and sectors.
 #include <stdlib.h>
 #include <string.h>
+#include <iterator>
 #include "system/sound.h"
 #include "game/yw.h"
 #include "game/yw_internal.h"
@@ -92,16 +93,19 @@ void yw_netReportError(NC_STACK_ypabact *host, uint32_t id)
 
 void NC_STACK_ypaworld::SendCRC(int lvlid)
 {
-    uint32_t crc = fileCrc32("data:scripts/feinde.scr");
-    crc = fileCrc32("data:scripts/feinde.scr", crc);
-    crc = fileCrc32("data:scripts/user.scr", crc);
-    crc = fileCrc32("data:scripts/weap_f.scr", crc);
-    crc = fileCrc32("data:scripts/weap_u.scr", crc);
-    crc = fileCrc32("data:scripts/net_robo.scr", crc);
-    crc = fileCrc32("data:scripts/net_bldg.scr", crc);
-    crc = fileCrc32("data:scripts/flaks.scr", crc);
-    crc = fileCrc32("data:scripts/net_ypa.scr", crc);
-    crc = fileCrc32("data:scripts/inetrobo.scr", crc);
+    // Everything that changes how a match plays. A missing file leaves the checksum as it is.
+    static const char *const gameplayScripts[] =
+    {
+        "Vehicles.cfg", "Weapons.cfg", "Buildings.cfg", "Buffs.cfg", "Debuffs.cfg", "Fields.cfg",
+        "SuperItems.cfg", "SpecialAbilities.cfg", "Multiplayer.cfg", "Multiplayer_Internet.cfg",
+        // Original layout.
+        "feinde.scr", "user.scr", "weap_f.scr", "weap_u.scr", "net_robo.scr", "net_bldg.scr",
+        "flaks.scr", "net_ypa.scr", "inetrobo.scr"
+    };
+
+    uint32_t crc = 0;
+    for (const char *script : gameplayScripts)
+        crc = fileCrc32(std::string("data:scripts/") + script, crc);
 
     crc = fileCrc32( fmt::sprintf("levels:multi/L%02d%02d.ldf", lvlid, lvlid) , crc);
 
@@ -759,69 +763,35 @@ void yw_netSendUpdate(NC_STACK_ypaworld *yw, uint8_t owner, const char *recvID)
         return;
     }
 
-    int numb = 1;
+    // The last entry is the terminator: units beyond the limit are left out.
+    const int maxEntries = std::size(updinf.data) - 1;
+    int numb = 0;
 
-    yw_netAddVhclUpdData(updinf.data, 1, bhost);
-
-    for(NC_STACK_ypamissile* &miss : bhost->_missiles_list )
+    const auto add = [&](int type, NC_STACK_ypabact *bact)
     {
-        yw_netAddVhclUpdData(&updinf.data[numb], 4, miss);
+        if ( numb < maxEntries )
+            yw_netAddVhclUpdData(&updinf.data[numb++], type, bact);
+    };
+    const auto addMissiles = [&](NC_STACK_ypabact *launcher)
+    {
+        for(NC_STACK_ypamissile* &miss : launcher->_missiles_list )
+            add(4, miss);
+    };
 
-        numb++;
-
-        if ( numb >= 1023 )
-            break;
-    }
+    add(1, bhost);
+    addMissiles(bhost);
 
     for(NC_STACK_ypabact* &comnd : bhost->_kidList)
     {
-        bool isrobogun = false;
+        NC_STACK_ypagun *gn = dynamic_cast<NC_STACK_ypagun *>(comnd);
 
-        if ( comnd->_bact_type == BACT_TYPES_GUN )
-        {
-            NC_STACK_ypagun *gn = dynamic_cast<NC_STACK_ypagun *>(comnd);
-            if ( gn )
-                isrobogun = gn->IsRoboGun();
-        }
-
-        if ( isrobogun )
-            yw_netAddVhclUpdData(&updinf.data[numb], 5, comnd);
-        else
-            yw_netAddVhclUpdData(&updinf.data[numb], 2, comnd);
-
-        numb++;
-
-        if ( numb >= 1023 )
-            break;
-
-        for(NC_STACK_ypamissile* &miss : comnd->_missiles_list)
-        {
-            yw_netAddVhclUpdData(&updinf.data[numb], 4, miss);
-
-            numb++;
-
-            if ( numb >= 1023 )
-                break;
-        }
+        add(gn && gn->IsRoboGun() ? 5 : 2, comnd);
+        addMissiles(comnd);
 
         for(NC_STACK_ypabact* &slv : comnd->_kidList)
         {
-            yw_netAddVhclUpdData(&updinf.data[numb], 3, slv);
-
-            numb++;
-
-            if ( numb >= 1023 )
-                break;
-
-            for(NC_STACK_ypamissile* &miss : slv->_missiles_list)
-            {
-                yw_netAddVhclUpdData(&updinf.data[numb], 4, miss);
-
-                numb++;
-
-                if ( numb >= 1023 )
-                    break;
-            }
+            add(3, slv);
+            addMissiles(slv);
         }
     }
 
@@ -856,12 +826,32 @@ bool yw_netRecvUpdate(NC_STACK_ypaworld *yw, uamessage_update *msg, int owner)
         World::RefBactList::iterator hostLstIt;
         NC_STACK_ypabact *lastBct = nullptr;
 
+        // Move to the first host gun at or after the current position.
+        const auto seekRoboGun = [&]()
+        {
+            for (; hostLstIt != hostList->end(); hostLstIt++)
+            {
+                NC_STACK_ypagun *gn = dynamic_cast<NC_STACK_ypagun *>(*hostLstIt);
+                if ( gn && gn->IsRoboGun() )
+                    return;
+            }
+            hostList = nullptr;
+        };
+
         while ( msg->data[id].type != 0 )
         {
             ypaworld_arg146 newVhcl;
             ypaworld_arg146 newMiss;
 
             vhclUpdData *dat = &msg->data[id];
+
+            // The sender lists host -> commander -> slaves and missiles. Refuse any other order.
+            if ( (dat->type != 1 && dat->type != 5 && !currHost) ||
+                 (dat->type == 3 && !currComm) || (dat->type == 4 && !lastBct) )
+            {
+                log_netlog("RESTORE: Unexpected entry %d without its parent\n", (int)dat->type);
+                return false;
+            }
 
             switch ( dat->type )
             {
@@ -884,10 +874,8 @@ bool yw_netRecvUpdate(NC_STACK_ypaworld *yw, uamessage_update *msg, int owner)
 
                 hostList = &currHost->_kidList;
 
-                hostLstIt = hostList->begin(); //CheckIT may be it must iterate to first robogun?
-
-                if ( hostLstIt == hostList->end() )
-                    hostList = nullptr;
+                hostLstIt = hostList->begin();
+                seekRoboGun();
 
                 yw_netUpdDataVhcl(dat, currHost, owner, nullptr);
 
@@ -897,26 +885,15 @@ bool yw_netRecvUpdate(NC_STACK_ypaworld *yw, uamessage_update *msg, int owner)
 
             case 5:
             {
-                if ( !hostList || hostLstIt == hostList->end())
+                if ( !hostList )
                     break;
 
-                yw_netUpdDataVhcl(dat, *hostLstIt, owner, currHost);
+                lastBct = *hostLstIt; // Its missiles follow
 
-                //Find next host gun
-                for (; hostLstIt != hostList->end(); hostLstIt++)
-                {
-                    NC_STACK_ypabact *bct = *hostLstIt;
-                    if ( bct->_bact_type == BACT_TYPES_GUN )
-                    {
-                        NC_STACK_ypagun *gn = dynamic_cast<NC_STACK_ypagun *>(bct);
+                yw_netUpdDataVhcl(dat, lastBct, owner, currHost);
 
-                        if (gn && gn->IsRoboGun())
-                            break;
-                    }
-                }
-
-                if ( hostLstIt == hostList->end() )
-                    hostList = nullptr;
+                hostLstIt++;
+                seekRoboGun();
             }
             break;
 

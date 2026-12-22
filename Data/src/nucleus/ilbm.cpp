@@ -1,5 +1,7 @@
 // ILBM/VBMP image loader (NC_STACK_ilbm).
 #include <SDL3_image/SDL_image.h>
+#include <algorithm>
+#include <cstring>
 #include "common/includes.h"
 #include "nucleus/nucleas.h"
 #include "nucleus/rsrc.h"
@@ -134,54 +136,54 @@ size_t NC_STACK_ilbm::SavingIntoIFF(IFFile **pmfile)
     return 0;
 }
 
+// Unpacks the bit planes one row at a time. Rows may be packed with ByteRun1.
+// A truncated or damaged body leaves the missing pixels at 0 and never reads or writes out of bounds.
 void ILBM_BODY_READ__sub0(BMHD_type *bmhd, const std::vector<int8_t> &ilbm_data, ResBitmap *img)
 {
-    uint8_t masks[8] = {1, 2, 4, 8, 16, 32, 64, 128};
+    const uint8_t masks[8] = {1, 2, 4, 8, 16, 32, 64, 128};
 
     SDL_LockSurface(img->swTex);
-    uint8_t udp[1024];
 
     int pln_w = (bmhd->width + 7) / 8;
     pln_w += (pln_w & 1);
 
-    int inByte = 0;
+    const int planes = std::clamp<int>(bmhd->nPlanes, 0, 8); // Indexed output: 8 bits at most
+    std::vector<uint8_t> udp((size_t)pln_w * 8, 0);
+
+    size_t inByte = 0;
+    const size_t inSize = ilbm_data.size();
 
     for (int y = 0; y < bmhd->height; y++)
     {
         uint8_t *img_buffer = (uint8_t *)img->swTex->pixels + y * img->swTex->pitch;
         if ( bmhd->compression )
         {
-            for (int plan = 0; plan < bmhd->nPlanes; plan++)
+            for (int plan = 0; plan < planes; plan++)
             {
-                int planOff = plan << 7;
-
+                uint8_t *row = udp.data() + plan * pln_w;
                 int x = 0;
 
-                while (x < pln_w)
+                while (x < pln_w && inByte < inSize)
                 {
-                    int n = ilbm_data[inByte];
-                    inByte++;
+                    const int n = ilbm_data[inByte++];
 
-                    if (n == -128)
+                    if (n == -128) // No operation
+                        continue;
+
+                    if (n < 0) // Repeat the next byte
                     {
-                        ;
+                        if (inByte >= inSize)
+                            break;
+                        const int cnt = std::min(1 - n, pln_w - x);
+                        memset(row + x, ilbm_data[inByte++], cnt);
+                        x += cnt;
                     }
-                    else if ( n < 0)
+                    else // Copy the next n + 1 bytes
                     {
-                        n = -n + 1;
-                        int dat = ilbm_data[inByte];
-                        inByte++;
-                        for (int i = 0; i < n; i++)
-                        {
-                            udp[planOff + x] = dat;
-                            x++;
-                        }
-                    }
-                    else if (n >= 0)
-                    {
-                        int cnt = n + 1;
-                        memcpy(udp + planOff + x, ilbm_data.data() + inByte, cnt);
-                        inByte += cnt;
+                        const size_t packed = std::min<size_t>(n + 1, inSize - inByte);
+                        const int cnt = std::min<int>(packed, pln_w - x);
+                        memcpy(row + x, ilbm_data.data() + inByte, cnt);
+                        inByte += packed;
                         x += cnt;
                     }
                 }
@@ -189,11 +191,11 @@ void ILBM_BODY_READ__sub0(BMHD_type *bmhd, const std::vector<int8_t> &ilbm_data,
         }
         else
         {
-            for (int plan = 0; plan < bmhd->nPlanes; plan++)
+            for (int plan = 0; plan < planes; plan++)
             {
-                int planOff = plan << 7;
-                memcpy(udp + planOff, ilbm_data.data() + inByte, pln_w);
-                inByte += pln_w;
+                const size_t cnt = std::min<size_t>(pln_w, inSize - inByte);
+                memcpy(udp.data() + plan * pln_w, ilbm_data.data() + inByte, cnt);
+                inByte += cnt;
             }
         }
         for (int x = 0; x < bmhd->width; x++)
@@ -202,11 +204,9 @@ void ILBM_BODY_READ__sub0(BMHD_type *bmhd, const std::vector<int8_t> &ilbm_data,
 
             uint8_t bt = 0;
 
-            for (int plan = 0; plan < bmhd->nPlanes; plan++)
+            for (int plan = 0; plan < planes; plan++)
             {
-                int planOff = plan << 7;
-
-                if ( masks[7 - (x & 7)] & udp[planOff + v16] )
+                if ( masks[7 - (x & 7)] & udp[plan * pln_w + v16] )
                     bt |= masks[plan];
             }
             *img_buffer = bt;

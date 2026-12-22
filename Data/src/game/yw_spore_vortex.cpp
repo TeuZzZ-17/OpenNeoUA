@@ -620,7 +620,7 @@ void AddLightCone(TMesh &mesh, const vec3f &top, float topR, const vec3f &bottom
                   int sides, float rotation, const TColorF &hue, float topAlpha, float bottomAlpha,
                   bool additive)
 {
-    if ( sides < 3 || topAlpha <= 0.002f && bottomAlpha <= 0.002f )
+    if ( sides < 3 || (topAlpha <= 0.002f && bottomAlpha <= 0.002f) )
         return;
     const TColorF ct = LightColor(hue, topAlpha, additive);
     const TColorF cb = LightColor(hue, bottomAlpha, additive);

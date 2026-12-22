@@ -64,6 +64,20 @@ bool Parser::ParseNextLine(std::string *p1, std::string *p2)
 }
 
 
+// Levels name the original scripts. The .cfg layout keeps the network data in two
+// manifests of its own; any other original script has no replacement.
+static std::string ModernInclude(const std::string &path)
+{
+    std::string name = path.substr(path.find_last_of("/\\:") + 1);
+    name = name.substr(0, name.find_last_of('.'));
+
+    if ( !StriCmp(name, "net_ypa") )
+        return "data:scripts/Multiplayer.cfg";
+    if ( !StriCmp(name, "inet_ypa") )
+        return "data:scripts/Multiplayer_Internet.cfg";
+    return path;
+}
+
 int Parser::ParseRoutine(const std::string &filename, HandlersList &callbacks, int flags)
 {
     std::string p1;
@@ -94,6 +108,9 @@ int Parser::ParseRoutine(const std::string &filename, HandlersList &callbacks, i
         }
         else if ( !(flags & FLAG_NO_INCLUDE) && !StriCmp(p1, "include") )
         {
+            if ( (flags & FLAG_SKIP_MISSING_INCLUDES) && !uaFileExist(p2) )
+                p2 = ModernInclude(p2);
+
             // Prototype manifests can reference files supplied by a separate game/mod installation.
             if ( !p2.empty() && (flags & FLAG_SKIP_MISSING_INCLUDES) && !uaFileExist(p2) )
             {
