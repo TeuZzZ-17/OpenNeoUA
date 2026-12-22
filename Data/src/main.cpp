@@ -867,7 +867,7 @@ int main(int argc, char *argv[])
     // OpenNeoUA.ini is required: it carries the shipped configuration of the game.
     {
         const std::string openNeoUAIni = uaDataFirstOpenNeoUAIniPath();
-        if ( !std::ifstream(openNeoUAIni).good() )
+        if ( !FSMgr::iDir::fileExist(openNeoUAIni) )
         {
             const std::string message = "OpenNeoUA.ini was not found (" + openNeoUAIni +
                                         ").\nPut it in the Data folder and start the game again.";
