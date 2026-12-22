@@ -50,9 +50,9 @@ int main()
     uint32_t key = 0;
     for (int byte = 1; byte < 256; ++byte)
         CHECK(GlyphKey::Parse(std::string(1, (char)byte), key) && key == (uint32_t)byte);
-    CHECK(GlyphKey::Parse(u8"∆", key) && key == 0x2206);
-    CHECK(GlyphKey::Parse(u8"★", key) && key == 0x2605);
-    CHECK(GlyphKey::Parse(u8"🗲", key) && key == 0x1f5f2);
+    CHECK(GlyphKey::Parse("∆", key) && key == 0x2206);
+    CHECK(GlyphKey::Parse("★", key) && key == 0x2605);
+    CHECK(GlyphKey::Parse("🗲", key) && key == 0x1f5f2);
     CHECK(GlyphKey::Parse("U+003B", key) && key == ';');
     CHECK(GlyphKey::Parse("#255", key, true) && key == 255);
     for (const auto &bad : {"U+110000", "U+D800", "U+FFFD", "#-1", "#99999999999999", "\xc0\xaf", "\xed\xa0\x80", "\xf0\x80\x80\x80", "\xef\xbf\xbd"})
@@ -66,7 +66,7 @@ int main()
         definitions << "H_FINDER.ILBM 16\n";
         for (int byte = 0; byte < 256; ++byte)
             definitions << "#" << byte << " 1 86 20\n";
-        definitions << u8"★ 1 86 20\nU+1F5F2 1 86 20\n";
+        definitions << "★ 1 86 20\nU+1F5F2 1 86 20\n";
     }
 
     FSMgr::iDir::setBaseDir("");
@@ -80,8 +80,8 @@ int main()
     world._vhclProtos.resize(256); world._weaponProtos.resize(256); world._buildProtos.resize(256);
     ScriptParser::HandlersList handlers{new World::Parsers::VhclProtoParser(&world),
         new World::Parsers::WeaponProtoParser(&world), new World::Parsers::BuildProtoParser(&world)};
-    const Engine::StringList lines = {"\xef\xbb\xbfnew_vehicle 1", "model = tank", u8"type_icon = ∆", "end",
-        "new_weapon 1", "type_icon = U+1F5F2", "end", "new_building 1", u8"type_icon = ★", "end"};
+    const Engine::StringList lines = {"\xef\xbb\xbfnew_vehicle 1", "model = tank", "type_icon = ∆", "end",
+        "new_weapon 1", "type_icon = U+1F5F2", "end", "new_building 1", "type_icon = ★", "end"};
     CHECK(ScriptParser::Parser::ParseStringList(lines, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
     CHECK(world._vhclProtos[1].type_icon == 0x2206);
     CHECK(world._weaponProtos[1].type_icon == 0x1f5f2);

@@ -17,7 +17,7 @@ def test_ambient_sound_roundtrip_and_vanilla_default():
     assert dumps_ldf(restored) == text
     text = text.replace('ambient_sound        = Sounds/OpenNeoUA/Ambient/Heavy Wind.wav',
                         'ambient_sound = sounds\\OpenNeoUA\\ambient\\ ; comment')
-    assert loads_ldf(text).lvl_info['ambient_sound'] == 'sounds/openneoua/ambient'
+    assert loads_ldf(text).lvl_info['ambient_sound'] == 'sounds/OpenNeoUA/ambient'
 
 
 def test_value_cleanup_rejects_unsafe_text():

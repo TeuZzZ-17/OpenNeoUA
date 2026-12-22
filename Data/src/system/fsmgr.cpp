@@ -403,45 +403,37 @@ iNode *iDir::_parseNodePath(const std::string &vpath, std::string *out)
 }
 
 
+// Creates the directory and any missing parent (a clean install has no Data/Save).
 bool iDir::createDir(const std::string &path)
 {
     std::string leaved;
     iNode *node = directories._parseNodePath(path, &leaved);
 
-    if (node)
+    if ( !node || node->getType() != NTYPE_DIR )
+        return false;
+
+    size_t begin = 0;
+    while ( (begin = leaved.find_first_not_of("\\/", begin)) != std::string::npos )
     {
-        if ( node->getType() != NTYPE_DIR )
-            return false;
+        size_t end = leaved.find_first_of("\\/", begin);
+        const std::string name = leaved.substr(begin, end - begin);
+        const std::string newPath = node->path + FSD + name;
 
-        if ( !leaved.empty() ) //If not exist
-        {
-            if (leaved.length() > 1 && (leaved.back() == '\\' || leaved.back() == '/') )
-                leaved.pop_back();
-
-            if ( leaved.find_first_of("\\/") == std::string::npos )
-            {
-                std::string newPath = node->path + FSD + leaved;
-
-                iDir *newDir = nullptr;
 #if defined(WIN32) && !defined(__WINE__)
-                if (CreateDirectory(newPath.c_str(), nullptr))
-                    newDir = new iDir(leaved, newPath);
+        if ( !CreateDirectory(newPath.c_str(), nullptr) )
+            return false;
 #else
-                if (mkdir(newPath.c_str(), 0755) == 0)
-                    newDir = new iDir(leaved, newPath);
+        if ( mkdir(newPath.c_str(), 0755) != 0 )
+            return false;
 #endif // WIN32
 
-                if (!newDir)
-                    return false;
-
-                ((iDir *)node)->addNode(newDir);
-            }
-            else
-                return false;
-        }
+        iDir *newDir = new iDir(name, newPath);
+        ((iDir *)node)->addNode(newDir);
+        node = newDir;
+        begin = end;
+        if ( end == std::string::npos )
+            break;
     }
-    else
-        return false;
 
     return true;
 }

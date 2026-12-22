@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QImage, QPainter, QPixmap
+from PySide6.QtGui import QImage, QPainter, QPalette, QPixmap
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionViewItem
 
@@ -348,7 +348,8 @@ def test_resource_card_selection_has_accented_background_and_pale_border(app):
     idle_fill = idle.pixelColor(10, 20)
     selected_fill = selected.pixelColor(10, 20)
     assert selected_fill != idle_fill
-    assert selected_fill.blue() > idle_fill.blue() + 20
+    highlight = QApplication.instance().palette().color(QPalette.ColorRole.Highlight)
+    assert selected_fill == highlight != idle_fill
     view.deleteLater()
     app.processEvents()
 

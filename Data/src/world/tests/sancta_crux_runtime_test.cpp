@@ -429,11 +429,17 @@ int main()
         electric.blast_radius = 100.0f;
         electric.energy = 2000;
         electric.buff = buff;
-        std::map<int32_t, World::TWeaponDebuffConfig> debuffs;
-        ScriptParser::HandlersList handlers{new World::Parsers::DebuffProfileParser(&debuffs)};
-        Check(ScriptParser::ParseFile("data:scripts/Debuffs.cfg", handlers,
-                                      ScriptParser::FLAG_NO_SCOPE_SKIP), "storm status script loads in runtime");
-        electric.debuff = debuffs[10];
+        // Own values: the shipped profile can be rebalanced without breaking this probe.
+        electric.debuff = World::TWeaponDebuffConfig();
+        electric.debuff.valid = true;
+        electric.debuff.profile_id = 10;
+        electric.debuff.name = "Storm_Overload";
+        electric.debuff.energy.defined = true;
+        electric.debuff.energy.value = 650.0f;
+        electric.debuff.tick_time = 800;
+        electric.debuff.duration = 4800;
+        electric.debuff.force_malus = 0.30f;
+        electric.debuff.maxrot_malus = 0.18f;
         groundEnemy.ClearActiveDebuff();
         ownUnit.ClearActiveDebuff();
         ownUnit.ResetBuffState();

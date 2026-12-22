@@ -45,16 +45,12 @@ def test_default_sizes_building_capabilities_and_search(win):
     assert win._icon_level == 1 and win._bicon_level == 2
     assert [panel.list.preview_level for panel in (win.squad_panel, win.host_panel, win.tech_panel)] == [0, 1, 1]
     visible = set(win._bicon_items)
-    assert visible and visible < set(win.buildings)
-    assert all(win.buildings[key].has_power or win.buildings[key].is_radar or win.buildings[key].has_guns
-               for key in visible)
+    assert visible and visible == set(win.buildings)    # special ones sit under their own separator
     name = win.buildings[min(visible)].name
     win.building_filter.setText(name.lower())
     assert not win._bicon_items[min(visible)].isHidden()
     assert all(item.isHidden() == (name.lower() not in item.toolTip().lower())
                for item in win._bicon_items.values())
-    win.show_special_buildings.setChecked(True)
-    assert set(win._bicon_items) == set(win.buildings)
     win.building_filter.clear()
     assert not any(item.isHidden() for item in win._bicon_items.values())
 

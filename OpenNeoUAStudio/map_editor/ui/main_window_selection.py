@@ -83,10 +83,6 @@ class _SelectionMixin:
         if not bid:
             return
         item = self._bicon_items.get(bid)
-        if item is None and bid in self.buildings and not self.show_special_buildings.isChecked():
-            # Plain buildings are hidden by default; show them so the pick is visible.
-            self.show_special_buildings.setChecked(True)
-            item = self._bicon_items.get(bid)
         if item is None:
             return
         blocked = self.building_list.blockSignals(True)

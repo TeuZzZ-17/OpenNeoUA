@@ -169,7 +169,7 @@ int main(int, char **)
     check(world->_externalSectors.legos.empty(), "external sectors released");
 
     for (const char *f : {"test.sector", "single.sector", "broken.sector", "badkey.sector",
-                          "Kyt_Flak_Normal.BASE", "KYTFLKN1.sklt", "icon.png"})
+                          "Kyt_Flak_Normal.BASE", "KYTFLKN1_9a5d20.sklt", "icon.png"})
         std::remove((base + f).c_str());
     RemoveDirectoryA(DIR);
     RemoveDirectoryA("Data/Models/Sectors");

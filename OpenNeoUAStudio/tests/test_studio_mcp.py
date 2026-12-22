@@ -127,7 +127,8 @@ class PureHelperTests(unittest.TestCase):
 @unittest.skipUnless(HAVE_DATA, "game Data folder with sets not available")
 class CoreTests(unittest.TestCase):
     def setUp(self):
-        self.out = core.work_dir() / "test_core"
+        self.out = core.work_dir() / f"test_core_{os.getpid()}"
+        self.addCleanup(shutil.rmtree, self.out, ignore_errors=True)
         shutil.rmtree(self.out, ignore_errors=True)
 
     def export(self, source="set1:VPwGLID2", stem="VPKGLID2"):
@@ -419,7 +420,8 @@ class CoreTests(unittest.TestCase):
 
 class WireframeTests(unittest.TestCase):
     def setUp(self):
-        self.dir = core.work_dir() / "test_wire"
+        self.dir = core.work_dir() / f"test_wire_{os.getpid()}"
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         shutil.rmtree(self.dir, ignore_errors=True)
         self.dir.mkdir(parents=True)
 
@@ -542,7 +544,8 @@ class ServerRoundTripTests(unittest.TestCase):
         from mcp.client.stdio import StdioServerParameters, stdio_client
         from mcp.client import ClientSession
 
-        out = core.work_dir() / "test_server"
+        out = core.work_dir() / f"test_server_{os.getpid()}"
+        self.addCleanup(shutil.rmtree, out, ignore_errors=True)
         shutil.rmtree(out, ignore_errors=True)
         base = core.export_model(core.resolve_source("set1:VPwGLID2"), str(out), "Probe", "VPKGLID2")["base_file"]
 

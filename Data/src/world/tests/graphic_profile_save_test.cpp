@@ -63,7 +63,8 @@ int main(int argc, char **argv)
     legacy.puts("gfx.palette_filter = Standard\n");
     legacy.close();
     check(!user.SaveGraphicProfile("Legacy", &error), "legacy txt name protected");
-    Common::Env.SetPrefix("data", "Missing/Data");
+    // A file where the data folder should be: missing folders alone would simply be created.
+    Common::Env.SetPrefix("data", "Data/Scripts/Graphic_Profiles/Legacy.txt");
     check(!user.SaveGraphicProfile("Unwritable", &error), "write failure reported");
     std::printf("CHECKS %d FAILURES %d\n", checks, failures);
     return failures ? 1 : 0;
