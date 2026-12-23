@@ -1,8 +1,8 @@
 // Blast damage and push, armor penetration, direct hits and area skip rules.
-#include <inttypes.h>
-#include <stdio.h>
-#include <stddef.h>
-#include <string.h>
+#include <cinttypes>
+#include <cstdio>
+#include <cstddef>
+#include <cstring>
 #include "game/yw.h"
 #include "game/ypamissile.h"
 #include "game/yparobo.h"
@@ -10,7 +10,7 @@
 #include "system/inivals.h"
 #include "common/log.h"
 #include <algorithm>
-#include <math.h>
+#include <cmath>
 #include "game/ypamissile_internal.h"
 #include "game/ypabact_internal.h"
 

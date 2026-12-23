@@ -196,7 +196,7 @@ size_t NC_STACK_nucleus::LoadingFromIFF(IFFile **file)
 {
     IFFile *mfile = *file;
 
-    while ( 1 )
+    while ( true )
     {
         signed int v6 = mfile->parse();
         if ( v6 == IFFile::IFF_ERR_EOC )
@@ -266,7 +266,7 @@ NC_STACK_nucleus *NC_STACK_nucleus::LoadObjectFromIFF(IFFile *mfile)
 {
     Nucleus::TClassList::iterator clss = Nucleus::ClassList.end();
     NC_STACK_nucleus *obj = nullptr;
-    while ( 1 )
+    while ( true )
     {
         int v4 = mfile->parse();
 
@@ -331,15 +331,15 @@ NC_STACK_nucleus *NC_STACK_nucleus::LoadObjectFromIFF(IFFile *mfile)
 bool NC_STACK_nucleus::SaveObjectIntoIFF(IFFile *mfile)
 {
     if ( mfile->pushChunk(TAG_OBJT, TAG_FORM, -1) )
-        return 0;
+        return false;
 
     std::string clsname = ClassName();
 
     if ( mfile->pushChunk(0, TAG_CLID, clsname.length() + 1) )
-        return 0;
+        return false;
 
     if ( mfile->write(clsname.c_str(), clsname.length() + 1) < 0 )
-        return 0;
+        return false;
 
     mfile->popChunk();
 

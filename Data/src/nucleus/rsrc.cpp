@@ -1,7 +1,7 @@
 // Resource base (NC_STACK_rsrc): shared, reference-counted resources such as bitmaps and skeletons.
-#include <stdarg.h>
-#include <stdio.h>
-#include <string.h>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
 #include <algorithm>
 #include <cctype>
 #include <set>

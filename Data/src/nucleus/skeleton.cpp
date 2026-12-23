@@ -12,8 +12,8 @@
 #include "nucleus/base.h"
 
 
-#include <math.h>
-#include <float.h>
+#include <cmath>
+#include <cfloat>
 
 
 size_t NC_STACK_skeleton::Init(IDVList &stak)

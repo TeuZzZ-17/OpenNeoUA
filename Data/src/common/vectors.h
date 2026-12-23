@@ -9,11 +9,11 @@
 template <typename T> struct Tvec2d;
 template <typename T> struct Tvec3d;
 
-typedef Tvec2d<double> vec2d;
-typedef Tvec2d<float>  vec2f;
-typedef Tvec3d<double> vec3d;
-typedef Tvec3d<float>  vec3f;
-typedef Tvec3d<int32_t> vec3i;
+using vec2d = Tvec2d<double>;
+using vec2f = Tvec2d<float>;
+using vec3d = Tvec3d<double>;
+using vec3f = Tvec3d<float>;
+using vec3i = Tvec3d<int32_t>;
 
 template <typename T>
 struct Tvec2d

@@ -12,7 +12,7 @@ namespace Common
 template <typename T, std::size_t BLKSZ = 10000>
 struct CacheStorage
 {
-    typedef std::array<T, BLKSZ> _TBLOCK;
+    using _TBLOCK = std::array<T, BLKSZ>;
 
     std::deque<_TBLOCK> Blocks;
     size_t NextPos = 0;

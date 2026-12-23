@@ -1,5 +1,5 @@
 // NC_STACK_button: the classic clickable button/slider set of the in-game menus.
-#include <inttypes.h>
+#include <cinttypes>
 #include <algorithm>
 #include "common/includes.h"
 #include "nucleus/nucleas.h"

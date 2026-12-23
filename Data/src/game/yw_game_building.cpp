@@ -10,10 +10,10 @@
 //   yw_debug.cpp ........... debug overlays and F1 info overlay
 //   yw_artillery_markers.cpp artillery shell map markers
 // Shared helpers are declared in yw_game_impl.h.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
-#include <stdio.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
+#include <cstdio>
 #include <algorithm>
 #include <cctype>
 #include <vector>

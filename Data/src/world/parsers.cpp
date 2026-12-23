@@ -184,13 +184,13 @@ bool ParseDeathSpawnParam(ScriptParser::Parser &parser,
     else if ( !StriCmp(p1, "at_death_spawn_count") )
         out.count = std::max(1, std::min((int)parser.stol(p2, nullptr, 0), 8));
     else if ( !StriCmp(p1, "at_death_spawn_random_pos") )
-        out.random_pos = NonNegativeFiniteOrZero(parser.stof(p2, 0));
+        out.random_pos = NonNegativeFiniteOrZero(parser.stof(p2, nullptr));
     else if ( !StriCmp(p1, "at_death_spawn_instant") )
         out.instant = StrGetBool(p2);
     else if ( !StriCmp(p1, "at_death_spawn_immunity_time") )
         out.immunity_time = std::max(0, (int)parser.stol(p2, nullptr, 0));
     else if ( !StriCmp(p1, "at_death_spawn_units_eject_force") )
-        out.eject_force = ClampPushIntensity(parser.stof(p2, 0));
+        out.eject_force = ClampPushIntensity(parser.stof(p2, nullptr));
     else
         return false;
 
@@ -200,7 +200,7 @@ bool ParseDeathSpawnParam(ScriptParser::Parser &parser,
 int NonNegativeFiniteMilliseconds(ScriptParser::Parser &parser,
                                   const std::string &value)
 {
-    double milliseconds = parser.stod(value, 0);
+    double milliseconds = parser.stod(value, nullptr);
     if ( !std::isfinite(milliseconds) || milliseconds <= 0.0 )
         return 0;
 

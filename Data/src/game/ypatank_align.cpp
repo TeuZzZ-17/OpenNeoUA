@@ -1,9 +1,9 @@
 // Tank fire AI, ground support profile and terrain alignment.
-#include <inttypes.h>
-#include <stdio.h>
-#include <stddef.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstdio>
+#include <cstddef>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <string>
 #include "game/yw.h"
@@ -281,7 +281,7 @@ bool NC_STACK_ypatank::TestTargetSector(const NC_STACK_ypabact * tgt) const
     if ( tgt->_cellId.x == _cellId.x || tgt->_cellId.y == _cellId.y )
     {
         if ( fabs(_pSector->height - tgt->_pSector->height) >= 500.0 )
-            return 0;
+            return false;
     }
     else
     {
@@ -298,15 +298,15 @@ bool NC_STACK_ypatank::TestTargetSector(const NC_STACK_ypabact * tgt) const
         _world->GetSectorInfo(&arg130);
 
         if ( fabs(_pSector->height    - arg130_Pcell->height) >= 500.0 && fabs(arg130.pcell->height -   tgt->_pSector->height) >= 500.0 )
-            return 0;
+            return false;
         if ( fabs(_pSector->height    - arg130.pcell->height) >= 500.0 && fabs(arg130_Pcell->height -   tgt->_pSector->height) >= 500.0 )
-            return 0;
+            return false;
         if ( fabs(_pSector->height    - arg130_Pcell->height) >= 500.0 && fabs(_pSector->height    - arg130.pcell->height) >= 500.0 )
-            return 0;
+            return false;
         if ( fabs(arg130_Pcell->height -   tgt->_pSector->height) >= 500.0 && fabs(arg130.pcell->height -   tgt->_pSector->height) >= 500.0 )
-            return 0;
+            return false;
     }
-    return 1;
+    return true;
 }
 
 void NC_STACK_ypatank::CorrectPositionOnLand()

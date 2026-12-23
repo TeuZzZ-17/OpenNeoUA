@@ -1,6 +1,6 @@
 // Game shell input: key configuration and settings screens. Called by yw_shell_input.cpp.
-#include <inttypes.h>
-#include <string.h>
+#include <cinttypes>
+#include <cstring>
 #include <algorithm>
 #include <iterator>
 #include <cctype>
@@ -13,7 +13,7 @@
 #include "gui/button.h"
 #include "game/yw_net.h"
 #include "platform/windp.h"
-#include <math.h>
+#include <cmath>
 #include "gui/uamsgbox.h"
 #include "common/env.h"
 #include "system/movie.h"

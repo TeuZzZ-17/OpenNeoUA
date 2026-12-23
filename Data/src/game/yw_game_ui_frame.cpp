@@ -1,7 +1,7 @@
 // Per-frame GUI update (ypaworld_func64__sub7) and the legacy input handlers.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>
@@ -208,7 +208,7 @@ void NC_STACK_ypaworld::ypaworld_func64__sub7__sub6(TInputState *inpt)
             if ( _levelInfo.State == TLevelInfo::STATE_SAVE )
             {
                 yw_arg159 v18;
-                v18.unit = 0;
+                v18.unit = nullptr;
                 v18.Priority = 10;
                 v18.txt = Locale::Text::Feedback(Locale::FEEDBACK_GAMESAVED);
                 v18.MsgID = 0;
@@ -1288,7 +1288,7 @@ void ypaworld_func2__sub0__sub1(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact1, 
         }
 
         if ( bact2->_bact_type != BACT_TYPES_ROBO )
-            yw->_invulnerable = 1;
+            yw->_invulnerable = true;
     }
 
     if ( bact2->_bact_type != BACT_TYPES_ROBO )

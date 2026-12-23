@@ -1,7 +1,7 @@
 // Tactical map window: map icons and lines, external sector icons, window creation, scrolling and zoom helpers.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>

@@ -16,7 +16,7 @@ public:
     {
     public:
         SpawnOpts(NC_STACK_ade *ade) : InstanceOpts(ade) {};
-        virtual ~SpawnOpts() {};
+        ~SpawnOpts() override {};
 
         int32_t Time = 0;
         int32_t TimeStamp = -1;
@@ -29,10 +29,10 @@ public:
         vec3d end;
     };
 
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
-    virtual size_t LoadingFromIFF(IFFile **file) override;
-    virtual size_t SavingIntoIFF(IFFile **file) override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
+    size_t LoadingFromIFF(IFFile **file) override;
+    size_t SavingIntoIFF(IFFile **file) override;
     virtual size_t Emit(area_arg_65 *arg, InstanceOpts * opts = nullptr);
     virtual void SetAccel(const vec3d &start, const vec3d &end);
     virtual void SetMagnify(const vec3d &start, const vec3d &end);
@@ -42,9 +42,9 @@ public:
     NC_STACK_particle()
     {};
 
-    virtual ~NC_STACK_particle() {};
+    ~NC_STACK_particle() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 
@@ -66,7 +66,7 @@ public:
         PRTCL_ATT_PPADE = 0x8000200B
     };
 
-    virtual void setADE_depthFade(int) override;
+    void setADE_depthFade(int) override;
 
     virtual void SetStartSpeed(int);
     virtual void SetNumContexts(int);
@@ -96,8 +96,8 @@ public:
 
     int ReadIFFAtts(IFFile *mfile);
 
-    virtual std::unique_ptr<InstanceOpts> GenRenderInstance() override;
-    virtual bool IsParticle() const override { return true; };
+    std::unique_ptr<InstanceOpts> GenRenderInstance() override;
+    bool IsParticle() const override { return true; };
 
 private:
     void UpdateScaleDelta();

@@ -1,8 +1,8 @@
 // Debug overlays: unit counts, F1 info overlay, blast rings, collision spheres and info drawing.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
-#include <stdio.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
+#include <cstdio>
 #include <algorithm>
 #include <cctype>
 #include <vector>

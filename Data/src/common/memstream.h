@@ -12,7 +12,7 @@
 namespace Common
 {
 
-typedef std::vector<uint8_t> ByteArray;
+using ByteArray = std::vector<uint8_t>;
 
 inline void Append(ByteArray* a, const ByteArray& b)
 {

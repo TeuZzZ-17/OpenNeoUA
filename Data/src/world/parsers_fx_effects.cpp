@@ -361,9 +361,9 @@ bool ParseParticleFXParam(ScriptParser::Parser &parser,
         std::string axis[3];
         if ( ReadTuple(p1, p2, 3, axis) )
         {
-            config.offset.x = parser.stof(axis[0], 0);
-            config.offset.y = parser.stof(axis[1], 0);
-            config.offset.z = parser.stof(axis[2], 0);
+            config.offset.x = parser.stof(axis[0], nullptr);
+            config.offset.y = parser.stof(axis[1], nullptr);
+            config.offset.z = parser.stof(axis[2], nullptr);
         }
     }
     else if ( !StriCmp(suffix, "random_max_offset") )
@@ -821,7 +821,7 @@ bool IsMimicVehicleShellParam(const std::string &p1)
 float ParseFiniteCollisionFloat(ScriptParser::Parser &parser,
                                 const std::string &value)
 {
-    float parsed = parser.stof(value, 0);
+    float parsed = parser.stof(value, nullptr);
     return std::isfinite(parsed) ? parsed : 0.0f;
 }
 

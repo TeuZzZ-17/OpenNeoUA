@@ -10,10 +10,10 @@
 //   yw_debug.cpp ........... debug overlays and F1 info overlay
 //   yw_artillery_markers.cpp artillery shell map markers
 // Shared helpers are declared in yw_game_impl.h.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
-#include <stdio.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
+#include <cstdio>
 #include <algorithm>
 #include <cctype>
 #include <vector>
@@ -77,10 +77,10 @@ int NC_STACK_ypaworld::LevelCommonLoader(TLevelDescription *mapp, int levelID, i
     _levelInfo.OwnerMask = 0;
     _levelInfo.UserMask = 0;
 
-    _cellOnMouse = 0;
+    _cellOnMouse = nullptr;
     _bactOnMouse = nullptr;
     _damageHoverTargets.clear();
-    _bactPrevClicked = 0;
+    _bactPrevClicked = nullptr;
     ClearArtilleryShellMarkers();
     _artilleryShellManualGid = 0;
     _artilleryShellManualRadius = 0.0f;
@@ -95,9 +95,9 @@ int NC_STACK_ypaworld::LevelCommonLoader(TLevelDescription *mapp, int levelID, i
     _debugGameplayFrozen = false;
     _debugHostStationCheat = false;
     _debugGlobalInvulnerability = false;
-    _joyIgnoreX = 1;
-    _joyIgnoreY = 1;
-    _joyIgnoreZ = 0;
+    _joyIgnoreX = true;
+    _joyIgnoreY = true;
+    _joyIgnoreZ = false;
     _helpURL.clear();
     _prevUnitId = 0;
     _fireBtnIsDown = false;
@@ -105,7 +105,7 @@ int NC_STACK_ypaworld::LevelCommonLoader(TLevelDescription *mapp, int levelID, i
     _playerHSDestroyed = false;
     _vehicleSectorRatio = 0;
     _beamEnergyCurrent = 0;
-    _invulnerable = 0;
+    _invulnerable = false;
 
     _levelInfo.Gates.clear();
     _levelInfo.SuperItems.clear();
@@ -498,7 +498,7 @@ bool NC_STACK_ypaworld::yw_createRobos(const std::vector<MapRobo> &Robos)
 
                 robo->_reload_const = v20;
 
-                robo->setBACT_bactCollisions(1);
+                robo->setBACT_bactCollisions(true);
                 robo->setROBO_fillMode(15);
                 robo->setROBO_battVehicle(v12);
                 robo->setROBO_battBeam(v12);
@@ -701,7 +701,7 @@ void NC_STACK_ypaworld::InitBuddies()
         int squad_sn = 0;
 
         std::vector<TMapBuddy> buds = _levelInfo.Buddies;
-        while ( 1 )
+        while ( true )
         {
             std::vector<int> VhclIDS;
             int wrkID = -1;

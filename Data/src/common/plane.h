@@ -10,7 +10,7 @@ namespace Common
 
 template <class T> class PlaneVector;
 
-typedef PlaneVector<uint8_t> PlaneBytes;
+using PlaneBytes = PlaneVector<uint8_t>;
 
 template <class T>
 class PlaneVector : protected std::vector<T>
@@ -165,7 +165,7 @@ template <class T, std::size_t XW, std::size_t XH>
 struct PlaneArray : protected std::array<T, (XW * XH)>
 {
 protected:
-    typedef std::array<T, (XW * XH)> _BaseType;
+    using _BaseType = std::array<T, (XW * XH)>;
 public:
     using _BaseType::data;
     using _BaseType::operator[];

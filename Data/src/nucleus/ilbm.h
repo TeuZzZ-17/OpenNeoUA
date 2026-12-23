@@ -10,41 +10,41 @@ void ILBM_NormalizeLegacyColorKeyPngSurface(SDL_Surface *s);
 
 struct BMHD_type
 {
-    uint16_t width;
-    uint16_t height;
-    uint16_t x;
-    uint16_t y;
-    int8_t nPlanes;
-    int8_t masking;
-    int8_t compression;
-    int8_t flags;
-    uint16_t transparentColor;
-    int8_t xAspect;
-    int8_t yAspect;
-    uint16_t pageWidth;
-    uint16_t pageHeight;
+    uint16_t width = 0;
+    uint16_t height = 0;
+    uint16_t x = 0;
+    uint16_t y = 0;
+    int8_t nPlanes = 0;
+    int8_t masking = 0;
+    int8_t compression = 0;
+    int8_t flags = 0;
+    uint16_t transparentColor = 0;
+    int8_t xAspect = 0;
+    int8_t yAspect = 0;
+    uint16_t pageWidth = 0;
+    uint16_t pageHeight = 0;
 };
 
 struct VBMP_type
 {
-    uint16_t width;
-    uint16_t height;
-    uint16_t flags;
+    uint16_t width = 0;
+    uint16_t height = 0;
+    uint16_t flags = 0;
 };
 
 class NC_STACK_ilbm: public NC_STACK_bitmap
 {
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t LoadingFromIFF(IFFile **file) override;
-    virtual size_t SavingIntoIFF(IFFile **pmfile) override;
-    virtual rsrc * rsrc_func64(IDVList &stak) override;
-    virtual size_t rsrc_func66(rsrc_func66_arg *arg) override;
+    size_t Init(IDVList &stak) override;
+    size_t LoadingFromIFF(IFFile **file) override;
+    size_t SavingIntoIFF(IFFile **pmfile) override;
+    rsrc * rsrc_func64(IDVList &stak) override;
+    size_t rsrc_func66(rsrc_func66_arg *arg) override;
 
     NC_STACK_ilbm() {};
-    virtual ~NC_STACK_ilbm() {};
+    ~NC_STACK_ilbm() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 

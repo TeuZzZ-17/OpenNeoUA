@@ -1,5 +1,5 @@
 // Reader/writer of the user INI files (Common::Ini).
-#include <inttypes.h>
+#include <cinttypes>
 #include <limits>
 
 #include "common/ini.h"

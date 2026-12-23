@@ -42,18 +42,18 @@ public:
     };
 
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
-    virtual size_t SetParameters(IDVList &stak) override;
-    virtual void AI_layer1(update_msg *arg) override;
-    virtual void AI_layer2(update_msg *arg) override;
-    virtual void AI_layer3(update_msg *arg) override;
-    virtual void User_layer(update_msg *arg) override;
-    virtual void Move(move_msg *arg) override;
-    virtual void Render(baseRender_msg *arg) override;
-    virtual void SetState(setState_msg *arg) override;
-    virtual void Renew() override;
-    virtual size_t SetStateInternal(setState_msg *arg) override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
+    size_t SetParameters(IDVList &stak) override;
+    void AI_layer1(update_msg *arg) override;
+    void AI_layer2(update_msg *arg) override;
+    void AI_layer3(update_msg *arg) override;
+    void User_layer(update_msg *arg) override;
+    void Move(move_msg *arg) override;
+    void Render(baseRender_msg *arg) override;
+    void SetState(setState_msg *arg) override;
+    void Renew() override;
+    size_t SetStateInternal(setState_msg *arg) override;
 
     virtual void ResetViewing(); // Detach camera
     void ConfigureSuicideViewerReturn(const std::vector<int32_t> &squadGids, int32_t hostGid);
@@ -79,9 +79,9 @@ public:
     World::TWeapProto *GetWeaponProto() const;
 
     NC_STACK_ypamissile();
-    virtual ~NC_STACK_ypamissile() {};
+    ~NC_STACK_ypamissile() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 
@@ -104,7 +104,7 @@ public:
         MISS_ATT_STHEIGHT = 0x80002010
     };
 
-    virtual void setBACT_viewer(bool) override;
+    void setBACT_viewer(bool) override;
 
     virtual void SetLauncherBact(NC_STACK_ypabact *);
     void ConfigureSpecificEnergyMultipliers(const World::TWeapProto &proto);
@@ -184,7 +184,7 @@ public:
     int32_t GetOrbiterAttackGid() const // enemy of a launched orbiter, 0 = none
     { return _orbiterState == ORBITER_FLIGHT || _orbiterState == ORBITER_SIEGE ? _orbiterTargetGid : 0; }
     void LeaveOrbiterFlight();      // a redirected or converted round is no longer the carrier's orbiter
-    virtual float GetRenderFadeAlpha() const override;
+    float GetRenderFadeAlpha() const override;
     float GetArtilleryTransferFadeAlpha() const;
 
 protected:

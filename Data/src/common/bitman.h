@@ -12,7 +12,7 @@ template <std::size_t _BNm>
 struct BitMan : protected std::array<uint32_t, (_BNm + 31) / 32>
 {
 protected:
-    typedef std::array<uint32_t, (_BNm + 31) / 32> BASE;
+    using BASE = std::array<uint32_t, (_BNm + 31) / 32>;
 public:
     BitMan() { BASE::fill(0); };
     BitMan(const BitMan &) = default;
@@ -258,12 +258,12 @@ public:
 class DynamicBitMan : protected std::vector<uint32_t>
 {
 protected:
-    typedef std::vector<uint32_t> BASE;
+    using BASE = std::vector<uint32_t>;
 public:
     DynamicBitMan() {};
     DynamicBitMan(uint32_t sz) : BASE::vector((sz + 31) / 32) {};
     DynamicBitMan(const DynamicBitMan & b) : BASE::vector(b) {};
-    DynamicBitMan(DynamicBitMan && b) : BASE::vector(b) {};
+    DynamicBitMan(DynamicBitMan &&b) noexcept : BASE::vector(b) {};
 
     DynamicBitMan(std::initializer_list<uint32_t> bits) { Set(bits); }
 

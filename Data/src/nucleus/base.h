@@ -17,7 +17,7 @@ class NC_STACK_skeleton;
 class NC_STACK_ade;
 namespace World { class ParticleSystem; }
 
-typedef std::list<NC_STACK_base *> BaseList;
+using BaseList = std::list<NC_STACK_base *>;
 
 
 
@@ -28,18 +28,18 @@ struct area_arg_65
     World::ParticleSystem *particleSystem = nullptr;
     //polys *rndrSTK_cur;
     //polysDat *argSTK_cur;
-    int timeStamp;
-    int frameTime;
-    TF::TForm3D *ViewTForm;
-    TF::TForm3D *OwnerTForm;
-    NC_STACK_skeleton *OBJ_SKELETON;
-    UAskeleton::Data *sklt;
-    float minZ;
-    float maxZ;
-    float fadeStart;
-    float fadeLength;
-    int ambientLight;
-    uint32_t flags;
+    int timeStamp = 0;
+    int frameTime = 0;
+    TF::TForm3D *ViewTForm = nullptr;
+    TF::TForm3D *OwnerTForm = nullptr;
+    NC_STACK_skeleton *OBJ_SKELETON = nullptr;
+    UAskeleton::Data *sklt = nullptr;
+    float minZ = 0.0f;
+    float maxZ = 0.0f;
+    float fadeStart = 0.0f;
+    float fadeLength = 0.0f;
+    int ambientLight = 0;
+    uint32_t flags = 0;
     // OpenNeoUA custom: per-emitter tint copied to particles spawned during this render.
     GFX::TColorF tint = GFX::TColorF(1.0, 1.0, 1.0, 1.0);
     // When true, tint is treated as a target hue rather than an RGB multiplier.
@@ -173,11 +173,11 @@ public:
     };
 
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
 
-    virtual size_t LoadingFromIFF(IFFile **file) override;
-    virtual size_t SavingIntoIFF(IFFile **file) override;
+    size_t LoadingFromIFF(IFFile **file) override;
+    size_t SavingIntoIFF(IFFile **file) override;
 
     virtual void AddKid(NC_STACK_base *kid);
     virtual void ChangeParentTo(NC_STACK_base *parent, TF::TForm3D *tform);
@@ -197,9 +197,9 @@ public:
     TObjectCache *MakeCache();
     virtual void MakeCache(TObjectCache *);
 
-    virtual ~NC_STACK_base();
+    ~NC_STACK_base() override;
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 

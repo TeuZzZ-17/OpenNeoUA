@@ -78,16 +78,16 @@ template <typename T> struct TPoint;
 template <typename T> struct TRect;
 template <typename T> struct TPointRect;
 
-typedef TPoint<int32_t> Point;
-typedef TRect<int32_t> Rect;
-typedef TPointRect<int32_t> PointRect;
-typedef TPoint<float> FPoint;
-typedef TRect<float> FRect;
+using Point = TPoint<int32_t>;
+using Rect = TRect<int32_t>;
+using PointRect = TPointRect<int32_t>;
+using FPoint = TPoint<float>;
+using FRect = TRect<float>;
 
 template <typename T>
 struct TPoint
 {
-    typedef TPoint<T> __Point;
+    using __Point = TPoint<T>;
     T x;
     T y;
 

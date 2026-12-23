@@ -1,7 +1,7 @@
 // Attached FX silhouettes: voxel body from the collision profile or the visual model, plus random sampling.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -171,7 +171,7 @@ void yw_BuildAttachedFXSilhouette(const std::vector<yw_AttachedFXTriangle> &tria
     const int ny = std::max(1, std::min(gridCells, (int)ceil(size.y / cell))) + 2;
     const int nz = std::max(1, std::min(gridCells, (int)ceil(size.z / cell))) + 2;
     const vec3d origin = boundsMin - vec3d(cell, cell, cell);
-    auto cellIndex = [&](int x, int y, int z) { return (size_t)((z * ny + y) * nx + x); };
+    auto cellIndex = [&](int x, int y, int z) { return ((size_t)z * ny + y) * nx + x; };
 
     std::vector<uint8_t> surface((size_t)nx * ny * nz, 0);
     for (const yw_AttachedFXTriangle &triangle : triangles)

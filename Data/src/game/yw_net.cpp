@@ -1,6 +1,6 @@
 // Multiplayer game logic: message handling and synchronisation of units and sectors.
-#include <stdlib.h>
-#include <string.h>
+#include <cstdlib>
+#include <cstring>
 #include <iterator>
 #include "system/sound.h"
 #include "game/yw.h"
@@ -1266,7 +1266,7 @@ void yw_HandleNetMsg(NC_STACK_ypaworld *yw)
                     size_t msgSizes = 0;
                     uint32_t msgcnt = 0;
 
-                    while ( 1 )
+                    while ( true )
                     {
                         msgcnt++;
 

@@ -9,15 +9,15 @@
 class NC_STACK_network: public NC_STACK_nucleus
 {
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
 
     NC_STACK_network() {
 
     };
-    virtual ~NC_STACK_network() {};
+    ~NC_STACK_network() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
     //Data

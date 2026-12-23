@@ -13,7 +13,7 @@
 struct ProviderStruct
 {
     std::string name;
-    int type;
+    int type = 0;
     //guid or other
 
     void clear()
@@ -26,21 +26,21 @@ struct ProviderStruct
 struct windp_getNameMsg
 {
     std::string name;
-    uint8_t id;
+    uint8_t id = 0;
 };
 
 struct windp_openSessionMsg
 {
     const char *name;
-    int maxplayers;
+    int maxplayers = 0;
 };
 
 struct windp_createPlayerMsg
 {
-    uint32_t flags;
+    uint32_t flags = 0;
     const char *name;
-    uint32_t data1;
-    uint32_t data2;
+    uint32_t data1 = 0;
+    uint32_t data2 = 0;
 };
 
 struct TDPPlayerData
@@ -50,9 +50,9 @@ struct TDPPlayerData
         NPD_ITSME     =  (1 << 0),
     };
 
-    uint32_t Index;
+    uint32_t Index = 0;
     std::string name;
-    uint32_t flags;
+    uint32_t flags = 0;
 
     bool IsItMe() const { return (flags & NPD_ITSME) != 0; }
 };
@@ -60,18 +60,18 @@ struct TDPPlayerData
 struct windp_recvMsg
 {
     std::vector<uint8_t> _data;
-    void *data;
-    uint32_t size;
-    uint32_t cast;
-    uint32_t msgType;
+    void *data = nullptr;
+    uint32_t size = 0;
+    uint32_t cast = 0;
+    uint32_t msgType = 0;
     std::string senderName;
 };
 
 struct windp_arg87
 {
-    char callSIGN[64];
-    bool isHoster;
-    bool isClient;
+    char callSIGN[64] = {};
+    bool isHoster = false;
+    bool isClient = false;
 };
 
 
@@ -93,12 +93,12 @@ int yw_DestroyPlayer(NC_STACK_ypaworld *yw, const char *playerName);
 class netgamelst: public GuiBase
 {
 public:
-    int field_1CC;
-    int field_1D0;
-    int field_1D4;
-    int field_1D8;
-    char field_1DC[64];
-    int field_21C;
+    int field_1CC = 0;
+    int field_1D0 = 0;
+    int field_1D4 = 0;
+    int field_1D8 = 0;
+    char field_1DC[64] = {};
+    int field_21C = 0;
 };
 
 extern netgamelst netgame_wnd;
@@ -112,8 +112,8 @@ void ypaworld_func64__sub7__sub5(NC_STACK_ypaworld *yw, TInputState *inpt);
 class NC_STACK_windp: public NC_STACK_network
 {
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
 
     virtual size_t SetMode(bool hosting);
     size_t GetMode();
@@ -178,9 +178,9 @@ public:
     NC_STACK_windp() {
         _clear();
     };
-    virtual ~NC_STACK_windp() {};
+    ~NC_STACK_windp() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 
@@ -231,28 +231,28 @@ public:
 
     ProviderStruct providers[MAX_PROVIDERS];
 
-    int connType;
+    int connType = 0;
 
     std::unique_ptr<ZNDNet::ZNDClient> zcli;
     std::unique_ptr<ZNDNet::ZNDSingle> zhost;
     ZNDNet::ZNDNet    *zcon = nullptr; // The one in use of the two above
-    bool _hasLobby;
-    uint64_t    _myID;
+    bool _hasLobby = false;
+    uint64_t    _myID = 0;
     std::string _myName;
     ZNDNet::UserInfoVect _rawUsers;
     int32_t _myIndex = -1;
     ZNDNet::SessionInfoVect _rawSessions;
-    uint32_t _nextUsersGet;
-    uint32_t _nextSessionsGet;
-    uint64_t _sesID;
+    uint32_t _nextUsersGet = 0;
+    uint32_t _nextSessionsGet = 0;
+    uint64_t _sesID = 0;
     std::string _sesName;
     std::string version_ident;
-    int version_check;
+    int version_check = 0;
     std::vector<uint8_t> broadcastBuff;
     int broadcastBuff_off = 0;
 
-    int guaranteed_md;
-    int debug;
+    int guaranteed_md = 0;
+    int debug = 0;
 };
 
 #endif // WINDP_H_INCLUDED

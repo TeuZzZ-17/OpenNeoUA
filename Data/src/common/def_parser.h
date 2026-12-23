@@ -98,10 +98,10 @@ public:
     // Opt-in access for fields whose value contains spaces; legacy tokenization stays unchanged.
     std::string FullLineValue() const;
 
-    long stol(const std::string& str, std::size_t* __idx = 0, int __base = 10);
-    int stoi(const std::string& str, std::size_t* __idx = 0, int __base = 10);
-    float stof(const std::string& str, std::size_t* __idx = 0);
-    double stod(const std::string& str, std::size_t* __idx = 0);
+    long stol(const std::string& str, std::size_t* __idx = nullptr, int __base = 10);
+    int stoi(const std::string& str, std::size_t* __idx = nullptr, int __base = 10);
+    float stof(const std::string& str, std::size_t* __idx = nullptr);
+    double stod(const std::string& str, std::size_t* __idx = nullptr);
 
 private:
     Parser(const std::string &name) : _Name(name), _file(nullptr), _line(0), _mode(MODE_NO) {};

@@ -11,7 +11,7 @@ template <typename T> class RefList: protected std::list<T>
 {
 public:
     class Node;
-    typedef std::vector<T> SafeCopy;
+    using SafeCopy = std::vector<T>;
 
     // Reuses snapshot storage while keeping one independent buffer per nested
     // traversal. This preserves safe_iter() semantics when Update() recurses
@@ -22,7 +22,7 @@ public:
         class View
         {
         public:
-            typedef typename SafeCopy::const_iterator const_iterator;
+            using const_iterator = typename SafeCopy::const_iterator;
 
             View(View &&other) noexcept
             : _owner(other._owner), _depth(other._depth), _copy(other._copy)
@@ -84,10 +84,10 @@ public:
         size_t _depth = 0;
     };
 
-    typedef std::list<T> _T_Base;
-    typedef RefList<T> _T_List;
-    typedef typename _T_Base::iterator _T_interListIter;
-    typedef Node& (* _T_RefNodeCallBack)(T&);
+    using _T_Base = std::list<T>;
+    using _T_List = RefList<T>;
+    using _T_interListIter = typename _T_Base::iterator;
+    using _T_RefNodeCallBack = Node& (* )(T&);
 
     class Node
     {
@@ -105,14 +105,14 @@ public:
             Detach();
         }
 
-        Node(Node && b)
+        Node(Node && b) noexcept
         {
             _pList = b._pList;
             _it = b._it;
             b._pList = nullptr;
         }
 
-        Node& operator=(Node && b)
+        Node& operator=(Node && b) noexcept
         {
             _pList = b._pList;
             _it = b._it;

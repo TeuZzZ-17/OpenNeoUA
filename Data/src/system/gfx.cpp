@@ -428,7 +428,7 @@ void GFXEngine::ProcessDrawSeq(const CmdStream &drawSeq, const CmdIncludes *incl
 
     std::stack<CmdStkEntr> Stack;
 
-    while ( 1 )
+    while ( true )
     {
         if (static_cast<size_t>(curPos) >= curStream->size())
             return;

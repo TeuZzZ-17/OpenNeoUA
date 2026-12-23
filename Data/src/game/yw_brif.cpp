@@ -2,9 +2,9 @@
 // Split from this file:
 //   yw_debrief.cpp - Debriefing screen: conquered sectors, kills, scores, time and tech upgrades
 //   shared declarations: yw_brif_parts.h
-#include <inttypes.h>
+#include <cinttypes>
 #include <limits>
-#include <string.h>
+#include <cstring>
 #include "common/includes.h"
 #include "game/yw.h"
 #include "game/yw_internal.h"
@@ -647,7 +647,7 @@ void sub_4ED434(NC_STACK_ypaworld *yw, TBriefengScreen *brf)
 
         pos = 0;
 
-        while ( 1 )
+        while ( true )
         {
             bool endline = false;
 

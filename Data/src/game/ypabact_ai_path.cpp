@@ -747,7 +747,7 @@ size_t NC_STACK_ypabact::PathFinder(bact_arg124 *arg)
 
     current_pcell->cost_to_target = Common::MIN(v23, v24) * sq2 + Common::ABS(v23 - v24);
     current_pcell->cost_to_this = 0;
-    while ( 1 )
+    while ( true )
     {
 
         for(int dx = -1; dx <= 1; dx++)

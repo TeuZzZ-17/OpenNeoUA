@@ -14,9 +14,9 @@
 //   yw_ui_windows.cpp ....... priority GUI windows, GUI list helpers and window management
 //   yw_ui_voice.cpp ......... voice messages
 // Shared helpers are declared in yw_game_ui_internal.h.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>
@@ -407,7 +407,7 @@ void NC_STACK_ypaworld::ypaworld_func64__sub21__sub5(int arg)
             }
             else
             {
-                _updateMessage.target_Sect = 0;
+                _updateMessage.target_Sect = nullptr;
                 _updateMessage.target_Bact = _bactOnMouse;
 
                 // OpenNeoUA custom: show a short animated feedback only for an
@@ -1151,7 +1151,7 @@ void NC_STACK_ypaworld::ypaworld_func64__sub1(TInputState *inpt)
         inpt->Buttons.UnSet(0);
 
     if ( _timeStamp - _vehicleTakenControlTimestamp > 5000 )
-        _invulnerable = 0;
+        _invulnerable = false;
 
     if ( _shellConfIsParsed )
     {
@@ -1252,54 +1252,54 @@ void NC_STACK_ypaworld::ypaworld_func64__sub1(TInputState *inpt)
         if ( _joyIgnoreX )
         {
             if ( v45 )
-                _joyIgnoreX = 0;
+                _joyIgnoreX = false;
         }
         else
         {
             if ( ( v13 && inpt->Sliders[3] != 0.0 ) || inpt->Sliders[0] != 0.0 )
-                _joyIgnoreX = 1;
+                _joyIgnoreX = true;
         }
 
         if ( _joyIgnoreY )
         {
             if ( v44 || v43 || v47 )
-                _joyIgnoreY = 0;
+                _joyIgnoreY = false;
         }
         else
         {
             if ( v13 )
             {
                 if ( (_preferences & World::PREF_ALTJOYSTICK ) && inpt->Sliders[5] != 0.0 )
-                    _joyIgnoreY = 1;
+                    _joyIgnoreY = true;
                 else if ( inpt->Sliders[4] != 0.0 )
-                    _joyIgnoreY = 1;
+                    _joyIgnoreY = true;
             }
             else if ( inpt->Sliders[1] != 0.0 )
-                _joyIgnoreY = 1;
+                _joyIgnoreY = true;
         }
 
         if ( _joyIgnoreZ )
         {
             if ( v46 || v43 || v47 )
-                _joyIgnoreZ = 0;
+                _joyIgnoreZ = false;
         }
         else
         {
             if ( v13 )
             {
                 if ( (_preferences & World::PREF_ALTJOYSTICK) && inpt->Sliders[4] != 0.0 )
-                    _joyIgnoreZ = 1;
+                    _joyIgnoreZ = true;
             }
             else if ( !v34 && inpt->Sliders[2] != 0.0 )
-                _joyIgnoreZ = 1;
+                _joyIgnoreZ = true;
         }
 
         if ( inpt->ClickInf.flag & TClickBoxInf::FLAG_BTN_DOWN )
         {
             if ( !(v43 || v44 || v45 || v46 || v47) )
             {
-                _joyIgnoreY = 1;
-                _joyIgnoreX = 1;
+                _joyIgnoreY = true;
+                _joyIgnoreX = true;
             }
         }
 

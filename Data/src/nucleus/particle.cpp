@@ -7,7 +7,7 @@
 #include "world/nparticle.h"
 #include "nucleus/amesh.h"
 
-#include <math.h>
+#include <cmath>
 
 uint32_t NC_STACK_particle::_randomIndex = 0;
 
@@ -429,7 +429,7 @@ size_t NC_STACK_particle::LoadingFromIFF(IFFile **file)
 
     std::vector<NC_STACK_ade *> tmp;
 
-    while ( 1 )
+    while ( true )
     {
         int iff_res = mfile->parse();
 

@@ -14,15 +14,15 @@ class NC_STACK_ypamissile;
 
 namespace Engine
 {
-typedef std::list< std::string > StringList;
+using StringList = std::list< std::string >;
 
 }
 
 namespace World
 {
-typedef RefList<NC_STACK_ypabact *> RefBactList;
-typedef std::list<NC_STACK_ypabact *> BactList;
-typedef std::list<NC_STACK_ypamissile *> MissileList;
+using RefBactList = RefList<NC_STACK_ypabact *>;
+using BactList = std::list<NC_STACK_ypabact *>;
+using MissileList = std::list<NC_STACK_ypamissile *>;
 
 struct TPlayerStatus
 {

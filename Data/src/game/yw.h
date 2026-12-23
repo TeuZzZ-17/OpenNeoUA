@@ -559,8 +559,8 @@ enum UPGRADE_TYPES
 class AssignParser : public ScriptParser::DataHandler
 {
 public:
-	virtual int Handle(ScriptParser::Parser &parser, const std::string &p1, const std::string &p2) override;
-	virtual bool IsScope(ScriptParser::Parser &parser, const std::string &word, const std::string &opt) override { return !StriCmp(word, "begin_assign"); };
+	int Handle(ScriptParser::Parser &parser, const std::string &p1, const std::string &p2) override;
+	bool IsScope(ScriptParser::Parser &parser, const std::string &word, const std::string &opt) override { return !StriCmp(word, "begin_assign"); };
 
 	static ScriptParser::DataHandler *MakeParser() {return new AssignParser;};
 };
@@ -636,7 +636,7 @@ struct ProfilesNode
     std::string name;
 };
 
-typedef std::list<ProfilesNode> ProfileList;
+using ProfileList = std::list<ProfilesNode>;
 
 
 
@@ -775,32 +775,32 @@ public:
     int EnvMode = 0;
     bool EnvModeChanged = false;
 
-    bool returnToTitle;
+    bool returnToTitle = false;
 
     TSndCarrier samples1_info;
     std::array<NC_STACK_sample *, World::SOUND_ID_MAX> samples1 = Common::ArrayInit<NC_STACK_sample *, World::SOUND_ID_MAX>(nullptr);
 
-    NC_STACK_button *sub_bar_button;
+    NC_STACK_button *sub_bar_button = nullptr;
 
-    NC_STACK_button *titel_button;
-    NC_STACK_button *button_input_button;
+    NC_STACK_button *titel_button = nullptr;
+    NC_STACK_button *button_input_button = nullptr;
     GuiList input_listview;
-    int32_t inpListActiveElement;
-    bool confFirstKey; // What key we will config for sliders (first or second)
-    bool joystickEnabled;
-    bool confJoystickEnabled; // Apply this to joystickEnabled on press "OK"
-    bool altJoystickEnabled;
-    bool confAltJoystickEnabled; // Apply this to altJoystickEnabled on press "OK"
-    bool confFFEnabled;
-    bool keyCatchMode; // mode for catch input to configure key
+    int32_t inpListActiveElement = 0;
+    bool confFirstKey = false; // What key we will config for sliders (first or second)
+    bool joystickEnabled = false;
+    bool confJoystickEnabled = false; // Apply this to joystickEnabled on press "OK"
+    bool altJoystickEnabled = false;
+    bool confAltJoystickEnabled = false; // Apply this to altJoystickEnabled on press "OK"
+    bool confFFEnabled = false;
+    bool keyCatchMode = false; // mode for catch input to configure key
     // Pending remap kept while the duplicate-key confirmation is open.
     // The actual binding is changed only after the player confirms.
     int32_t pendingInputTarget = -1;
     int16_t pendingInputKeyCode = 0;
     bool pendingInputPositiveSlot = true;
-    uint8_t inputChangedParts;
+    uint8_t inputChangedParts = 0;
 
-    NC_STACK_button *video_button;
+    NC_STACK_button *video_button = nullptr;
     NC_STACK_button *atmosphere_button = nullptr;
     bool atmospherePageActive = false;
     std::array<int, ATMOPT_COUNT> atmosphereValues = {};
@@ -810,11 +810,11 @@ public:
     std::string atmosphereSavedGraphicProfileName;
     std::string graphicPresetInput;
     GuiList video_listvw;
-    int game_default_res;
+    int game_default_res = 0;
 
     GFX::GfxMode _gfxMode;
 
-    int _gfxModeIndex;
+    int _gfxModeIndex = 0;
     GuiList d3d_listvw;
 
     std::string win3d_guid;
@@ -822,25 +822,25 @@ public:
     std::string conf3DGuid;
     std::string conf3DName;
 
-    int16_t fxnumber;
-    int16_t confFxNumber;
-    uint8_t GFXFlags;
-    uint8_t confGFXFlags;
+    int16_t fxnumber = 0;
+    int16_t confFxNumber = 0;
+    uint8_t GFXFlags = 0;
+    uint8_t confGFXFlags = 0;
 
 
-    uint8_t soundFlags;
-    uint8_t confSoundFlags;
+    uint8_t soundFlags = 0;
+    uint8_t confSoundFlags = 0;
 
-    int16_t soundVolume;
-    int16_t confSoundVolume;
+    int16_t soundVolume = 0;
+    int16_t confSoundVolume = 0;
 
-    int16_t musicVolume;
-    int16_t confMusicVolume;
-    int16_t ambientSoundVolume;
-    int16_t confAmbientSoundVolume;
+    int16_t musicVolume = 0;
+    int16_t confMusicVolume = 0;
+    int16_t ambientSoundVolume = 0;
+    int16_t confAmbientSoundVolume = 0;
 
-    bool enemyIndicator;
-    bool confEnemyIndicator;
+    bool enemyIndicator = false;
+    bool confEnemyIndicator = false;
 
     // NOTE: these paletteTheme* members are reused as the modern visual-filter selector
     // (Data/Filters/*.pal). The legacy SET palette-theme remap is bypassed; the old name
@@ -851,9 +851,9 @@ public:
     std::vector<std::string> menuFonts;
     std::string menuFont;
     std::string confMenuFont;
-    bool confPlayerRoboAIBehavior;
-    bool confSpectatorMode;
-    bool confPlayAsOtherFactions;
+    bool confPlayerRoboAIBehavior = false;
+    bool confSpectatorMode = false;
+    bool confPlayAsOtherFactions = false;
     bool confHideMapBorderWalls = false;
     bool confRetroCursors = false;
     bool confWeaponVsWeaponCollision = false;
@@ -864,9 +864,9 @@ public:
     bool cockpitCameraRuntimeMode = false;
 
     // OpenNeoUA: modern graphics options shown in the Options menu.
-    int confBlending;             // gfx.blending  0=Default 1=Additive 2=Sharp
-    int confMaxFps;               // gfx.maxfps, validated against the Options FPS list
-    bool confMoviePlayer;         // gfx.movie_player
+    int confBlending = 0;             // gfx.blending  0=Default 1=Additive 2=Sharp
+    int confMaxFps = 0;               // gfx.maxfps, validated against the Options FPS list
+    bool confMoviePlayer = false;         // gfx.movie_player
     std::string confGenesisListOrder; // ui.genesis_list_order classic/energy, normalized
 
     // OpenNeoUA: profile-saved virtual UI magnification style. OpenNeoUA.ini
@@ -874,32 +874,32 @@ public:
     GFX::VirtualUIStyle interfaceStyle = GFX::VirtualUIStyle::RETRO;
     GFX::VirtualUIStyle confInterfaceStyle = GFX::VirtualUIStyle::RETRO;
 
-    int _settingsChangeOptions;
+    int _settingsChangeOptions = 0;
 
-    NC_STACK_button *disk_button;
+    NC_STACK_button *disk_button = nullptr;
     GuiList disk_listvw;
-    int32_t diskListActiveElement;
+    int32_t diskListActiveElement = 0;
 
     std::string userNameDir;
-    int16_t userNameDirCursor;
+    int16_t userNameDirCursor = 0;
 
-    int16_t diskScreenMode;
+    int16_t diskScreenMode = 0;
 
     ProfileList profiles;
 
-    uint8_t savedDataFlags; // SDF flags - data types loaded from settings
+    uint8_t savedDataFlags = 0; // SDF flags - data types loaded from settings
 
-    bool diskEnterFromMapSelect;
+    bool diskEnterFromMapSelect = false;
 
-    NC_STACK_button *locale_button;
+    NC_STACK_button *locale_button = nullptr;
     Engine::StringList lang_dlls;
     GuiList local_listvw;
-    std::string *default_lang_dll;
-    std::string *prev_lang;
+    std::string *default_lang_dll = nullptr;
+    std::string *prev_lang = nullptr;
 
-    NC_STACK_button *about_button;
-    uint32_t aboutDlgLastKeyTime;
-    int8_t aboutDlgKeyCount;
+    NC_STACK_button *about_button = nullptr;
+    uint32_t aboutDlgLastKeyTime = 0;
+    int8_t aboutDlgKeyCount = 0;
 
     // OpenNeoUA: Database/Encyclopedia screen
     NC_STACK_button *database_button = nullptr;
@@ -913,39 +913,39 @@ public:
     int db_mode = DB_DATABASE;
     int db_text_scroll = 0;
 
-    NC_STACK_button *network_button;
+    NC_STACK_button *network_button = nullptr;
     GuiList network_listvw;
 
-    int16_t netListY;
+    int16_t netListY = 0;
 
-    int16_t netSelMode;
-    int16_t netSel;
-    int nInputMode;
+    int16_t netSelMode = 0;
+    int16_t netSel = 0;
+    int nInputMode = 0;
     std::string netName;
 
-    int16_t netNameCurPos;
-    int16_t netLevelID;
+    int16_t netNameCurPos = 0;
+    int16_t netLevelID = 0;
     std::string netLevelName;
 
     std::string netPlayerName;
-    uint32_t netCRC;
-    int32_t takTime;
-    uint8_t netPlayerOwner;
-    uint8_t FreeFraction;
-    uint8_t SelectedFraction;
+    uint32_t netCRC = 0;
+    int32_t takTime = 0;
+    uint8_t netPlayerOwner = 0;
+    uint8_t FreeFraction = 0;
+    uint8_t SelectedFraction = 0;
 
-    bool netGameCanStart;
-    bool isHost;
-    bool modemAskSession;
+    bool netGameCanStart = false;
+    bool isHost = false;
+    bool modemAskSession = false;
 
-    uint32_t msgcount;
-    bool isWelcmd;
-    bool rdyStart;
-    bool remoteMode;
-    bool disconnected;
-    bool blocked;
+    uint32_t msgcount = 0;
+    bool isWelcmd = false;
+    bool rdyStart = false;
+    bool remoteMode = false;
+    bool disconnected = false;
+    bool blocked = false;
 
-    int32_t problemTimer;
+    int32_t problemTimer = 0;
 
     std::deque<std::string> msgBuffers;
     std::string lastSender;
@@ -967,21 +967,21 @@ public:
 
     std::vector< TMapDescription > mapDescriptions;
 
-    bool noSent;
-    bool sentAQ; // sended annonce of quit
+    bool noSent = false;
+    bool sentAQ = false; // sended annonce of quit
 
-    uint8_t netProblemOwner;
+    uint8_t netProblemOwner = 0;
     std::string netProblemName;
-    int32_t netProblem;
-    int32_t netAllOk;
-    int32_t update_time_norm;
-    int32_t flush_time_norm;
-    int32_t kickTime;
-    int32_t latencyCheck;
-    int32_t netProblemCountDown;
-    int32_t netAllOkCountDown;
-    uint32_t deadCheckTime;
-    int32_t sendScoreCountDown;
+    int32_t netProblem = 0;
+    int32_t netAllOk = 0;
+    int32_t update_time_norm = 0;
+    int32_t flush_time_norm = 0;
+    int32_t kickTime = 0;
+    int32_t latencyCheck = 0;
+    int32_t netProblemCountDown = 0;
+    int32_t netAllOkCountDown = 0;
+    uint32_t deadCheckTime = 0;
+    int32_t sendScoreCountDown = 0;
 
     struct TNetPlayerLobbyData
     {
@@ -1016,10 +1016,10 @@ public:
     std::array<TNetPlayerLobbyData, World::CVMaxNetPlayers> lobbyPlayers;
 
 
-    NC_STACK_button *confirm_button;
+    NC_STACK_button *confirm_button = nullptr;
     Gui::UABlockMsgBox *_menuMsgBox = nullptr;
 
-    uint8_t confirmMode;
+    uint8_t confirmMode = 0;
     int _menuMsgBoxCode = 0;
 
     EnvAction envAction;
@@ -1036,10 +1036,10 @@ public:
        2 - not exist, but checked*/
     int8_t sgmSaveExist = 0;
 
-    int16_t shelltrack;
-    int16_t missiontrack;
-    int16_t loadingtrack;
-    int16_t debriefingtrack;
+    int16_t shelltrack = 0;
+    int16_t missiontrack = 0;
+    int16_t loadingtrack = 0;
+    int16_t debriefingtrack = 0;
 
     struct TAudioTrackDelays
     {
@@ -1056,23 +1056,23 @@ public:
 
     uint32_t lastInputEvent = 0;
 
-    uint32_t netsend_count;
-    uint32_t netrecv_count;
-    uint32_t netrecv_time;
-    uint32_t netsend_speed;
-    uint32_t netrecv_speed;
-    uint32_t netrecv_bpsMin;
-    uint32_t netrecv_bpsMax;
-    uint32_t netrecv_bpsAvr;
-    uint32_t netsend_bpsMin;
-    uint32_t netsend_bpsMax;
-    uint32_t netsend_bpsAvr;
-    uint32_t net_gcnt;
-    uint32_t net_packet_size;
-    uint32_t net_packet_min;
-    uint32_t net_packet_max;
-    uint32_t net_packet_cnt;
-    uint32_t net_packet_avr;
+    uint32_t netsend_count = 0;
+    uint32_t netrecv_count = 0;
+    uint32_t netrecv_time = 0;
+    uint32_t netsend_speed = 0;
+    uint32_t netrecv_speed = 0;
+    uint32_t netrecv_bpsMin = 0;
+    uint32_t netrecv_bpsMax = 0;
+    uint32_t netrecv_bpsAvr = 0;
+    uint32_t netsend_bpsMin = 0;
+    uint32_t netsend_bpsMax = 0;
+    uint32_t netsend_bpsAvr = 0;
+    uint32_t net_gcnt = 0;
+    uint32_t net_packet_size = 0;
+    uint32_t net_packet_min = 0;
+    uint32_t net_packet_max = 0;
+    uint32_t net_packet_cnt = 0;
+    uint32_t net_packet_avr = 0;
 
 public:
     void clear();
@@ -1197,14 +1197,14 @@ protected:
 
 struct trec_bct
 {
-    uint32_t bact_id;
+    uint32_t bact_id = 0;
     vec3d pos;
-    int8_t rot_x;
-    int8_t rot_y;
-    int8_t rot_z;
-    int vp_id;
-    int objType;
-    int vhcl_id;
+    int8_t rot_x = 0;
+    int8_t rot_y = 0;
+    int8_t rot_z = 0;
+    int vp_id = 0;
+    int objType = 0;
+    int vhcl_id = 0;
 };
 
 struct TGameRecorder
@@ -1428,13 +1428,13 @@ struct TMapGate
 
 struct MapSquad
 {
-    bool Useable;
-    int Owner;
-    int VhclID;
-    int Count;
-    float X;
-    float Z;
-    int MbStatus;
+    bool Useable = false;
+    int Owner = 0;
+    int VhclID = 0;
+    int Count = 0;
+    float X = 0.0f;
+    float Z = 0.0f;
+    int MbStatus = 0;
 
     MapSquad()
     {
@@ -1455,29 +1455,29 @@ struct MapSquad
 
 struct MapRobo
 {
-    int16_t Owner;
-    int16_t VhclID;
+    int16_t Owner = 0;
+    int16_t VhclID = 0;
     vec3d Pos;
-    int Energy;
-    int ConBudget;
-    int RadBudget;
-    int PowBudget;
-    int DefBudget;
-    int ReloadConst;
-    int SafBudget;
-    int RecBudget;
-    int CplBudget;
-    int RobBudget;
-    int MbStatus;
-    int16_t ViewAngle;
-    int SafDelay;
-    int PowDelay;
-    int RadDelay;
-    int CplDelay;
-    int DefDelay;
-    int ConDelay;
-    int RecDelay;
-    int RobDelay;
+    int Energy = 0;
+    int ConBudget = 0;
+    int RadBudget = 0;
+    int PowBudget = 0;
+    int DefBudget = 0;
+    int ReloadConst = 0;
+    int SafBudget = 0;
+    int RecBudget = 0;
+    int CplBudget = 0;
+    int RobBudget = 0;
+    int MbStatus = 0;
+    int16_t ViewAngle = 0;
+    int SafDelay = 0;
+    int PowDelay = 0;
+    int RadDelay = 0;
+    int CplDelay = 0;
+    int DefDelay = 0;
+    int ConDelay = 0;
+    int RecDelay = 0;
+    int RobDelay = 0;
     MapRobo()
     {
         Owner = 0;
@@ -2164,18 +2164,18 @@ struct TSectorDesc
 
 struct yw_arg172
 {
-    const char *usertxt;
-    const char *field_4;
-    int UsageFlags;
-    UserData *usr;
-    int InitGameShell;
+    const char *usertxt = nullptr;
+    const char *field_4 = nullptr;
+    int UsageFlags = 0;
+    UserData *usr = nullptr;
+    int InitGameShell = 0;
 };
 
 
 struct yw_arg161
 {
-    int lvlID;
-    int field_4;
+    int lvlID = 0;
+    int field_4 = 0;
     bool freshStart = false;
 };
 
@@ -2192,7 +2192,7 @@ struct BruchEmission
 
 struct ypaworld_arg146
 {
-    size_t vehicle_id;
+    size_t vehicle_id = 0;
     vec3d pos;
     bool skip_unit_guns = false;
     // Weapon factory only. true preserves legacy behavior; false builds a
@@ -2202,24 +2202,24 @@ struct ypaworld_arg146
 
 struct yw_130arg
 {
-    float pos_x;
-    float pos_z;
+    float pos_x = 0.0f;
+    float pos_z = 0.0f;
     Common::Point CellId;
-    cellArea *pcell;
+    cellArea *pcell = nullptr;
 };
 
 struct ypaworld_arg136
 {
     vec3d stPos;
     vec3d vect;
-    bool isect;
-    float tVal;
+    bool isect = false;
+    float tVal = 0.0f;
     vec3d isectPos;
-    int polyID;
-    UAskeleton::Data *skel;
-    int flags;
+    int polyID = 0;
+    UAskeleton::Data *skel = nullptr;
+    int flags = 0;
     Common::Point hitCell;
-    int16_t hitCollisionType;
+    int16_t hitCollisionType = 0;
     vec3d hitSkelPos;
 
     ypaworld_arg136()
@@ -2243,82 +2243,82 @@ struct yw_137col
 
 struct ypaworld_arg137
 {
-    int field_0;
+    int field_0 = 0;
     vec3d pos;
-    int field_10;
+    int field_10 = 0;
     vec3d pos2;
-    float radius;
-    yw_137col *collisions;
-    int coll_max;
-    int coll_count;
-    int field_30;
+    float radius = 0.0f;
+    yw_137col *collisions = nullptr;
+    int coll_max = 0;
+    int coll_count = 0;
+    int field_30 = 0;
 };
 
 struct yw_arg180
 {
-    int effects_type;
-    float field_4;
-    float field_8;
-    float field_C;
+    int effects_type = 0;
+    float field_4 = 0.0f;
+    float field_8 = 0.0f;
+    float field_C = 0.0f;
 };
 
 struct ypaworld_arg148
 {
-    int owner;
-    int blg_ID;
-    int field_C;
+    int owner = 0;
+    int blg_ID = 0;
+    int field_C = 0;
     Common::Point CellId;
-    int x;
-    int y;
-    int field_18;
+    int x = 0;
+    int y = 0;
+    int field_18 = 0;
 };
 
 struct yw_arg129
 {
-    int field_0;
+    int field_0 = 0;
     vec3d pos;
-    int field_10;
-    int OwnerID;
-    NC_STACK_ypabact *unit;
+    int field_10 = 0;
+    int OwnerID = 0;
+    NC_STACK_ypabact *unit = nullptr;
 };
 
 struct yw_arg159
 {
-    NC_STACK_ypabact *unit;
-    int Priority;
+    NC_STACK_ypabact *unit = nullptr;
+    int Priority = 0;
     std::string txt;
-    int MsgID;
+    int MsgID = 0;
     bool IgnoreAudioTimeScale = false;
 };
 
 struct yw_arg176
 {
-    int owner;
-    float field_4;
-    float field_8;
+    int owner = 0;
+    float field_4 = 0.0f;
+    float field_8 = 0.0f;
 };
 
 struct yw_arg177
 {
-    NC_STACK_ypabact *bact;
-    int field_4;
+    NC_STACK_ypabact *bact = nullptr;
+    int field_4 = 0;
 };
 
 struct yw_arg150
 {
-    NC_STACK_ypabact *unit;
-    int field_4;
+    NC_STACK_ypabact *unit = nullptr;
+    int field_4 = 0;
     vec3d pos;
-    int field_14;
+    int field_14 = 0;
     vec3d field_18;
-    NC_STACK_ypabact *field_24;
-    float field_28;
+    NC_STACK_ypabact *field_24 = nullptr;
+    float field_28 = 0.0f;
 };
 
 struct yw_arg165
 {
-    int field_0;
-    int frame;
+    int field_0 = 0;
+    int frame = 0;
 };
 
 struct TRenderingSector;
@@ -2385,8 +2385,8 @@ public:
     };
 
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
     virtual size_t Process(base_64arg *arg);
     virtual void ypaworld_func129(yw_arg129 *arg);
     virtual size_t GetSectorInfo(yw_130arg *arg);
@@ -2478,9 +2478,9 @@ public:
     virtual void ypaworld_func185(const void *arg);
 
     NC_STACK_ypaworld();
-    virtual ~NC_STACK_ypaworld();
+    ~NC_STACK_ypaworld() override;
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 
@@ -3007,13 +3007,13 @@ public:
 
     struct TTransientVPParticleControls
     {
-        bool enabled;
-        bool tintAlphaAffectsAdditive;
+        bool enabled = false;
+        bool tintAlphaAffectsAdditive = false;
         World::TVisualTint tint;
         vec3d scale;
-        float lifetimeScale;
-        int32_t fadeIn;
-        int32_t fadeOut;
+        float lifetimeScale = 0.0f;
+        int32_t fadeIn = 0;
+        int32_t fadeOut = 0;
 
         TTransientVPParticleControls()
         : enabled(false), tintAlphaAffectsAdditive(false), tint(),
@@ -3623,7 +3623,7 @@ public:
     int32_t _toolTipId = 0;
     int32_t _toolTipHotKeyId = -1; // Used to display hotkey name
 
-    std::array<SDL_Color, World::COLOR_MAX_NUMBER> _iniColors;
+    std::array<SDL_Color, World::COLOR_MAX_NUMBER> _iniColors = {};
 
     uint32_t _msgTimestampGates = 0;
     uint32_t _msgTimestampHSReturn = 0;

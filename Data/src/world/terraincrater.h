@@ -59,9 +59,9 @@ struct CollisionCopy
 };
 
 // Piece: cell x, cell y, piece 0..8 (9 = the single model of a one-piece sector).
-typedef std::tuple<int, int, int> PieceKey;
+using PieceKey = std::tuple<int, int, int>;
 // Collision: surface position (it tells the cell piece or seam), shared model, type.
-typedef std::tuple<int64_t, int64_t, const void *, int> CollisionKey;
+using CollisionKey = std::tuple<int64_t, int64_t, const void *, int>;
 
 struct State
 {

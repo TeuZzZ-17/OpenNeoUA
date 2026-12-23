@@ -1,15 +1,15 @@
 // NC_STACK_ypaflyer: aircraft movement and AI details.
-#include <inttypes.h>
-#include <stdio.h>
-#include <stddef.h>
-#include <string.h>
+#include <cinttypes>
+#include <cstdio>
+#include <cstddef>
+#include <cstring>
 #include <algorithm>
 #include "game/yw.h"
 #include "game/ypaflyer.h"
 #include "game/ypabact_internal.h"
 #include "system/inpt.h"
 #include "common/log.h"
-#include <math.h>
+#include <cmath>
 
 size_t NC_STACK_ypaflyer::Init(IDVList &stak)
 {
@@ -365,7 +365,7 @@ void NC_STACK_ypaflyer::AI_layer3(update_msg *arg)
         }
 
         ypaworld_arg136 arg136;
-        arg136.isect = 0;
+        arg136.isect = false;
         arg136.flags = 0;
         arg136.stPos = _old_pos;
         arg136.vect = (_position - _old_pos).X0Z();
@@ -385,7 +385,7 @@ void NC_STACK_ypaflyer::AI_layer3(update_msg *arg)
 
         ypaworld_arg136 arg136_1;
 
-        arg136_1.isect = 0;
+        arg136_1.isect = false;
         arg136_1.flags = 0;
 
         if ( isViewer || _status_flg & BACT_STFLAG_DODGE_RIGHT || (v90 && v82) )
@@ -401,7 +401,7 @@ void NC_STACK_ypaflyer::AI_layer3(update_msg *arg)
 
         ypaworld_arg136 arg136_2;
 
-        arg136_2.isect = 0;
+        arg136_2.isect = false;
         arg136_2.flags = 0;
 
         if ( isViewer || _status_flg & BACT_STFLAG_DODGE_LEFT || (v90 && v82) )

@@ -1,5 +1,5 @@
 // NC_STACK_idev: input device interface.
-#include <inttypes.h>
+#include <cinttypes>
 #include "common/includes.h"
 #include "nucleus/nucleas.h"
 #include "platform/idev.h"

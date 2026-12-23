@@ -1,8 +1,8 @@
 // OpenAL wrapper (waldev): audio device, buffers and sources.
 #include <SDL3/SDL_timer.h>
 
-#include <math.h>
-#include <stdio.h>
+#include <cmath>
+#include <cstdio>
 #include <queue>
 
 #include "common/utils.h"

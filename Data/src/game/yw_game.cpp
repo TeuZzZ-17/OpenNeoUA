@@ -12,10 +12,10 @@
 // Split from this file:
 //   yw_game_update.cpp - Per-frame world updates: sector power, unit PRT refresh, ypaworld_func64 sub-steps, voice messages, profile values and level passes
 //   yw_game_cleanup.cpp - Network unit removal, prototype sound release, force feedback update, level-end helpers and history events
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
-#include <stdio.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
+#include <cstdio>
 #include <algorithm>
 #include <cctype>
 #include <vector>
@@ -771,7 +771,7 @@ void NC_STACK_ypaworld::sub_44D8B8(ypaworld_arg136 *arg, const TSectorCollision 
                     : sub_44D36C(px, i, loc.sklt) != 0;
                 if ( inside )
                 {
-                    arg->isect = 1;
+                    arg->isect = true;
                     arg->tVal = v19;
                     arg->isectPos = loc.pos + px;
                     arg->polyID = i;

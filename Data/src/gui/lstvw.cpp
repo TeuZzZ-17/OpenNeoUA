@@ -1,6 +1,6 @@
 // List view widget of the classic in-game GUI.
-#include <inttypes.h>
-#include <string.h>
+#include <cinttypes>
+#include <cstring>
 #include <algorithm>
 #include "common/includes.h"
 #include "common/utils.h"

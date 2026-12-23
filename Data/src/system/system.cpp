@@ -34,7 +34,7 @@ struct FontNode
     , Style(s)
     {};
 
-    FontNode(const FontNode &&fnt)
+    FontNode(const FontNode &&fnt) noexcept
     {
         Path = std::move(fnt.Path);
         Name = std::move(fnt.Name);
@@ -225,7 +225,7 @@ std::string FindFont(const std::string &fontName)
         else
         {
             std::string ttmp = fnt.Name;
-            ttmp += " ";
+            ttmp += ' ';
             ttmp += fnt.Style;
 
             if (StriCmp(fontName, ttmp) == 0)

@@ -8,14 +8,14 @@
 class NC_STACK_sample: public NC_STACK_rsrc
 {
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual rsrc * rsrc_func64(IDVList &stak) override;
-    virtual size_t rsrc_func65(rsrc *pres) override;
+    size_t Init(IDVList &stak) override;
+    rsrc * rsrc_func64(IDVList &stak) override;
+    size_t rsrc_func65(rsrc *pres) override;
 
     NC_STACK_sample() {};
-    virtual ~NC_STACK_sample() {};
+    ~NC_STACK_sample() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 

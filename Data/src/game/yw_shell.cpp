@@ -2,9 +2,9 @@
 // per-frame shell processing, info messages, GUI settings and fonts.
 // Screen controls are created in yw_shell_ui_options.cpp and yw_shell_ui_screens.cpp;
 // level start, replays, save/load and settings files live in yw_shell_session.cpp.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>

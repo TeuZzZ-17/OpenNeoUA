@@ -1,9 +1,9 @@
 // Set loading: base lists, loose visprotos, lego/subsector/sector tables, mouse setup and yw_LoadSet.
 #include "common/glyph_key.h"
 // World helpers: base/level loading support, sky and miscellaneous ypaworld functions.
-#include <inttypes.h>
+#include <cinttypes>
 #include <cctype>
-#include <string.h>
+#include <cstring>
 
 #include "common/includes.h"
 #include "system/movie.h"
@@ -494,7 +494,7 @@ int yw_parse_lego(NC_STACK_ypaworld *yw, FSMgr::FileHandle *fil, NC_STACK_base *
             lego.Explosions.clear();
 
             int fxindex = 0;
-            while ( 1 )
+            while ( true )
             {
                 if ( !parse.GetNext(&token) )
                     break;
@@ -508,13 +508,13 @@ int yw_parse_lego(NC_STACK_ypaworld *yw, FSMgr::FileHandle *fil, NC_STACK_base *
                     static_cast<uint16_t>(effectId) : 0;
 
                 if ( parse.GetNext(&token) )
-                    fx.Position.x = std::stof(token, 0);
+                    fx.Position.x = std::stof(token, nullptr);
 
                 if ( parse.GetNext(&token) )
-                    fx.Position.z = -std::stof(token, 0);
+                    fx.Position.z = -std::stof(token, nullptr);
 
                 if ( parse.GetNext(&token) )
-                    fx.Position.y = -std::stof(token, 0);
+                    fx.Position.y = -std::stof(token, nullptr);
 
                 fxindex++;
             }
@@ -772,7 +772,7 @@ int yw_InitMouseStuff(NC_STACK_ypaworld *yw)
 
     GFX::displ_arg263 arg_263;
 
-    arg_263.bitm = 0;
+    arg_263.bitm = nullptr;
     arg_263.pointer_id = 0;
     GFX::Engine.SetCursor(arg_263.pointer_id, 0);
 

@@ -8,8 +8,8 @@
 #include "nucleus/IFFile.h"
 #include "nucleus/rsrc.h"
 
-#include "math.h"
-#include "inttypes.h"
+#include <cmath>
+#include <cinttypes>
 
 namespace
 {
@@ -131,7 +131,7 @@ size_t NC_STACK_embed::LoadingFromIFF(IFFile **file)
     IFFile *mfile = *file;
     int obj_ok = 0;
 
-    while ( 1 )
+    while ( true )
     {
         int v5 = mfile->parse();
 

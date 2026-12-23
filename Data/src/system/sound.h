@@ -360,8 +360,8 @@ private:
 public:
     struct TSoundChannel
     {
-        walsmpl *hSample;
-        TSoundSource *sndSouce;
+        walsmpl *hSample = nullptr;
+        TSoundSource *sndSouce = nullptr;
 
         TSoundChannel()
         {
@@ -371,39 +371,39 @@ public:
     };
 
     waldev *digDriver = nullptr;
-    int audio_volume;
-    int audio_channels;
-    int audio_num_palfx;
-    int dword_546E14; // num_shakeFX
+    int audio_volume = 0;
+    int audio_channels = 0;
+    int audio_num_palfx = 0;
+    int dword_546E14 = 0; // num_shakeFX
     std::array<TSoundChannel, AUDIO_CHANNELS> snd_channels;
     std::array<TSoundSource *, AUDIO_CHANNELS> soundSources = Common::ArrayInit<TSoundSource *, AUDIO_CHANNELS>(nullptr);
     std::array<TSoundSource *, 8> palFXs = Common::ArrayInit<TSoundSource *, 8>(nullptr);
     std::array<TSoundSource *, 4> ShakeFXs = Common::ArrayInit<TSoundSource *, 4>(nullptr);
-    bool audio_rev_stereo;
-    int dword_546F0C;
-    size_t currentTime;
-    float timeScale;
-    bool forceAllTimeScaled;
-    int dword_546F14;
-    bool smartEffectFalloff;
-    float smartFalloffScale;
+    bool audio_rev_stereo = false;
+    int dword_546F0C = 0;
+    size_t currentTime = 0;
+    float timeScale = 0.0f;
+    bool forceAllTimeScaled = false;
+    int dword_546F14 = 0;
+    bool smartEffectFalloff = false;
+    float smartFalloffScale = 0.0f;
     float mixLimiterGain = 1.0f;
     float mixVoiceDuckGain = 1.0f;
     int lastFrameMs = 16;
-    float flt_546F18[64];
+    float flt_546F18[64] = {};
     vec3d stru_547018;
     vec3d stru_547024;
     mat3x3 stru_547030;
     mat3x3 shakeMatrix;
 
     walmus *musPlayer = nullptr;
-    bool musWait;
-    bool musOn;
-    size_t musWaitSTime;
-    size_t musWaitDelay;
-    int musMinDelay;
-    int musMaxDelay;
-    int musTrack;
+    bool musWait = false;
+    bool musOn = false;
+    size_t musWaitSTime = 0;
+    size_t musWaitDelay = 0;
+    int musMinDelay = 0;
+    int musMaxDelay = 0;
+    int musTrack = 0;
 
     WALStream *AudioStream = nullptr;
 

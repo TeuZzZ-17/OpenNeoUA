@@ -1117,7 +1117,7 @@ void INPEngine::TClickCheck::CheckClick(TClickBoxInf *arg)
 
         if ( arg->selected_btnID == -1 )
         {
-            SelectedCbox = 0;
+            SelectedCbox = nullptr;
             SelectedButton = -1;
         }
         else
@@ -1139,7 +1139,7 @@ void INPEngine::TClickCheck::CheckClick(TClickBoxInf *arg)
                 arg->flag |= TClickBoxInf::FLAG_BTN_UP;
         }
         SelectedButton = -1;
-        SelectedCbox = 0;
+        SelectedCbox = nullptr;
     }
 }
 

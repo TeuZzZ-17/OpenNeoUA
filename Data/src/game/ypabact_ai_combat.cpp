@@ -17,7 +17,7 @@ void NC_STACK_ypabact::FightWithBact(bact_arg75 *arg)
 
     vec3d *foePos;
     bool isSecTarget = false;
-    bool isPrimTarget = 0;
+    bool isPrimTarget = false;
 
     if ( _secndT.pbact == arg->target.pbact )
     {
@@ -332,7 +332,7 @@ void NC_STACK_ypabact::FightWithBact(bact_arg75 *arg)
 
                 SetTarget(&arg67);
 
-                isSecTarget = 0;
+                isSecTarget = false;
             }
             else
             {

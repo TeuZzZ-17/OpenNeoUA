@@ -45,8 +45,8 @@ struct IDVPair
 class IDVList: public std::map<uint32_t, IDVPair>
 {
 public:
-    typedef std::pair<uint32_t, nonstd::any> TInitPair;
-    typedef std::initializer_list< TInitPair > TInitList;
+    using TInitPair = std::pair<uint32_t, nonstd::any>;
+    using TInitList = std::initializer_list< TInitPair >;
 
     using std::map<uint32_t, IDVPair>::map;
 

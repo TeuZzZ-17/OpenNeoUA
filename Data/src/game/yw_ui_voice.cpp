@@ -1,7 +1,7 @@
 // Voice messages of the in-game GUI.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>
@@ -133,7 +133,7 @@ bool NC_STACK_ypaworld::VoiceMessagePlayFile(const std::string &flname, NC_STACK
     std::string oldRsrc = Common::Env.SetPrefix("rsrc", "data:");
 
     std::string filename = "sounds/speech/";
-    std::string locName = Locale::Text::GetLocaleName();
+    const std::string& locName = Locale::Text::GetLocaleName();
 
     if ( !locName.empty() )
         filename += locName + "/";

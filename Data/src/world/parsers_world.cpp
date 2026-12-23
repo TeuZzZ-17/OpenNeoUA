@@ -308,27 +308,27 @@ int BuildProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1
         }
         else if ( !StriCmp(p1, "sbact_pos_x") )
         {
-            pGun.Pos.x = parser.stof(p2, 0);
+            pGun.Pos.x = parser.stof(p2, nullptr);
         }
         else if ( !StriCmp(p1, "sbact_pos_y") )
         {
-            pGun.Pos.y = parser.stof(p2, 0);
+            pGun.Pos.y = parser.stof(p2, nullptr);
         }
         else if ( !StriCmp(p1, "sbact_pos_z") )
         {
-            pGun.Pos.z = parser.stof(p2, 0);
+            pGun.Pos.z = parser.stof(p2, nullptr);
         }
         else if ( !StriCmp(p1, "sbact_dir_x") )
         {
-            pGun.Dir.x = parser.stof(p2, 0);
+            pGun.Dir.x = parser.stof(p2, nullptr);
         }
         else if ( !StriCmp(p1, "sbact_dir_y") )
         {
-            pGun.Dir.y = parser.stof(p2, 0);
+            pGun.Dir.y = parser.stof(p2, nullptr);
         }
         else if ( !StriCmp(p1, "sbact_dir_z") )
         {
-            pGun.Dir.z = parser.stof(p2, 0);
+            pGun.Dir.z = parser.stof(p2, nullptr);
         }
         else
             return ScriptParser::RESULT_UNKNOWN;
@@ -748,7 +748,7 @@ static float ParseAtmosphericFXPositiveScale(ScriptParser::Parser &parser,
                                              const std::string &param,
                                              const std::string &value)
 {
-    float scale = parser.stof(value, 0);
+    float scale = parser.stof(value, nullptr);
     if ( std::isfinite(scale) && scale > 0.0f )
         return scale;
 
@@ -794,9 +794,9 @@ int AtmosphericFXProfileParser::Handle(ScriptParser::Parser &parser,
         std::string axis[3];
         if ( ReadTuple(p1, p2, 3, axis) )
         {
-            _profile.spawn_radius.x = NonNegativeFiniteOrZero(parser.stof(axis[0], 0));
-            _profile.spawn_radius.y = NonNegativeFiniteOrZero(parser.stof(axis[1], 0));
-            _profile.spawn_radius.z = NonNegativeFiniteOrZero(parser.stof(axis[2], 0));
+            _profile.spawn_radius.x = NonNegativeFiniteOrZero(parser.stof(axis[0], nullptr));
+            _profile.spawn_radius.y = NonNegativeFiniteOrZero(parser.stof(axis[1], nullptr));
+            _profile.spawn_radius.z = NonNegativeFiniteOrZero(parser.stof(axis[2], nullptr));
         }
     }
     else if ( !StriCmp(p1, "spawn_offset_xyz") )
@@ -804,9 +804,9 @@ int AtmosphericFXProfileParser::Handle(ScriptParser::Parser &parser,
         std::string axis[3];
         if ( ReadTuple(p1, p2, 3, axis) )
         {
-            _profile.spawn_offset.x = parser.stof(axis[0], 0);
-            _profile.spawn_offset.y = parser.stof(axis[1], 0);
-            _profile.spawn_offset.z = parser.stof(axis[2], 0);
+            _profile.spawn_offset.x = parser.stof(axis[0], nullptr);
+            _profile.spawn_offset.y = parser.stof(axis[1], nullptr);
+            _profile.spawn_offset.z = parser.stof(axis[2], nullptr);
         }
     }
     else if ( !StriCmp(p1, "lifetime_minmax") )
@@ -825,9 +825,9 @@ int AtmosphericFXProfileParser::Handle(ScriptParser::Parser &parser,
         std::string axis[3];
         if ( ReadTuple(p1, p2, 3, axis) )
         {
-            _profile.velocity.x = parser.stof(axis[0], 0);
-            _profile.velocity.y = parser.stof(axis[1], 0);
-            _profile.velocity.z = parser.stof(axis[2], 0);
+            _profile.velocity.x = parser.stof(axis[0], nullptr);
+            _profile.velocity.y = parser.stof(axis[1], nullptr);
+            _profile.velocity.z = parser.stof(axis[2], nullptr);
         }
     }
     else if ( !StriCmp(p1, "velocity_random_xyz") )
@@ -835,9 +835,9 @@ int AtmosphericFXProfileParser::Handle(ScriptParser::Parser &parser,
         std::string axis[3];
         if ( ReadTuple(p1, p2, 3, axis) )
         {
-            _profile.velocity_random.x = NonNegativeFiniteOrZero(parser.stof(axis[0], 0));
-            _profile.velocity_random.y = NonNegativeFiniteOrZero(parser.stof(axis[1], 0));
-            _profile.velocity_random.z = NonNegativeFiniteOrZero(parser.stof(axis[2], 0));
+            _profile.velocity_random.x = NonNegativeFiniteOrZero(parser.stof(axis[0], nullptr));
+            _profile.velocity_random.y = NonNegativeFiniteOrZero(parser.stof(axis[1], nullptr));
+            _profile.velocity_random.z = NonNegativeFiniteOrZero(parser.stof(axis[2], nullptr));
         }
     }
     else if ( !StriCmp(p1, "scale_xyz") )
@@ -855,9 +855,9 @@ int AtmosphericFXProfileParser::Handle(ScriptParser::Parser &parser,
         std::string axis[3];
         if ( ReadTuple(p1, p2, 3, axis) )
         {
-            _profile.spin.x = parser.stof(axis[0], 0);
-            _profile.spin.y = parser.stof(axis[1], 0);
-            _profile.spin.z = parser.stof(axis[2], 0);
+            _profile.spin.x = parser.stof(axis[0], nullptr);
+            _profile.spin.y = parser.stof(axis[1], nullptr);
+            _profile.spin.z = parser.stof(axis[2], nullptr);
         }
     }
     else if ( !StriCmp(p1, "fade_inout") )
@@ -1017,7 +1017,7 @@ static float ParseSuperItemScale(ScriptParser::Parser &parser,
                                  const std::string &param,
                                  const std::string &value)
 {
-    float scale = parser.stof(value, 0);
+    float scale = parser.stof(value, nullptr);
     if ( std::isfinite(scale) && scale > 0.0f )
         return scale;
 
@@ -1053,25 +1053,25 @@ bool ParseSoundEventParam(ScriptParser::Parser &parser,
     else if ( !StriCmp(p1, palPrefix + "time") )
         sound.sndPrm.time = parser.stol(p2, nullptr, 0);
     else if ( !StriCmp(p1, palPrefix + "mag0") )
-        sound.sndPrm.mag0 = parser.stof(p2, 0);
+        sound.sndPrm.mag0 = parser.stof(p2, nullptr);
     else if ( !StriCmp(p1, palPrefix + "mag1") )
-        sound.sndPrm.mag1 = parser.stof(p2, 0);
+        sound.sndPrm.mag1 = parser.stof(p2, nullptr);
     else if ( !StriCmp(p1, shkPrefix + "slot") )
         sound.sndPrm_shk.ApplyLegacySlot(parser.stol(p2, nullptr, 0));
     else if ( !StriCmp(p1, shkPrefix + "time") )
         sound.sndPrm_shk.time = parser.stol(p2, nullptr, 0);
     else if ( !StriCmp(p1, shkPrefix + "mag0") )
-        sound.sndPrm_shk.mag0 = parser.stof(p2, 0);
+        sound.sndPrm_shk.mag0 = parser.stof(p2, nullptr);
     else if ( !StriCmp(p1, shkPrefix + "mag1") )
-        sound.sndPrm_shk.mag1 = parser.stof(p2, 0);
+        sound.sndPrm_shk.mag1 = parser.stof(p2, nullptr);
     else if ( !StriCmp(p1, shkPrefix + "mute") )
-        sound.sndPrm_shk.mute = parser.stof(p2, 0);
+        sound.sndPrm_shk.mute = parser.stof(p2, nullptr);
     else if ( !StriCmp(p1, shkPrefix + "x") )
-        sound.sndPrm_shk.pos.x = parser.stof(p2, 0);
+        sound.sndPrm_shk.pos.x = parser.stof(p2, nullptr);
     else if ( !StriCmp(p1, shkPrefix + "y") )
-        sound.sndPrm_shk.pos.y = parser.stof(p2, 0);
+        sound.sndPrm_shk.pos.y = parser.stof(p2, nullptr);
     else if ( !StriCmp(p1, shkPrefix + "z") )
-        sound.sndPrm_shk.pos.z = parser.stof(p2, 0);
+        sound.sndPrm_shk.pos.z = parser.stof(p2, nullptr);
     else
         return false;
 
@@ -1123,29 +1123,29 @@ int SuperItemProfileParser::Handle(ScriptParser::Parser &parser,
         ParseTintParam(parser, "wave_tint", p1, p2, _profile->wave_tint);
     else if ( !StriCmp(p1, "wave_start_speed") )
     {
-        _profile->wave_start_speed = parser.stof(p2, 0);
+        _profile->wave_start_speed = parser.stof(p2, nullptr);
         _profile->has_wave_start_speed = true;
     }
     else if ( !StriCmp(p1, "wave_speed_ramp_time") )
     {
-        _profile->wave_speed_ramp_time = parser.stof(p2, 0);
+        _profile->wave_speed_ramp_time = parser.stof(p2, nullptr);
         _profile->has_wave_speed_ramp_time = true;
     }
     else if ( !StriCmp(p1, "wave_end_speed") )
     {
-        _profile->wave_end_speed = parser.stof(p2, 0);
+        _profile->wave_end_speed = parser.stof(p2, nullptr);
         _profile->has_wave_end_speed = true;
     }
     else if ( !StriCmp(p1, "push_force") )
-        _profile->push_force = ClampPushIntensity(parser.stof(p2, 0));
+        _profile->push_force = ClampPushIntensity(parser.stof(p2, nullptr));
     else if ( !StriCmp(p1, "push_radius") )
-        _profile->push_radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
+        _profile->push_radius = NonNegativeFiniteOrZero(parser.stof(p2, nullptr));
     else if ( !StriCmp(p1, "push_falloff") )
     {
         _profile->push_falloff = StrGetBool(p2) ? 1 : 0;
     }
     else if ( !StriCmp(p1, "wave_push_force") )
-        _profile->wave_push_force = ClampPushIntensity(parser.stof(p2, 0));
+        _profile->wave_push_force = ClampPushIntensity(parser.stof(p2, nullptr));
     else if ( !StriCmp(p1, "wave_push_radius") ||
               !StriCmp(p1, "wave_push_falloff") )
     {

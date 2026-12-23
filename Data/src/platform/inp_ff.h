@@ -97,8 +97,8 @@ protected:
 
 protected:
     SDL_HapticEffect descr;
-    int effectID;
-    SDL_Haptic *haptic;
+    int effectID = 0;
+    SDL_Haptic *haptic = nullptr;
 };
 
 class TankEngine: public FFEffect

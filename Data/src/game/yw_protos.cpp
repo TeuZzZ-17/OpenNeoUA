@@ -1,7 +1,7 @@
 // Prototype scripts, status profile links, super item profiles and display names of vehicles, weapons, buildings and levels.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>

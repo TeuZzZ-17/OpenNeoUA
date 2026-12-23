@@ -513,7 +513,7 @@ inline Point Lerp(const Point &a, const Point &b, double t)
     return out;
 }
 
-typedef std::vector<Point> Polygon;
+using Polygon = std::vector<Point>;
 
 // One side of a lattice line. Lower lines are kept (x >= line), upper lines are
 // left out (x < line): a point on a line belongs to exactly one cell, so a wall
@@ -570,7 +570,7 @@ struct HeightRange
 {
     double from, to;
 };
-typedef std::vector<HeightRange> HeightRanges;
+using HeightRanges = std::vector<HeightRange>;
 
 // Cut a convex polygon on the world lattice. Each piece is convex and keeps the
 // winding of the original, so the triangles made from it face the same way.

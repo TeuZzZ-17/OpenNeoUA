@@ -40,8 +40,8 @@ enum class Metric
 struct Rating
 {
     Metric kind;
-    int value;
-    int blocks;
+    int value = 0;
+    int blocks = 0;
     int upgraded = 0; // Workshop blocks gained on top of the base blocks
     double precise = -1; // current rating before display rounding
     double basePrecise = -1;

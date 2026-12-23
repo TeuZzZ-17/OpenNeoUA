@@ -1,7 +1,7 @@
 // Player sprint (accelerator, pitch scale, excess speed clamp) and its configuration.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>

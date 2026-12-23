@@ -1,6 +1,6 @@
 // Options menus: graphics, atmosphere, graphic profiles, palette themes and menu fonts, with their INI storage.
-#include <inttypes.h>
-#include <string.h>
+#include <cinttypes>
+#include <cstring>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -11,7 +11,7 @@
 #include "gui/button.h"
 #include "game/yw_net.h"
 #include "platform/windp.h"
-#include <math.h>
+#include <cmath>
 #include "gui/uamsgbox.h"
 #include "common/env.h"
 #include "common/utils.h"
@@ -259,7 +259,7 @@ std::string HundredStorageValue(int value)
     int absValue = negative ? -value : value;
     std::string out = std::to_string(absValue / 100) + ".";
     if ((absValue % 100) < 10)
-        out += "0";
+        out += '0';
     out += std::to_string(absValue % 100);
     return negative ? "-" + out : out;
 }

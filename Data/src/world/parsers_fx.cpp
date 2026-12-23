@@ -164,9 +164,9 @@ int FxParser::ParseSndFX(ScriptParser::Parser &parser, const std::string &p1, co
             if ( !StriCmp(val, "slot") )
                 sndfx->sndPrm.slot = parser.stol(p2, nullptr, 0);
             else if ( !StriCmp(val, "mag0") )
-                sndfx->sndPrm.mag0 = parser.stof(p2, 0);
+                sndfx->sndPrm.mag0 = parser.stof(p2, nullptr);
             else if ( !StriCmp(val, "mag1") )
-                sndfx->sndPrm.mag1 = parser.stof(p2, 0);
+                sndfx->sndPrm.mag1 = parser.stof(p2, nullptr);
             else if ( !StriCmp(val, "time") )
                 sndfx->sndPrm.time = parser.stol(p2, nullptr, 0);
             else if ( !StriCmp(val, "fade_inout") )
@@ -181,21 +181,21 @@ int FxParser::ParseSndFX(ScriptParser::Parser &parser, const std::string &p1, co
             if ( !StriCmp(val, "slot") )
                 sndfx->sndPrm_shk.ApplyLegacySlot(parser.stol(p2, nullptr, 0));
             else if ( !StriCmp(val, "mag0") )
-                sndfx->sndPrm_shk.mag0 = parser.stof(p2, 0);
+                sndfx->sndPrm_shk.mag0 = parser.stof(p2, nullptr);
             else if ( !StriCmp(val, "mag1") )
-                sndfx->sndPrm_shk.mag1 = parser.stof(p2, 0);
+                sndfx->sndPrm_shk.mag1 = parser.stof(p2, nullptr);
             else if ( !StriCmp(val, "time") )
                 sndfx->sndPrm_shk.time = parser.stol(p2, nullptr, 0);
             else if ( !StriCmp(val, "fade_inout") )
                 ParseFadeInOut(parser, p1, p2, sndfx->sndPrm_shk.fade_in, sndfx->sndPrm_shk.fade_out);
             else if ( !StriCmp(val, "mute") )
-                sndfx->sndPrm_shk.mute = parser.stof(p2, 0);
+                sndfx->sndPrm_shk.mute = parser.stof(p2, nullptr);
             else if ( !StriCmp(val, "x") )
-                sndfx->sndPrm_shk.pos.x = parser.stof(p2, 0);
+                sndfx->sndPrm_shk.pos.x = parser.stof(p2, nullptr);
             else if ( !StriCmp(val, "y") )
-                sndfx->sndPrm_shk.pos.y = parser.stof(p2, 0);
+                sndfx->sndPrm_shk.pos.y = parser.stof(p2, nullptr);
             else if ( !StriCmp(val, "z") )
-                sndfx->sndPrm_shk.pos.z = parser.stof(p2, 0);
+                sndfx->sndPrm_shk.pos.z = parser.stof(p2, nullptr);
             else
                 return ScriptParser::RESULT_UNKNOWN;
         }
@@ -219,7 +219,7 @@ void ResetVehicleScaleFX(TVhclProto *vhcl)
 
 float ParseVPScaleValue(ScriptParser::Parser &parser, const std::string &value)
 {
-    float scale = parser.stof(value, 0);
+    float scale = parser.stof(value, nullptr);
     return std::isfinite(scale) && scale > 0.0 ? scale : 1.0;
 }
 
@@ -326,7 +326,7 @@ static bool ParseBuffParam(ScriptParser::Parser &parser,
         buff.deflect_base = p2;
     else if ( !StriCmp(p1, "glow_intensity") )
     {
-        const float value = parser.stof(p2, 0);
+        const float value = parser.stof(p2, nullptr);
         buff.glow_intensity = std::isfinite(value)
             ? std::max(0.0f, std::min(value, 1.0f))
             : 0.0f;
@@ -335,7 +335,7 @@ static bool ParseBuffParam(ScriptParser::Parser &parser,
         return true;
     else if ( !StriCmp(p1, "glow_pulse_seconds") )
     {
-        const float value = parser.stof(p2, 0);
+        const float value = parser.stof(p2, nullptr);
         buff.glow_pulse_seconds = std::isfinite(value) && value > 0.0f
             ? std::min(value, 60.0f)
             : 0.0f;
@@ -443,21 +443,21 @@ static bool ParseDebuffParam(ScriptParser::Parser &parser,
     else if ( !StriCmp(p1, "pal_slot") )
         debuff.tick_snd.sndPrm.slot = parser.stol(p2, nullptr, 0);
     else if ( !StriCmp(p1, "pal_mag0") )
-        debuff.tick_snd.sndPrm.mag0 = parser.stof(p2, 0);
+        debuff.tick_snd.sndPrm.mag0 = parser.stof(p2, nullptr);
     else if ( !StriCmp(p1, "pal_mag1") )
-        debuff.tick_snd.sndPrm.mag1 = parser.stof(p2, 0);
+        debuff.tick_snd.sndPrm.mag1 = parser.stof(p2, nullptr);
     else if ( !StriCmp(p1, "pal_time") )
         debuff.tick_snd.sndPrm.time = parser.stol(p2, nullptr, 0);
     else if ( !StriCmp(p1, "shk_slot") )
         debuff.tick_snd.sndPrm_shk.ApplyLegacySlot(parser.stol(p2, nullptr, 0));
     else if ( !StriCmp(p1, "shk_mag0") )
-        debuff.tick_snd.sndPrm_shk.mag0 = parser.stof(p2, 0);
+        debuff.tick_snd.sndPrm_shk.mag0 = parser.stof(p2, nullptr);
     else if ( !StriCmp(p1, "shk_mag1") )
-        debuff.tick_snd.sndPrm_shk.mag1 = parser.stof(p2, 0);
+        debuff.tick_snd.sndPrm_shk.mag1 = parser.stof(p2, nullptr);
     else if ( !StriCmp(p1, "shk_time") )
         debuff.tick_snd.sndPrm_shk.time = parser.stol(p2, nullptr, 0);
     else if ( !StriCmp(p1, "shk_mute") )
-        debuff.tick_snd.sndPrm_shk.mute = parser.stof(p2, 0);
+        debuff.tick_snd.sndPrm_shk.mute = parser.stof(p2, nullptr);
     else
         return false;
 
@@ -598,9 +598,9 @@ bool ParseVPSpinParam(ScriptParser::Parser &parser,
     std::string axis[3];
     if ( ReadTuple(p1, p2, 3, axis) )
     {
-        spin.x = Spin::ClampStrength(parser.stof(axis[0], 0));
-        spin.y = Spin::ClampStrength(parser.stof(axis[1], 0));
-        spin.z = Spin::ClampStrength(parser.stof(axis[2], 0));
+        spin.x = Spin::ClampStrength(parser.stof(axis[0], nullptr));
+        spin.y = Spin::ClampStrength(parser.stof(axis[1], nullptr));
+        spin.z = Spin::ClampStrength(parser.stof(axis[2], nullptr));
     }
     return true;
 }
@@ -780,7 +780,7 @@ bool ParseTintParam(ScriptParser::Parser &parser,
     else
     {
         for (size_t i = 0; i < parts.size() && i < 4; i++)
-            comp[i] = parser.stol(parts[i], 0, 10);
+            comp[i] = parser.stol(parts[i], nullptr, 10);
     }
 
     auto clamp255 = [](long v) -> float

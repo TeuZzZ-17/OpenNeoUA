@@ -182,7 +182,7 @@ void TForm3D::scale_rot_7()
 
 void TForm3D::MakeScaleRotationMatrix()
 {
-    typedef void (TForm3D::*matrfunc)();
+    using matrfunc = void (TForm3D::*)();
     const static matrfunc pTFormFunc[] = {  &TForm3D::scale_rot_0,
                                             &TForm3D::scale_rot_1,
                                             &TForm3D::scale_rot_2,

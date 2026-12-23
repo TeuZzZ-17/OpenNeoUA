@@ -1,5 +1,5 @@
 // NC_STACK_wintimer: timer based on the operating system clock.
-#include <inttypes.h>
+#include <cinttypes>
 #include "common/includes.h"
 #include "nucleus/nucleas.h"
 #include "platform/wintimer.h"

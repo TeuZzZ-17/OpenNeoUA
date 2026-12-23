@@ -1,7 +1,7 @@
 // Virtual file system (FSMgr): assigns like data:, save:, loose overrides and case-insensitive lookup.
-#include <string.h>
-#include <stdarg.h>
-#include <inttypes.h>
+#include <cstring>
+#include <cstdarg>
+#include <cinttypes>
 
 #if defined(WIN32) && !defined(__WINE__)
 
@@ -631,7 +631,7 @@ FileHandle::FileHandle(const std::string &diskPath, const std::string &mode)
 {
     hndl.reset( fopen(diskPath.c_str(), mode.c_str()) );
 
-    if (mode.find("w") != std::string::npos)
+    if (mode.find('w') != std::string::npos)
         _writeMode = true;
 }
 

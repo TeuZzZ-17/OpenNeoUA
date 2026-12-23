@@ -234,7 +234,7 @@ void GFXEngine::Init()
 
     // Force to add custom resolutions
     std::vector<std::string> customModes = Stok::Split(System::IniConf::GfxAdditionalModes.Get<std::string>(), ",");
-    for (std::string mod : customModes)
+    for (const std::string& mod : customModes)
     {
         std::vector<std::string> vals = Stok::Split(mod, ":-x \t");
         if (vals.size() >= 2)

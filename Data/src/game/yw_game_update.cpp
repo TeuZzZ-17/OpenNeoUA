@@ -1,8 +1,8 @@
 // Per-frame world updates: sector power, unit PRT refresh, ypaworld_func64 sub-steps, voice messages, profile values and level passes.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
-#include <stdio.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
+#include <cstdio>
 #include <algorithm>
 #include <cctype>
 #include <vector>
@@ -113,7 +113,7 @@ void NC_STACK_ypaworld::sub_4D12D8(int id, int a3, bool restoring)
         return;
 
     yw_arg159 arg159;
-    arg159.unit = 0;
+    arg159.unit = nullptr;
     arg159.Priority = 94;
 
     if ( sitem.Type == TMapSuperItem::TYPE_BOMB )
@@ -157,7 +157,7 @@ void NC_STACK_ypaworld::sub_4D1594(int id, bool restoring)
         return;
 
     yw_arg159 arg159;
-    arg159.unit = 0;
+    arg159.unit = nullptr;
     arg159.Priority = 93;
 
     if ( sitem.Type == TMapSuperItem::TYPE_BOMB )
@@ -224,7 +224,7 @@ void NC_STACK_ypaworld::sub_4D1444(int id, bool restoring)
 
     yw_arg159 arg159;
     arg159.Priority = 95;
-    arg159.unit = 0;
+    arg159.unit = nullptr;
 
     if ( sitem.Type == TMapSuperItem::TYPE_BOMB )
     {
@@ -473,7 +473,7 @@ void ypaworld_func64__sub9(NC_STACK_ypaworld *yw)
                 arg148.blg_ID = gate.ClosedBldID;
 
                 yw_arg159 arg159;
-                arg159.unit = 0;
+                arg159.unit = nullptr;
                 arg159.Priority = 65;
                 arg159.txt = Locale::Text::Feedback(Locale::FEEDBACK_GATECLOSE);
                 arg159.MsgID = 24;
@@ -505,7 +505,7 @@ void ypaworld_func64__sub9(NC_STACK_ypaworld *yw)
                 if ( yw->_timeStamp - yw->_msgTimestampGates > 60000 )
                 {
                     yw_arg159 arg159_1;
-                    arg159_1.unit = 0;
+                    arg159_1.unit = nullptr;
                     arg159_1.Priority = 49;
                     arg159_1.txt = Locale::Text::Feedback(Locale::FEEDBACK_GATEOPEN);
                     arg159_1.MsgID = 23;
@@ -519,7 +519,7 @@ void ypaworld_func64__sub9(NC_STACK_ypaworld *yw)
                 if ( yw->_timeStamp - yw->_msgTimestampGates > 40000 )
                 {
                     yw_arg159 arg159_2;
-                    arg159_2.unit = 0;
+                    arg159_2.unit = nullptr;
                     arg159_2.Priority = 10;
                     arg159_2.txt = Locale::Text::Feedback(Locale::FEEDBACK_GATEFULL);
                     arg159_2.MsgID = 46;
@@ -772,7 +772,7 @@ void NC_STACK_ypaworld::ypaworld_func64__sub19__sub2__sub0(int id)
                     arg129.pos.z = v21;
                     arg129.field_10 = 200000;
                     arg129.OwnerID = sitem.ActivateOwner;
-                    arg129.unit = 0;
+                    arg129.unit = nullptr;
 
                     ypaworld_func129(&arg129);
 

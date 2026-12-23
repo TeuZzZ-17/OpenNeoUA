@@ -1,8 +1,8 @@
 // Debriefing screen: conquered sectors, kills, scores, time and tech upgrades.
 #include <algorithm>
-#include <inttypes.h>
+#include <cinttypes>
 #include <limits>
-#include <string.h>
+#include <cstring>
 #include "common/includes.h"
 #include "game/yw.h"
 #include "game/yw_internal.h"

@@ -1,7 +1,7 @@
 // Priority gameplay windows, GUI list helpers and GUI window management.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>

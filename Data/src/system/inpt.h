@@ -328,7 +328,7 @@ namespace Input {
 class INPEngine
 {
 public:
-    typedef std::list<InputNode> InputNodeList;
+    using InputNodeList = std::list<InputNode>;
 
 public:
     int Init();
@@ -406,7 +406,7 @@ public:
     // input parser and are not exposed as current actions.
     // One entry per World::INPUT_BIND hotkey slot: this table must stay at least
     // as large as World::INPUT_BIND_MAX or a newer binding cannot be persisted.
-    std::array<int16_t, 55>       _hotKeys;
+    std::array<int16_t, 55>       _hotKeys = {};
 
     static std::array<KeyInfo, KC_MAX>      KeyMatrix;
     static std::array<std::string, KC_MAX>  KeyTitle;

@@ -6,8 +6,8 @@
 // zone it covers groups anywhere on own land, and with no allies at all it waits around the
 // Host Station. It never enters enemy land and leaves retreating to the escape logic.
 // Distances come from power_radius_xyz: groups are allies within half of its smaller X/Z axis.
-#include <stdlib.h>
-#include <math.h>
+#include <cstdlib>
+#include <cmath>
 #include <cmath>
 #include <algorithm>
 #include <vector>

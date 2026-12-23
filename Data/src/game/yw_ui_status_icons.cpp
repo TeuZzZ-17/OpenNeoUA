@@ -1,8 +1,8 @@
 // Unit status icons (regen, drain, damage, radar...) with their blink logic,
 // and the procedural HP/shield bars drawn above units and in the cockpit.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>
@@ -508,7 +508,7 @@ NC_STACK_bitmap *StatusIconLoad(const std::string &path, int width, int height)
     {
         cacheKey += "|svg@";
         cacheKey += std::to_string(width);
-        cacheKey += "x";
+        cacheKey += 'x';
         cacheKey += std::to_string(height);
     }
 

@@ -26,7 +26,7 @@ public:
 
 public:
     LuaEvents(NC_STACK_ypaworld *wrld);
-    virtual ~LuaEvents();
+    ~LuaEvents() override;
 
     void CallInit(int32_t ts);
     void CallUpdate(int32_t ts, int32_t delta);

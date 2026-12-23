@@ -1,8 +1,8 @@
 // Host station under player control: mobile move, idle motion, resource trend and user commands.
-#include <inttypes.h>
-#include <stdio.h>
-#include <stddef.h>
-#include <string.h>
+#include <cinttypes>
+#include <cstdio>
+#include <cstddef>
+#include <cstring>
 #include "common/log.h"
 #include "game/yw.h"
 #include "game/yparobo.h"
@@ -11,7 +11,7 @@
 #include "system/inivals.h"
 #include "common/crashdiag.h"
 #include "world/tools.h"
-#include <math.h>
+#include <cmath>
 #include <algorithm>
 #include <cmath>
 #include <string>

@@ -1,8 +1,8 @@
 // Game shell: creation of the atmosphere, disk (save slots), language, about,
 // database and network screens.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -367,7 +367,7 @@ bool NC_STACK_ypaworld::CreateDiskControls()
     std::string v223 = _GameShell->userNameDir;
 
     if ( _GameShell->diskScreenMode )
-        v223 += "h";
+        v223 += 'h';
 
     int v70 = 0;
     NC_STACK_button::button_64_arg btn_64arg;

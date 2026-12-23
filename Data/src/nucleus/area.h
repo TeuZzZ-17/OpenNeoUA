@@ -12,16 +12,16 @@ class NC_STACK_area;
 class NC_STACK_area: public NC_STACK_ade
 {
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
-    virtual size_t LoadingFromIFF(IFFile **file) override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
+    size_t LoadingFromIFF(IFFile **file) override;
     virtual size_t SaveIntoIFF(IFFile **file);
 
     NC_STACK_area() {
     };
-    virtual ~NC_STACK_area() {};
+    ~NC_STACK_area() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 
@@ -110,9 +110,9 @@ public:
     int area_func5__sub0(IFFile *mfile);
     int area_func5__sub1(IFFile *mfile);
 
-    virtual void GenMesh(std::list<GFX::TMesh> *meshList, NC_STACK_skeleton * skelet) override;
+    void GenMesh(std::list<GFX::TMesh> *meshList, NC_STACK_skeleton * skelet) override;
 
-    virtual GFX::TRenderParams GetRenderParams( size_t polyID = 0 ) override;
+    GFX::TRenderParams GetRenderParams( size_t polyID = 0 ) override;
 
 
     //Data

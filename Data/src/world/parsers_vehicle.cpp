@@ -439,28 +439,28 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "mass") )
     {
-        _vhcl->mass = parser.stof(p2, 0);
+        _vhcl->mass = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "force") )
     {
-        _vhcl->force = parser.stof(p2, 0);
+        _vhcl->force = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "maxrot") )
     {
-        _vhcl->maxrot = parser.stof(p2, 0);
+        _vhcl->maxrot = parser.stof(p2, nullptr);
         _vhcl->maxrot_defined = true;
     }
     else if ( !StriCmp(p1, "airconst") )
     {
-        _vhcl->airconst = parser.stof(p2, 0);
+        _vhcl->airconst = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "height") )
     {
-        _vhcl->height = parser.stof(p2, 0);
+        _vhcl->height = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "radius") )
     {
-        _vhcl->radius = parser.stof(p2, 0);
+        _vhcl->radius = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "briefing_xyz") )
     {
@@ -484,45 +484,45 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "overeof") )
     {
-        _vhcl->overeof = parser.stof(p2, 0);
+        _vhcl->overeof = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "vwr_radius") )
     {
-        _vhcl->vwr_radius = parser.stof(p2, 0);
+        _vhcl->vwr_radius = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "vwr_overeof") )
     {
-        _vhcl->vwr_overeof = parser.stof(p2, 0);
+        _vhcl->vwr_overeof = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "adist_sector") )
     {
-        _vhcl->adist_sector = parser.stof(p2, 0);
+        _vhcl->adist_sector = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "adist_bact") )
     {
-        _vhcl->adist_bact = parser.stof(p2, 0);
+        _vhcl->adist_bact = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "sdist_sector") )
     {
-        _vhcl->sdist_sector = parser.stof(p2, 0);
+        _vhcl->sdist_sector = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "sdist_bact") )
     {
-        _vhcl->sdist_bact = parser.stof(p2, 0);
+        _vhcl->sdist_bact = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "ai_attack_range") )
     {
-        _vhcl->ai_attack_range = parser.stof(p2, 0);
+        _vhcl->ai_attack_range = parser.stof(p2, nullptr);
         _vhcl->ai_combat_distance_mask |= TVhclProto::AI_COMBAT_ATTACK_DEFINED;
     }
     else if ( !StriCmp(p1, "ai_retreat_start_range") )
     {
-        _vhcl->ai_retreat_start_range = parser.stof(p2, 0);
+        _vhcl->ai_retreat_start_range = parser.stof(p2, nullptr);
         _vhcl->ai_combat_distance_mask |= TVhclProto::AI_COMBAT_RETREAT_START_DEFINED;
     }
     else if ( !StriCmp(p1, "ai_retreat_stop_range") )
     {
-        _vhcl->ai_retreat_stop_range = parser.stof(p2, 0);
+        _vhcl->ai_retreat_stop_range = parser.stof(p2, nullptr);
         _vhcl->ai_combat_distance_mask |= TVhclProto::AI_COMBAT_RETREAT_STOP_DEFINED;
     }
     else if ( !StriCmp(p1, "vertical_force_mult") )
@@ -537,16 +537,16 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "push_resistance") )
     {
-        _vhcl->push_resistance = Clamp01(parser.stof(p2, 0));
+        _vhcl->push_resistance = Clamp01(parser.stof(p2, nullptr));
         _vhcl->has_push_resistance = true;
     }
     else if ( !StriCmp(p1, "at_death_push_force") )
     {
-        _vhcl->at_death_push_force = ClampPushIntensity(parser.stof(p2, 0));
+        _vhcl->at_death_push_force = ClampPushIntensity(parser.stof(p2, nullptr));
     }
     else if ( !StriCmp(p1, "at_death_push_radius") )
     {
-        _vhcl->at_death_push_radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
+        _vhcl->at_death_push_radius = NonNegativeFiniteOrZero(parser.stof(p2, nullptr));
     }
     else if ( !StriCmp(p1, "at_death_push_falloff") )
     {
@@ -559,7 +559,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "at_death_energy_radius") )
     {
-        _vhcl->at_death_energy_radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
+        _vhcl->at_death_energy_radius = NonNegativeFiniteOrZero(parser.stof(p2, nullptr));
     }
     else if ( !StriCmp(p1, "at_death_energy_falloff") )
     {
@@ -756,7 +756,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         // Vehicle-side and intentionally runtime-active only for model = ufo.
         // Parse independently of declaration order so scripts may place model
         // before or after this key without changing the result.
-        float radius = parser.stof(p2, 0);
+        float radius = parser.stof(p2, nullptr);
         _vhcl->spy_ui_radius =
             std::isfinite(radius) && radius > 0.0f ? radius : 0.0f;
     }
@@ -831,12 +831,12 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "spawn_trigger_radius") )
     {
-        float radius = parser.stof(p2, 0);
+        float radius = parser.stof(p2, nullptr);
         _vhcl->spawn_trigger_radius = radius > 0.0 ? radius : 0.0;
     }
     else if ( !StriCmp(p1, "spawn_random_pos") )
     {
-        float radius = parser.stof(p2, 0);
+        float radius = parser.stof(p2, nullptr);
         _vhcl->spawn_random_pos = radius > 0.0 ? radius : 0.0;
     }
     else if ( !StriCmp(p1, "spawn_offset_xyz") )
@@ -903,7 +903,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "radial_shot_trigger_radius") )
     {
-        float radius = parser.stof(p2, 0);
+        float radius = parser.stof(p2, nullptr);
         _vhcl->radial_shot_trigger_radius = radius > 0.0 ? radius : 0.0;
     }
     else if ( !StriCmp(p1, "radial_shot_interval") )
@@ -1013,9 +1013,9 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
                 return ScriptParser::RESULT_BAD_DATA;
 
             dfx.ModelID = parser.stol(pp1, nullptr, 0);
-            dfx.Pos.x = parser.stof(pp2, 0);
-            dfx.Pos.y = parser.stof(pp3, 0);
-            dfx.Pos.z = parser.stof(pp4, 0);
+            dfx.Pos.x = parser.stof(pp2, nullptr);
+            dfx.Pos.y = parser.stof(pp3, nullptr);
+            dfx.Pos.z = parser.stof(pp4, nullptr);
 
             std::string pp5;
             if ( stok.GetNext(&pp5) )
@@ -1049,9 +1049,9 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
                 return ScriptParser::RESULT_BAD_DATA;
 
             dfx.ModelID = parser.stol(pp1, nullptr, 0);
-            dfx.Pos.x = parser.stof(pp2, 0);
-            dfx.Pos.y = parser.stof(pp3, 0);
-            dfx.Pos.z = parser.stof(pp4, 0);
+            dfx.Pos.x = parser.stof(pp2, nullptr);
+            dfx.Pos.y = parser.stof(pp3, nullptr);
+            dfx.Pos.z = parser.stof(pp4, nullptr);
 
             std::string pp5;
             if ( stok.GetNext(&pp5) )
@@ -1177,7 +1177,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     else if ( !StriCmp(p1, "mgun_cockpit_camera_recoil") )
     {
         // First-person MGUN shake intensity, 0-10. Invalid values disable it.
-        float intensity = parser.stof(p2, 0);
+        float intensity = parser.stof(p2, nullptr);
         if ( !std::isfinite(intensity) || intensity < 0.0f )
             intensity = 0.0f;
         else if ( intensity > 10.0f )
@@ -1188,13 +1188,13 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     {
         // Energy removed by each MGUN shot. Zero or invalid keeps the vanilla
         // continuous gun_power MGUN.
-        const float mgunEnergy = parser.stof(p2, 0);
+        const float mgunEnergy = parser.stof(p2, nullptr);
         _vhcl->mgun_energy = std::isfinite(mgunEnergy) && mgunEnergy > 0.0f ? mgunEnergy : 0.0f;
         _vhcl->mgun_energy_set = _vhcl->mgun_energy > 0.0f;
     }
     else if ( !StriCmp(p1, "mgun_angle") )
     {
-        _vhcl->mgun_angle = parser.stof(p2, 0);
+        _vhcl->mgun_angle = parser.stof(p2, nullptr);
         _vhcl->mgun_angle_set = true;
     }
     else if ( !StriCmp(p1, "weapon_spread_xyz") )
@@ -1202,9 +1202,9 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         std::string axis[3];
         if ( ReadTuple(p1, p2, 3, axis) )
         {
-            _vhcl->weapon_spread_x = parser.stof(axis[0], 0);
-            _vhcl->weapon_spread_y = parser.stof(axis[1], 0);
-            float value = parser.stof(axis[2], 0);
+            _vhcl->weapon_spread_x = parser.stof(axis[0], nullptr);
+            _vhcl->weapon_spread_y = parser.stof(axis[1], nullptr);
+            float value = parser.stof(axis[2], nullptr);
             _vhcl->weapon_spread_z = std::isfinite(value) && value > 0.0f ? value : 0.0f;
         }
     }
@@ -1213,15 +1213,15 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         std::string axis[2];
         if ( ReadTuple(p1, p2, 2, axis) )
         {
-            float x = parser.stof(axis[0], 0);
-            float y = parser.stof(axis[1], 0);
+            float x = parser.stof(axis[0], nullptr);
+            float y = parser.stof(axis[1], nullptr);
             _vhcl->weapon_arc_x = std::isfinite(x) && x > 0.0f ? x : 0.0f;
             _vhcl->weapon_arc_y = std::isfinite(y) && y > 0.0f ? y : 0.0f;
         }
     }
     else if ( !StriCmp(p1, "weapon_cone_xy") )
     {
-        float value = parser.stof(p2, 0);
+        float value = parser.stof(p2, nullptr);
         _vhcl->weapon_cone_xy = std::isfinite(value) && value > 0.0f ? value : 0.0f;
     }
     else if ( !StriCmp(p1, "mgun_spread_xy") )
@@ -1229,21 +1229,21 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         std::string axis[2];
         if ( ReadTuple(p1, p2, 2, axis) )
         {
-            _vhcl->mgun_spread_x = parser.stof(axis[0], 0);
-            _vhcl->mgun_spread_y = parser.stof(axis[1], 0);
+            _vhcl->mgun_spread_x = parser.stof(axis[0], nullptr);
+            _vhcl->mgun_spread_y = parser.stof(axis[1], nullptr);
         }
     }
     else if ( !StriCmp(p1, "fire_x") )
     {
-        _vhcl->fire_x = parser.stof(p2, 0);
+        _vhcl->fire_x = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "fire_y") )
     {
-        _vhcl->fire_y = parser.stof(p2, 0);
+        _vhcl->fire_y = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "fire_z") )
     {
-        _vhcl->fire_z = parser.stof(p2, 0);
+        _vhcl->fire_z = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "fire_x_mode") )
     {
@@ -1296,9 +1296,9 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         std::string axis[3];
         if ( ReadTuple(p1, p2, 3, axis) )
         {
-            _vhcl->cockpit_camera_offset.x = parser.stof(axis[0], 0);
-            _vhcl->cockpit_camera_offset.y = parser.stof(axis[1], 0);
-            _vhcl->cockpit_camera_offset.z = parser.stof(axis[2], 0);
+            _vhcl->cockpit_camera_offset.x = parser.stof(axis[0], nullptr);
+            _vhcl->cockpit_camera_offset.y = parser.stof(axis[1], nullptr);
+            _vhcl->cockpit_camera_offset.z = parser.stof(axis[2], nullptr);
         }
     }
     else if ( !StriCmp(p1, "cockpit_gun_camera_recoil") )
@@ -1308,19 +1308,19 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "cockpit_camera_hide_vehicle") )
     {
-        _vhcl->cockpit_camera_hide_vehicle = StrGetBool(p2) ? 1 : 0;
+        _vhcl->cockpit_camera_hide_vehicle = StrGetBool(p2) ? true : false;
     }
     else if ( !StriCmp(p1, "gun_radius") )
     {
-        _vhcl->gun_radius = parser.stof(p2, 0);
+        _vhcl->gun_radius = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "gun_power") )
     {
-        _vhcl->gun_power = parser.stof(p2, 0);
+        _vhcl->gun_power = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "gun_angle") )
     {
-        _vhcl->gun_angle = parser.stof(p2, 0);
+        _vhcl->gun_angle = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "scope_angle_min_max") )
     {
@@ -1592,7 +1592,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
 
     else if ( !StriCmp(p1, "max_pitch") )
     {
-        _vhcl->max_pitch = parser.stof(p2, 0);
+        _vhcl->max_pitch = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "scale_fx") )
     {
@@ -1604,9 +1604,9 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         {
             ResetVehicleScaleFX(_vhcl);
 
-            _vhcl->scale_fx_p0 = parser.stof(pp0, 0);
-            _vhcl->scale_fx_p1 = parser.stof(pp1, 0);
-            _vhcl->scale_fx_p2 = parser.stof(pp2, 0);
+            _vhcl->scale_fx_p0 = parser.stof(pp0, nullptr);
+            _vhcl->scale_fx_p1 = parser.stof(pp1, nullptr);
+            _vhcl->scale_fx_p2 = parser.stof(pp2, nullptr);
             _vhcl->scale_fx_p3 = parser.stol(pp3, nullptr, 0);
 
             int tmp = 0;
@@ -1656,27 +1656,27 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "robo_gun_pos_x") )
     {
-        robo->guns[ _gunID ].pos.x = parser.stof(p2, 0);
+        robo->guns[ _gunID ].pos.x = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "robo_gun_pos_y") )
     {
-        robo->guns[ _gunID ].pos.y = parser.stof(p2, 0);
+        robo->guns[ _gunID ].pos.y = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "robo_gun_pos_z") )
     {
-        robo->guns[ _gunID ].pos.z = parser.stof(p2, 0);
+        robo->guns[ _gunID ].pos.z = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "robo_gun_dir_x") )
     {
-        robo->guns[ _gunID ].dir.x = parser.stof(p2, 0);
+        robo->guns[ _gunID ].dir.x = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "robo_gun_dir_y") )
     {
-        robo->guns[ _gunID ].dir.y = parser.stof(p2, 0);
+        robo->guns[ _gunID ].dir.y = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "robo_gun_dir_z") )
     {
-        robo->guns[ _gunID ].dir.z = parser.stof(p2, 0);
+        robo->guns[ _gunID ].dir.z = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "robo_gun_type") )
     {
@@ -1739,9 +1739,9 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         {
             if (TRoboGun *gun = getUnitGun())
             {
-                gun->pos.x = parser.stof(axis[0], 0);
-                gun->pos.y = parser.stof(axis[1], 0);
-                gun->pos.z = parser.stof(axis[2], 0);
+                gun->pos.x = parser.stof(axis[0], nullptr);
+                gun->pos.y = parser.stof(axis[1], nullptr);
+                gun->pos.z = parser.stof(axis[2], nullptr);
             }
         }
     }
@@ -1752,9 +1752,9 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         {
             if (TRoboGun *gun = getUnitGun())
             {
-                gun->dir.x = parser.stof(axis[0], 0);
-                gun->dir.y = parser.stof(axis[1], 0);
-                gun->dir.z = parser.stof(axis[2], 0);
+                gun->dir.x = parser.stof(axis[0], nullptr);
+                gun->dir.y = parser.stof(axis[1], nullptr);
+                gun->dir.z = parser.stof(axis[2], nullptr);
             }
         }
     }
@@ -1785,15 +1785,15 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "robo_dock_x") )
     {
-        robo->dock.x = parser.stof(p2, 0);
+        robo->dock.x = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "robo_dock_y") )
     {
-        robo->dock.y = parser.stof(p2, 0);
+        robo->dock.y = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "robo_dock_z") )
     {
-        robo->dock.z = parser.stof(p2, 0);
+        robo->dock.z = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "robo_coll_num") )
     {
@@ -1844,27 +1844,27 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "robo_viewer_x") )
     {
-        robo->viewer.x = parser.stof(p2, 0);
+        robo->viewer.x = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "robo_viewer_y") )
     {
-        robo->viewer.y = parser.stof(p2, 0);
+        robo->viewer.y = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "robo_viewer_z") )
     {
-        robo->viewer.z = parser.stof(p2, 0);
+        robo->viewer.z = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "robo_viewer_max_up") )
     {
-        robo->robo_viewer_max_up = parser.stof(p2, 0);
+        robo->robo_viewer_max_up = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "robo_viewer_max_down") )
     {
-        robo->robo_viewer_max_down = parser.stof(p2, 0);
+        robo->robo_viewer_max_down = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "robo_viewer_max_side") )
     {
-        robo->robo_viewer_max_side = parser.stof(p2, 0);
+        robo->robo_viewer_max_side = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "robo_does_twist") )
     {

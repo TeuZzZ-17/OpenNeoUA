@@ -8,15 +8,15 @@
 
 struct rsrc;
 
-typedef std::list<rsrc *> RSRCList;
+using RSRCList = std::list<rsrc *>;
 
 struct rsrc
 {
     const std::string name;
     const bool shared;
 
-    int32_t ref_cnt;
-    void *data;
+    int32_t ref_cnt = 0;
+    void *data = nullptr;
     int textureArchiveSet = 0;
     std::string variantKey;
     RSRCList::iterator listIt;
@@ -34,15 +34,15 @@ struct rsrc
 struct rsrc_func66_arg
 {
     const char *filename;
-    IFFile *file;
-    int OpenedStream;
+    IFFile *file = nullptr;
+    int OpenedStream = 0;
 };
 
 class NC_STACK_rsrc: public NC_STACK_nucleus
 {
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
     virtual rsrc * rsrc_func64(IDVList &stak);
     virtual size_t rsrc_func65(rsrc *res);
     virtual size_t rsrc_func66(rsrc_func66_arg *arg) {
@@ -55,9 +55,9 @@ public:
         _flags = 0;
     };
 
-    virtual ~NC_STACK_rsrc() {};
+    ~NC_STACK_rsrc() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 
@@ -111,8 +111,8 @@ public:
     static constexpr const char * __ClassName = "rsrc.class";
 
 protected:
-    rsrc *resource;
-    uint32_t _flags;
+    rsrc *resource = nullptr;
+    uint32_t _flags = 0;
 
 protected:
     static RSRCList privateList;

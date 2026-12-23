@@ -1,7 +1,7 @@
 // Gem unlock popup (visibility, duration), unlock sound and map marker sound.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>

@@ -236,7 +236,7 @@ int LevelDataParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "vehicle_sector_ratio") )
     {
-        _o._vehicleSectorRatio = parser.stof(p2, 0);
+        _o._vehicleSectorRatio = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "unit_limit") )
     {
@@ -312,15 +312,15 @@ int MapRobosParser::Handle(ScriptParser::Parser &parser, const std::string &p1, 
     }
     else if ( !StriCmp(p1, "pos_x") )
     {
-        _r->Pos.x = parser.stof(p2, 0) + 0.3;
+        _r->Pos.x = parser.stof(p2, nullptr) + 0.3;
     }
     else if ( !StriCmp(p1, "pos_y") )
     {
-        _r->Pos.y = parser.stof(p2, 0) + 0.3;
+        _r->Pos.y = parser.stof(p2, nullptr) + 0.3;
     }
     else if ( !StriCmp(p1, "pos_z") )
     {
-        _r->Pos.z = parser.stof(p2, 0) + 0.3;
+        _r->Pos.z = parser.stof(p2, nullptr) + 0.3;
     }
     else if ( !StriCmp(p1, "energy") )
     {
@@ -622,11 +622,11 @@ int LevelSquadParser::Handle(ScriptParser::Parser &parser, const std::string &p1
     }
     else if ( !StriCmp(p1, "pos_x") )
     {
-        _s->X = parser.stod(p2, 0) + 0.3;
+        _s->X = parser.stod(p2, nullptr) + 0.3;
     }
     else if ( !StriCmp(p1, "pos_z") )
     {
-        _s->Z = parser.stod(p2, 0) + 0.3;
+        _s->Z = parser.stod(p2, nullptr) + 0.3;
     }
     else if ( !StriCmp(p1, "mb_status") )
     {

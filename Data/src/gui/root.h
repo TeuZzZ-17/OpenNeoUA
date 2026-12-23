@@ -45,10 +45,10 @@ struct Timer
         CODE_ANY = 0,
     };
 
-    uint32_t ID;
-    uint64_t  EndTime;
-    uint32_t WidgetID;
-    uint32_t Code;
+    uint32_t ID = 0;
+    uint64_t  EndTime = 0;
+    uint32_t WidgetID = 0;
+    uint32_t Code = 0;
 
     Timer()
     : ID(0)

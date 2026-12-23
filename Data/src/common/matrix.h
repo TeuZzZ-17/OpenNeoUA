@@ -11,11 +11,11 @@
 template <typename T> struct Tmat3x3;
 template <typename T> struct Tmat4x4;
 
-typedef Tmat3x3<double> mat3x3;
-typedef Tmat4x4<double> mat4x4;
+using mat3x3 = Tmat3x3<double>;
+using mat4x4 = Tmat4x4<double>;
 
-typedef Tmat3x3<float> mat3x3f;
-typedef Tmat4x4<float> mat4x4f;
+using mat3x3f = Tmat3x3<float>;
+using mat4x4f = Tmat4x4<float>;
 
 
 template <typename T>

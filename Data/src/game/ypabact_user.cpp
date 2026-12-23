@@ -712,7 +712,7 @@ size_t NC_STACK_ypabact::UserTargeting(bact_arg106 *arg)
         return 0;
     }
 
-    NC_STACK_ypabact *targeto = 0;
+    NC_STACK_ypabact *targeto = nullptr;
     float v56 = 0.0;
 
     int targetingWeaponId = GetCurrentWeaponId();

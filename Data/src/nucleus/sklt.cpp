@@ -12,8 +12,8 @@
 #include "nucleus/sklt.h"
 #include "nucleus/base.h"
 
-#include "math.h"
-#include "inttypes.h"
+#include <cmath>
+#include <cinttypes>
 
 
 
@@ -25,7 +25,7 @@ size_t NC_STACK_sklt::LoadingFromIFF(IFFile **file)
     IFFile *mfile = *file;
     int getted = 0;
 
-    while ( 1 )
+    while ( true )
     {
         int iff_result = mfile->parse();
         if ( iff_result == -2 )
@@ -295,7 +295,7 @@ rsrc * sklt_func64__sub0(NC_STACK_sklt *obj, IDVList &stak, IFFile *mfile)
     rsrc *res = nullptr;
     int read_ok = 1;
 
-    while ( 1 )
+    while ( true )
     {
         int iff_flag = mfile->parse();
 

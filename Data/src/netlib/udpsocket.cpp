@@ -6,7 +6,7 @@
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
-typedef SOCKET NativeSocket;
+using NativeSocket = SOCKET;
 static const NativeSocket NO_SOCKET = INVALID_SOCKET;
 #else
 #include <arpa/inet.h>

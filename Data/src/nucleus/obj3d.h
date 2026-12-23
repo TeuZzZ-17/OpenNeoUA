@@ -41,18 +41,18 @@ protected:
     };
 
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
 
     NC_STACK_Obj3D();
-    virtual ~NC_STACK_Obj3D();
+    ~NC_STACK_Obj3D() override;
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 
 
-    virtual void RecalcInternal(bool kids = false) override {};
+    void RecalcInternal(bool kids = false) override {};
 
     bool LoadFromFile(const std::string &filename);
     bool LoadFromFile(FSMgr::FileHandle *file);

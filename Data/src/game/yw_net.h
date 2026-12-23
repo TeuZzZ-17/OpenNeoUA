@@ -291,7 +291,7 @@ struct uamessage_ready : uamessage_base
     uint8_t rp[3] = {0};
 };
 
-typedef uamessage_base uamessage_requpdate;
+using uamessage_requpdate = uamessage_base;
 
 struct vhclUpdData
 {
@@ -385,7 +385,7 @@ struct uamessage_setLevel : uamessage_base
     uint8_t fractions[4] = {0};
 };
 
-typedef uamessage_setLevel uamessage_lobbyInit;
+using uamessage_lobbyInit = uamessage_setLevel;
 
 struct uamessage_crc : uamessage_base
 {

@@ -152,7 +152,7 @@ protected:
     size_t _read(void *buf, size_t bufsz, int32_t *endTs) override;
     void _rewind() override;
 
-    OggVorbis_File m_vorbis;
+    OggVorbis_File m_vorbis = {};
     FSMgr::FileHandlePtr hndl; // Set only while m_vorbis is open
 
     size_t len = 0;

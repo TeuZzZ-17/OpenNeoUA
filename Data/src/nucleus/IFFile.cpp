@@ -1,12 +1,12 @@
 // IFFile: IFF chunk reader/writer on top of the virtual file system, including loose-file overrides of SET.BAS
 // resources.
-#include <stdio.h>
-#include <stdlib.h>
+#include <cstdio>
+#include <cstdlib>
 #include <algorithm>
 #include <cctype>
 #include <map>
 #include <set>
-#include <string.h>
+#include <cstring>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -441,7 +441,7 @@ bool setLooseResolveReadableFileAtPath(const std::string &virtualPath, std::stri
 
     std::string diskPath = setLooseNormalizeSlashes(dirNode->getPath());
     if ( !diskPath.empty() && diskPath.back() != '/' )
-        diskPath += "/";
+        diskPath += '/';
     diskPath += fileName;
 
     if ( !setLooseCanOpenDiskFile(diskPath) )
@@ -1946,7 +1946,7 @@ int IFFile::parse()
 
 bool IFFile::skipChunk()
 {
-    while ( 1 )
+    while ( true )
     {
         int res = parse();
 

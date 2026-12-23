@@ -1,7 +1,7 @@
 // Network session upkeep: host station setup, player checks, connection problems and the stats overlay.
 // Multiplayer game logic: message handling and synchronisation of units and sectors.
-#include <stdlib.h>
-#include <string.h>
+#include <cstdlib>
+#include <cstring>
 #include "system/sound.h"
 #include "game/yw.h"
 #include "game/yw_internal.h"
@@ -160,7 +160,7 @@ bool NC_STACK_ypaworld::yw_NetSetHostStations(const std::vector<MapRobo> &Robos)
 
         ypaworld_func134(hostObj);
 
-        hostObj->setBACT_bactCollisions(1);
+        hostObj->setBACT_bactCollisions(true);
 
         NC_STACK_yparobo *robo = static_cast<NC_STACK_yparobo *>(hostObj);
         robo->setROBO_fillMode(15);
@@ -427,7 +427,7 @@ int yw_NetCheckPlayers(NC_STACK_ypaworld *yw)
 
                 if ( yw->_isNetGameStarted && tm > 7000 )
                 {
-                    SPEED_DOWN_NET = 1;
+                    SPEED_DOWN_NET = true;
 
                     if ( tm / 1000 != (tm - yw->_updateMessage.frameTime) / 1000 )
                     {
@@ -481,11 +481,11 @@ int yw_NetCheckPlayers(NC_STACK_ypaworld *yw)
                         }
                     }
 
-                    plr->ConnectionProblem = 1;
+                    plr->ConnectionProblem = true;
                 }
                 else
                 {
-                    plr->ConnectionProblem = 0;
+                    plr->ConnectionProblem = false;
                 }
             }
             else
@@ -645,7 +645,7 @@ void yw_NetCheckPing(NC_STACK_ypaworld *yw)
 
 void yw_NetMsgHndlLoop(NC_STACK_ypaworld *yw)
 {
-    while ( 1 )
+    while ( true )
     {
         if ( yw->_GameShell->netProblem != 0 )
             yw_NetHandleProblems(yw);
@@ -657,7 +657,7 @@ void yw_NetMsgHndlLoop(NC_STACK_ypaworld *yw)
         if ( yw->_levelInfo.State == TLevelInfo::STATE_ABORTED )
             break;
 
-        SPEED_DOWN_NET = 0;
+        SPEED_DOWN_NET = false;
 
         if ( yw_NetCheckPlayers(yw) && yw_NetCheckPlayersInGame(yw) )
         {

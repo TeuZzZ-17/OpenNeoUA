@@ -29,38 +29,38 @@ public:
         COLL_HILL_R = (1 << 3),
     };
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
-    virtual size_t SetParameters(IDVList &stak) override;
-    virtual void AI_layer3(update_msg *arg) override;
-    virtual void User_layer(update_msg *arg) override;
-    virtual void setBACT_inputting(bool inpt) override;
-    virtual void Move(move_msg *arg) override;
-    virtual size_t SetPosition(bact_arg80 *arg) override;
-    virtual void ApplyImpulse(bact_arg83 *arg) override;
-    virtual size_t CollisionWithBact(int arg) override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
+    size_t SetParameters(IDVList &stak) override;
+    void AI_layer3(update_msg *arg) override;
+    void User_layer(update_msg *arg) override;
+    void setBACT_inputting(bool inpt) override;
+    void Move(move_msg *arg) override;
+    size_t SetPosition(bact_arg80 *arg) override;
+    void ApplyImpulse(bact_arg83 *arg) override;
+    size_t CollisionWithBact(int arg) override;
     void HandleShapeUnitCollision(NC_STACK_ypabact *other, const vec3d &normal);
     void HandleShapeWorldCollision(const Collision::Contact &contact) override;
     size_t HandleShapeUnitContact(const Collision::Contact &contact, int frameTime) override;
     void BeginWorldCollisionAvoidance(const vec3d &normal);
-    virtual void Recoil(bact_arg88 *arg) override;
-    virtual void Renew() override;
-    virtual size_t CheckFireAI(bact_arg101 *arg) override;
-    virtual bool TestTargetSector(const NC_STACK_ypabact * cel_unit) const override;
-    virtual void CorrectPositionOnLand() override;
+    void Recoil(bact_arg88 *arg) override;
+    void Renew() override;
+    size_t CheckFireAI(bact_arg101 *arg) override;
+    bool TestTargetSector(const NC_STACK_ypabact * cel_unit) const override;
+    void CorrectPositionOnLand() override;
     virtual int AlignVehicleAI(float dtime, vec3d *pNormal);
     virtual int AlignVehicleUser(float dtime, const vec3d &oldDir);
-    virtual void UpdateGroundVisualPose(float dtime) override;
+    void UpdateGroundVisualPose(float dtime) override;
 
     NC_STACK_ypatank();
-    virtual ~NC_STACK_ypatank() {};
+    ~NC_STACK_ypatank() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 
 
-    virtual bool IsGroundUnit() const override { return true; };
+    bool IsGroundUnit() const override { return true; };
     bool IsGroundUnstuckActive() const override { return _groundUnstuckPhase != GROUND_UNSTUCK_NONE; }
 
     enum TANK_ATT
@@ -133,13 +133,13 @@ protected:
     void StepGroundUnstuck(float dt);
     float ChooseGroundUnstuckSide() const;
 
-    uint8_t _tankFlags;
-    int     _tankWaitCount;
+    uint8_t _tankFlags = 0;
+    int     _tankWaitCount = 0;
     vec3d   _tankCollisionVector;
-    float   _tankCollisionAngle;
-    float   _tankCollisionWay;
-    uint8_t _tankCollisionFlag;
-    bool    _tankExpectTgt;
+    float   _tankCollisionAngle = 0.0f;
+    float   _tankCollisionWay = 0.0f;
+    uint8_t _tankCollisionFlag = 0;
+    bool    _tankExpectTgt = false;
 
     int     _groundUnstuckPhase = GROUND_UNSTUCK_NONE;
     bool    _groundUnstuckTimerOn = false;

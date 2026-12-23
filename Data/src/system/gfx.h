@@ -37,8 +37,8 @@ struct ResBitmap
     GPU::TextureId hwTex = 0;
 };
 
-typedef std::vector<uint8_t> CmdStream;
-typedef std::vector< CmdStream* > CmdIncludes;
+using CmdStream = std::vector<uint8_t>;
+using CmdIncludes = std::vector< CmdStream* >;
 
 struct TileMap
 {
@@ -99,10 +99,10 @@ struct tUtV
 
 struct windd_arg256
 {
-    int sort_id;
-    int width;
-    int height;
-    char name[32];
+    int sort_id = 0;
+    int width = 0;
+    int height = 0;
+    char name[32] = {};
 };
 
 
@@ -114,7 +114,7 @@ constexpr float VIEW_ZOOM_MIN = 1.0f;
 constexpr float VIEW_ZOOM_MAX = 8.0f;
 
 #ifndef GFXSHORTINDEX
-typedef uint32_t IndexType;
+using IndexType = uint32_t;
 #else
 typedef uint16_t IndexType;
 #endif
@@ -428,19 +428,19 @@ struct GfxStates
 // Uniforms of the post programs: PostParams of GFXEngine::_postPrelude (std140).
 struct TPostParams
 {
-    float normclr[3];
-    float filterStrength;
-    float invclr[3];
-    float vhsStrength;
-    int32_t screenSize[2];
-    int32_t randval;
-    int32_t millisecs;
-    float atmosphereStrength;
-    float atmosphereExposure;
-    float atmosphereContrast;
-    float atmosphereSaturation;
-    float atmosphereVignette;
-    float pad[3];
+    float normclr[3] = {};
+    float filterStrength = 0.0f;
+    float invclr[3] = {};
+    float vhsStrength = 0.0f;
+    int32_t screenSize[2] = {};
+    int32_t randval = 0;
+    int32_t millisecs = 0;
+    float atmosphereStrength = 0.0f;
+    float atmosphereExposure = 0.0f;
+    float atmosphereContrast = 0.0f;
+    float atmosphereSaturation = 0.0f;
+    float atmosphereVignette = 0.0f;
+    float pad[3] = {};
 };
 static_assert(sizeof(TPostParams) == 80, "TPostParams must match PostParams of _postPrelude");
 
@@ -454,9 +454,9 @@ struct rstr_arg204
 
 struct rstr_218_arg
 {
-    ResBitmap *bitm_intern;
-    ResBitmap *bitm_intern2;
-    int flg;
+    ResBitmap *bitm_intern = nullptr;
+    ResBitmap *bitm_intern2 = nullptr;
+    int flg = 0;
     Common::FRect rect1;
     Common::FRect rect2;
 };
@@ -482,12 +482,12 @@ struct windd_dlgBox
     const char *ok;
     const char *cancel;
     const char *startText;
-    int time;
+    int time = 0;
     void (*timer_func)(int, int, int);
-    void *timer_context;
-    int replace;
-    int maxLen;
-    char *result;
+    void *timer_context = nullptr;
+    int replace = 0;
+    int maxLen = 0;
+    char *result = nullptr;
 };
 
 
@@ -504,11 +504,11 @@ struct TGFXDeviceInfo
 struct ScreenText
 {
     std::string string;
-    int p1;
-    int p2;
-    int p3;
-    int p4;
-    int flag;
+    int p1 = 0;
+    int p2 = 0;
+    int p3 = 0;
+    int p4 = 0;
+    int flag = 0;
 };
 
 struct ScreenFont
@@ -529,7 +529,7 @@ struct GfxMode
     std::string name;
 
     GfxMode() {};
-    GfxMode(GfxMode &&g);
+    GfxMode(GfxMode &&g) noexcept;
     GfxMode(const GfxMode &g);
     GfxMode(const Common::Point &sz);
 
@@ -969,23 +969,23 @@ private:
     static const std::string _postPrelude;
 
 public:
-    int _forcesoftcursor;
-    int _field_38;
-    int _txt16bit;
-    int _use_simple_d3d;
-    int _disable_lowres;
-    int _export_window_mode;
-    int _flags;
+    int _forcesoftcursor = 0;
+    int _field_38 = 0;
+    int _txt16bit = 0;
+    int _use_simple_d3d = 0;
+    int _disable_lowres = 0;
+    int _export_window_mode = 0;
+    int _flags = 0;
 
     // From bigdata
     // \From bigdata
 
-    int _dither;
-    int _filter;
-    int _antialias;
-    int _alpha;
-    int _zbuf_when_tracy;
-    int _colorkey;
+    int _dither = 0;
+    int _filter = 0;
+    int _antialias = 0;
+    int _alpha = 0;
+    int _zbuf_when_tracy = 0;
+    int _colorkey = 0;
 
 
 
@@ -1002,13 +1002,13 @@ public:
 
     Common::CacheStorage<TRenderNode> _renderNodesCache;
 
-    int _sceneBeginned;
+    int _sceneBeginned = 0;
 
     ScreenFont _font;
 
     float _corrW, _corrIW;
     float _corrH, _corrIH;
-    bool _solidFont;
+    bool _solidFont = false;
 
 
     // Display class
@@ -1024,7 +1024,7 @@ public:
     float _field_554 = 0;
     float _field_558 = 0;
 
-    UA_PALETTE _palette;
+    UA_PALETTE _palette = {};
 
     void ClearUiAccentCache();
     void ClearLocationTitle();
@@ -1052,8 +1052,8 @@ protected:
 
     // Win3d
     mat4x4f _frustum;
-    float _frustumNear;
-    float _frustumFar;
+    float _frustumNear = 0.0f;
+    float _frustumFar = 0.0f;
     float _viewZoom = 1.0f;
 
     GPU::ProgramId _stdShaderProg = 0;

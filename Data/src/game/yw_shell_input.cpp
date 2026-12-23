@@ -1,7 +1,7 @@
 // Game shell (menus) input: the per-frame order of the screens, dialogs, title, lower bar, language, about.
 // Settings: yw_shell_input_settings.cpp. Save/load: yw_shell_input_disk.cpp. Multiplayer: yw_shell_input_net.cpp.
-#include <inttypes.h>
-#include <string.h>
+#include <cinttypes>
+#include <cstring>
 #include <algorithm>
 #include <iterator>
 #include <cctype>
@@ -14,7 +14,7 @@
 #include "gui/button.h"
 #include "game/yw_net.h"
 #include "platform/windp.h"
-#include <math.h>
+#include <cmath>
 #include "gui/uamsgbox.h"
 #include "common/env.h"
 #include "system/movie.h"

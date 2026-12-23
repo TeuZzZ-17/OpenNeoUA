@@ -1,6 +1,6 @@
 // Key configuration: key names, conflicts, capture and the input settings pages.
-#include <inttypes.h>
-#include <string.h>
+#include <cinttypes>
+#include <cstring>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -11,7 +11,7 @@
 #include "gui/button.h"
 #include "game/yw_net.h"
 #include "platform/windp.h"
-#include <math.h>
+#include <cmath>
 #include "gui/uamsgbox.h"
 #include "common/env.h"
 #include "system/movie.h"

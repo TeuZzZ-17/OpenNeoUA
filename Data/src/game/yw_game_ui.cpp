@@ -15,9 +15,9 @@
 // Split from this file:
 //   yw_game_ui_frame.cpp - Per-frame GUI update (ypaworld_func64__sub7) and the legacy input handlers
 //   shared declarations: yw_game_ui_parts.h
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>
@@ -753,7 +753,7 @@ void ypaworld_func64__sub7__sub3__sub3(NC_STACK_ypaworld *yw, TClickBoxInf *winp
     if ( winpt->selected_btn != &squadron_manager
             || winpt->selected_btnID < 8
             || squadron_manager.numEntries <= (int32_t)(winpt->selected_btnID - 8 + squadron_manager.firstShownEntries)
-            || squadron_manager.squads[ winpt->selected_btnID - 8 ] == 0
+            || squadron_manager.squads[ winpt->selected_btnID - 8 ] == nullptr
             || squadron_manager.squads[ winpt->selected_btnID - 8 ] == yw->_userRobo )
     {
         if ( squadron_manager.field_2A8 & 2 )

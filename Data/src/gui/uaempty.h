@@ -16,8 +16,8 @@ public:
     UAEmpty(Common::PointRect xyw);
     UAEmpty(Widget *parent, const Common::PointRect &xyw);
 
-    virtual void OnAttachDetach(bool attach) override;
-    virtual void OnParentResize(Common::Point newSz) override;
+    void OnAttachDetach(bool attach) override;
+    void OnParentResize(Common::Point newSz) override;
 
 protected:
     void Update();

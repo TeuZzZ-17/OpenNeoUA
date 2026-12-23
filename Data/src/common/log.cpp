@@ -1,6 +1,6 @@
 // Logging: log files, debug output and formatted log helpers.
-#include <stdio.h>
-#include <stdarg.h>
+#include <cstdio>
+#include <cstdarg>
 #include "common/log.h"
 #include "system/fsmgr.h"
 #include "common/utils.h"

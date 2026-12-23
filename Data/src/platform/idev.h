@@ -19,9 +19,9 @@ public:
     virtual bool BindKey(const std::string &keyName) {return false;};
 
     NC_STACK_idev() {};
-    virtual ~NC_STACK_idev() {};
+    ~NC_STACK_idev() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 

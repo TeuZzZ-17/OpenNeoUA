@@ -1,7 +1,7 @@
 // World selection by mouse and order feedback (move/attack markers).
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>

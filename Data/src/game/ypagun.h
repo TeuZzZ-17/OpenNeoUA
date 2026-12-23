@@ -8,18 +8,18 @@
 class NC_STACK_ypagun: public NC_STACK_ypabact
 {
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
-    virtual size_t SetParameters(IDVList &stak) override;
-    virtual void AI_layer2(update_msg *arg) override;
-    virtual void AI_layer3(update_msg *arg) override;
-    virtual void User_layer(update_msg *arg) override;
-    virtual void FightWithBact(bact_arg75 *arg) override;
-    virtual void Die() override;
-    virtual size_t SetPosition(bact_arg80 *arg) override;
-    virtual void EnergyInteract(update_msg *arg) override;
-    virtual void Renew() override;
-    virtual bool TestTargetSector(const NC_STACK_ypabact *) const override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
+    size_t SetParameters(IDVList &stak) override;
+    void AI_layer2(update_msg *arg) override;
+    void AI_layer3(update_msg *arg) override;
+    void User_layer(update_msg *arg) override;
+    void FightWithBact(bact_arg75 *arg) override;
+    void Die() override;
+    size_t SetPosition(bact_arg80 *arg) override;
+    void EnergyInteract(update_msg *arg) override;
+    void Renew() override;
+    bool TestTargetSector(const NC_STACK_ypabact *) const override;
     virtual void ypagun_func128(const vec3d &basis, bool directDown);
     virtual vec3d ypagun_func129(const vec3d &axis, float angle);
 
@@ -37,9 +37,9 @@ public:
         _gunDownTime = 0;
         _pedestalDistance = -1.0f;
     };
-    virtual ~NC_STACK_ypagun() {};
+    ~NC_STACK_ypagun() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 
@@ -113,17 +113,17 @@ public:
     //Data
     static constexpr const char * __ClassName = "ypagun.class";
 
-    float _gunMaxUp;
-    float _gunMaxDown;
-    float _gunMaxSide;
+    float _gunMaxUp = 0.0f;
+    float _gunMaxDown = 0.0f;
+    float _gunMaxSide = 0.0f;
     vec3d _gunBasis; // Basis Z
     vec3d _gunRott; // Basis Y
-    uint8_t _gunType;
-    int _gunFireTime;
-    int _gunFireCount;
-    uint8_t _gunFlags;
-    int _gunDownTime;
-    float _pedestalDistance; // support distance from the first pedestal check, -1 = not measured
+    uint8_t _gunType = 0;
+    int _gunFireTime = 0;
+    int _gunFireCount = 0;
+    uint8_t _gunFlags = 0;
+    int _gunDownTime = 0;
+    float _pedestalDistance = 0.0f; // support distance from the first pedestal check, -1 = not measured
 };
 
 #endif // YGUN_H_INCLUDED

@@ -1,5 +1,5 @@
 // System::IniConf: every setting read from the INI files (name, default, value).
-#include <inttypes.h>
+#include <cinttypes>
 #include "inivals.h"
 #include "openneoua_default_ini.h"
 #include "common/utils.h"

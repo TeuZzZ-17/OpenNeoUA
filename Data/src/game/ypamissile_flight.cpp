@@ -1,8 +1,8 @@
 // Special flight models: arc grenades, artillery shells and guided bombs.
-#include <inttypes.h>
-#include <stdio.h>
-#include <stddef.h>
-#include <string.h>
+#include <cinttypes>
+#include <cstdio>
+#include <cstddef>
+#include <cstring>
 #include "game/yw.h"
 #include "game/ypamissile.h"
 #include "game/yparobo.h"
@@ -10,7 +10,7 @@
 #include "system/inivals.h"
 #include "common/log.h"
 #include <algorithm>
-#include <math.h>
+#include <cmath>
 #include "game/ypamissile_internal.h"
 
 vec3d NC_STACK_ypamissile::CalcForceVector()

@@ -1,6 +1,6 @@
 // NC_STACK_wav: WAV sample loader.
 #include <array>
-#include <inttypes.h>
+#include <cinttypes>
 #include <cstring>
 #include <vector>
 
@@ -306,7 +306,7 @@ static rsrc * wav_load_pcm_wav(NC_STACK_wav *obj, IDVList &stak, const std::stri
         return nullptr;
     }
 
-    while ( 1 )
+    while ( true )
     {
         RIFF_SUBCHUNK sbchunk{};
         if (!wav_read_chunk(file, fileSize, sbchunk))
@@ -446,7 +446,7 @@ static rsrc * wav_load_legacy_raw_wav(NC_STACK_wav *obj, IDVList &stak, const st
     {
         PCM_fmt fmt{};
 
-        while ( 1 )
+        while ( true )
         {
             RIFF_SUBCHUNK sbchunk{};
             if (!wav_read_chunk(file, fileSize, sbchunk))
@@ -592,7 +592,7 @@ static bool wav_decode_frame(SwrContext *swrCtx, const AVCodecContext &codecCtx,
 
 static bool wav_receive_decoded_frames(SwrContext *swrCtx, AVCodecContext *codecCtx, AVFrame *frame, int outChannels, std::vector<uint8_t> &pcm)
 {
-    while ( 1 )
+    while ( true )
     {
         int ret = avcodec_receive_frame(codecCtx, frame);
 

@@ -8,16 +8,16 @@
 class NC_STACK_ade;
 struct area_arg_65;
 
-typedef std::list<NC_STACK_ade *> AdeList;
+using AdeList = std::list<NC_STACK_ade *>;
 
 struct ADE_STRC
 {
-    int16_t version;
-    int8_t _nu1; // Not used
-    int8_t flags;
-    int16_t point;
-    int16_t poly;
-    int16_t _nu2; // Not used
+    int16_t version = 0;
+    int8_t _nu1 = 0; // Not used
+    int8_t flags = 0;
+    int16_t point = 0;
+    int16_t poly = 0;
+    int16_t _nu2 = 0; // Not used
 };
 
 class NC_STACK_ade: public NC_STACK_nucleus
@@ -34,16 +34,16 @@ public:
     };
 
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
-    virtual size_t LoadingFromIFF(IFFile **file) override;
-    virtual size_t SavingIntoIFF(IFFile **file) override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
+    size_t LoadingFromIFF(IFFile **file) override;
+    size_t SavingIntoIFF(IFFile **file) override;
     virtual size_t ade_func64(AdeList &lst);
 
     NC_STACK_ade() {};
-    virtual ~NC_STACK_ade() {};
+    ~NC_STACK_ade() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 

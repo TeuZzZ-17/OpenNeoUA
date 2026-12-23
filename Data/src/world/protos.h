@@ -522,7 +522,7 @@ struct rbcolls
         operator =(b);
     }
 
-    rbcolls(rbcolls &&b)
+    rbcolls(rbcolls &&b) noexcept
     {
         field_0 = b.field_0;
         roboColls = std::move(b.roboColls);
@@ -903,7 +903,7 @@ struct TRoboGun
         operator =(b);
     }
 
-    TRoboGun(TRoboGun &&b)
+    TRoboGun(TRoboGun &&b) noexcept
     {
         pos = b.pos;
         dir = b.dir;
@@ -1288,7 +1288,7 @@ struct TVhclProto
     float scale_fx_p1 = 0.0;
     float scale_fx_p2 = 0.0;
     int scale_fx_p3 = 0;
-    std::array<int16_t, 32> scale_fx_pXX;
+    std::array<int16_t, 32> scale_fx_pXX = {};
     int8_t job_fighttank = 0;
     int8_t job_fighthelicopter = 0;
     int8_t job_fightflyer = 0;
@@ -1930,7 +1930,7 @@ struct TRoboProto
         operator =(b);
     }
 
-    TRoboProto(TRoboProto &&b)
+    TRoboProto(TRoboProto &&b) noexcept
     {
         viewer = b.viewer;
         matrix = b.matrix;

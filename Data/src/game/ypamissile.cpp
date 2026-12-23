@@ -5,10 +5,10 @@
 // Split from this file:
 //   ypamissile_collision.cpp - Missile deflection and collision tests against units and weapons
 //   ypamissile_ai.cpp - Missile AI layer 3, renewal, state changes and impact
-#include <inttypes.h>
-#include <stdio.h>
-#include <stddef.h>
-#include <string.h>
+#include <cinttypes>
+#include <cstdio>
+#include <cstddef>
+#include <cstring>
 #include "game/yw.h"
 #include "game/ypamissile.h"
 #include "game/yparobo.h"
@@ -16,7 +16,7 @@
 #include "system/inivals.h"
 #include "common/log.h"
 #include <algorithm>
-#include <math.h>
+#include <cmath>
 #include "game/ypamissile_internal.h"
 
 float ypamissile_Clamp01(float value)

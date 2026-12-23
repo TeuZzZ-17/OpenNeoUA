@@ -1,8 +1,8 @@
 // NC_STACK_network: network object interface.
-#include <inttypes.h>
-#include <stdio.h>
-#include <stddef.h>
-#include <string.h>
+#include <cinttypes>
+#include <cstdio>
+#include <cstddef>
+#include <cstring>
 #include "platform/network.h"
 
 

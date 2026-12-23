@@ -1,6 +1,6 @@
 // NC_STACK_ypaflyer: sblocco degli aerei incastrati contro un ostacolo (solo con collision_shape).
 #include <algorithm>
-#include <math.h>
+#include <cmath>
 #include "game/ypaflyer.h"
 
 namespace

@@ -17,75 +17,75 @@ struct robo_t1
 
 struct robo_arg128
 {
-    int flags;
-    BactTarget tgt;
-    uint8_t tgType;
+    int flags = 0;
+    BactTarget tgt = {};
+    uint8_t tgType = 0;
     vec3d tgt_pos;
-    uint32_t prim_comm_id;
-    uint32_t comm_id;
-    float distance;
-    NC_STACK_ypabact *comm_bact;
-    NC_STACK_ypabact *comm_bacto;
+    uint32_t prim_comm_id = 0;
+    uint32_t comm_id = 0;
+    float distance = 0.0f;
+    NC_STACK_ypabact *comm_bact = nullptr;
+    NC_STACK_ypabact *comm_bacto = nullptr;
 };
 
 struct robo_arg134
 {
-    NC_STACK_ypabact *unit;
-    int field_4;
-    int field_8;
-    int field_C;
-    int field_10;
-    int field_14;
+    NC_STACK_ypabact *unit = nullptr;
+    int field_4 = 0;
+    int field_8 = 0;
+    int field_C = 0;
+    int field_10 = 0;
+    int field_14 = 0;
 };
 
 struct robo_t2
 {
-    int field_0;
-    int field_4;
-    int field_8;
-    int field_C;
-    int field_10;
-    int field_14;
-    int field_18;
+    int field_0 = 0;
+    int field_4 = 0;
+    int field_8 = 0;
+    int field_C = 0;
+    int field_10 = 0;
+    int field_14 = 0;
+    int field_18 = 0;
 };
 
 struct robo_loct1
 {
-    int energ;
-    float distance;
-    int aggr;
-    uint8_t tgType;
+    int energ = 0;
+    float distance = 0.0f;
+    int aggr = 0;
+    uint8_t tgType = 0;
     vec3d tgt_pos;
-    NC_STACK_ypabact *tgt_bact;
-    int command_id;
-    int forbidden;
-    int want;
-    int good;
-    int bad;
-    int job;
+    NC_STACK_ypabact *tgt_bact = nullptr;
+    int command_id = 0;
+    int forbidden = 0;
+    int want = 0;
+    int good = 0;
+    int bad = 0;
+    int job = 0;
 };
 
 class NC_STACK_yparobo: public NC_STACK_ypabact
 {
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
-    virtual size_t SetParameters(IDVList &stak) override;
-    virtual void AI_layer1(update_msg *arg) override;
-    virtual void AI_layer3(update_msg *arg) override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
+    size_t SetParameters(IDVList &stak) override;
+    void AI_layer1(update_msg *arg) override;
+    void AI_layer3(update_msg *arg) override;
     void AI_doMove(update_msg *arg);
-    virtual void User_layer(update_msg *arg) override;
-    virtual void Move(move_msg *arg) override;
+    void User_layer(update_msg *arg) override;
+    void Move(move_msg *arg) override;
     void HandleShapeWorldCollision(const Collision::Contact &contact) override;
     void UpdateUnitGuns(update_msg *arg) override;
-    virtual void Die() override;
-    virtual size_t SetPosition(bact_arg80 *arg) override;
-    virtual void EnergyInteract(update_msg *arg) override;
-    virtual void BeforeSoundCarrierUpdate() override;
-    virtual void Renew() override;
-    virtual void HandBrake(update_msg *) override;
-    virtual void CorrectPositionOnLand() override;
-    virtual void DeadTimeUpdate(update_msg *arg) override;
+    void Die() override;
+    size_t SetPosition(bact_arg80 *arg) override;
+    void EnergyInteract(update_msg *arg) override;
+    void BeforeSoundCarrierUpdate() override;
+    void Renew() override;
+    void HandBrake(update_msg *) override;
+    void CorrectPositionOnLand() override;
+    void DeadTimeUpdate(update_msg *arg) override;
     virtual void yparobo_func128(robo_arg128 *arg);
     virtual void yparobo_func129(IDVPair *arg);
     virtual void yparobo_func130(IDVPair *arg);
@@ -95,9 +95,9 @@ public:
     virtual int placeMessage(robo_arg134 *arg);
 
     NC_STACK_yparobo();
-    virtual ~NC_STACK_yparobo() {};
+    ~NC_STACK_yparobo() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 
@@ -169,7 +169,7 @@ public:
     };
 
 
-    virtual void setBACT_inputting(bool) override;
+    void setBACT_inputting(bool) override;
     virtual void setROBO_proto(World::TRoboProto *);
     virtual void setROBO_epConquer(int);
     virtual void setROBO_epDefense(int);
@@ -195,7 +195,7 @@ public:
     virtual void setROBO_robDelay(int);
     virtual void setROBO_recDelay(int);
 
-    virtual World::rbcolls *getBACT_collNodes() override
+    World::rbcolls *getBACT_collNodes() override
     { return &_roboColls; }
 
     virtual int getROBO_epConquer();
@@ -339,118 +339,118 @@ public:
     static constexpr const char * __ClassName = "yparobo.class";
 
 
-    float _roboFlotage;
+    float _roboFlotage = 0.0f;
     World::rbcolls _roboColls;
-    float _roboYPos;
+    float _roboYPos = 0.0f;
     bool _shapeWallowPending = false;
     double _shapeWallowRequestedY = 0;
 
-    uint8_t _roboWFlags;
-    int32_t _roboState;
-    int _roboNewAI;
-    int _roboTimeScale;
+    uint8_t _roboWFlags = 0;
+    int32_t _roboState = 0;
+    int _roboNewAI = 0;
+    int _roboTimeScale = 0;
 
-    uint8_t _roboEpConquer;
-    uint8_t _roboEpRadar;
-    uint8_t _roboEpPower;
-    uint8_t _roboEpDefense;
-    uint8_t _roboEpSafety;
-    uint8_t _roboEpRecon;
-    uint8_t _roboEpChangePlace;
-    uint8_t _roboEpRobo;
+    uint8_t _roboEpConquer = 0;
+    uint8_t _roboEpRadar = 0;
+    uint8_t _roboEpPower = 0;
+    uint8_t _roboEpDefense = 0;
+    uint8_t _roboEpSafety = 0;
+    uint8_t _roboEpRecon = 0;
+    uint8_t _roboEpChangePlace = 0;
+    uint8_t _roboEpRobo = 0;
 
-    int _roboDockEnerg;
-    int _roboDockCnt;
-    uint32_t _roboDockUser;
-    int _roboDockTime;
+    int _roboDockEnerg = 0;
+    int _roboDockCnt = 0;
+    uint32_t _roboDockUser = 0;
+    int _roboDockTime = 0;
     vec3d _roboDockTargetPos;
-    NC_STACK_ypabact *_roboDockTargetBact;
-    uint8_t _roboDockTargetType;
-    uint8_t _roboDockAggr;
-    uint32_t _roboDockTargetCommandID;
+    NC_STACK_ypabact *_roboDockTargetBact = nullptr;
+    uint8_t _roboDockTargetType = 0;
+    uint8_t _roboDockAggr = 0;
+    uint32_t _roboDockTargetCommandID = 0;
     vec3d _roboDockPos;
 
-    int _roboRadarValue;
-    cellArea *_roboRadarCell;  //For AI
-    int _roboRadarCellID;  //For AI
-    int _roboRadarCellIndex;
-    int _roboRadarTime;
-    int _roboRadarDelay; //??
+    int _roboRadarValue = 0;
+    cellArea *_roboRadarCell = nullptr;  //For AI
+    int _roboRadarCellID = 0;  //For AI
+    int _roboRadarCellIndex = 0;
+    int _roboRadarTime = 0;
+    int _roboRadarDelay = 0; //??
 
-    int _roboSafetyValue;
-    cellArea *_roboSafetyCell;  //For AI
-    int _roboSafetyCellID;  //For AI
-    int _roboSafetyCellIndex;
-    int _roboSafetyTime;
-    int _roboSafetyDelay; //??
+    int _roboSafetyValue = 0;
+    cellArea *_roboSafetyCell = nullptr;  //For AI
+    int _roboSafetyCellID = 0;  //For AI
+    int _roboSafetyCellIndex = 0;
+    int _roboSafetyTime = 0;
+    int _roboSafetyDelay = 0; //??
 
     //Power
-    int _roboPowerValue;
-    cellArea *_roboPowerCell;  //For AI
-    int _roboPowerCellID;  //For AI
-    int _roboPowerCellIndex;
-    int _roboPowerTime;
-    int _roboPowerDelay; //??
+    int _roboPowerValue = 0;
+    cellArea *_roboPowerCell = nullptr;  //For AI
+    int _roboPowerCellID = 0;  //For AI
+    int _roboPowerCellIndex = 0;
+    int _roboPowerTime = 0;
+    int _roboPowerDelay = 0; //??
 
     //Enemy
-    int _roboEnemyValue;
-    cellArea *_roboEnemyCell;  //For AI
-    int _roboEnemyCellID;  //For AI
-    uint32_t _roboEnemyCommandID;  //For AI
-    int _roboEnemyTime;
-    uint32_t _roboEnemyDiv;
-    int _roboEnemyDelay; //??
+    int _roboEnemyValue = 0;
+    cellArea *_roboEnemyCell = nullptr;  //For AI
+    int _roboEnemyCellID = 0;  //For AI
+    uint32_t _roboEnemyCommandID = 0;  //For AI
+    int _roboEnemyTime = 0;
+    uint32_t _roboEnemyDiv = 0;
+    int _roboEnemyDelay = 0; //??
 
-    int _roboConqValue;
-    cellArea *_roboConqCell;  //For AI
-    int _roboConqCellID;  //For AI
-    int _roboConqCellIndex;
-    int _roboConqTime;
-    int _roboConqDelay; //??
+    int _roboConqValue = 0;
+    cellArea *_roboConqCell = nullptr;  //For AI
+    int _roboConqCellID = 0;  //For AI
+    int _roboConqCellIndex = 0;
+    int _roboConqTime = 0;
+    int _roboConqDelay = 0; //??
 
-    int _roboPositionValue;
-    cellArea *_roboPositionCell;  //For AI
-    int _roboPositionCellID;  //For AI
-    int _roboPositionCellIndex;  //For AI
-    int _roboPositionTime;
-    int _roboPositionDelay; //??
+    int _roboPositionValue = 0;
+    cellArea *_roboPositionCell = nullptr;  //For AI
+    int _roboPositionCellID = 0;  //For AI
+    int _roboPositionCellIndex = 0;  //For AI
+    int _roboPositionTime = 0;
+    int _roboPositionDelay = 0; //??
 
-    int _roboExploreValue;
-    cellArea *_roboExploreCell;  //For AI
-    int _roboExploreCellID;  //For AI
-    int _roboExploreCellIndex;  //For AI
-    int _roboExploreTime;
-    int _roboExploreDelay; //??
+    int _roboExploreValue = 0;
+    cellArea *_roboExploreCell = nullptr;  //For AI
+    int _roboExploreCellID = 0;  //For AI
+    int _roboExploreCellIndex = 0;  //For AI
+    int _roboExploreTime = 0;
+    int _roboExploreDelay = 0; //??
     int _roboSupportDelay = 0; // support wish, paced like the defence wish
 
-    int _roboDangerValue;
-    cellArea *_roboDangerCell;  //For AI
-    int _roboDangerCellID;  //For AI
-    uint32_t _roboDangerCommandID;  //For AI
-    int _roboDangerTime;
-    int _roboDangerDelay; //??
+    int _roboDangerValue = 0;
+    cellArea *_roboDangerCell = nullptr;  //For AI
+    int _roboDangerCellID = 0;  //For AI
+    uint32_t _roboDangerCommandID = 0;  //For AI
+    int _roboDangerTime = 0;
+    int _roboDangerDelay = 0; //??
 
-    int _roboVehicleCellID;  //For AI
-    cellArea *_roboVehicleCell;  //For AI
-    int _roboVehicleDuty;  //For AI
-    uint32_t _roboVehicleCommandID;  //For AI
+    int _roboVehicleCellID = 0;  //For AI
+    cellArea *_roboVehicleCell = nullptr;  //For AI
+    int _roboVehicleDuty = 0;  //For AI
+    uint32_t _roboVehicleCommandID = 0;  //For AI
 
 
-    int _roboBuildingCellID;  //For AI
-    cellArea *_roboBuildingCell;  //For AI
-    int _roboBuildingDuty;  //For AI
+    int _roboBuildingCellID = 0;  //For AI
+    cellArea *_roboBuildingCell = nullptr;  //For AI
+    int _roboBuildingDuty = 0;  //For AI
 
-    int _roboTestEnemyTime;
+    int _roboTestEnemyTime = 0;
 
     std::vector<World::TRoboGun> _roboGuns;
 
-    int _roboEnergyLife; //??
+    int _roboEnergyLife = 0; //??
 
-    int _roboEnergyMove; //??
+    int _roboEnergyMove = 0; //??
 
-    uint8_t _roboFillMode;
-    uint8_t _roboEnergyLoadFlags;
-    uint8_t _roboEnergyLossFlags;
+    uint8_t _roboFillMode = 0;
+    uint8_t _roboEnergyLoadFlags = 0;
+    uint8_t _roboEnergyLossFlags = 0;
 
     struct PlayerRoboResourceTrend
     {
@@ -462,39 +462,39 @@ public:
     };
 
     std::array<PlayerRoboResourceTrend, 3> _playerRoboResourceTrends;
-    uint8_t _playerRoboResourceTrendLoadFlags;
-    uint8_t _playerRoboResourceTrendLossFlags;
+    uint8_t _playerRoboResourceTrendLoadFlags = 0;
+    uint8_t _playerRoboResourceTrendLossFlags = 0;
 
-    int _roboEnergyReloadPS; // Reload per second
+    int _roboEnergyReloadPS = 0; // Reload per second
 
-    int _roboBuildSpare;
-    int _roboVehicleSpare;
+    int _roboBuildSpare = 0;
+    int _roboVehicleSpare = 0;
 
-    int _roboBeamTimePre;
+    int _roboBeamTimePre = 0;
     vec3d _roboBeamPos;
-    int _roboBeamFXTime;
+    int _roboBeamFXTime = 0;
 
-    bool _playerRoboAIBehavior;
-    bool _playerRoboAIBehaviorMoveActive;
-    int _playerRoboAIBehaviorTargetCellID;
-    cellArea *_playerRoboAIBehaviorTargetCell;
-    int _playerRoboAIBehaviorEnergyTotal;
-    float _playerRoboAIBehaviorEnergyRemaining;
-    float _playerRoboAIBehaviorEnergyRemainder;
-    int _playerRoboAIBehaviorMainEnergyTotal;
-    float _playerRoboAIBehaviorMainEnergyRemaining;
-    float _playerRoboAIBehaviorMainEnergyRemainder;
-    int _playerRoboAIBehaviorBuildEnergyTotal;
-    float _playerRoboAIBehaviorBuildEnergyRemaining;
-    float _playerRoboAIBehaviorBuildEnergyRemainder;
-    int _playerRoboAIBehaviorMoveEnergyTotal;
-    float _playerRoboAIBehaviorMoveEnergyRemaining;
-    float _playerRoboAIBehaviorMoveEnergyRemainder;
-    float _playerRoboAIBehaviorTotalDistance;
-    float _playerRoboAIBehaviorLastDistance;
+    bool _playerRoboAIBehavior = false;
+    bool _playerRoboAIBehaviorMoveActive = false;
+    int _playerRoboAIBehaviorTargetCellID = 0;
+    cellArea *_playerRoboAIBehaviorTargetCell = nullptr;
+    int _playerRoboAIBehaviorEnergyTotal = 0;
+    float _playerRoboAIBehaviorEnergyRemaining = 0.0f;
+    float _playerRoboAIBehaviorEnergyRemainder = 0.0f;
+    int _playerRoboAIBehaviorMainEnergyTotal = 0;
+    float _playerRoboAIBehaviorMainEnergyRemaining = 0.0f;
+    float _playerRoboAIBehaviorMainEnergyRemainder = 0.0f;
+    int _playerRoboAIBehaviorBuildEnergyTotal = 0;
+    float _playerRoboAIBehaviorBuildEnergyRemaining = 0.0f;
+    float _playerRoboAIBehaviorBuildEnergyRemainder = 0.0f;
+    int _playerRoboAIBehaviorMoveEnergyTotal = 0;
+    float _playerRoboAIBehaviorMoveEnergyRemaining = 0.0f;
+    float _playerRoboAIBehaviorMoveEnergyRemainder = 0.0f;
+    float _playerRoboAIBehaviorTotalDistance = 0.0f;
+    float _playerRoboAIBehaviorLastDistance = 0.0f;
     std::array<robo_t1, 16> _roboAttackers;
-    int _roboAttackersTime;
-    int _roboAttackersClearTime; //FIX IT
+    int _roboAttackersTime = 0;
+    int _roboAttackersClearTime = 0; //FIX IT
 };
 
 #endif // YROBO_H_INCLUDED

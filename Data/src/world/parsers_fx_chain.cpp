@@ -148,7 +148,7 @@ static void ParseChainFXRangeTuple(const std::string &key,
                 key.c_str(), value.c_str());
 }
 
-class ChainFXPhysicalSoundParser : public FxParser
+class ChainFXPhysicalSoundParser final : public FxParser
 {
 public:
     explicit ChainFXPhysicalSoundParser(World::TChainFXPhysical &physical) : _physical(physical) {}
@@ -424,7 +424,7 @@ int ParseChainFXBlock(ScriptParser::Parser &parser,
             }
         }
         else if ( !StriCmp(p1, "start_size") )
-            startSize = parser.stof(p2, 0);
+            startSize = parser.stof(p2, nullptr);
         else if ( !StriCmp(p1, "mid_size") )
         {
             size_t parsed = 0;
@@ -443,7 +443,7 @@ int ParseChainFXBlock(ScriptParser::Parser &parser,
         }
         else if ( !StriCmp(p1, "end_size") )
         {
-            endSize = parser.stof(p2, 0);
+            endSize = parser.stof(p2, nullptr);
             hasEndSize = true;
         }
         else if ( !StriCmp(p1, "duration") )
@@ -589,7 +589,7 @@ int ParseChainFXBlock(ScriptParser::Parser &parser,
         {
             hasPhysicsFields = true;
             hasInlinePhysicalKey = true;
-            physical->impact_energy_radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
+            physical->impact_energy_radius = NonNegativeFiniteOrZero(parser.stof(p2, nullptr));
         }
         else if ( !StriCmp(p1, "lifetime") )
         {

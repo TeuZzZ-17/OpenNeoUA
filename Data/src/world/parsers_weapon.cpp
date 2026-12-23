@@ -481,11 +481,11 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "blast_push") )
     {
-        _wpn->blast_push = ClampPushIntensity(parser.stof(p2, 0));
+        _wpn->blast_push = ClampPushIntensity(parser.stof(p2, nullptr));
     }
     else if ( !StriCmp(p1, "push") )
     {
-        _wpn->push = ClampPushIntensity(parser.stof(p2, 0));
+        _wpn->push = ClampPushIntensity(parser.stof(p2, nullptr));
     }
     else if ( !StriCmp(p1, "armor_penetration_targets") )
     {
@@ -497,7 +497,7 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "recoil") )
     {
-        _wpn->recoil = ClampRecoilMultiplier(parser.stof(p2, 0));
+        _wpn->recoil = ClampRecoilMultiplier(parser.stof(p2, nullptr));
     }
     else if ( !StriCmp(p1, "debuff_id") )
         ParseDebuffLink(parser, p2, 0, -1, _wpn->debuff_id, _wpn->debuff_name);
@@ -518,57 +518,57 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "energy_heli") )
     {
-        _wpn->energy_heli = parser.stof(p2, 0);
+        _wpn->energy_heli = parser.stof(p2, nullptr);
         _wpn->energy_heli_defined = true;
     }
     else if ( !StriCmp(p1, "energy_tank") )
     {
-        _wpn->energy_tank = parser.stof(p2, 0);
+        _wpn->energy_tank = parser.stof(p2, nullptr);
         _wpn->energy_tank_defined = true;
     }
     else if ( !StriCmp(p1, "energy_flyer") )
     {
-        _wpn->energy_flyer = parser.stof(p2, 0);
+        _wpn->energy_flyer = parser.stof(p2, nullptr);
         _wpn->energy_flyer_defined = true;
     }
     else if ( !StriCmp(p1, "energy_robo") )
     {
-        _wpn->energy_robo = parser.stof(p2, 0);
+        _wpn->energy_robo = parser.stof(p2, nullptr);
         _wpn->energy_robo_defined = true;
     }
     else if ( !StriCmp(p1, "energy_plane") )
     {
-        _wpn->energy_plane = parser.stof(p2, 0);
+        _wpn->energy_plane = parser.stof(p2, nullptr);
         _wpn->energy_plane_defined = true;
     }
     else if ( !StriCmp(p1, "energy_cruiser") )
     {
-        _wpn->energy_cruiser = parser.stof(p2, 0);
+        _wpn->energy_cruiser = parser.stof(p2, nullptr);
         _wpn->energy_cruiser_defined = true;
     }
     else if ( !StriCmp(p1, "energy_glider") )
     {
-        _wpn->energy_glider = parser.stof(p2, 0);
+        _wpn->energy_glider = parser.stof(p2, nullptr);
         _wpn->energy_glider_defined = true;
     }
     else if ( !StriCmp(p1, "energy_zeppelin") )
     {
-        _wpn->energy_zeppelin = parser.stof(p2, 0);
+        _wpn->energy_zeppelin = parser.stof(p2, nullptr);
         _wpn->energy_zeppelin_defined = true;
     }
     else if ( !StriCmp(p1, "energy_ufo") )
     {
-        _wpn->energy_ufo = parser.stof(p2, 0);
+        _wpn->energy_ufo = parser.stof(p2, nullptr);
         _wpn->energy_ufo_defined = true;
     }
     else if ( !StriCmp(p1, "energy_car") )
     {
-        _wpn->energy_car = parser.stof(p2, 0);
+        _wpn->energy_car = parser.stof(p2, nullptr);
         _wpn->energy_car_defined = true;
     }
     else if ( !StriCmp(p1, "energy_gun") )
     {
-        _wpn->energy_gun = parser.stof(p2, 0);
+        _wpn->energy_gun = parser.stof(p2, nullptr);
         _wpn->energy_gun_defined = true;
     }
     else if ( !StriCmp(p1, "energy_all") )
@@ -589,33 +589,33 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "mass") )
     {
-        _wpn->mass = parser.stof(p2, 0);
+        _wpn->mass = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "force") )
     {
-        _wpn->force = parser.stof(p2, 0);
+        _wpn->force = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "maxrot") )
     {
-        _wpn->maxrot = parser.stof(p2, 0);
+        _wpn->maxrot = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "airconst") )
     {
-        _wpn->airconst = parser.stof(p2, 0);
+        _wpn->airconst = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "radius") )
     {
-        _wpn->radius = parser.stof(p2, 0);
+        _wpn->radius = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "trigger_radius") )
     {
         // Canonical model=kamikaze fuse value. Zero, absent, negative,
         // malformed and non-finite values all mean physical contact.
-        _wpn->trigger_radius = NonNegativeFiniteOrZero(parser.stof(p2, 0));
+        _wpn->trigger_radius = NonNegativeFiniteOrZero(parser.stof(p2, nullptr));
     }
     else if ( !StriCmp(p1, "fire_time_scale") )
     {
-        float scale = parser.stof(p2, 0);
+        float scale = parser.stof(p2, nullptr);
         if ( !std::isfinite(scale) || scale <= 0.0f || scale >= 1.0f )
             _wpn->fire_time_scale = 1.0f;
         else
@@ -636,35 +636,35 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
 
     else if ( !StriCmp(p1, "radius_heli") )
     {
-        _wpn->radius_heli = parser.stof(p2, 0);
+        _wpn->radius_heli = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "radius_tank") )
     {
-        _wpn->radius_tank = parser.stof(p2, 0);
+        _wpn->radius_tank = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "radius_flyer") )
     {
-        _wpn->radius_flyer = parser.stof(p2, 0);
+        _wpn->radius_flyer = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "radius_robo") )
     {
-        _wpn->radius_robo = parser.stof(p2, 0);
+        _wpn->radius_robo = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "overeof") )
     {
-        _wpn->overeof = parser.stof(p2, 0);
+        _wpn->overeof = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "vwr_radius") )
     {
-        _wpn->vwr_radius = parser.stof(p2, 0);
+        _wpn->vwr_radius = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "vwr_overeof") )
     {
-        _wpn->vwr_overeof = parser.stof(p2, 0);
+        _wpn->vwr_overeof = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "start_speed") )
     {
-        _wpn->start_speed = parser.stof(p2, 0);
+        _wpn->start_speed = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "grenade_arc_angle") )
     {
@@ -749,8 +749,8 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
         std::string axis[2];
         if ( ReadTuple(p1, p2, 2, axis) )
         {
-            float spreadX = parser.stof(axis[0], 0);
-            float spreadY = parser.stof(axis[1], 0);
+            float spreadX = parser.stof(axis[0], nullptr);
+            float spreadY = parser.stof(axis[1], nullptr);
             _wpn->cluster.spread_x = spreadX > 0.0 ? spreadX : 0.0;
             _wpn->cluster.spread_y = spreadY > 0.0 ? spreadY : 0.0;
         }
@@ -808,11 +808,11 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "pal_cluster_mag0") )
     {
-        _wpn->cluster.snd.sndPrm.mag0 = parser.stof(p2, 0);
+        _wpn->cluster.snd.sndPrm.mag0 = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "pal_cluster_mag1") )
     {
-        _wpn->cluster.snd.sndPrm.mag1 = parser.stof(p2, 0);
+        _wpn->cluster.snd.sndPrm.mag1 = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "pal_cluster_time") )
     {
@@ -824,11 +824,11 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "shk_cluster_mag0") )
     {
-        _wpn->cluster.snd.sndPrm_shk.mag0 = parser.stof(p2, 0);
+        _wpn->cluster.snd.sndPrm_shk.mag0 = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "shk_cluster_mag1") )
     {
-        _wpn->cluster.snd.sndPrm_shk.mag1 = parser.stof(p2, 0);
+        _wpn->cluster.snd.sndPrm_shk.mag1 = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "shk_cluster_time") )
     {
@@ -836,16 +836,16 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "shk_cluster_mute") )
     {
-        _wpn->cluster.snd.sndPrm_shk.mute = parser.stof(p2, 0);
+        _wpn->cluster.snd.sndPrm_shk.mute = parser.stof(p2, nullptr);
     }
     else if ( !StriCmp(p1, "shk_cluster_xyz") )
     {
         std::string axis[3];
         if ( ReadTuple(p1, p2, 3, axis) )
         {
-            _wpn->cluster.snd.sndPrm_shk.pos.x = parser.stof(axis[0], 0);
-            _wpn->cluster.snd.sndPrm_shk.pos.y = parser.stof(axis[1], 0);
-            _wpn->cluster.snd.sndPrm_shk.pos.z = parser.stof(axis[2], 0);
+            _wpn->cluster.snd.sndPrm_shk.pos.x = parser.stof(axis[0], nullptr);
+            _wpn->cluster.snd.sndPrm_shk.pos.y = parser.stof(axis[1], nullptr);
+            _wpn->cluster.snd.sndPrm_shk.pos.z = parser.stof(axis[2], nullptr);
         }
     }
     else if ( !StriCmp(p1, "chain_max_jumps") )
@@ -855,12 +855,12 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "chain_radius") )
     {
-        float radius = parser.stof(p2, 0);
+        float radius = parser.stof(p2, nullptr);
         _wpn->chain.radius = radius > 0.0 ? radius : 0.0;
     }
     else if ( !StriCmp(p1, "chain_energy_mult") )
     {
-        float mult = parser.stof(p2, 0);
+        float mult = parser.stof(p2, nullptr);
         _wpn->chain.energy_mult = mult > 0.0 ? mult : 0.0;
     }
     else if ( !StriCmp(p1, "chain_jump_delay") )
@@ -1005,9 +1005,9 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
         if ( ReadTuple(p1, p2, 2, axis) )
         {
             _wpn->ramp_up_max_weapon_spread_x =
-                NonNegativeFiniteOrZero(parser.stof(axis[0], 0));
+                NonNegativeFiniteOrZero(parser.stof(axis[0], nullptr));
             _wpn->ramp_up_max_weapon_spread_y =
-                NonNegativeFiniteOrZero(parser.stof(axis[1], 0));
+                NonNegativeFiniteOrZero(parser.stof(axis[1], nullptr));
         }
     }
     else if ( !StriCmp(p1, "ramp_up_overheat_time") )
@@ -1033,12 +1033,12 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "shk_launch_player_mag0") )
     {
-        const float mag = parser.stof(p2, 0);
+        const float mag = parser.stof(p2, nullptr);
         _wpn->shk_launch_player.mag0 = std::isfinite(mag) && mag >= 0.0f ? mag : 0.0f;
     }
     else if ( !StriCmp(p1, "shk_launch_player_mag1") )
     {
-        const float mag = parser.stof(p2, 0);
+        const float mag = parser.stof(p2, nullptr);
         _wpn->shk_launch_player.mag1 = std::isfinite(mag) && mag >= 0.0f ? mag : 0.0f;
     }
     else if ( !StriCmp(p1, "shk_launch_player_fade_inout") )
@@ -1075,7 +1075,7 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     else if ( !StriCmp(p1, "homing_force") )
     {
         // Invalid, negative or zero values keep vanilla guidance; 10 rad/s is already close to an instant snap.
-        const float force = parser.stof(p2, 0);
+        const float force = parser.stof(p2, nullptr);
         _wpn->homing_force = (std::isfinite(force) && force > 0.0f) ? std::min(force, 10.0f) : 0.0f;
     }
     // ---- OpenNeoUA custom: model = laser parameters ----
@@ -1091,17 +1091,17 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "laser_energy_increment_rate") )
     {
-        float rate = parser.stof(p2, 0);
+        float rate = parser.stof(p2, nullptr);
         _wpn->laser_energy_increment_rate = rate > 0.0 ? rate : 0.0;
     }
     else if ( !StriCmp(p1, "laser_max_energy") )
     {
-        float maxEnergy = parser.stof(p2, 0);
+        float maxEnergy = parser.stof(p2, nullptr);
         _wpn->laser_max_energy = maxEnergy > 0.0 ? maxEnergy : 0.0;
     }
     else if ( !StriCmp(p1, "laser_spacing") )
     {
-        float spacing = parser.stof(p2, 0);
+        float spacing = parser.stof(p2, nullptr);
         if ( spacing <= 0.0 )
             spacing = 40.0;
         if ( spacing < 20.0 )
@@ -1145,12 +1145,12 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "laser_chain_radius") )
     {
-        float radius = parser.stof(p2, 0);
+        float radius = parser.stof(p2, nullptr);
         _wpn->laser_chain_radius = radius > 0.0 ? radius : 0.0;
     }
     else if ( !StriCmp(p1, "laser_chain_energy_mult") )
     {
-        float mult = parser.stof(p2, 0);
+        float mult = parser.stof(p2, nullptr);
         _wpn->laser_chain_energy_mult = std::isfinite(mult) && mult > 0.0f ? mult : 1.0f;
     }
     else if ( !StriCmp(p1, "ai_fire_trigger_cone_forward_xyz") ||
@@ -1326,11 +1326,11 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "chaos_factor") )
     {
-        _wpn->chaos_factor = (float)World::Spin::ClampStrength(parser.stof(p2, 0));
+        _wpn->chaos_factor = (float)World::Spin::ClampStrength(parser.stof(p2, nullptr));
     }
     else if ( !StriCmp(p1, "chaos_radius") )
     {
-        _wpn->chaos_radius = ClampProjectileVisualMotionRadius(parser.stof(p2, 0));
+        _wpn->chaos_radius = ClampProjectileVisualMotionRadius(parser.stof(p2, nullptr));
     }
     else if ( ParseVPScaleParam(parser, "vp_trail", p1, p2, _wpn->vp_trail_scale) )
     {
@@ -1378,9 +1378,9 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
                 return ScriptParser::RESULT_BAD_DATA;
 
             dfx.ModelID = parser.stol(pp1, nullptr, 0);
-            dfx.Pos.x = parser.stof(pp2, 0);
-            dfx.Pos.y = parser.stof(pp3, 0);
-            dfx.Pos.z = parser.stof(pp4, 0);
+            dfx.Pos.x = parser.stof(pp2, nullptr);
+            dfx.Pos.y = parser.stof(pp3, nullptr);
+            dfx.Pos.z = parser.stof(pp4, nullptr);
 
             std::string pp5;
             if ( stok.GetNext(&pp5) )
@@ -1412,9 +1412,9 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
                 return ScriptParser::RESULT_BAD_DATA;
 
             dfx.ModelID = parser.stol(pp1, nullptr, 0);
-            dfx.Pos.x = parser.stof(pp2, 0);
-            dfx.Pos.y = parser.stof(pp3, 0);
-            dfx.Pos.z = parser.stof(pp4, 0);
+            dfx.Pos.x = parser.stof(pp2, nullptr);
+            dfx.Pos.y = parser.stof(pp3, nullptr);
+            dfx.Pos.z = parser.stof(pp4, nullptr);
 
             std::string pp5;
             if ( stok.GetNext(&pp5) )
@@ -1454,8 +1454,8 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
         std::string range[2];
         if ( ReadTuple(p1, p2, 2, range) )
         {
-            float minRange = parser.stof(range[0], 0);
-            float maxRange = parser.stof(range[1], 0);
+            float minRange = parser.stof(range[0], nullptr);
+            float maxRange = parser.stof(range[1], nullptr);
             _wpn->artillery_shell_min_range = minRange > 0.0 ? minRange : 0.0;
             _wpn->artillery_shell_max_range = maxRange > 0.0 ? maxRange : 0.0;
         }
@@ -1470,7 +1470,7 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "artillery_shell_barrage_radius") )
     {
-        float v = parser.stof(p2, 0);
+        float v = parser.stof(p2, nullptr);
         _wpn->artillery_shell_barrage_radius = v > 0.0 ? v : 0.0;
     }
     else if ( !StriCmp(p1, "artillery_shell_barrage_shots") )
@@ -1488,14 +1488,14 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "artillery_shell_arc_height") || !StriCmp(p1, "artillery_shell_vertical_height") )
     {
-        const float v = parser.stof(p2, 0);
+        const float v = parser.stof(p2, nullptr);
         float &height = !StriCmp(p1, "artillery_shell_arc_height")
             ? _pendingArtilleryArcHeight : _pendingArtilleryVerticalHeight;
         height = std::isfinite(v) && v > 0.0f ? v : 0.0f;
     }
     else if ( !StriCmp(p1, "artillery_shell_speed") )
     {
-        float v = parser.stof(p2, 0);
+        float v = parser.stof(p2, nullptr);
         _wpn->artillery_shell_speed = v > 0.0 ? v : 0.0;
     }
     else if ( !StriCmp(p1, "artillery_shell_vertical_spread_xz") )
@@ -1503,8 +1503,8 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
         std::string axis[2];
         if ( ReadTuple(p1, p2, 2, axis) )
         {
-            float x = parser.stof(axis[0], 0);
-            float z = parser.stof(axis[1], 0);
+            float x = parser.stof(axis[0], nullptr);
+            float z = parser.stof(axis[1], nullptr);
             _wpn->artillery_shell_vertical_spread_x = (std::isfinite(x) && x > 0.0f) ? std::min(x, 45.0f) : 0.0f;
             _wpn->artillery_shell_vertical_spread_z = (std::isfinite(z) && z > 0.0f) ? std::min(z, 45.0f) : 0.0f;
         }

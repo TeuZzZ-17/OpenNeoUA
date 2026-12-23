@@ -1,8 +1,8 @@
 // Game shell menus: save/load, language, about, network entry and sounds. Per-frame input: yw_shell_input*.cpp.
 // Related areas live in yw_options.cpp (options, atmosphere and graphic profiles), yw_database.cpp (the database screen)
 // and yw_input_config.cpp (key configuration). Shared helpers: yw_shell_menus.h.
-#include <inttypes.h>
-#include <string.h>
+#include <cinttypes>
+#include <cstring>
 #include <algorithm>
 #include <iterator>
 #include <cctype>
@@ -15,7 +15,7 @@
 #include "gui/button.h"
 #include "game/yw_net.h"
 #include "platform/windp.h"
-#include <math.h>
+#include <cmath>
 #include "gui/uamsgbox.h"
 #include "common/env.h"
 #include "system/movie.h"
@@ -444,7 +444,7 @@ void sub_44A1FC(NC_STACK_ypaworld *yw)
                 std::string token;
                 while( parse.GetNext(&token) )
                 {
-                    uint32_t tmp = std::stol(token, 0, 10);
+                    uint32_t tmp = std::stol(token, nullptr, 10);
 
                     if (tmp < 256)
                         yw->_globalMapRegions.MapRegions[tmp].Status = TMapRegionInfo::STATUS_ENABLED;
@@ -593,12 +593,12 @@ void UserData::sb_0x46aa8c()
         if ( confSoundFlags & World::SF_INVERTLR )
         {
             soundFlags |= World::SF_INVERTLR;
-            SFXEngine::SFXe.setReverseStereo(1);
+            SFXEngine::SFXe.setReverseStereo(true);
         }
         else
         {
             soundFlags &= ~World::SF_INVERTLR;
-            SFXEngine::SFXe.setReverseStereo(0);
+            SFXEngine::SFXe.setReverseStereo(false);
         }
     }
 
@@ -1355,7 +1355,7 @@ bool SaveIniKey(const std::string &iniPath, const std::string &key, const std::s
                 line.pop_back();
 
             std::string test = line;
-            size_t comment = test.find_first_of(";");
+            size_t comment = test.find_first_of(';');
             if (comment != std::string::npos)
                 test.erase(comment);
 
@@ -1403,7 +1403,7 @@ bool RemoveIniKey(const std::string &iniPath, const std::string &key)
             line.pop_back();
 
         std::string test = line;
-        size_t comment = test.find_first_of(";");
+        size_t comment = test.find_first_of(';');
         if (comment != std::string::npos)
             test.erase(comment);
 

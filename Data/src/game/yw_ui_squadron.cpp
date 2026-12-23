@@ -1,7 +1,7 @@
 // Squadron manager window: layout, rows, icons, aggression strip, drag and input.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>

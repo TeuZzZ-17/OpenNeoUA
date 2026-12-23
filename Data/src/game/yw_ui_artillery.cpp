@@ -1,7 +1,7 @@
 // Artillery shell elements of the map, 3D view and HUD (markers, cooldown bars, target click).
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>

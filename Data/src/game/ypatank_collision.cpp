@@ -1,9 +1,9 @@
 // Tank movement, unit contacts, collisions with units and world collision avoidance.
-#include <inttypes.h>
-#include <stdio.h>
-#include <stddef.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstdio>
+#include <cstddef>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <string>
 #include "game/yw.h"

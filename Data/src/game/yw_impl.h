@@ -67,7 +67,7 @@ struct PlayerSprintConfig
 };
 
 // One triangle of the geometry used to build an attached FX silhouette.
-typedef std::array<vec3d, 3> yw_AttachedFXTriangle;
+using yw_AttachedFXTriangle = std::array<vec3d, 3>;
 
 // ---- globals defined in the core file ----
 extern yw_infolog info_log;

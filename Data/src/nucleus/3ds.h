@@ -82,13 +82,13 @@ struct d3dsMaterial
 class NC_STACK_3ds: public NC_STACK_base
 {
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
 
     NC_STACK_3ds();
-    virtual ~NC_STACK_3ds();
+    ~NC_STACK_3ds() override;
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 
@@ -97,7 +97,7 @@ public:
 
     static NC_STACK_3ds *Load3DS(const std::string &filename);
 
-    virtual void RecalcInternal(bool kids = false) override;
+    void RecalcInternal(bool kids = false) override;
 
 private:
     size_t readChunkEditor(FSMgr::FileHandle *fil, size_t sz);

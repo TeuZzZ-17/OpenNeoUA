@@ -1,6 +1,6 @@
 // Saving and loading games and player settings.
-#include <inttypes.h>
-#include <string.h>
+#include <cinttypes>
+#include <cstring>
 #include "common/includes.h"
 #include "game/yw_internal.h"
 #include "game/yw.h"
@@ -93,7 +93,7 @@ int yw_write_user(FSMgr::FileHandle *fil, UserData *usr)
         jodie += fmt::sprintf("%d", usr->p_YW->_levelInfo.JodieFoster[i]);
 
         if ( i < 7 )
-            jodie += "_";
+            jodie += '_';
     }
 
     fil->puts(jodie);

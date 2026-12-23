@@ -1,9 +1,9 @@
 // Game shell: creation of the title, sub bar, confirm, input and video (options) controls.
 // Split from this file:
 //   yw_shell_ui_video.cpp - Game shell: creation of the video (options) controls
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>

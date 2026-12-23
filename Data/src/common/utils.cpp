@@ -7,7 +7,7 @@
 
 #include "common/includes.h"
 #include "common/utils.h"
-#include "inttypes.h"
+#include <cinttypes>
 #include "common/crc32.h"
 #include "common/env.h"
 #include <SDL3/SDL_timer.h>

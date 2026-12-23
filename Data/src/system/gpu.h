@@ -24,9 +24,9 @@ namespace GPU
 {
 
 // Small integer handles (0 = none) so engine structs keep plain ids.
-typedef uint32_t TextureId;
-typedef uint32_t BufferId;
-typedef uint32_t ProgramId;
+using TextureId = uint32_t;
+using BufferId = uint32_t;
+using ProgramId = uint32_t;
 
 // The backbuffer: the window-sized texture blitted to the window at Present().
 constexpr TextureId BACKBUFFER = 0xFFFFFFFFu;

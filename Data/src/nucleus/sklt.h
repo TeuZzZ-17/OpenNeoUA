@@ -7,15 +7,15 @@
 class NC_STACK_sklt: public NC_STACK_skeleton
 {
 public:
-    virtual size_t LoadingFromIFF(IFFile **file) override;
+    size_t LoadingFromIFF(IFFile **file) override;
     virtual size_t func6(IFFile **file);
-    virtual rsrc * rsrc_func64(IDVList &stak) override;
-    virtual size_t rsrc_func66(rsrc_func66_arg *arg) override;
+    rsrc * rsrc_func64(IDVList &stak) override;
+    size_t rsrc_func66(rsrc_func66_arg *arg) override;
 
     NC_STACK_sklt() {};
-    virtual ~NC_STACK_sklt() {};
+    ~NC_STACK_sklt() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 

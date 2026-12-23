@@ -3,11 +3,11 @@
 //   ypatank_collision.cpp - Tank movement, unit contacts, collisions with units and world collision avoidance
 //   ypatank_align.cpp - Tank fire AI, ground support profile and terrain alignment
 //   shared declarations: ypatank_parts.h
-#include <inttypes.h>
-#include <stdio.h>
-#include <stddef.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstdio>
+#include <cstddef>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <string>
 #include "game/yw.h"
@@ -800,7 +800,7 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
                 _fly_dir_length = 0;
                 _thraction = 0;
 
-                arg136.isect = 0;
+                arg136.isect = false;
 
                 if ( alignRes == ALIGN_NONE )
                 {

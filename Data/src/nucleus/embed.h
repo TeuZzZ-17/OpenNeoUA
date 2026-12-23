@@ -8,15 +8,15 @@
 class NC_STACK_embed: public NC_STACK_nucleus
 {
 public:
-    virtual size_t Init(IDVList &) override;
-    virtual size_t Deinit() override;
-    virtual size_t LoadingFromIFF(IFFile **file) override;
-    virtual size_t SavingIntoIFF(IFFile **file) override;
+    size_t Init(IDVList &) override;
+    size_t Deinit() override;
+    size_t LoadingFromIFF(IFFile **file) override;
+    size_t SavingIntoIFF(IFFile **file) override;
 
     NC_STACK_embed() {};
-    virtual ~NC_STACK_embed() {};
+    ~NC_STACK_embed() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 

@@ -429,7 +429,7 @@ bool NC_STACK_ypaworld::FindWorldSurfaceInSphere(const vec3d &center, float radi
     const int maxMicroZ = microIndex(std::floor((-center.z + radius + 150.0) / 300.0) + 1, maxZ);
     const int centerMicroX = microIndex((center.x + 150.0) / 300.0, maxX);
     const int centerMicroZ = microIndex((-center.z + 150.0) / 300.0, maxZ);
-    typedef std::tuple<int, int, int, int, const NC_STACK_skeleton *> TLocationKey;
+    using TLocationKey = std::tuple<int, int, int, int, const NC_STACK_skeleton *>;
     std::set<TLocationKey> visited;
     double bestSquared = (double)radius * radius;
     ypaworld_arg136 bestHit;

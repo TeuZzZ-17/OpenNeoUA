@@ -1,7 +1,7 @@
 // HUD markers: spy opacity, unit life bars, overlay cursors, weapon lock and target markers, radar.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>
@@ -866,7 +866,7 @@ void yw_RenderHUDWeaponLockMarker(NC_STACK_ypaworld *yw, sklt_wis *wis, UAskelet
             yw->_hud.cl2_g = cl2g;
             yw->_hud.cl2_b = cl2b;
 
-            yw_RenderVector2D(yw, sklt, drawX, drawY, c, -s, s, c, scaleX, scaleY, primaryColor, func, 0, true);
+            yw_RenderVector2D(yw, sklt, drawX, drawY, c, -s, s, c, scaleX, scaleY, primaryColor, func, nullptr, true);
         }
     }
 }

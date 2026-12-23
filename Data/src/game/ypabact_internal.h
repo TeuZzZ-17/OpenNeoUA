@@ -76,8 +76,8 @@ extern int dword_5B1128;
 struct TUnitCollisionPairKey
 {
     const NC_STACK_ypaworld *world;
-    int gidLow;
-    int gidHigh;
+    int gidLow = 0;
+    int gidHigh = 0;
 
     bool operator<(const TUnitCollisionPairKey &other) const
     {
@@ -91,8 +91,8 @@ struct TUnitCollisionPairKey
 
 struct TAiTargetRangeConfig
 {
-    float range;
-    bool enforceViewerRange;
+    float range = 0.0f;
+    bool enforceViewerRange = false;
 };
 
 struct TAiAirConfig

@@ -1,5 +1,5 @@
 // Bitmap font rendering (FontUA) and text layout helpers.
-#include <string.h>
+#include <cstring>
 #include "common/includes.h"
 #include "gui/font.h"
 

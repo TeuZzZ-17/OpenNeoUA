@@ -1,6 +1,6 @@
 // NC_STACK_amesh: area made of a polygon mesh.
 #include "common/includes.h"
-#include "inttypes.h"
+#include <cinttypes>
 #include "nucleus/nucleas.h"
 #include "nucleus/amesh.h"
 #include "common/utils.h"
@@ -62,7 +62,7 @@ size_t NC_STACK_amesh::LoadingFromIFF(IFFile **file)
     IFFile *mfile = *file;
     int obj_ok = 0;
 
-    while ( 1 )
+    while ( true )
     {
         int iff_res = mfile->parse();
 

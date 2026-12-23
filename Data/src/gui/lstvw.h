@@ -9,7 +9,7 @@
 class NC_STACK_ypaworld;
 
 class GuiBase;
-typedef std::list<GuiBase *> GuiBaseList;
+using GuiBaseList = std::list<GuiBase *>;
 
 class GuiBase : public ClickBox
 {

@@ -97,9 +97,9 @@ bool SaveRoboParser::RoboParser(ScriptParser::Parser &parser, const std::string 
         std::string tmp;
         if ( stok.GetNext(&tmp) )
         {
-            _r->_roboDockTargetPos.x = parser.stod(tmp, 0);
+            _r->_roboDockTargetPos.x = parser.stod(tmp, nullptr);
             if ( stok.GetNext(&tmp) )
-                _r->_roboDockTargetPos.z = parser.stod(tmp, 0);
+                _r->_roboDockTargetPos.z = parser.stod(tmp, nullptr);
         }
     }
     else if ( !StriCmp(p1, "docktargetID") )
@@ -127,11 +127,11 @@ bool SaveRoboParser::RoboParser(ScriptParser::Parser &parser, const std::string 
     }
     else if ( !StriCmp(p1, "vhoriz") )
     {
-        _r->_viewer_horiz_angle = parser.stod(p2, 0);
+        _r->_viewer_horiz_angle = parser.stod(p2, nullptr);
     }
     else if ( !StriCmp(p1, "vvert") )
     {
-        _r->_viewer_vert_angle = parser.stod(p2, 0);
+        _r->_viewer_vert_angle = parser.stod(p2, nullptr);
     }
     else if ( !StriCmp(p1, "maximum") )
     {
@@ -314,10 +314,10 @@ bool SaveBact::SaveBactParser(ScriptParser::Parser &parser, NC_STACK_ypabact *b,
                 b->_primT.pbact = (NC_STACK_ypabact *)(size_t)parser.stoi(tmp);
                 if ( stok.GetNext(&tmp) )
                 {
-                    b->_primTpos.x = parser.stod(tmp, 0);
+                    b->_primTpos.x = parser.stod(tmp, nullptr);
                     if ( stok.GetNext(&tmp) )
                     {
-                        b->_primTpos.z = parser.stod(tmp, 0);
+                        b->_primTpos.z = parser.stod(tmp, nullptr);
                         if ( stok.GetNext(&tmp) )
                             b->_primT_cmdID = parser.stoi(tmp);
                     }
@@ -331,15 +331,15 @@ bool SaveBact::SaveBactParser(ScriptParser::Parser &parser, NC_STACK_ypabact *b,
         std::string tmp;
         if ( stok.GetNext(&tmp) )
         {
-            b->_fly_dir.x = parser.stod(tmp, 0);
+            b->_fly_dir.x = parser.stod(tmp, nullptr);
             if ( stok.GetNext(&tmp) )
             {
-                b->_fly_dir.y = parser.stod(tmp, 0);
+                b->_fly_dir.y = parser.stod(tmp, nullptr);
                 if ( stok.GetNext(&tmp) )
                 {
-                    b->_fly_dir.z = parser.stod(tmp, 0);
+                    b->_fly_dir.z = parser.stod(tmp, nullptr);
                     if ( stok.GetNext(&tmp) )
-                        b->_fly_dir_length = parser.stod(tmp, 0);
+                        b->_fly_dir_length = parser.stod(tmp, nullptr);
                 }
             }
         }
@@ -354,30 +354,30 @@ bool SaveBact::SaveBactParser(ScriptParser::Parser &parser, NC_STACK_ypabact *b,
         std::string tmp;
         if ( stok.GetNext(&tmp) )
         {
-            b->_rotation.m00 = parser.stod(tmp, 0);
+            b->_rotation.m00 = parser.stod(tmp, nullptr);
             if ( stok.GetNext(&tmp) )
             {
-                b->_rotation.m01 = parser.stod(tmp, 0);
+                b->_rotation.m01 = parser.stod(tmp, nullptr);
                 if ( stok.GetNext(&tmp) )
                 {
-                    b->_rotation.m02 = parser.stod(tmp, 0);
+                    b->_rotation.m02 = parser.stod(tmp, nullptr);
                     if ( stok.GetNext(&tmp) )
                     {
-                        b->_rotation.m10 = parser.stod(tmp, 0);
+                        b->_rotation.m10 = parser.stod(tmp, nullptr);
                         if ( stok.GetNext(&tmp) )
                         {
-                            b->_rotation.m11 = parser.stod(tmp, 0);
+                            b->_rotation.m11 = parser.stod(tmp, nullptr);
                             if ( stok.GetNext(&tmp) )
                             {
-                                b->_rotation.m12 = parser.stod(tmp, 0);
+                                b->_rotation.m12 = parser.stod(tmp, nullptr);
                                 if ( stok.GetNext(&tmp) )
                                 {
-                                    b->_rotation.m20 = parser.stod(tmp, 0);
+                                    b->_rotation.m20 = parser.stod(tmp, nullptr);
                                     if ( stok.GetNext(&tmp) )
                                     {
-                                        b->_rotation.m21 = parser.stod(tmp, 0);
+                                        b->_rotation.m21 = parser.stod(tmp, nullptr);
                                         if ( stok.GetNext(&tmp) )
-                                            b->_rotation.m22 = parser.stod(tmp, 0);
+                                            b->_rotation.m22 = parser.stod(tmp, nullptr);
                                     }
                                 }
                             }
@@ -393,22 +393,22 @@ bool SaveBact::SaveBactParser(ScriptParser::Parser &parser, NC_STACK_ypabact *b,
         std::string tmp;
         if ( stok.GetNext(&tmp) )
         {
-            b->_position.x = parser.stod(tmp, 0);
+            b->_position.x = parser.stod(tmp, nullptr);
             if ( stok.GetNext(&tmp) )
             {
-                b->_position.y = parser.stod(tmp, 0);
+                b->_position.y = parser.stod(tmp, nullptr);
                 if ( stok.GetNext(&tmp) )
-                    b->_position.z = parser.stod(tmp, 0);
+                    b->_position.z = parser.stod(tmp, nullptr);
             }
         }
     }
     else if ( !StriCmp(p1, "force") )
     {
-        b->_thraction = parser.stod(p2, 0);
+        b->_thraction = parser.stod(p2, nullptr);
     }
     else if ( !StriCmp(p1, "gunangle") )
     {
-        b->_gun_angle_user = parser.stod(p2, 0);
+        b->_gun_angle_user = parser.stod(p2, nullptr);
     }
     else if ( !StriCmp(p1, "gunbasis") )
     {
@@ -420,12 +420,12 @@ bool SaveBact::SaveBactParser(ScriptParser::Parser &parser, NC_STACK_ypabact *b,
         std::string tmp;
         if ( stok.GetNext(&tmp) )
         {
-            guno->_gunBasis.x = parser.stod(tmp, 0);
+            guno->_gunBasis.x = parser.stod(tmp, nullptr);
             if ( stok.GetNext(&tmp) )
             {
-                guno->_gunBasis.y = parser.stod(tmp, 0);
+                guno->_gunBasis.y = parser.stod(tmp, nullptr);
                 if ( stok.GetNext(&tmp) )
-                    guno->_gunBasis.z = parser.stod(tmp, 0);
+                    guno->_gunBasis.z = parser.stod(tmp, nullptr);
             }
         }
     }
@@ -915,7 +915,7 @@ int SaveHistoryParser::Handle(ScriptParser::Parser &parser, const std::string &p
             {
                 stok.GetNext(&tmp);
 
-                hh[k] = parser.stol(tmp, 0, 16);
+                hh[k] = parser.stol(tmp, nullptr, 16);
                 k++;
             }
         }

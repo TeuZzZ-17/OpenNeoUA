@@ -1,8 +1,8 @@
 // GUI panels: buy (Genesis) list, creation buttons, player panel, tools,
 // the finder window and the energy bars of the top panel.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>
@@ -1432,7 +1432,7 @@ void NC_STACK_ypaworld::SituationAnalyzer()
 {
     yw_arg159 v38;
     v38.txt = World::GameAnalyzer::Analyze(this);
-    v38.unit = 0;
+    v38.unit = nullptr;
     v38.Priority = 100;
     v38.MsgID = 0;
 

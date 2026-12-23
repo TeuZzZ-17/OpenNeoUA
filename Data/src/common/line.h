@@ -9,8 +9,8 @@ namespace Common
 
 template <typename T> struct TLine;
 
-typedef TLine<int32_t> Line;
-typedef TLine<float> FLine;
+using Line = TLine<int32_t>;
+using FLine = TLine<float>;
 
 template<typename T>
 struct TLine

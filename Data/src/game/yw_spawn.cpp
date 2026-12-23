@@ -1,7 +1,7 @@
 // Vehicle, weapon and physical FX spawning from prototypes.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -677,7 +677,7 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnVehiclePrototype(ypaworld_arg146 *vhcl
             if ( vhcl.sndFX[i].MainSample.Sample )
                 smpl_inf->PSample = vhcl.sndFX[i].MainSample.Sample->GetSampleData();
             else
-                smpl_inf->PSample = 0;
+                smpl_inf->PSample = nullptr;
 
             if ( vhcl.sndFX[i].sndPrm.slot )
             {
@@ -942,7 +942,7 @@ NC_STACK_ypamissile * NC_STACK_ypaworld::ypaworld_func147(ypaworld_arg146 *arg)
                 v25->PSample =
                     wproto.sndFXes[i].MainSample.Sample->GetSampleData();
             else
-                v25->PSample = 0;
+                v25->PSample = nullptr;
 
             if ( wproto.sndFXes[i].sndPrm.slot )
             {

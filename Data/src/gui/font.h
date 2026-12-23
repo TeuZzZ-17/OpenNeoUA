@@ -80,12 +80,12 @@ void set_opacity(CmdStream *pos, uint8_t opacity);
 struct ColumnItem
 {
     std::string txt;
-    int width;
-    uint8_t fontID;
-    uint8_t spaceChar;
-    uint8_t prefixChar;
-    uint8_t postfixChar;
-    int16_t flags;
+    int width = 0;
+    uint8_t fontID = 0;
+    uint8_t spaceChar = 0;
+    uint8_t prefixChar = 0;
+    uint8_t postfixChar = 0;
+    int16_t flags = 0;
 
     ColumnItem()
     {

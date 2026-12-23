@@ -152,7 +152,7 @@ public:
 protected:
     const uint8_t * const _data;
     const size_t _size;
-    size_t   _pos;
+    size_t   _pos = 0;
 };
 
 }

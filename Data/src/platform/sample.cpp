@@ -83,7 +83,7 @@ void *NC_STACK_sample::getSMPL_buffer()
 {
     if (p_sampl)
         return p_sampl->Data;
-    return 0;
+    return nullptr;
 }
 
 

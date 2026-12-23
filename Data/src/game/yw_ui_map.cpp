@@ -1,7 +1,7 @@
 // Map toolbar, strategic/tactical map, robo map and map markers.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>
@@ -152,9 +152,9 @@ YwLoadedUiBitmap yw_LoadFactionToolbarIcon(int owner,
         for ( const char *extension : extensions )
         {
             std::string path = assetRoot;
-            path += "/";
+            path += '/';
             path += yw_OwnerAssetName(owner);
-            path += "_";
+            path += '_';
             path += iconName;
             if ( variants[variant] )
                 path += "_active";

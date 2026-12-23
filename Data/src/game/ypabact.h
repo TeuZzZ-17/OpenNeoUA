@@ -239,7 +239,7 @@ enum BACT_OFLAG
 
 union BactTarget
 {
-    NC_STACK_ypabact *pbact;
+    NC_STACK_ypabact *pbact = nullptr;
     cellArea *pcell;
 };
 
@@ -262,21 +262,21 @@ enum BACT_TYPES
 
 struct newMaster_msg
 {
-    NC_STACK_ypabact *bact;
-    World::RefBactList *list;
+    NC_STACK_ypabact *bact = nullptr;
+    World::RefBactList *list = nullptr;
 };
 
 struct bact_arg80
 {
     vec3d pos;
-    int field_C;
+    int field_C = 0;
 };
 
 struct setState_msg
 {
-    int newStatus;
-    int setFlags;
-    int unsetFlags;
+    int newStatus = 0;
+    int setFlags = 0;
+    int unsetFlags = 0;
 
     setState_msg()
     {
@@ -303,9 +303,9 @@ struct update_msg
 
 struct setTarget_msg
 {
-    uint8_t tgt_type;
-    uint32_t priority;
-    BactTarget tgt;
+    uint8_t tgt_type = 0;
+    uint32_t priority = 0;
+    BactTarget tgt = {};
     vec3d tgt_pos;
 };
 
@@ -313,15 +313,15 @@ struct bact_arg124
 {
     vec2d from;
     vec2d to;
-    int16_t steps_cnt;
-    int16_t field_12;
+    int16_t steps_cnt = 0;
+    int16_t field_12 = 0;
     vec3d waypoints[32];
 };
 
 struct bact_arg84
 {
-    int energy;
-    NC_STACK_ypabact *unit;
+    int energy = 0;
+    NC_STACK_ypabact *unit = nullptr;
     // Optional persistent owner attribution for delayed damage whose original
     // source actor may no longer be alive when the damage becomes lethal.
     // Zero preserves the legacy behavior of deriving the owner from unit.
@@ -338,46 +338,46 @@ struct bact_arg88
 
 struct bact_arg94
 {
-    int field_0;
+    int field_0 = 0;
     vec3d pos1;
 };
 
 struct move_msg
 {
-    float field_0;
+    float field_0 = 0.0f;
     vec3d vec;
-    int flag;
+    int flag = 0;
 };
 
 struct bact_arg81
 {
-    int enrg_type;
-    int enrg_sum;
+    int enrg_type = 0;
+    int enrg_sum = 0;
 };
 
 struct bact_arg109
 {
-    int field_0;
-    NC_STACK_ypabact *field_4;
+    int field_0 = 0;
+    NC_STACK_ypabact *field_4 = nullptr;
 };
 
 struct bact_arg92
 {
     vec3d pos;
-    int energ1;
-    int energ2;
-    int field_14;
+    int energ1 = 0;
+    int energ2 = 0;
+    int field_14 = 0;
 };
 
 struct bact_hudi
 {
-    int field_0;
-    int field_4;
-    float field_8;
-    float field_C;
-    float field_10;
-    float field_14;
-    NC_STACK_ypabact *field_18;
+    int field_0 = 0;
+    int field_4 = 0;
+    float field_8 = 0.0f;
+    float field_C = 0.0f;
+    float field_10 = 0.0f;
+    float field_14 = 0.0f;
+    NC_STACK_ypabact *field_18 = nullptr;
 
     bact_hudi()
     {
@@ -394,27 +394,27 @@ struct bact_hudi
 struct bact_arg105
 {
     vec3d field_0;
-    float field_C;
-    int field_10;
+    float field_C = 0.0f;
+    int field_10 = 0;
 };
 
 struct bact_arg106
 {
-    int field_0;
+    int field_0 = 0;
     vec3d field_4;
-    NC_STACK_ypabact *ret_bact;
+    NC_STACK_ypabact *ret_bact = nullptr;
 };
 
 struct bact_arg79
 {
     vec3d direction;
     vec3d start_point;
-    int tgType;
-    BactTarget target;
+    int tgType = 0;
+    BactTarget target = {};
     vec3d tgt_pos;
-    int weapon;
-    int g_time;
-    int flags;
+    int weapon = 0;
+    int g_time = 0;
+    int flags = 0;
     // Optional exact multi-weapon source slot selected before LaunchMissile().
     // -1 keeps the normal runtime resolver; 0..3 pins weapon/weapon_2/_3/_4.
     int weapon_source_slot = -1;
@@ -430,29 +430,29 @@ static const int BACT_ARG79_FLAG_AI_BALLISTIC_AIM = 0x400;
 struct bact_arg75
 {
     vec3d pos;
-    BactTarget target;
-    int prio;
-    float fperiod;
-    int g_time;
+    BactTarget target = {};
+    int prio = 0;
+    float fperiod = 0.0f;
+    int g_time = 0;
 };
 
 struct bact_arg110
 {
-    int tgType;
-    int priority;
+    int tgType = 0;
+    int priority = 0;
 };
 
 struct bact_arg86
 {
-    int field_one;
-    int field_two;
+    int field_one = 0;
+    int field_two = 0;
 };
 
 struct bact_arg101
 {
     vec3d pos;
-    int unkn;
-    float radius;
+    int unkn = 0;
+    float radius = 0.0f;
     // Optional weapon selected by the AI before CheckFireAI(). -1 preserves
     // the legacy primary-weapon fallback for call sites that do not set it.
     int weapon = -1;
@@ -492,11 +492,11 @@ struct TFireTriggerArea
 
 struct bact_arg83
 {
-    int energ;
+    int energ = 0;
     vec3d pos;
     vec3d pos2;
-    float force;
-    float mass;
+    float force = 0.0f;
+    float mass = 0.0f;
 };
 
 struct TBactAttacker
@@ -548,8 +548,8 @@ public:
         TA_IGNORE
     };
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
     virtual size_t SetParameters(IDVList &stak);
     virtual void Update(update_msg *arg);
     virtual void Render(baseRender_msg *arg);
@@ -830,9 +830,9 @@ public:
     float GetMinigunAngle() const { return _mgun_angle_set ? _mgun_angle : _gun_angle; }
 
     NC_STACK_ypabact();
-    virtual ~NC_STACK_ypabact();
+    ~NC_STACK_ypabact() override;
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 
@@ -1102,9 +1102,9 @@ public:
 
     Common::Point _wrldSectors;
 
-    int _bact_type;
+    int _bact_type = 0;
     uint32_t _gid = 0; // global bact id
-    uint8_t _vehicleID; // vehicle id, from scr files
+    uint8_t _vehicleID = 0; // vehicle id, from scr files
     std::shared_ptr<World::TChainFXPhysical> _inlinePhysicalFX;
     bool _inlinePhysicalImpactDamageSpent = false;
     bool _inlinePhysicalExplodeFXStarted = false;
@@ -1115,86 +1115,86 @@ public:
     // cleared together.
     NC_STACK_ypabact *_carcassWreck = nullptr;
     std::vector<NC_STACK_ypabact *> _carcassFragments;
-    uint8_t _mimic_disguise_vehicleID; // OpenNeoUA: copied proto for model = mimic runtime behavior
-    uint8_t _bflags;
+    uint8_t _mimic_disguise_vehicleID = 0; // OpenNeoUA: copied proto for model = mimic runtime behavior
+    uint8_t _bflags = 0;
     uint32_t _commandID = 0;
-    NC_STACK_yparobo *_host_station; // parent robo?
+    NC_STACK_yparobo *_host_station = nullptr; // parent robo?
     bool _isGenesisProduced = false;
     bool _genesisExitPending = false; // Own-host collision starts only after leaving the production footprint.
     bool _genesisGroundChecked = false; // Derived placement check; rebuilt after loading or renewal.
-    NC_STACK_ypabact *_parent;
+    NC_STACK_ypabact *_parent = nullptr;
     World::RefBactList _kidList;
     World::RefBactList::Node _kidRef;
     TSndCarrier _soundcarrier;
-    int _soundFlags;
-    int _volume;
-    float _pitch_max;
+    int _soundFlags = 0;
+    int _volume = 0;
+    float _pitch_max = 0.0f;
     int _playerSprintPitchExtra = 0;
-    int _energy;
-    int _energy_max;
+    int _energy = 0;
+    int _energy_max = 0;
     std::vector<TActiveBuffState> _buff_list;
     World::TVehicleBuffConfig _buff;
-    int _buff_deflect_charges_max; // total Deflect charges of all Buffs when applied
-    bool _invulnerable;
+    int _buff_deflect_charges_max = 0; // total Deflect charges of all Buffs when applied
+    bool _invulnerable = false;
     bool _debugIgnoredByAI = false; // Runtime-only New Debug F9 toggle; never saved.
     bool _debugPlayerProjectile = false; // Runtime-only ownership captured when a projectile is fired.
     int32_t _debugVisualTimeOffset = 0; // Extra actor ticks preserve animation continuity across F2 toggles.
-    int _reload_const;
-    uint8_t _shield;
-    uint8_t _radar; // num sectors view
+    int _reload_const = 0;
+    uint8_t _shield = 0;
+    uint8_t _radar = 0; // num sectors view
     bool _workshopApplied = false;    // Workshop upgrades already applied at birth
     int _workshopBuildingId = -1;
     float _upgradeAttack = 1.0f;      // Workshop damage factor of this unit (shared weapon protos stay intact)
     float _upgradeAttackSpeed = 1.0f; // Workshop fire-rate factor of this unit
     int _upgradeSupportLevel = 0;
-    uint8_t _owner;
-    uint8_t _aggr;
-    uint8_t _status;
-    int _status_flg; //Additional status flags
-    uint8_t _primTtype;
-    uint8_t _secndTtype;
-    uint32_t _primT_cmdID;
-    uint32_t _secndT_cmdID;
-    BactTarget _primT;
+    uint8_t _owner = 0;
+    uint8_t _aggr = 0;
+    uint8_t _status = 0;
+    int _status_flg = 0; //Additional status flags
+    uint8_t _primTtype = 0;
+    uint8_t _secndTtype = 0;
+    uint32_t _primT_cmdID = 0;
+    uint32_t _secndT_cmdID = 0;
+    BactTarget _primT = {};
     vec3d _primTpos;
-    BactTarget _secndT;
+    BactTarget _secndT = {};
     vec3d _sencdTpos;
 
-    float _adist_sector;
-    float _adist_bact;
-    float _sdist_sector;
-    float _sdist_bact;
-    float _ai_attack_range;
-    float _ai_retreat_start_range;
-    float _ai_retreat_stop_range;
-    bool _unifiedAICombatDistance;
+    float _adist_sector = 0.0f;
+    float _adist_bact = 0.0f;
+    float _sdist_sector = 0.0f;
+    float _sdist_bact = 0.0f;
+    float _ai_attack_range = 0.0f;
+    float _ai_retreat_start_range = 0.0f;
+    float _ai_retreat_stop_range = 0.0f;
+    bool _unifiedAICombatDistance = false;
     vec3d _waypoints[32]; //waypoints
-    int16_t _current_waypoint;
-    int16_t _waypoints_count;
+    int16_t _current_waypoint = 0;
+    int16_t _waypoints_count = 0;
     bool _spawnSeparationPending = false;
-    int _m_cmdID;
-    uint8_t _m_owner;
-    uint32_t _fe_cmdID; // found enemy group ID
-    int _fe_time; //
-    float _mass;
-    float _base_force;
-    float _base_maxrot;
-    float _force;
-    float _airconst;
-    float _airconst_static;
-    float _maxrot;
+    int _m_cmdID = 0;
+    uint8_t _m_owner = 0;
+    uint32_t _fe_cmdID = 0; // found enemy group ID
+    int _fe_time = 0; //
+    float _mass = 0.0f;
+    float _base_force = 0.0f;
+    float _base_maxrot = 0.0f;
+    float _force = 0.0f;
+    float _airconst = 0.0f;
+    float _airconst_static = 0.0f;
+    float _maxrot = 0.0f;
 
     vec3d _viewer_position;
     mat3x3 _viewer_rotation;
-    float _viewer_horiz_angle;
-    float _viewer_vert_angle;
-    float _viewer_max_up;
-    float _viewer_max_down;
-    float _viewer_max_side;
+    float _viewer_horiz_angle = 0.0f;
+    float _viewer_vert_angle = 0.0f;
+    float _viewer_max_up = 0.0f;
+    float _viewer_max_down = 0.0f;
+    float _viewer_max_side = 0.0f;
 
-    float _thraction;
+    float _thraction = 0.0f;
     vec3d _fly_dir;
-    float _fly_dir_length;
+    float _fly_dir_length = 0.0f;
     // OpenNeoUA: custom percentage fall damage is armed only after a real
     // airborne interval, and consumed once before stable ground contact.
     bool _fallDamageAirborne = false;
@@ -1230,8 +1230,8 @@ public:
     vec3d _target_dir; //Target 1-vector direction
     mat3x3 _rotation;
 
-    float _height;
-    float _player_max_altitude_above_ground;
+    float _height = 0.0f;
+    float _player_max_altitude_above_ground = 0.0f;
     vec3d _scale;
     vec3d _vp_scale = vec3d(1.0, 1.0, 1.0);
     World::TVisualTint _vp_tint; // OpenNeoUA custom: main visual RGBA target hue/alpha
@@ -1245,12 +1245,12 @@ public:
     vec3d _vp_trail_scale = vec3d(1.0, 1.0, 1.0);
     World::TVisualTint _vp_trail_tint; // OpenNeoUA custom: weapon embedded particle/trail target hue/alpha
     vec3d _vp_trail_spin_strength = vec3d(0.0, 0.0, 0.0);
-    NC_STACK_base *_vp_normal;
-    NC_STACK_base *_vp_fire;
-    NC_STACK_base *_vp_wait;
-    NC_STACK_base *_vp_dead;
-    NC_STACK_base *_vp_megadeth;
-    NC_STACK_base *_vp_genesis;
+    NC_STACK_base *_vp_normal = nullptr;
+    NC_STACK_base *_vp_fire = nullptr;
+    NC_STACK_base *_vp_wait = nullptr;
+    NC_STACK_base *_vp_dead = nullptr;
+    NC_STACK_base *_vp_megadeth = nullptr;
+    NC_STACK_base *_vp_genesis = nullptr;
     extra_vproto _spawn_visual;
     bool HasSpawningChild() const;
     // OpenNeoUA: snd/pal/shk_spawn_* loop runs while HasSpawningChild() is true.
@@ -1262,7 +1262,7 @@ public:
     bool _spawn_particles_active = false;
     void UpdateSpawnStateParticles();
     World::TDamagedFXConfig _damaged_fx;
-    int32_t _damaged_fx_next_time;
+    int32_t _damaged_fx_next_time = 0;
     int32_t _particle_fx_next_time = 0;
     int32_t _particle_fx_persistent_id = 0;
     int32_t _particle_fx_emitter_id = 0;
@@ -1277,12 +1277,12 @@ public:
     int32_t _supportWanderTime = 0;
     int32_t _energy_visual_state_time = -1;
     uint8_t _energy_visual_state = 0;
-    float _damaged_force_malus;
-    float _damaged_maxrot_malus;
-    float _damaged_mgun_shot_time_malus;
-    float _damaged_shot_time_malus;
-    float _damaged_snd_pitch_multiplier;
-    bool _damaged_fx_active;
+    float _damaged_force_malus = 0.0f;
+    float _damaged_maxrot_malus = 0.0f;
+    float _damaged_mgun_shot_time_malus = 0.0f;
+    float _damaged_shot_time_malus = 0.0f;
+    float _damaged_snd_pitch_multiplier = 0.0f;
+    bool _damaged_fx_active = false;
     // Every Debuff on the unit, one entry per profile (a re-hit refreshes/stacks its entry).
     // Entries never replace each other. _active_debuff is the combined view of all of them
     // (maluses, stun, tint) rebuilt by RebuildActiveDebuffAggregate(); never write it directly.
@@ -1298,88 +1298,88 @@ public:
     TSndCarrier _laser_hit_soundcarrier; // OpenNeoUA custom: serialized one-shot snd_hit while any laser beam is in contact
     TSndCarrier _mgun_soundcarrier; // OpenNeoUA custom: one-shot pulse sound for vehicle-controlled MG
     TSndCarrier _mimic_soundcarrier; // OpenNeoUA custom: persistent loop for model = mimic shell
-    int _mgun_sound_index;
-    int _vehicle_fire_vp_end_time;
-    int _vp_active;
+    int _mgun_sound_index = 0;
+    int _vehicle_fire_vp_end_time = 0;
+    int _vp_active = 0;
     extra_vproto _vp_extra[3];
-    int _vp_extra_mode;
+    int _vp_extra_mode = 0;
     std::vector<World::DestFX> _destroyFX;    // dest_fx
     std::vector<World::DestFX> _extDestroyFX; // ext_dest_fx
     std::vector<World::TChainFXConfig> _chainFX;
-    float _radius;
-    float _viewer_radius;
-    float _overeof;
-    float _viewer_overeof;
+    float _radius = 0.0f;
+    float _viewer_radius = 0.0f;
+    float _overeof = 0.0f;
+    float _viewer_overeof = 0.0f;
     vec3d _cockpit_camera_offset;
-    float _cockpit_gun_camera_recoil;
-    bool _cockpit_camera_hide_vehicle;
+    float _cockpit_gun_camera_recoil = 0.0f;
+    bool _cockpit_camera_hide_vehicle = false;
 //
 
     TF::TForm3D _tForm;
-    int _clock;           // local time
+    int _clock = 0;           // local time
     bool _deinitInProgress = false; // guards virtual death cascades during level teardown
-    int _AI_time1;
-    int _AI_time2;
-    int _search_time1;
-    int _search_time2;
-    int _scale_time;
+    int _AI_time1 = 0;
+    int _AI_time2 = 0;
+    int _search_time1 = 0;
+    int _search_time2 = 0;
+    int _scale_time = 0;
     int _genesis_total_time = 0; // whole length of the running Genesis, where the scale-in starts from 0
-    int _brkfr_time;
-    int _brkfr_time2;
-    int _newtarget_time;
-    int _assess_time;
-    int _waitCol_time; //Used in tank
-    int _slider_time;
-    int _dead_time;
-    int _beam_time;
-    int _energy_time;
+    int _brkfr_time = 0;
+    int _brkfr_time2 = 0;
+    int _newtarget_time = 0;
+    int _assess_time = 0;
+    int _waitCol_time = 0; //Used in tank
+    int _slider_time = 0;
+    int _dead_time = 0;
+    int _beam_time = 0;
+    int _energy_time = 0;
     vec3d _mpos;
-    int _weapon;
-    std::array<int16_t, 3> _extra_weapons;
-    int _weapon_player_switch_mode;
-    int _weapon_ai_switch_mode;
-    int _weapon_slot_index;
-    int _current_weapon_id;
-    int _current_weapon_source_slot;
-    int32_t _userHomingPrimaryTargetGid;
-    bool _userHomingTargetCycleRequested;
-    bool _alternativeViewActive;
-    uint8_t _weapon_flags;
-    int _mgun;
-    bool _mgun_set;
-    int _mgun_shot_time;
-    int _mgun_shot_time_user;
-    bool _mgun_decal_enable;
+    int _weapon = 0;
+    std::array<int16_t, 3> _extra_weapons = {};
+    int _weapon_player_switch_mode = 0;
+    int _weapon_ai_switch_mode = 0;
+    int _weapon_slot_index = 0;
+    int _current_weapon_id = 0;
+    int _current_weapon_source_slot = 0;
+    int32_t _userHomingPrimaryTargetGid = 0;
+    bool _userHomingTargetCycleRequested = false;
+    bool _alternativeViewActive = false;
+    uint8_t _weapon_flags = 0;
+    int _mgun = 0;
+    bool _mgun_set = false;
+    int _mgun_shot_time = 0;
+    int _mgun_shot_time_user = 0;
+    bool _mgun_decal_enable = false;
     World::TChainFXConfig _mgun_decal;
-    int _mgun_vp_dead;
-    int _mgun_vp_megadeth;
+    int _mgun_vp_dead = 0;
+    int _mgun_vp_megadeth = 0;
     std::string _mgun_3ds_dead;
     std::string _mgun_3ds_megadeth;
     std::string _mgun_base_dead;
     std::string _mgun_base_megadeth;
-    float _mgun_energy;
-    float _mgun_angle;
-    bool _mgun_energy_set;
-    float _mgun_cockpit_camera_recoil;
-    bool _mgun_angle_set;
-    float _weapon_spread_x;
-    float _weapon_spread_y;
-    float _weapon_spread_z;
-    float _weapon_arc_x;
-    float _weapon_arc_y;
-    float _weapon_cone_xy;
-    float _mgun_spread_x;
-    float _mgun_spread_y;
-    uint8_t _num_weapons;
+    float _mgun_energy = 0.0f;
+    float _mgun_angle = 0.0f;
+    bool _mgun_energy_set = false;
+    float _mgun_cockpit_camera_recoil = 0.0f;
+    bool _mgun_angle_set = false;
+    float _weapon_spread_x = 0.0f;
+    float _weapon_spread_y = 0.0f;
+    float _weapon_spread_z = 0.0f;
+    float _weapon_arc_x = 0.0f;
+    float _weapon_arc_y = 0.0f;
+    float _weapon_cone_xy = 0.0f;
+    float _mgun_spread_x = 0.0f;
+    float _mgun_spread_y = 0.0f;
+    uint8_t _num_weapons = 0;
     uint8_t _num_targets = 0;
-    float _mgun_fire_energy_cost;
-    bool _mgun_fire_energy_cost_defined;
-    uint8_t _num_weapons_snd_events;
-    std::array<uint8_t, 4> _weapon_projectile_counts;
-    std::array<uint8_t, 4> _weapon_projectile_count_maxs;
+    float _mgun_fire_energy_cost = 0.0f;
+    bool _mgun_fire_energy_cost_defined = false;
+    uint8_t _num_weapons_snd_events = 0;
+    std::array<uint8_t, 4> _weapon_projectile_counts = {};
+    std::array<uint8_t, 4> _weapon_projectile_count_maxs = {};
 
     World::MissileList _missiles_list;
-    int _weapon_time;
+    int _weapon_time = 0;
     // OpenNeoUA: transient ramp-up state for optional normal/main Weapon cadence.
     // This state never affects MGUN timing and resets when continuous normal firing ends
     // (FIRE release, structural burst pause, weapon change or failed launch).
@@ -1390,84 +1390,84 @@ public:
     double _progressive_weapon_overheat_elapsed_ms = 0.0;
     double _progressive_weapon_overheat_hp_drain_remainder = 0.0;
     vec3d _fire_pos;
-    int8_t _fire_x_mode;
-    float _fire_x_start;
-    float _fire_x_step;
-    int _fire_x_slots;
-    bool _fire_x_advanced;
-    int _fire_x_slot_index;
-    bool _fire_x_random_seeded;
-    uint32_t _fire_x_random_state;
+    int8_t _fire_x_mode = 0;
+    float _fire_x_start = 0.0f;
+    float _fire_x_step = 0.0f;
+    int _fire_x_slots = 0;
+    bool _fire_x_advanced = false;
+    int _fire_x_slot_index = 0;
+    bool _fire_x_random_seeded = false;
+    uint32_t _fire_x_random_state = 0;
     std::vector<int> _fire_x_random_order;
-    float _gun_angle;
-    float _gun_angle_user;
-    float _gun_leftright;
-    float _gun_radius;
-    float _gun_power;
-    int _mgun_time;
-    int _mgun_energy_cost_time;
-    int _salve_counter;
-    int _kill_after_shot;
+    float _gun_angle = 0.0f;
+    float _gun_angle_user = 0.0f;
+    float _gun_leftright = 0.0f;
+    float _gun_radius = 0.0f;
+    float _gun_power = 0.0f;
+    int _mgun_time = 0;
+    int _mgun_energy_cost_time = 0;
+    int _salve_counter = 0;
+    int _kill_after_shot = 0;
     uint32_t _debuffRetargetGid = 0;
     // Transient player-input latch used only after a suicide handoff. It prevents
     // the same still-held FIRE press from cascading through newly controlled
     // squad members during the current/subsequent update frames.
     bool _suicide_handoff_wait_fire_release = false;
-    int _spawn_units;
+    int _spawn_units = 0;
     std::vector<int> _spawn_vehicle; // candidate ids, one picked at random per spawned unit
-    int _spawn_interval;
-    float _spawn_trigger_radius;
-    float _spawn_random_pos;
+    int _spawn_interval = 0;
+    float _spawn_trigger_radius = 0.0f;
+    float _spawn_random_pos = 0.0f;
     vec3d _spawn_offset;
-    int _spawn_max_active;
-    int _spawn_count;
-    int _spawn_instant;
-    int _spawn_last_time;
+    int _spawn_max_active = 0;
+    int _spawn_count = 0;
+    int _spawn_instant = 0;
+    int _spawn_last_time = 0;
     bool _spawn_waiting = true;
-    int _at_death_spawn_units;
+    int _at_death_spawn_units = 0;
     World::TDeathSpawnConfig _at_death_spawn; // the vehicle's own, or the one of a Debuff (set in Die())
     int16_t _at_death_spawn_owner = -1;       // side of a Debuff's spawn (who applied it); -1 = the dead unit's side
-    bool _at_death_spawn_done;
-    int _at_death_spawn_protection_end_time;
-    bool _at_death_spawn_restore_vulnerable;
-    float _at_death_push_force;
-    float _at_death_push_radius;
-    int _at_death_push_falloff;
-    int _at_death_energy;
-    float _at_death_energy_radius;
-    int _at_death_energy_falloff;
-    int _carrier_spawn_root_gid;
-    int _carrier_spawn_root_vehicle;
+    bool _at_death_spawn_done = false;
+    int _at_death_spawn_protection_end_time = 0;
+    bool _at_death_spawn_restore_vulnerable = false;
+    float _at_death_push_force = 0.0f;
+    float _at_death_push_radius = 0.0f;
+    int _at_death_push_falloff = 0;
+    int _at_death_energy = 0;
+    float _at_death_energy_radius = 0.0f;
+    int _at_death_energy_falloff = 0;
+    int _carrier_spawn_root_gid = 0;
+    int _carrier_spawn_root_vehicle = 0;
     std::vector<int32_t> _carrier_spawned_gids;
     // OpenNeoUA Orbiter carrier state (ypabact_orbiter.cpp). The orbiters
     // themselves live in _missiles_list, so no separate pointer list is kept.
-    int _orbiter_weapon;
-    int _orbiter_count;           // rolled max live orbiters; -1 = not rolled yet
-    int _orbiter_next_spawn_time; // _clock of the next spawn; 0 = not scheduled
+    int _orbiter_weapon = 0;
+    int _orbiter_count = 0;           // rolled max live orbiters; -1 = not rolled yet
+    int _orbiter_next_spawn_time = 0; // _clock of the next spawn; 0 = not scheduled
     int32_t _orbiter_attack_gid = 0;   // enemy of the running attack; 0 = none
     int _orbiter_next_launch_time = 0; // _clock of the next launch of the running attack
-    int _radial_shot_enable;
-    int _radial_shot_weapon;
-    float _radial_shot_trigger_radius;
-    int _radial_shot_interval;
-    int _radial_shot_shots;
-    int _radial_shot_vp_launch;
+    int _radial_shot_enable = 0;
+    int _radial_shot_weapon = 0;
+    float _radial_shot_trigger_radius = 0.0f;
+    int _radial_shot_interval = 0;
+    int _radial_shot_shots = 0;
+    int _radial_shot_vp_launch = 0;
     std::string _radial_shot_3ds_launch;
     std::string _radial_shot_base_launch;
-    int _radial_shot_fire_mode;
-    int _radial_shot_sequence_delay;
-    int _radial_shot_mode;
-    bool _radial_shot_horizontal_angle_set;
-    float _radial_shot_horizontal_angle_min;
-    float _radial_shot_horizontal_angle_max;
-    bool _radial_shot_vertical_angle_set;
-    float _radial_shot_vertical_angle_min;
-    float _radial_shot_vertical_angle_max;
-    bool _radial_shot_sequence_active;
-    int _radial_shot_sequence_shots_fired;
-    int _radial_shot_next_shot_time;
-    int _radial_shot_next_activation_time;
-    bool _radial_shot_at_death_done;
+    int _radial_shot_fire_mode = 0;
+    int _radial_shot_sequence_delay = 0;
+    int _radial_shot_mode = 0;
+    bool _radial_shot_horizontal_angle_set = false;
+    float _radial_shot_horizontal_angle_min = 0.0f;
+    float _radial_shot_horizontal_angle_max = 0.0f;
+    bool _radial_shot_vertical_angle_set = false;
+    float _radial_shot_vertical_angle_min = 0.0f;
+    float _radial_shot_vertical_angle_max = 0.0f;
+    bool _radial_shot_sequence_active = false;
+    int _radial_shot_sequence_shots_fired = 0;
+    int _radial_shot_next_shot_time = 0;
+    int _radial_shot_next_activation_time = 0;
+    bool _radial_shot_at_death_done = false;
     // OpenNeoUA custom: artillery shell barrage runtime state (transient, not saved per instance)
     bool _artillery_shell_barrage_active = false;
     // Shots left in the CURRENT firing cycle. Once a barrage starts, its target is
@@ -1527,7 +1527,7 @@ public:
     int _laser_source_slot = 0;
     std::vector<TLaserBeamRequest> _laser_requests;
     std::vector<TLaserBeamRuntime> _laser_beams;
-    bool _kamikaze_triggered;
+    bool _kamikaze_triggered = false;
     bool _kamikaze_ground_decals_handled = false;
     // OpenNeoUA custom: vehicle crater_* (copied from the proto), dug once when the wreck ends.
     World::TCraterConfig _craterConfig;
@@ -1536,41 +1536,41 @@ public:
     std::vector<World::TRoboGun> _unitGuns;
     std::string _gunDisplayName;
     mat3x3 _unitGunsParentRotation;
-    bool _unitGunsSpawned;
-    bool _unitGunsHaveParentRotation;
-    bool _isUnitGunChild;
+    bool _unitGunsSpawned = false;
+    bool _unitGunsHaveParentRotation = false;
+    bool _isUnitGunChild = false;
     // Copied from unit_gun_no_switch when the Unit Gun is spawned: F6/button cycling skips it.
-    bool _unitGunNoSwitch;
+    bool _unitGunNoSwitch = false;
     // Runtime semantic for gun_type=dummy. This is intentionally not a second
     // attachment system; it only feeds existing AI/visibility filters.
-    bool _isDummy;
+    bool _isDummy = false;
     // OpenNeoUA custom: universal compound collision spheres for non-robo vehicles
     World::rbcolls _collNodes;
     bool _manualCompoundCollision = false;
     // Cached local-space extent for authored compound spheres. -1 means no usable sphere.
     float _manualCompoundBroadRadius = -1.0f;
-    float _heading_speed;
-    NC_STACK_ypabact *_killer;
-    int16_t _killer_owner;
-    int16_t _reb_count;
-    int _atk_ret;
-    uint32_t _lastFrmStamp;
+    float _heading_speed = 0.0f;
+    NC_STACK_ypabact *_killer = nullptr;
+    int16_t _killer_owner = 0;
+    int16_t _reb_count = 0;
+    int _atk_ret = 0;
+    uint32_t _lastFrmStamp = 0;
     mat3x3 _netDRot;
     mat3x3 _netRotation;
     vec3d _netDSpeed;
-    float _scale_start;
-    float _scale_speed;
-    float _scale_accel;
-    int _scale_duration;
-    int _scale_pos;
-    int _scale_delay;
-    NC_STACK_base *_vp_fx_models[32];
+    float _scale_start = 0.0f;
+    float _scale_speed = 0.0f;
+    float _scale_accel = 0.0f;
+    int _scale_duration = 0;
+    int _scale_pos = 0;
+    int _scale_delay = 0;
+    NC_STACK_base *_vp_fx_models[32] = {};
 
-    int _oflags;
-    NC_STACK_ypaworld *_yw;
+    int _oflags = 0;
+    NC_STACK_ypaworld *_yw = nullptr;
     std::unique_ptr<NC_STACK_base::Instance> _current_vp;
     std::list<TBactAttacker> _attackersList;
-    int _yls_time;
+    int _yls_time = 0;
 
     bool _hidden = false;
     int8_t _unhideRadar = 0;
@@ -1583,7 +1583,7 @@ public:
     std::string _buff_invisible_reveal_base;
 
 protected:
-    NC_STACK_ypaworld *_world;
+    NC_STACK_ypaworld *_world = nullptr;
 };
 
 void sb_0x4874c4(NC_STACK_ypabact *bact, int a2, int a3, float a4);

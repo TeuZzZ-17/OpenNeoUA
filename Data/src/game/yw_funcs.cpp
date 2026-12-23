@@ -1,8 +1,8 @@
 // Splash and movie playback, briefing/debriefing data setup, level score, new game profile reset (UserData::clear), override models.
 #include "common/glyph_key.h"
-#include <inttypes.h>
+#include <cinttypes>
 #include <cctype>
-#include <string.h>
+#include <cstring>
 #include "common/includes.h"
 #include "system/movie.h"
 #include "game/yw.h"
@@ -51,7 +51,7 @@ int loadTOD(NC_STACK_ypaworld *yw, const char *fname)
                 if (pos != std::string::npos)
                     lnbuf.erase(pos);
 
-                tod = std::stol(lnbuf, 0, 0);
+                tod = std::stol(lnbuf, nullptr, 0);
             }
         }
     }
@@ -989,13 +989,13 @@ void yw_calcPlayerScore(NC_STACK_ypaworld *yw)
                     break;
 
                 default:
-                    run = 0;
+                    run = false;
                     break;
                 }
             }
             else
             {
-                run = 0;
+                run = false;
             }
         }
 
@@ -1241,7 +1241,7 @@ void UserData::clear()
     SelectedFraction = 0;
     netGameCanStart = false;
     isHost = false;
-    modemAskSession = 0;
+    modemAskSession = false;
 
     msgcount = 0;
     isWelcmd = false;

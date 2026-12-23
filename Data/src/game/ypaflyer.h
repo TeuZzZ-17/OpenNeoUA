@@ -8,24 +8,24 @@
 class NC_STACK_ypaflyer: public NC_STACK_ypabact
 {
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
-    virtual size_t SetParameters(IDVList &stak) override;
-    virtual void AI_layer3(update_msg *arg) override;
-    virtual void User_layer(update_msg *arg) override;
-    virtual void Move(move_msg *arg) override;
-    virtual size_t SetPosition(bact_arg80 *arg) override;
-    virtual void Renew() override;
-    virtual void HandBrake(update_msg *arg) override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
+    size_t SetParameters(IDVList &stak) override;
+    void AI_layer3(update_msg *arg) override;
+    void User_layer(update_msg *arg) override;
+    void Move(move_msg *arg) override;
+    size_t SetPosition(bact_arg80 *arg) override;
+    void Renew() override;
+    void HandBrake(update_msg *arg) override;
 
     NC_STACK_ypaflyer()
     {
         _flyerBoost = 0.0;
         _flyerType    = 0;
     };
-    virtual ~NC_STACK_ypaflyer() {};
+    ~NC_STACK_ypaflyer() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 

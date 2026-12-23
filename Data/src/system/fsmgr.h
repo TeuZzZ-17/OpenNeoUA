@@ -189,7 +189,7 @@ class FileHandle : public iFileHandle
 public:
     FileHandle() = default;
     FileHandle(const std::string &diskPath, const std::string &mode);
-    virtual ~FileHandle() = default;
+    ~FileHandle() override = default;
 
     FileHandle(FileHandle &&b) = default;
     FileHandle& operator=(FileHandle &&b) = default;
@@ -197,13 +197,13 @@ public:
     FileHandle(const FileHandle&) = delete;
     FileHandle& operator=(const FileHandle &) = delete;
 
-    virtual size_t read(void *buf, size_t num) override;
-    virtual size_t write(const void *buf, size_t num)  override;
+    size_t read(void *buf, size_t num) override;
+    size_t write(const void *buf, size_t num)  override;
 
-    virtual size_t tell() const override;
-    virtual int seek(long int offset, int origin) override;
+    size_t tell() const override;
+    int seek(long int offset, int origin) override;
 
-    virtual void close() override;
+    void close() override;
     bool FlushAndClose();
 
     virtual char *gets(char *str, int num);
@@ -212,10 +212,10 @@ public:
     virtual int vprintf(const std::string &format,va_list args);
     virtual bool ReadLine(std::string *out);
 
-    virtual bool eof() const override;
+    bool eof() const override;
 
 
-    virtual bool OK() const override;
+    bool OK() const override;
 
     bool IsWriting() const {
         return _writeMode;

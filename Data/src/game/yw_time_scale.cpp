@@ -1,7 +1,7 @@
 // Gameplay time scale, kamikaze fire latch, debug resources and render-sector limits.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>

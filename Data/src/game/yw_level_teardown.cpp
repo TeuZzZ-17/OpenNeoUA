@@ -1,7 +1,7 @@
 // Level deletion and teardown, damage hover targets, network messages and history events.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>

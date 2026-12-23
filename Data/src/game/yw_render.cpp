@@ -1,8 +1,8 @@
 // Rendering of the game view: sectors, fillers, sky, super waves, transient VPs and camera preparation.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
-#include <stdio.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
+#include <cstdio>
 #include <algorithm>
 #include <cctype>
 #include <vector>

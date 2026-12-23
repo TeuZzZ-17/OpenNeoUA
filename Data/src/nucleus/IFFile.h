@@ -59,9 +59,9 @@ public:
     IFFile() = default;
 
     IFFile(const std::string &diskPath, const std::string &mode);
-    virtual ~IFFile() = default;
+    ~IFFile() override = default;
 
-    IFFile(IFFile &&) = default;
+    IFFile(IFFile &&) noexcept = default;
     IFFile& operator=(IFFile &&) = default;
 
     IFFile(FSMgr::FileHandle &&);
@@ -71,7 +71,7 @@ public:
 
 
 
-    virtual void close() override;
+    void close() override;
 
 
     int pushChunk(uint32_t TAG1, uint32_t TAG2, int32_t TAG_SZ);
@@ -83,10 +83,10 @@ public:
     size_t write(const void *buf, size_t sz) override;
     const IFFile::Context &GetCurrentChunk();
 
-    virtual bool eof() const override;
-    virtual bool OK() const override;
-    virtual size_t tell() const override;
-    virtual int seek(long int offset, int origin) override;
+    bool eof() const override;
+    bool OK() const override;
+    size_t tell() const override;
+    int seek(long int offset, int origin) override;
 
     std::string readStr(int maxSz);
 

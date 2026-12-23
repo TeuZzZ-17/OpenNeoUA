@@ -21,14 +21,14 @@ public:
     };
 
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t LoadingFromIFF(IFFile **file) override;
-    virtual size_t SaveIntoIFF(IFFile **file) override;
+    size_t Init(IDVList &stak) override;
+    size_t LoadingFromIFF(IFFile **file) override;
+    size_t SaveIntoIFF(IFFile **file) override;
 
     NC_STACK_amesh() {};
-    virtual ~NC_STACK_amesh() {};
+    ~NC_STACK_amesh() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 
@@ -46,9 +46,9 @@ public:
 
     virtual int getAMESH_numpoly();
 
-    virtual void GenMesh(std::list<GFX::TMesh> *meshList, NC_STACK_skeleton * skelet) override;
+    void GenMesh(std::list<GFX::TMesh> *meshList, NC_STACK_skeleton * skelet) override;
 
-    virtual GFX::TRenderParams GetRenderParams( size_t polyID = 0 ) override
+    GFX::TRenderParams GetRenderParams( size_t polyID = 0 ) override
     {
         printf("Amesh::GetRenderParams not supported\n!");
         return GFX::TRenderParams();

@@ -48,7 +48,7 @@ class EventNameID: public Event
 {
 public:
     std::string name;
-    uint64_t id;
+    uint64_t id = 0;
 
     EventNameID(uint32_t _type, uint32_t _value, const std::string &_name, uint64_t _id)
     : Event(_type, _value), name(_name), id(_id)
@@ -58,11 +58,11 @@ public:
 class EventData: public Event
 {
 public:
-    uint64_t from;
-    bool     cast;
-    uint64_t to;
+    uint64_t from = 0;
+    bool     cast = false;
+    uint64_t to = 0;
     std::vector<uint8_t> data; // Same length as size
-    uint8_t  channel;
+    uint8_t  channel = 0;
 
     EventData(uint32_t _type, uint32_t _value, uint64_t _from, bool _cast, uint64_t _to, uint32_t _sz, const uint8_t *_data, uint8_t _channel)
     : Event(_type, _value), from(_from), cast(_cast), to(_to), channel(_channel)

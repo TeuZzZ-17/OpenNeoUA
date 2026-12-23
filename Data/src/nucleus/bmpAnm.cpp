@@ -46,7 +46,7 @@ size_t NC_STACK_bmpanim::LoadingFromIFF(IFFile **file)
     int16_t offset = 0;
     std::string anmName;
 
-    while ( 1 )
+    while ( true )
     {
         int v8 = mfile->parse();
         if ( v8 == IFFile::IFF_ERR_EOC )

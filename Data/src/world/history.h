@@ -63,7 +63,7 @@ protected:
 class Frame: public Record
 {
 public:
-    uint32_t TimeStamp;
+    uint32_t TimeStamp = 0;
 public:
     Frame() : Record(TYPE_FRAME, 4) {};
     Frame(uint32_t ts)
@@ -72,7 +72,7 @@ public:
         TimeStamp = ts;
     };
 
-    virtual Common::ByteArray MakeByteArray() const override
+    Common::ByteArray MakeByteArray() const override
     {
         Common::ByteArray tmp;
         tmp.push_back(TYPE_FRAME);
@@ -80,14 +80,14 @@ public:
         return tmp;
     }
 
-    virtual void WriteBytes(void *dst) const override
+    void WriteBytes(void *dst) const override
     {
         uint8_t *d = (uint8_t *)dst;
         d[0] = TYPE_FRAME;
         Utils::ByteUL32(&d[1], TimeStamp);
     }
 
-    virtual void ReadBytes(const void *bt) override
+    void ReadBytes(const void *bt) override
     {
         TimeStamp = Utils::UL32Byte(bt);
     }
@@ -96,9 +96,9 @@ public:
 class Conq: public Record
 {
 public:
-    int32_t secX;
-    int32_t secY;
-    uint8_t owner;
+    int32_t secX = 0;
+    int32_t secY = 0;
+    uint8_t owner = 0;
 public:
     Conq() : Record(TYPE_CONQ, 3) {};
     Conq(int32_t x, int32_t y, uint8_t ow)
@@ -109,7 +109,7 @@ public:
         owner = ow;
     };
 
-    virtual Common::ByteArray MakeByteArray() const override
+    Common::ByteArray MakeByteArray() const override
     {
         Common::ByteArray tmp;
         tmp.push_back(TYPE_CONQ);
@@ -119,7 +119,7 @@ public:
         return tmp;
     }
 
-    virtual void WriteBytes(void *dst) const override
+    void WriteBytes(void *dst) const override
     {
         uint8_t *d = (uint8_t *)dst;
         d[0] = TYPE_CONQ;
@@ -128,7 +128,7 @@ public:
         d[3] = owner;
     }
 
-    virtual void ReadBytes(const void *bt) override
+    void ReadBytes(const void *bt) override
     {
         const uint8_t *d = (const uint8_t *)bt;
         secX = d[0];
@@ -136,7 +136,7 @@ public:
         owner = d[2];
     }
 
-    virtual void AddScore(std::array<TPlayerStatus, 8> *score) const override
+    void AddScore(std::array<TPlayerStatus, 8> *score) const override
     {
         if (owner >= score->size())
             return;
@@ -149,10 +149,10 @@ public:
 class VhclKill: public Record
 {
 public:
-    uint8_t owners; // 0..2 victim   3..5 killer   6  victim is user   7  killer is user
-    uint16_t vp;  // 0x8000 if robo
-    uint8_t posX;
-    uint8_t posY;
+    uint8_t owners = 0; // 0..2 victim   3..5 killer   6  victim is user   7  killer is user
+    uint16_t vp = 0;  // 0x8000 if robo
+    uint8_t posX = 0;
+    uint8_t posY = 0;
 public:
     VhclKill() : Record(TYPE_VHCLKILL, 5) {};
     VhclKill(uint8_t owns, uint16_t vps, uint8_t x, uint8_t y)
@@ -164,7 +164,7 @@ public:
         posY = y;
     };
 
-    virtual Common::ByteArray MakeByteArray() const override
+    Common::ByteArray MakeByteArray() const override
     {
         Common::ByteArray tmp;
         tmp.push_back(TYPE_VHCLKILL);
@@ -175,7 +175,7 @@ public:
         return tmp;
     }
 
-    virtual void WriteBytes(void *dst) const override
+    void WriteBytes(void *dst) const override
     {
         uint8_t *d = (uint8_t *)dst;
         d[0] = TYPE_VHCLKILL;
@@ -185,7 +185,7 @@ public:
         d[5] = posY;
     }
 
-    virtual void ReadBytes(const void *bt) override
+    void ReadBytes(const void *bt) override
     {
         const uint8_t *d = (const uint8_t *)bt;
         owners = d[0];
@@ -194,7 +194,7 @@ public:
         posY = d[4];
     }
 
-    virtual void AddScore(std::array<TPlayerStatus, 8> *score) const override
+    void AddScore(std::array<TPlayerStatus, 8> *score) const override
     {
         uint8_t owner = (owners >> 3) & 7;
         int flags = owners & 0xC0;
@@ -228,10 +228,10 @@ public:
 class VhclCreate: public Record
 {
 public:
-    uint8_t owner;
-    uint16_t vp;
-    uint8_t posX;
-    uint8_t posY;
+    uint8_t owner = 0;
+    uint16_t vp = 0;
+    uint8_t posX = 0;
+    uint8_t posY = 0;
 public:
     VhclCreate() : Record(TYPE_VHCLCREATE, 5) {};
     VhclCreate(uint8_t own, uint16_t visual, uint8_t x, uint8_t y)
@@ -243,7 +243,7 @@ public:
         posY = y;
     };
 
-    virtual Common::ByteArray MakeByteArray() const override
+    Common::ByteArray MakeByteArray() const override
     {
         Common::ByteArray tmp;
         tmp.push_back(TYPE_VHCLCREATE);
@@ -254,7 +254,7 @@ public:
         return tmp;
     }
 
-    virtual void WriteBytes(void *dst) const override
+    void WriteBytes(void *dst) const override
     {
         uint8_t *d = (uint8_t *)dst;
         d[0] = TYPE_VHCLCREATE;
@@ -264,7 +264,7 @@ public:
         d[5] = posY;
     }
 
-    virtual void ReadBytes(const void *bt) override
+    void ReadBytes(const void *bt) override
     {
         const uint8_t *d = (const uint8_t *)bt;
         owner = d[0];
@@ -278,17 +278,17 @@ public:
 class Plasma: public Record
 {
 public:
-    uint64_t amount;
-    uint8_t posX;
-    uint8_t posY;
-    uint8_t owner;
+    uint64_t amount = 0;
+    uint8_t posX = 0;
+    uint8_t posY = 0;
+    uint8_t owner = 0;
 
 public:
     Plasma() : Record(TYPE_PLASMA, 11), amount(0), posX(0), posY(0), owner(0) {};
     Plasma(uint64_t value, uint8_t x, uint8_t y, uint8_t own)
     : Record(TYPE_PLASMA, 11), amount(value), posX(x), posY(y), owner(own) {};
 
-    virtual Common::ByteArray MakeByteArray() const override
+    Common::ByteArray MakeByteArray() const override
     {
         Common::ByteArray tmp;
         tmp.push_back(TYPE_PLASMA);
@@ -300,7 +300,7 @@ public:
         return tmp;
     }
 
-    virtual void WriteBytes(void *dst) const override
+    void WriteBytes(void *dst) const override
     {
         uint8_t *d = (uint8_t *)dst;
         d[0] = TYPE_PLASMA;
@@ -311,7 +311,7 @@ public:
         d[11] = owner;
     }
 
-    virtual void ReadBytes(const void *bt) override
+    void ReadBytes(const void *bt) override
     {
         const uint8_t *d = (const uint8_t *)bt;
         amount = (uint64_t)Utils::UL32Byte(&d[0]) |
@@ -326,9 +326,9 @@ public:
 class PowerST: public Record
 {
 public:
-    int32_t secX;
-    int32_t secY;
-    uint8_t owner;
+    int32_t secX = 0;
+    int32_t secY = 0;
+    uint8_t owner = 0;
 public:
     PowerST() : Record(TYPE_POWERST, 3) {};
     PowerST(int32_t x, int32_t y, uint8_t ow)
@@ -339,7 +339,7 @@ public:
         owner = ow;
     };
 
-    virtual Common::ByteArray MakeByteArray() const override
+    Common::ByteArray MakeByteArray() const override
     {
         Common::ByteArray tmp;
         tmp.push_back(TYPE_POWERST);
@@ -349,7 +349,7 @@ public:
         return tmp;
     }
 
-    virtual void WriteBytes(void *dst) const override
+    void WriteBytes(void *dst) const override
     {
         uint8_t *d = (uint8_t *)dst;
         d[0] = TYPE_POWERST;
@@ -358,7 +358,7 @@ public:
         d[3] = owner;
     }
 
-    virtual void ReadBytes(const void *bt) override
+    void ReadBytes(const void *bt) override
     {
         const uint8_t *d = (const uint8_t *)bt;
         secX = d[0];
@@ -366,7 +366,7 @@ public:
         owner = d[2];
     }
 
-    virtual void AddScore(std::array<TPlayerStatus, 8> *score) const override
+    void AddScore(std::array<TPlayerStatus, 8> *score) const override
     {
         if (owner >= score->size())
             return;
@@ -380,13 +380,13 @@ public:
 class Upgrade: public Record
 {
 public:
-    int32_t secX;
-    int32_t secY;
-    uint8_t owner;
-    uint8_t upgradeType;
-    uint16_t lastVhcl;
-    uint16_t lastWeapon;
-    uint16_t lastBuild;
+    int32_t secX = 0;
+    int32_t secY = 0;
+    uint8_t owner = 0;
+    uint8_t upgradeType = 0;
+    uint16_t lastVhcl = 0;
+    uint16_t lastWeapon = 0;
+    uint16_t lastBuild = 0;
 
 public:
     Upgrade()
@@ -413,7 +413,7 @@ public:
         lastBuild = lastB;
     }
 
-    virtual Common::ByteArray MakeByteArray() const override
+    Common::ByteArray MakeByteArray() const override
     {
         Common::ByteArray tmp;
         tmp.push_back(TYPE_UPGRADE);
@@ -428,7 +428,7 @@ public:
         return tmp;
     }
 
-    virtual void WriteBytes(void *dst) const override
+    void WriteBytes(void *dst) const override
     {
         uint8_t *d = (uint8_t *)dst;
         d[0] = TYPE_UPGRADE;
@@ -442,7 +442,7 @@ public:
         Utils::ByteUL16(&d[10], lastBuild);
     }
 
-    virtual void ReadBytes(const void *bt) override
+    void ReadBytes(const void *bt) override
     {
         const uint8_t *d = (const uint8_t *)bt;
         secX = d[0];
@@ -454,7 +454,7 @@ public:
         lastBuild = Utils::UL16Byte(&d[9]);
     }
 
-    virtual void AddScore(std::array<TPlayerStatus, 8> *score) const override
+    void AddScore(std::array<TPlayerStatus, 8> *score) const override
     {
         if (owner >= score->size())
             return;

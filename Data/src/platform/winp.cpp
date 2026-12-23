@@ -1,5 +1,5 @@
 // NC_STACK_winp: keyboard, mouse and joystick input device.
-#include <inttypes.h>
+#include <cinttypes>
 #include "common/includes.h"
 #include "nucleus/nucleas.h"
 #include "system/inpt.h"

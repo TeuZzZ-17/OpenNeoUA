@@ -32,7 +32,7 @@ size_t NC_STACK_ilbm::ilbm_func5__sub0(NC_STACK_ilbm *obj, IFFile **pmfile)
     char name[256] = {}; // read() stops one short: always NUL-terminated
     std::vector<tUtV> opls;
 
-    while ( 1 )
+    while ( true )
     {
         int v6 = mfile->parse();
 

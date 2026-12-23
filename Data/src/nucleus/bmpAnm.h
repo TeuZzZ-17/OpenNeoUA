@@ -43,19 +43,19 @@ struct ResBmpAnm
 class NC_STACK_bmpanim: public NC_STACK_bitmap
 {
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
-    virtual size_t LoadingFromIFF(IFFile **file) override;
-    virtual size_t SavingIntoIFF(IFFile **file) override;
-    virtual rsrc * rsrc_func64(IDVList &stak) override;
-    virtual size_t rsrc_func65(rsrc *pres) override;
-    virtual size_t rsrc_func66(rsrc_func66_arg *sv) override;
-    virtual void SetTime(int32_t timeStamp, int32_t frameTime) override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
+    size_t LoadingFromIFF(IFFile **file) override;
+    size_t SavingIntoIFF(IFFile **file) override;
+    rsrc * rsrc_func64(IDVList &stak) override;
+    size_t rsrc_func65(rsrc *pres) override;
+    size_t rsrc_func66(rsrc_func66_arg *sv) override;
+    void SetTime(int32_t timeStamp, int32_t frameTime) override;
 
     NC_STACK_bmpanim() {};
-    virtual ~NC_STACK_bmpanim() {};
+    ~NC_STACK_bmpanim() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 
@@ -75,17 +75,17 @@ public:
     virtual void setBANM_animType(int newType);
 
     //Get
-    virtual ResBitmap * GetBitmap(int frameid = -1) override;
-    virtual std::vector<tUtV> &GetOutline(int frameid = -1) override;
-    virtual int getBMD_width() override;
-    virtual int getBMD_height() override;
+    ResBitmap * GetBitmap(int frameid = -1) override;
+    std::vector<tUtV> &GetOutline(int frameid = -1) override;
+    int getBMD_width() override;
+    int getBMD_height() override;
     virtual int getBANM_animtype();
 
-    virtual bool IsDynamic() const override { return true; };
-    virtual uint32_t GetFramesCount() const override;
-    virtual uint32_t GetCurrentFrameID() const override;
+    bool IsDynamic() const override { return true; };
+    uint32_t GetFramesCount() const override;
+    uint32_t GetCurrentFrameID() const override;
 
-    virtual void PrepareTexture( bool force = false ) override;
+    void PrepareTexture( bool force = false ) override;
 
 
 

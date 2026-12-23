@@ -1,7 +1,7 @@
 // World property setters/getters and vehicle tests.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -174,8 +174,8 @@ void NC_STACK_ypaworld::setYW_userVehicle(NC_STACK_ypabact *bact)
 
         if ( _userUnit->_bact_type == BACT_TYPES_ROBO )
         {
-            _joyIgnoreY = 1;
-            _joyIgnoreX = 1;
+            _joyIgnoreY = true;
+            _joyIgnoreX = true;
         }
 
         FFeedback_VehicleChanged();

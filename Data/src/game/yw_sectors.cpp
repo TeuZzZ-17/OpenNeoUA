@@ -1,7 +1,7 @@
 // Sector state, building health, Wunderstein activation and sector accessors.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -96,7 +96,7 @@ void sub_47C29C(NC_STACK_ypaworld *yw, cellArea *cell, int a3)
 
     yw_arg159 v14;
     v14.txt = Locale::Text::Feedback(Locale::FEEDBACK_TECHUP);
-    v14.unit = 0;
+    v14.unit = nullptr;
     v14.Priority = 48;
 
     if ( gem.Type )
@@ -140,7 +140,7 @@ void ypaworld_func129__sub1(NC_STACK_ypaworld *yw, cellArea *cell, int a3)
     std::string v13 = Locale::Text::Feedback(Locale::FEEDBACK_TECHDOWN) + gem.MsgDefault;
 
     yw_arg159 arg159;
-    arg159.unit = 0;
+    arg159.unit = nullptr;
     arg159.Priority = 80;
     arg159.txt = v13;
     arg159.MsgID = 29;

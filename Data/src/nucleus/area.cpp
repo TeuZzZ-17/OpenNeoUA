@@ -165,7 +165,7 @@ size_t NC_STACK_area::LoadingFromIFF(IFFile **file)
     IFFile *mfile = *file;
     int obj_ok = 0;
 
-    while ( 1 )
+    while ( true )
     {
         int iff_res = mfile->parse();
 

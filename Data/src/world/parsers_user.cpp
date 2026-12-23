@@ -615,7 +615,7 @@ int InputParser::Handle(ScriptParser::Parser &parser, const std::string &p1, con
                         ypa_log_out("Unknown keyword for slider %s\n", tmp.c_str());
                         return ScriptParser::RESULT_BAD_DATA;
                     }
-                    ok = 1;
+                    ok = true;
                 }
             }
 

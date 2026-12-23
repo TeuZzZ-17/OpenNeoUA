@@ -3,9 +3,9 @@
 //   yw_ui_hud_info.cpp - HUD info panel: vehicle name, reload and magazine bars, weapon damage text and effect icons
 //   yw_ui_hud_markers.cpp - HUD markers: spy opacity, unit life bars, overlay cursors, weapon lock and target markers, radar
 //   shared declarations: yw_ui_hud_parts.h
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>
@@ -445,7 +445,7 @@ void yw_RenderHUDCompass(NC_STACK_ypaworld *yw, sklt_wis *wis)
         yw->_hud.cl2_b = v73.b;
         yw->_hud.cl2_g = v73.g;
 
-        yw_RenderVector2D(yw, wis->sklts_intern[3], 0.7, 0.3, v23, -v20, v20, v23, 0.25, 0.3, v9, func, 0, true);
+        yw_RenderVector2D(yw, wis->sklts_intern[3], 0.7, 0.3, v23, -v20, v20, v23, 0.25, 0.3, v9, func, nullptr, true);
     }
 
     if ( yw->_userUnit->IsParentMyRobo() )
@@ -487,7 +487,7 @@ void yw_RenderHUDCompass(NC_STACK_ypaworld *yw, sklt_wis *wis)
                 yw->_hud.cl2_b = v74.b;
                 yw->_hud.cl2_g = v74.g;
 
-                yw_RenderVector2D(yw, wis->sklts_intern[3], 0.7, 0.3, v42, -v40, v40, v42, 0.25, 0.3, v31, func, 0, true);
+                yw_RenderVector2D(yw, wis->sklts_intern[3], 0.7, 0.3, v42, -v40, v40, v42, 0.25, 0.3, v31, func, nullptr, true);
             }
         }
     }
@@ -518,7 +518,7 @@ void yw_RenderHUDCompass(NC_STACK_ypaworld *yw, sklt_wis *wis)
             yw->_hud.cl2_b = v50.b;
             yw->_hud.cl2_g = v50.g;
 
-            yw_RenderVector2D(yw, wis->sklts_intern[3], 0.7, 0.3, v58, -v55, v55, v58, 0.25, 0.3, a11, func, 0, true);
+            yw_RenderVector2D(yw, wis->sklts_intern[3], 0.7, 0.3, v58, -v55, v55, v58, 0.25, 0.3, a11, func, nullptr, true);
         }
     }
 
@@ -541,7 +541,7 @@ void yw_RenderHUDCompass(NC_STACK_ypaworld *yw, sklt_wis *wis)
     yw->_hud.cl2_b = v75.b;
     yw->_hud.cl2_g = v75.g;
 
-    yw_RenderVector2D(yw, wis->sklts_intern[1], 0.7, 0.3, yy, -xx, xx, yy, v72, v71, v60, func, 0, true);
+    yw_RenderVector2D(yw, wis->sklts_intern[1], 0.7, 0.3, yy, -xx, xx, yy, v72, v71, v60, func, nullptr, true);
 
     int v64;
 
@@ -593,7 +593,7 @@ void yw_RenderHUDCompass(NC_STACK_ypaworld *yw, sklt_wis *wis)
     yw->_hud.cl2_b = v65.b;
     yw->_hud.cl2_g = v65.g;
 
-    yw_RenderVector2D(yw, wis->sklts_intern[2], 0.7, 0.3, yy, -xx, xx, yy, 0.07, 0.08, v65, func, 0, true);
+    yw_RenderVector2D(yw, wis->sklts_intern[2], 0.7, 0.3, yy, -xx, xx, yy, 0.07, 0.08, v65, func, nullptr, true);
 }
 
 void yw_RenderHUDVectorGFX(NC_STACK_ypaworld *yw, CmdStream *cur)

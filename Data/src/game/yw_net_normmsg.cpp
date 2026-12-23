@@ -1,7 +1,7 @@
 // Network game messages: validation and handling of every in-game (normal) message type.
 // Multiplayer game logic: message handling and synchronisation of units and sectors.
-#include <stdlib.h>
-#include <string.h>
+#include <cstdlib>
+#include <cstring>
 #include "system/sound.h"
 #include "game/yw.h"
 #include "game/yw_internal.h"
@@ -966,7 +966,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         else
         {
             log_netlog("\n+++ VE: Havent found robo with owner %d (%ds)\n", seMsg->owner, yw->_timeStamp / 1000);
-            arg129.unit = 0;
+            arg129.unit = nullptr;
         }
 
         arg129.pos = seMsg->pos;
@@ -1262,7 +1262,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
                 yw_arg159 arg159;
                 arg159.Priority = 10;
                 arg159.MsgID = 91;
-                arg159.unit = 0;
+                arg159.unit = nullptr;
                 yw->ypaworld_func159(&arg159);
 
                 yw->_netEvent.EventType = 1;
@@ -1293,7 +1293,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
                 }
 
                 yw_arg159 arg159;
-                arg159.unit = 0;
+                arg159.unit = nullptr;
                 arg159.Priority = 50;
                 switch ( hdMsg->owner)
                 {
@@ -1363,7 +1363,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
         if ( yw->_netDriver->IsPlayer( msg->senderName ) )
         {
-            int nmb = strtol(msgMsg->message, 0, 0);
+            int nmb = strtol(msgMsg->message, nullptr, 0);
 
             if (nmb > 0)
             {

@@ -1,8 +1,8 @@
 // Game shell session: level start, replay playback, loading screen, saved games,
 // settings files, input/video/language reload.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>

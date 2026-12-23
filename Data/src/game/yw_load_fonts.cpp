@@ -1,9 +1,9 @@
 // Fonts, tile sets and icon loading.
 #include "common/glyph_key.h"
 // World helpers: base/level loading support, sky and miscellaneous ypaworld functions.
-#include <inttypes.h>
+#include <cinttypes>
 #include <cctype>
-#include <string.h>
+#include <cstring>
 
 #include "common/includes.h"
 #include "system/movie.h"

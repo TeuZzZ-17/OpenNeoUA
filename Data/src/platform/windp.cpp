@@ -1,8 +1,8 @@
 // Multiplayer provider layer (sessions, players, messages) used by the network game.
-#include <inttypes.h>
-#include <stdio.h>
-#include <stddef.h>
-#include <string.h>
+#include <cinttypes>
+#include <cstdio>
+#include <cstddef>
+#include <cstring>
 #include "common/includes.h"
 #include "system/inpt.h"
 #include "platform/windp.h"
@@ -304,13 +304,13 @@ bool NC_STACK_windp::GetPlayerData(uint32_t index, TDPPlayerData *out) const
 {
     //get player data
     if (index >= _rawUsers.size())
-        return 0;
+        return false;
 
     const ZNDNet::UserInfo &usr = _rawUsers.at(index);
     out->name = usr.name;
     out->flags = usr.ID == _myID ? TDPPlayerData::NPD_ITSME : 0;
     out->Index = index;
-    return 1;
+    return true;
 }
 
 std::vector<TDPPlayerData> NC_STACK_windp::GetPlayersData() const
@@ -568,7 +568,7 @@ bool NC_STACK_windp::GetRemoteStart(windp_arg87 *arg)
         return true;
     }
 
-    return 1;
+    return true;
 }
 
 void NC_STACK_windp::SetVersion(const std::string &ver)
@@ -791,7 +791,7 @@ void UserData::yw_JoinNetGame()
 
                     if (p.IsItMe())
                     {
-                        lobbyPlayers[p.Index].Name += "X";
+                        lobbyPlayers[p.Index].Name += 'X';
                     }
                 }
 
@@ -891,7 +891,7 @@ void UserData::JoinLobbyLessGame()
 
                 if (p.IsItMe())
                 {
-                    lobbyPlayers[p.Index].Name += "X";
+                    lobbyPlayers[p.Index].Name += 'X';
                 }
             }
 

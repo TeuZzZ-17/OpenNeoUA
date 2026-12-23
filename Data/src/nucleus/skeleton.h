@@ -82,23 +82,23 @@ struct Data
 struct skeleton_arg_132
 {
     mat4x4 tform;
-    float minZ;
-    float maxZ;
+    float minZ = 0.0f;
+    float maxZ = 0.0f;
 };
 
 class NC_STACK_skeleton: public NC_STACK_rsrc
 {
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual rsrc * rsrc_func64(IDVList &stak) override;
-    virtual size_t rsrc_func65(rsrc *pres) override;
+    size_t Init(IDVList &stak) override;
+    rsrc * rsrc_func64(IDVList &stak) override;
+    size_t rsrc_func65(rsrc *pres) override;
     virtual size_t skeleton_func131(int *arg);
     virtual size_t skeleton_func132(skeleton_arg_132 *arg);
 
     NC_STACK_skeleton() {};
-    virtual ~NC_STACK_skeleton() {};
+    ~NC_STACK_skeleton() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 

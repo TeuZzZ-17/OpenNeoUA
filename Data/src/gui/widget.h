@@ -33,11 +33,11 @@ enum
     FLAG_INP_KSKIP  = (1 << 7), // Kids transparent for mouse
 };
 
-typedef void (*TFOnWidget)(Widget *w, void *);
-typedef void (*TFOnPoint)(Widget *w, void *, Common::Point);
-typedef void (*TFOnInt)(Widget *w, void *, int);
-typedef void (*TFOnBool)(Widget *w, void *, bool);
-typedef void (*TFOnMouse)(Widget *w, void *, Common::Point, Common::Point, int);
+using TFOnWidget = void (*)(Widget *w, void *);
+using TFOnPoint = void (*)(Widget *w, void *, Common::Point);
+using TFOnInt = void (*)(Widget *w, void *, int);
+using TFOnBool = void (*)(Widget *w, void *, bool);
+using TFOnMouse = void (*)(Widget *w, void *, Common::Point, Common::Point, int);
 
 public:
     Widget();

@@ -511,7 +511,7 @@ Common::Point TileMap::GetSize(uint8_t c) const
 }
 
 namespace GFX {
-GfxMode::GfxMode(GfxMode &&g)
+GfxMode::GfxMode(GfxMode &&g) noexcept
 {
     w = std::move(g.w);
     h = std::move(g.h);

@@ -1,5 +1,5 @@
 // NC_STACK_itimer: timer interface.
-#include <inttypes.h>
+#include <cinttypes>
 #include "common/includes.h"
 #include "nucleus/nucleas.h"
 #include "platform/itimer.h"

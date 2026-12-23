@@ -7,12 +7,12 @@
 class NC_STACK_wintimer: public NC_STACK_itimer
 {
 public:
-    virtual int itimer_func64() override;
+    int itimer_func64() override;
 
     NC_STACK_wintimer() {};
-    virtual ~NC_STACK_wintimer() {};
+    ~NC_STACK_wintimer() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 

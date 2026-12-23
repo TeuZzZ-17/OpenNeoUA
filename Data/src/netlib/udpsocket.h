@@ -22,7 +22,7 @@ struct UDPpacket
     IPaddress address;
 };
 
-typedef struct UdpSocketImpl *UDPsocket;
+using UDPsocket = struct UdpSocketImpl *;
 
 namespace Net
 {

@@ -133,7 +133,7 @@ void NC_STACK_ypaworld::PrepareFrameLighting()
     struct TCandidate
     {
         GFX::TPointLight light;
-        float score;
+        float score = 0.0f;
     };
     std::vector<TCandidate> candidates;
 

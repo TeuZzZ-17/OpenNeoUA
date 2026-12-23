@@ -82,7 +82,7 @@ std::vector<std::string> wrapCaption(DatabaseSession &session,const std::string 
                 if((int)result.size()>=maxLines)return result;
             }
             if(!line.empty())
-                line+=" ";
+                line+=' ';
             line+=word;
         }
         result.push_back(line);

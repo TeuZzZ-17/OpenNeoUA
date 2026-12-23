@@ -8,17 +8,17 @@
 class NC_STACK_ypacar: public NC_STACK_ypatank
 {
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
-    virtual size_t SetParameters(IDVList &stak) override;
-    virtual void User_layer(update_msg *arg) override;
-    virtual int AlignVehicleAI(float dtime, vec3d *pNormal) override;
-    virtual int AlignVehicleUser(float dtime, const vec3d &oldDir) override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
+    size_t SetParameters(IDVList &stak) override;
+    void User_layer(update_msg *arg) override;
+    int AlignVehicleAI(float dtime, vec3d *pNormal) override;
+    int AlignVehicleUser(float dtime, const vec3d &oldDir) override;
 
     NC_STACK_ypacar();
-    virtual ~NC_STACK_ypacar() {};
+    ~NC_STACK_ypacar() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 
@@ -42,8 +42,8 @@ public:
     static constexpr const char * __ClassName = "ypacar.class";
 
 protected:
-    bool _carKamikaze;
-    int _carBlast;
+    bool _carKamikaze = false;
+    int _carBlast = 0;
 };
 
 #endif // YCAR_H_INCLUDED

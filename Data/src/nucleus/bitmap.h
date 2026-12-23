@@ -10,16 +10,16 @@ class NC_STACK_bitmap: public NC_STACK_rsrc
 {
 
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
-    virtual rsrc * rsrc_func64(IDVList &stak) override;
-    virtual size_t rsrc_func65(rsrc *pres) override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
+    rsrc * rsrc_func64(IDVList &stak) override;
+    size_t rsrc_func65(rsrc *pres) override;
     virtual void SetTime(int32_t timeStamp, int32_t frameTime) {};
 
     NC_STACK_bitmap() {};
-    virtual ~NC_STACK_bitmap() {};
+    ~NC_STACK_bitmap() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 

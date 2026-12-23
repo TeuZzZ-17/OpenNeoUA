@@ -1,8 +1,8 @@
 // Shell menu list drawing: network sessions and save/load lists.
 #include "common/glyph_key.h"
-#include <inttypes.h>
+#include <cinttypes>
 #include <cctype>
-#include <string.h>
+#include <cstring>
 #include "common/includes.h"
 #include "system/movie.h"
 #include "game/yw.h"
@@ -252,13 +252,13 @@ void ypaworld_func158__network_list_draw(NC_STACK_ypaworld *yw, UserData *usr)
                         str3 = "1";
 
                     if ( lvl.IsFraction(World::OWNER_GHOR) )
-                        str3 += "2";
+                        str3 += '2';
 
                     if ( lvl.IsFraction(World::OWNER_MYKO) )
-                        str3 += "3";
+                        str3 += '3';
 
                     if ( lvl.IsFraction(World::OWNER_TAER) )
-                        str3 += "4";
+                        str3 += '4';
 
                     if ( lvl.SlowConnection )
                         connTp = "Y";
@@ -273,13 +273,13 @@ void ypaworld_func158__network_list_draw(NC_STACK_ypaworld *yw, UserData *usr)
                         str3 = "5";
 
                     if ( lvl.IsFraction(World::OWNER_GHOR) )
-                        str3 += "6";
+                        str3 += '6';
 
                     if ( lvl.IsFraction(World::OWNER_MYKO) )
-                        str3 += "7";
+                        str3 += '7';
 
                     if ( lvl.IsFraction(World::OWNER_TAER) )
-                        str3 += "8";
+                        str3 += '8';
 
                     if ( lvl.SlowConnection )
                         connTp = "X";

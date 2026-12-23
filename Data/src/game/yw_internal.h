@@ -24,9 +24,9 @@ struct TSectorCollision
 // For rendering
 struct TRenderingSector
 {
-    cellArea *p_cell;
-    int dword4;
-    int dword8;
+    cellArea *p_cell = nullptr;
+    int dword4 = 0;
+    int dword8 = 0;
 };
 
 
@@ -137,24 +137,24 @@ public:
     // Display-only mapping back to _cmdrsRemap. -1 is the Host Station and -2
     // is an empty row. The mapping supports the modern layout while display
     // order remains the vanilla Host Station plus stable _cmdrsRemap order.
-    std::array<int, 24> squadRemapIndices;
-    int field_2A8;
-    int field_2AC;
-    int field_2B0;
-    int field_2B4;
-    int field_2B8;
-    NC_STACK_ypabact *field_2BC;
-    int16_t field_2C0;
-    int16_t field_2C2;
-    int16_t field_2C4;
-    int16_t field_2C6;
-    int16_t field_2C8;
-    int16_t field_2CA;
-    int field_2CC;
-    int field_2D0;
-    int field_2D4;
-    int field_2D8;
-    int field_2DC;
+    std::array<int, 24> squadRemapIndices = {};
+    int field_2A8 = 0;
+    int field_2AC = 0;
+    int field_2B0 = 0;
+    int field_2B4 = 0;
+    int field_2B8 = 0;
+    NC_STACK_ypabact *field_2BC = nullptr;
+    int16_t field_2C0 = 0;
+    int16_t field_2C2 = 0;
+    int16_t field_2C4 = 0;
+    int16_t field_2C6 = 0;
+    int16_t field_2C8 = 0;
+    int16_t field_2CA = 0;
+    int field_2CC = 0;
+    int field_2D0 = 0;
+    int field_2D4 = 0;
+    int field_2D8 = 0;
+    int field_2DC = 0;
     uint32_t aggressionCommandID = 0;
     bool draggingWholeSquad = false;
 };
@@ -237,57 +237,57 @@ public:
 class tehMap : public GuiBase
 {
 public:
-    int16_t field_1CC;
-    int16_t field_1CE;
-    int16_t field_1D0;
-    int16_t field_1D2;
-    int16_t field_1D4;
-    int16_t field_1D6;
-    float field_1D8;
-    float field_1DC;
-    float field_1E0;
-    float field_1E4;
-    int field_1E8;
-    uint8_t field_1EC;
-    uint8_t field_1ED;
-    uint8_t field_1EE;
-    int32_t MapViewMask;
-    int field_1F0;
-    int field_1F4;
-    int field_1F8;
-    int field_1FC;
-    int field_200;
-    int field_204;
-    int16_t field_208;
-    int16_t field_20A;
-    int16_t field_20C;
-    int16_t field_20E;
-    int16_t field_210;
-    int16_t field_212;
-    int16_t field_214;
-    int16_t field_216;
-    int16_t field_218;
-    int16_t field_21A;
-    int16_t field_21C;
-    int16_t field_21E;
-    float field_220;
-    float field_224;
-    int field_228;
-    int field_22C;
-    int field_230;
-    int field_234;
-    int field_238;
-    int field_23C;
-    int field_240;
-    int field_244;
-    int field_248;
-    int field_24C;
-    int field_250;
-    float field_254;
-    float field_258;
-    float field_25C;
-    float field_260;
-    float field_264;
+    int16_t field_1CC = 0;
+    int16_t field_1CE = 0;
+    int16_t field_1D0 = 0;
+    int16_t field_1D2 = 0;
+    int16_t field_1D4 = 0;
+    int16_t field_1D6 = 0;
+    float field_1D8 = 0.0f;
+    float field_1DC = 0.0f;
+    float field_1E0 = 0.0f;
+    float field_1E4 = 0.0f;
+    int field_1E8 = 0;
+    uint8_t field_1EC = 0;
+    uint8_t field_1ED = 0;
+    uint8_t field_1EE = 0;
+    int32_t MapViewMask = 0;
+    int field_1F0 = 0;
+    int field_1F4 = 0;
+    int field_1F8 = 0;
+    int field_1FC = 0;
+    int field_200 = 0;
+    int field_204 = 0;
+    int16_t field_208 = 0;
+    int16_t field_20A = 0;
+    int16_t field_20C = 0;
+    int16_t field_20E = 0;
+    int16_t field_210 = 0;
+    int16_t field_212 = 0;
+    int16_t field_214 = 0;
+    int16_t field_216 = 0;
+    int16_t field_218 = 0;
+    int16_t field_21A = 0;
+    int16_t field_21C = 0;
+    int16_t field_21E = 0;
+    float field_220 = 0.0f;
+    float field_224 = 0.0f;
+    int field_228 = 0;
+    int field_22C = 0;
+    int field_230 = 0;
+    int field_234 = 0;
+    int field_238 = 0;
+    int field_23C = 0;
+    int field_240 = 0;
+    int field_244 = 0;
+    int field_248 = 0;
+    int field_24C = 0;
+    int field_250 = 0;
+    float field_254 = 0.0f;
+    float field_258 = 0.0f;
+    float field_25C = 0.0f;
+    float field_260 = 0.0f;
+    float field_264 = 0.0f;
 
     // OpenNeoUA vanilla-map modernization: title-bar controls, fullscreen toggle
     // and session-local tactical markers.
@@ -310,8 +310,8 @@ public:
 
 struct debrif_t1
 {
-    int owner;
-    int status;
+    int owner = 0;
+    int status = 0;
 };
 
 
@@ -328,7 +328,7 @@ int sub_47B388(int a1, const std::string &a2);
 void sb_0x4d7c08__sub0__sub0(NC_STACK_ypaworld *yw);
 
 
-typedef void ( *wis_color_func)(NC_STACK_ypaworld *, float, float, float, float, SDL_Color *, SDL_Color *);
+using wis_color_func = void ( *)(NC_STACK_ypaworld *, float, float, float, float, SDL_Color *, SDL_Color *);
 
 int sb_0x4d7c08__sub0__sub0__sub0(NC_STACK_ypaworld *yw);
 void sb_0x4d7c08__sub0__sub4(NC_STACK_ypaworld *yw);

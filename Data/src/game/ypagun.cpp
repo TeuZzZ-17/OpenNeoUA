@@ -1,9 +1,9 @@
 // NC_STACK_ypagun: gun/flak turret attached to a host station or building.
-#include <inttypes.h>
-#include <stdio.h>
-#include <stddef.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstdio>
+#include <cstddef>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cmath>
 #include "game/yw.h"
@@ -1022,10 +1022,10 @@ bool NC_STACK_ypagun::TestTargetSector(const NC_STACK_ypabact * cel_unit) const
     float dist = vTgt.length();
 
     if ( dist < 1.0 )
-        return 1;
+        return true;
 
     if ( dist > 2400.0 )
-        return 0;
+        return false;
 
     return IsPrimaryWeaponElevationAllowed(vTgt, true);
 }
@@ -1043,22 +1043,22 @@ bool NC_STACK_ypagun::IsPrimaryWeaponElevationAllowed(const vec3d &direction, bo
     vTgt /= dist;
 
     if ( C_PI_2 - clp_acos( vTgt.dot(-_gunRott) ) > _gunMaxUp )
-        return 0;
+        return false;
 
     if ( C_PI_2 - clp_acos( vTgt.dot(_gunRott) ) > _gunMaxDown )
-        return 0;
+        return false;
 
     vec3d tmp = vTgt - _gunRott * vTgt.dot(_gunRott);
 
     float ln = tmp.length();
 
     if ( ln <= 0.1 )
-        return 1;
+        return true;
 
     if ( clp_acos( tmp.dot(_gunBasis) / ln ) <= _gunMaxSide )
-        return 1;
+        return true;
 
-    return 0;
+    return false;
 }
 
 void NC_STACK_ypagun::ypagun_func128(const vec3d &_basis, bool directDown)

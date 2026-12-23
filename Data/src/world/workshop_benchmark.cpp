@@ -102,7 +102,7 @@ public:
         }
     }
 
-    ~Arena()
+    ~Arena() override
     {
         BeginLevelTeardown();
         while (!_unitsList.empty())
@@ -161,7 +161,7 @@ public:
         if (!actor)
             return nullptr;
         actor->_owner = owner;
-        actor->setBACT_bactCollisions(1);
+        actor->setBACT_bactCollisions(true);
         if (ground)
             actor->_status_flg |= BACT_STFLAG_LAND;
         if (auto *gun = dynamic_cast<NC_STACK_ypagun *>(actor))
@@ -198,7 +198,7 @@ public:
         actor->_vp_dead = actor->_vp_megadeth = actor->_vp_genesis = nullptr;
         actor->_radius = actor->_viewer_radius = 55;
         actor->_status = BACT_STATUS_NORMAL;
-        actor->setBACT_bactCollisions(1);
+        actor->setBACT_bactCollisions(true);
         bact_arg80 positionMessage{position, 2};
         actor->SetPosition(&positionMessage);
         ypaworld_func134(actor);

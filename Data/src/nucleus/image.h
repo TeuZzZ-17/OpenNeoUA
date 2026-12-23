@@ -7,8 +7,8 @@
 class NC_STACK_image: public NC_STACK_bitmap
 {
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual rsrc * rsrc_func64(IDVList &stak) override;
+    size_t Init(IDVList &stak) override;
+    rsrc * rsrc_func64(IDVList &stak) override;
 
     static bool SavePng(ResBitmap *bmp, const std::string &fname);
     // SDL_IOStream over an engine file handle; closing the RWops deletes the handle.
@@ -16,9 +16,9 @@ public:
     static SDL_IOStream *OpenRWops(FSMgr::FileHandlePtr fil);
 
     NC_STACK_image();
-    virtual ~NC_STACK_image();
+    ~NC_STACK_image() override;
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 

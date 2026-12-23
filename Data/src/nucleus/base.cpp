@@ -155,7 +155,7 @@ int NC_STACK_base::ReadIFFTagSTRC(IFFile *mfile)
 
 int NC_STACK_base::ReadIFFTagADES(IFFile *mfile)
 {
-    while ( 1 )
+    while ( true )
     {
         int v5 = mfile->parse();
         if ( v5 == -2 )
@@ -183,7 +183,7 @@ int NC_STACK_base::ReadIFFTagADES(IFFile *mfile)
 
 int NC_STACK_base::ReadIFFTagKIDS(IFFile *mfile)
 {
-    while ( 1 )
+    while ( true )
     {
         int v5 = mfile->parse();
         if ( v5 == -2 )
@@ -217,7 +217,7 @@ size_t NC_STACK_base::LoadingFromIFF(IFFile **file)
     int obj_ok = 0;
     int STRC_readed = 0;
 
-    while ( 1 )
+    while ( true )
     {
         int iff_res = mfile->parse();
 

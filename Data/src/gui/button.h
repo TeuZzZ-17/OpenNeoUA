@@ -73,7 +73,7 @@ public:
         uint8_t field_42E = 0;
     };
 
-    typedef std::vector<button_str2> WidgetArr;
+    using WidgetArr = std::vector<button_str2>;
 
     struct button_64_arg
     {
@@ -129,8 +129,8 @@ public:
 
 // Methods
 public:
-    virtual size_t Init(IDVList &stak) override;
-    virtual size_t Deinit() override;
+    size_t Init(IDVList &stak) override;
+    size_t Deinit() override;
     virtual size_t Add(button_64_arg *arg);
     virtual size_t Remove(int butID);
     virtual size_t Enable(button_66arg *arg);
@@ -154,9 +154,9 @@ public:
         field_d8.reserve(ClickBox::RESERVED);
         buttons.reserve(ClickBox::RESERVED);
     };
-    virtual ~NC_STACK_button() {};
+    ~NC_STACK_button() override {};
 
-    virtual const std::string ClassName() const override {
+    const std::string ClassName() const override {
         return __ClassName;
     };
 

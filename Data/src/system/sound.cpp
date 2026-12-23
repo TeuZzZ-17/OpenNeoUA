@@ -3,7 +3,7 @@
 #include "common/common.h"
 #include "common/ini.h"
 #include "common/log.h"
-#include <math.h>
+#include <cmath>
 #include <cstdlib>
 #include "sound.h"
 #include "common/common.h"

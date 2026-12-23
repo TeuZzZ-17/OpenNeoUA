@@ -13,9 +13,9 @@
 //   yw_protos.cpp ......... prototype scripts, super item profiles and display names
 //   yw_attached_fx.cpp .... attached FX volumes and sampling
 // Shared helpers are declared in yw_impl.h and yw_parts.h.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>

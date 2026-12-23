@@ -29,10 +29,10 @@ public:
 
     virtual void SetInform(bool onlyInform);
 
-    virtual void OnAttachDetach(bool attach) override;
-    virtual void OnParentResize(Common::Point newSz) override;
+    void OnAttachDetach(bool attach) override;
+    void OnParentResize(Common::Point newSz) override;
 
-    virtual void Draw(SDL_Surface *surface, const Common::Rect &dirt) override;
+    void Draw(SDL_Surface *surface, const Common::Rect &dirt) override;
 
     virtual void SetTexts(const std::string &str1, const std::string &str2);
 
@@ -44,7 +44,7 @@ protected:
 
     void Init(uint8_t type);
 
-    virtual void Update() override;
+    void Update() override;
 
 public:
 
@@ -83,7 +83,7 @@ protected:
     static void OnBtnClick(Widget *w, void *);
 
 protected:
-    UAMessageBox *_msgBox;
+    UAMessageBox *_msgBox = nullptr;
 };
 
 }

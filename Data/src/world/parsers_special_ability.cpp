@@ -27,7 +27,7 @@ int NonNegativeInt(ScriptParser::Parser &parser, const std::string &value)
 
 float NonNegativeFloat(ScriptParser::Parser &parser, const std::string &value)
 {
-    const float parsed = parser.stof(value, 0);
+    const float parsed = parser.stof(value, nullptr);
     return std::isfinite(parsed) && parsed > 0.0f ? parsed : 0.0f;
 }
 

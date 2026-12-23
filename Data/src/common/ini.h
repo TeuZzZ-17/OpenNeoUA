@@ -48,8 +48,8 @@ struct Key
     }
 };
 
-typedef std::vector<Key> KeyList;
-typedef std::vector<Key *> PKeyList;
+using KeyList = std::vector<Key>;
+using PKeyList = std::vector<Key *>;
 
 bool ParseIniFile(std::string iniFile, KeyList *lst);
 bool ParseIniFile(std::string iniFile, PKeyList *lst);

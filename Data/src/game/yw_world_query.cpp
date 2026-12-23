@@ -1,7 +1,7 @@
 // World queries: ray and sphere intersections, sector lookups and collision tests.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -40,7 +40,7 @@
 void NC_STACK_ypaworld::ypaworld_func136(ypaworld_arg136 *arg)
 {
     arg->tVal = 2.0;
-    arg->isect = 0;
+    arg->isect = false;
     arg->hitCell = Common::Point(-1, -1);
     arg->hitCollisionType = 0;
     arg->hitSkelPos = vec3d(0.0, 0.0, 0.0);
@@ -388,7 +388,7 @@ size_t NC_STACK_ypaworld::ypaworld_func148(ypaworld_arg148 *arg)
 void NC_STACK_ypaworld::ypaworld_func149(ypaworld_arg136 *arg)
 {
     arg->tVal = 2.0;
-    arg->isect = 0;
+    arg->isect = false;
 
     vec3d stpos = arg->stPos;
 

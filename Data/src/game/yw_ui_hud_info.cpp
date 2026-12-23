@@ -1,7 +1,7 @@
 // HUD info panel: vehicle name, reload and magazine bars, weapon damage text and effect icons.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>

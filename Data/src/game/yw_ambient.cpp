@@ -1,7 +1,7 @@
 // Ambient level sound and atmospheric FX profiles and loops.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cmath>

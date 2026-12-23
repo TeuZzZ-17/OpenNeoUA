@@ -1078,8 +1078,8 @@ void BuildElectricCloud(TMesh &mesh, const mat3x3 &viewRot, float radius, float 
     struct Puff
     {
         vec3f center;
-        float width, height, angle, shade;
-        int tile;
+        float width = 0.0f, height = 0.0f, angle = 0.0f, shade = 0.0f;
+        int tile = 0;
     };
     std::array<Puff, 28> puffs;
     for (size_t i = 0; i < puffs.size(); ++i)

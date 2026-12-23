@@ -1,14 +1,14 @@
 // NC_STACK_ypaufo: UFO movement and AI details.
-#include <inttypes.h>
-#include <stdio.h>
-#include <stddef.h>
-#include <string.h>
+#include <cinttypes>
+#include <cstdio>
+#include <cstddef>
+#include <cstring>
 #include "game/yw.h"
 #include "game/ypaufo.h"
 #include "game/ypabact_internal.h"
 #include "common/log.h"
 
-#include <math.h>
+#include <cmath>
 
 
 size_t NC_STACK_ypaufo::Init(IDVList &stak)
@@ -1063,7 +1063,7 @@ void NC_STACK_ypaufo::Renew()
     _ufoBoost = 0;
     _playerViewZoom = 1.0f;
 
-    setBACT_landingOnWait(0);
+    setBACT_landingOnWait(false);
 }
 
 

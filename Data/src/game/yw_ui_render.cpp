@@ -1,8 +1,8 @@
 // GUI render pass: in-game messages, tech-update popup, cockpit vehicle and
 // weapon info, radar, and the drawing order of windows and overlays.
-#include <inttypes.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstring>
+#include <cmath>
 #include <iterator>
 #include <array>
 #include <algorithm>
@@ -168,7 +168,7 @@ void sb_0x4d7c08__sub0__sub0(NC_STACK_ypaworld *yw)
     int v28 = 0;
     int v27 = 0;
 
-    while ( 1 )
+    while ( true )
     {
         if ( v11 >= 64 )
             v11 = 0;
@@ -420,7 +420,7 @@ int sb_0x4d7c08__sub0__sub0__sub0(NC_STACK_ypaworld *yw)
     const float popupY = yw->GetGemPopupY();
     if ( v6 )
     {
-        yw_RenderHUDInfo(yw, wis, &buf, 0.0, popupY, 0, v6, a8);
+        yw_RenderHUDInfo(yw, wis, &buf, 0.0, popupY, nullptr, v6, a8);
 
         // OpenNeoUA: unit limit row right under the vehicle name, shown while
         // the name is. Only vehicles that define max_active_at_once get it, so

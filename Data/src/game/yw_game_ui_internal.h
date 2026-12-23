@@ -148,15 +148,15 @@ enum YwOrderTemplateId
 
 struct aab
 {
-    int a;
-    int b;
+    int a = 0;
+    int b = 0;
 };
 
 using StatusIconList = std::array<std::string, STATUS_ICON_MAX_COUNT>;
 
 using StatusIconBlinkRenderList = std::array<StatusIconBlinkRenderEntry, STATUS_ICON_MAX_COUNT>;
 
-typedef int (*mapFunc)(NC_STACK_ypaworld *yw, int x, int y);
+using mapFunc = int (*)(NC_STACK_ypaworld *yw, int x, int y);
 
 // ---- globals defined in the core file ----
 extern uint32_t bact_id;

@@ -1,10 +1,10 @@
 // NC_STACK_ypacar: ground vehicle movement and AI details.
-#include <inttypes.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <stddef.h>
-#include <string.h>
-#include <math.h>
+#include <cinttypes>
+#include <cstdio>
+#include <cstdlib>
+#include <cstddef>
+#include <cstring>
+#include <cmath>
 
 #include "game/yw.h"
 #include "game/ypacar.h"
