@@ -56,7 +56,8 @@ size_t NC_STACK_ypaworld::ypaworld_func161(yw_arg161 *arg)
             {
                 if ( LoadHightMap(mapp.HgtStr) )
                 {
-                    std::vector<MapRobo> playAsRobos = BriefingReorderRobosForPlayAs(mapp.Robos);
+                    std::vector<MapRobo> playAsRobos = _arena.Running ? ArenaRobos(mapp.Robos)
+                                                                      : BriefingReorderRobosForPlayAs(mapp.Robos);
 
                     if ( yw_createRobos(playAsRobos) )
                     {
@@ -65,7 +66,9 @@ size_t NC_STACK_ypaworld::ypaworld_func161(yw_arg161 *arg)
                             if ( _levelInfo.Mode != 1 )
                             {
                                 yw_InitSquads(mapp.Squads);
-                                InitBuddies();
+                                // The squads that go from level to level belong to the campaign.
+                                if ( !_arena.Running )
+                                    InitBuddies();
 
                                 for (int yy = 0; yy < _mapSize.y; yy++)
                                 {

@@ -193,10 +193,13 @@ void NC_STACK_ypaworld::DeleteLevel()
     if ( _GameShell )
         _GameShell->samples1_info.Position = vec3d();
 
-    if ( _gameWasNetGame )
+    // The multiplayer maps change the unit data.
+    if ( _gameWasNetGame || _arena.Running )
     {
         LoadProtosScript(_initScriptFilePath);
     }
+
+    _arena.Running = false;
 
     if ( _campaignProtos )
     {

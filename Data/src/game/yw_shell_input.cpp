@@ -143,6 +143,8 @@ void UserData::GameShellUiHandleInput()
     titel_button->Disable(&v410);
     v410.butID = UIWidgets::MAIN_MENU_WIDGET_IDS::BTN_MULTIPLAYER;
     titel_button->Disable(&v410);
+    v410.butID = UIWidgets::MAIN_MENU_WIDGET_IDS::BTN_ARENA;
+    titel_button->Disable(&v410);
 
     NC_STACK_button::button_arg76 v393;
     v393.ypos = -1;
@@ -262,6 +264,9 @@ void UserData::GameShellUiHandleInput()
         titel_button->Enable(&v410);
 
         v410.butID = UIWidgets::MAIN_MENU_WIDGET_IDS::BTN_MULTIPLAYER;
+        titel_button->Enable(&v410);
+
+        v410.butID = UIWidgets::MAIN_MENU_WIDGET_IDS::BTN_ARENA;
         titel_button->Enable(&v410);
     }
     else if ( EnvMode == ENVMODE_SINGLEPLAY || EnvMode == ENVMODE_TUTORIAL )
@@ -449,7 +454,14 @@ void UserData::GameShellUiHandleInput()
         {
             ShowWorkshopMenu();
         }
+        else if ( r.code == UIWidgets::MAIN_MENU_EVENT_IDS::BTN_ARENA_UP )
+        {
+            titel_button->HideScreen();
+            ShowArenaMenu();
+        }
     }
+    else
+        ArenaMenuInput();
 
     if ((EnvMode==ENVMODE_DATABASE||EnvMode==ENVMODE_WORKSHOP)&&database_button)
         HandleDatabaseInput();

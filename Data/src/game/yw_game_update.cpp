@@ -988,7 +988,7 @@ void NC_STACK_ypaworld::EnableLevelPasses()
                 _globalMapRegions.MapRegions[ lvl ].Status = TMapRegionInfo::STATUS_ENABLED;
         }
     }
-    else if ( _levelInfo.State == TLevelInfo::STATE_ABORTED && !yw_RestoreVehicleData() )
+    else if ( _levelInfo.State == TLevelInfo::STATE_ABORTED && !_arena.Running && !yw_RestoreVehicleData() )
     {
         ypa_log_out("yw_RestoreVehicleData() failed.\n");
     }
