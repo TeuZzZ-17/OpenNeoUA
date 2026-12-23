@@ -164,10 +164,19 @@ static bool yw_netValidateNormMsg(NC_STACK_ypaworld *yw, const void *data, size_
     if ( required > remaining )
         return fail("truncated message payload");
 
+    // Checks against the loaded level run only while one is loaded. Without
+    // a level these messages are consumed unapplied (yw_handleNormMsg), so
+    // their framing is all that matters, and rejecting them here would drop
+    // the rest of the packet.
+    const bool levelLoaded = yw_netLevelLoaded(yw);
+
     switch ( baseMsg.msgID )
     {
     case UAMSG_STARTBUILD:
     {
+        if ( !levelLoaded )
+            break;
+
         const uamessage_startBuild *buildMsg = static_cast<const uamessage_startBuild *>(data);
         if ( buildMsg->bproto >= yw->GetBuildProtos().size() )
             return fail("invalid building prototype");
@@ -179,6 +188,9 @@ static bool yw_netValidateNormMsg(NC_STACK_ypaworld *yw, const void *data, size_
 
     case UAMSG_UPGRADE:
     {
+        if ( !levelLoaded )
+            break;
+
         const uamessage_upgrade *upgradeMsg = static_cast<const uamessage_upgrade *>(data);
         if ( upgradeMsg->upgradeID < 0 ||
                 (size_t)upgradeMsg->upgradeID >= yw->_techUpgrades.size() )
@@ -223,6 +235,17 @@ static bool yw_netValidateNormMsg(NC_STACK_ypaworld *yw, const void *data, size_
     if ( validationError )
         *validationError = nullptr;
     return true;
+}
+
+// Logs a message that is consumed without being applied. There can be many of
+// them, so lines are written for the 1st, 2nd, 4th, 8th... only.
+static void yw_netLogIgnored(uint32_t msgID, const std::string &sender, const char *why)
+{
+    static uint32_t ignored = 0;
+    ++ignored;
+    if ( (ignored & (ignored - 1)) == 0 )
+        log_netlog("Ignored message %u from %s: %s (%u ignored so far)\n",
+                   msgID, sender.c_str(), why, ignored);
 }
 
 size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remaining, std::string *err)
@@ -311,6 +334,24 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     // sender's own traffic never ends the hold (World::NetUpdate::PeerGate).
     const uint32_t netNow = static_cast<uint32_t>(yw->_timeStamp);
     const bool updatePending = plr && plr->Update.HoldsEvents(netNow);
+
+    // Lobby messages mean nothing once the level is loaded (the stations are
+    // seated), and level messages cannot be applied without one: SECTORENERGY
+    // on an empty sector grid throws, and a null _userRobo crashes at power
+    // station cells. Either kind is consumed and logged, so the rest of the
+    // packet still runs.
+    const bool levelLoaded = yw_netLevelLoaded(yw);
+    const NetMsgScope scope = NetMsgScopeOf(msgID);
+    if ( scope == NetMsgScope::Lobby && levelLoaded )
+    {
+        yw_netLogIgnored(msgID, msg->senderName, "lobby message during the match");
+        return validatedSize;
+    }
+    if ( scope == NetMsgScope::Level && !levelLoaded )
+    {
+        yw_netLogIgnored(msgID, msg->senderName, "no level is loaded");
+        return validatedSize;
+    }
 
     size_t szmsg = validatedSize;
 
@@ -952,6 +993,17 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
+
+        // ypaworld_func129 indexes the sector grid with this position, and a
+        // position off the map throws in PlaneVector::At or wraps into
+        // another row. Such a message is skipped alone: it is well framed, so
+        // the rest of its packet still runs.
+        const Common::Point mapSize = yw->GetMapSize();
+        if ( !NetPositionOnMap(seMsg->pos.x, seMsg->pos.y, seMsg->pos.z, mapSize.x, mapSize.y) )
+        {
+            yw_netLogIgnored(msgID, msg->senderName, "sector energy position off the map");
+            break;
+        }
 
         NC_STACK_ypabact *host_node = yw->yw_getHostByOwner(seMsg->owner);
 

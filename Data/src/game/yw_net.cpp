@@ -945,6 +945,13 @@ NC_STACK_ypabact * yw_netFindReorderUnit(NC_STACK_ypabact *bact_host, uint32_t I
     return nullptr;
 }
 
+// A network level is loaded from the moment ypaworld_func179 seats the local
+// station until DeleteLevel clears it; the start barrier counts as loaded.
+bool yw_netLevelLoaded(const NC_STACK_ypaworld *yw)
+{
+    return yw->_userRobo != nullptr;
+}
+
 std::string yw_corruptionCheck(UserData *usr)
 {
     NC_STACK_ypaworld *ywo = usr->p_YW;
@@ -1099,6 +1106,16 @@ void yw_HandleNetMsg(NC_STACK_ypaworld *yw)
                 {
                 case RECVMSG_CREATEPLAYER:
                 {
+                    // The lobby welcome (WELCOME, CRC, LOBBYINIT and a lobby row)
+                    // is for players who join the lobby. During a match it would
+                    // rewrite the lobby rows and make everybody send his faction
+                    // again.
+                    if ( yw_netLevelLoaded(yw) )
+                    {
+                        log_netlog("%s joined the session during the match: lobby welcome skipped\n",
+                                   recvMsg.senderName.c_str());
+                        break;
+                    }
 
                     if ( usr->isHost && usr->remoteMode && usr->netSelMode == UserData::NETSCREEN_INSESSION )
                     {
