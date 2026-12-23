@@ -1138,8 +1138,6 @@ struct TVhclProto
     // An explicit event overrides the faction pack. Unconfigured data keeps vanilla.
     std::string speech_voicepack;
     float max_pitch = 0.0;
-    int16_t field_1D6D = 0;
-    int16_t field_1D6F = 0;
     int shield = 0;
     // OpenNeoUA custom: data-driven Buff links. buff_id lists reusable new_buff profiles
     // (a|b|c); the resolved copies live in `buffs`. Empty means no Buff.

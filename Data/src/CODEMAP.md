@@ -83,6 +83,7 @@ Large windows are split in mixins named after the window: `window_*.py`, `main_w
 | Engine | Option of `OpenNeoUA_Tools.bat`, or `bash Data/src/cmake/build_mingw.sh` from an MSYS2 MinGW64 shell |
 | All engine tests | `python Data/src/world/tests/run_native_probe.py --all` (needs a built engine) |
 | Some of them | `python Data/src/world/tests/run_native_probe.py --all power` |
+| Memory and undefined-behaviour checks | build with `ONUA_MEMORY_CHECKS` (see `Data/src/CMakeLists.txt`, `platform/memcheck.cpp`), then the same script with `--build BuildCheck` |
 | Studio | `python -m pytest tests -n auto` inside `OpenNeoUAStudio`; one file while working |
 
 The build goes to `Data/Build`. The launcher starts the engine in `bin/`, so a new build has to be deployed there.

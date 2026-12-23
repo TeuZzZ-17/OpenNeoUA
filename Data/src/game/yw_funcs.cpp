@@ -51,7 +51,7 @@ int loadTOD(NC_STACK_ypaworld *yw, const char *fname)
                 if (pos != std::string::npos)
                     lnbuf.erase(pos);
 
-                tod = std::stol(lnbuf, nullptr, 0);
+                tod = static_cast<int>(std::strtol(lnbuf.c_str(), nullptr, 0));
             }
         }
     }
@@ -1355,7 +1355,7 @@ void NC_STACK_ypaworld::LoadOverrideModels()
         model->SetFadeLength(_normalFadeLength);
         model->MakeVBO();
 
-        uint32_t id = std::stoi(tokens[1]);
+        uint32_t id = StrToInt32Or(tokens[1], -1); // -1 is past every table: the line is reported and skipped
         bool assigned = false;
 
         if (!StriCmp(tokens[0], "vhcl"))

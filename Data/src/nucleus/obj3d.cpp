@@ -1,10 +1,20 @@
-// NC_STACK_Obj3D: model loaded from a 3DS file.
+// NC_STACK_Obj3D: model loaded from a Wavefront OBJ file.
 #include "nucleus/obj3d.h"
 #include "nucleus/image.h"
 #include "common/env.h"
+#include "common/log.h"
 #include "system/inivals.h"
 #include "nucleus/loaders.h"
 #include "fmtlib/printf.h"
+
+namespace
+{
+/// Number at the given place of the line; 0 when the line is too short or holds something else.
+float FloatAt(const std::vector<std::string> &tokens, size_t index)
+{
+    return index < tokens.size() ? std::strtof(tokens[index].c_str(), nullptr) : 0.0f;
+}
+}
 
 
 NC_STACK_Obj3D::NC_STACK_Obj3D()
@@ -114,21 +124,27 @@ bool NC_STACK_Obj3D::ParseObj(FSMgr::FileHandle *fil)
 
         if (!StriCmp(tokens[0], "v"))
         {
-            _v.emplace_back( std::stof(tokens[1]), -std::stof(tokens[2]), std::stof(tokens[3]) );
+            _v.emplace_back( FloatAt(tokens, 1), -FloatAt(tokens, 2), FloatAt(tokens, 3) );
         }
         else if (!StriCmp(tokens[0], "vt"))
         {
             if (tokens.size() == 3)
-                _vt.emplace_back( std::stof(tokens[1]), std::stof(tokens[2]), 0.0 );
+                _vt.emplace_back( FloatAt(tokens, 1), FloatAt(tokens, 2), 0.0 );
             else
-                _vt.emplace_back( std::stof(tokens[1]), std::stof(tokens[2]), std::stof(tokens[3]) );
+                _vt.emplace_back( FloatAt(tokens, 1), FloatAt(tokens, 2), FloatAt(tokens, 3) );
         }
         else if (!StriCmp(tokens[0], "vn"))
         {
-            _vn.emplace_back( std::stof(tokens[1]), std::stof(tokens[2]), std::stof(tokens[3]) );
+            _vn.emplace_back( FloatAt(tokens, 1), FloatAt(tokens, 2), FloatAt(tokens, 3) );
         }
         else if (!StriCmp(tokens[0], "f"))
         {
+            if (!IsValidFace(tokens))
+            {
+                ypa_log_out("Obj3D: %s has a face that cannot be drawn: \"%s\"\n", fname.c_str(), line.c_str());
+                return false;
+            }
+
             _f.emplace_back();
             auto &f = _f.back();
 
@@ -179,11 +195,12 @@ bool NC_STACK_Obj3D::ParseObj(FSMgr::FileHandle *fil)
         }
         else if (!StriCmp(tokens[0], "mtllib"))
         {
-            ParseMtl(tokens[1]);
+            if (tokens.size() > 1)
+                ParseMtl(tokens[1]);
         }
         else if (!StriCmp(tokens[0], "usemtl"))
         {
-            _currentMtl = FindMtl(tokens[1]);
+            _currentMtl = tokens.size() > 1 ? FindMtl(tokens[1]) : nullptr;
         }
     }
     return true;
@@ -192,25 +209,35 @@ bool NC_STACK_Obj3D::ParseObj(FSMgr::FileHandle *fil)
 
 NC_STACK_Obj3D::FaceVT NC_STACK_Obj3D::ParseFaceVT(const std::string &l)
 {
-    int s = 0;
-    std::string t[3];
-    for(auto c : l)
+    // "vertex/texture/normal", the last two optional.
+    std::array<int32_t, 3> v {};
+    size_t start = 0;
+    for (int32_t &index : v)
     {
-        if (c == '/')
-            s++;
-        else
-            t[s] += c;
-    }
-
-    int32_t v[3] {0, 0, 0};
-
-    for(int i = 0; i < 3; ++i)
-    {
-        if (!t[i].empty())
-            v[i] = std::stoi(t[i]);
+        const size_t slash = l.find('/', start);
+        index = StrToInt32Or(l.substr(start, slash - start), 0);
+        if (slash == std::string::npos)
+            break;
+        start = slash + 1;
     }
 
     return FaceVT( v[0], v[1], v[2] );
+}
+
+bool NC_STACK_Obj3D::IsValidFace(const std::vector<std::string> &tokens) const
+{
+    if (tokens.size() - 1 > GFX_MAX_VERTEX)
+        return false;
+
+    for (size_t i = 1; i < tokens.size(); ++i)
+    {
+        const FaceVT vtx = ParseFaceVT(tokens[i]);
+        if (vtx.V < 1 || static_cast<size_t>(vtx.V) > _v.size())
+            return false;
+        if (vtx.T > 0 && static_cast<size_t>(vtx.T) > _vt.size())
+            return false;
+    }
+    return true;
 }
 
 
@@ -257,7 +284,8 @@ bool NC_STACK_Obj3D::ParseMtl(const std::string &filename)
         {
             _mtls.emplace_back();
             current = &_mtls.back();
-            current->name = tokens[1];
+            if (tokens.size() > 1)
+                current->name = tokens[1];
         }
         else if (!StriCmp(tokens[0], "Ns"))
         {
@@ -271,9 +299,9 @@ bool NC_STACK_Obj3D::ParseMtl(const std::string &filename)
         {
             if (current && tokens.size() >= 4)
             {
-                current->diffuse[0] = std::stof(tokens[1]);
-                current->diffuse[1] = std::stof(tokens[2]);
-                current->diffuse[2] = std::stof(tokens[3]);
+                current->diffuse[0] = FloatAt(tokens, 1);
+                current->diffuse[1] = FloatAt(tokens, 2);
+                current->diffuse[2] = FloatAt(tokens, 3);
             }
         }
         else if (!StriCmp(tokens[0], "Ks"))
@@ -295,7 +323,7 @@ bool NC_STACK_Obj3D::ParseMtl(const std::string &filename)
         else if (!StriCmp(tokens[0], "d"))
         {
             if (current)
-                current->d = std::stof(tokens[1]);
+                current->d = FloatAt(tokens, 1);
         }
         else if (!StriCmp(tokens[0], "illum"))
         {
@@ -303,7 +331,7 @@ bool NC_STACK_Obj3D::ParseMtl(const std::string &filename)
         }
         else if (!StriCmp(tokens[0], "map_Kd"))
         {
-            if (current)
+            if (current && tokens.size() > 1)
             {
                 std::string txname = tokens[1];
                 if (!uaFileExist(std::string("rsrc:") + txname))

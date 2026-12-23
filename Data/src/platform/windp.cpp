@@ -1,6 +1,7 @@
 // Multiplayer provider layer (sessions, players, messages) used by the network game.
 #include <cinttypes>
 #include <cstdio>
+#include <cstdlib>
 #include <cstddef>
 #include <cstring>
 #include "common/includes.h"
@@ -10,6 +11,16 @@
 #include "game/yw_net.h"
 #include "system/inivals.h"
 #include "locale/locale.h"
+
+namespace
+{
+/// Session names start with the level number and come from the network: anything that is not a level is 0, "no level".
+int16_t LevelIdFromSessionName(const std::string &text)
+{
+    const long id = std::strtol(text.c_str(), nullptr, 10);
+    return id > 0 && id < 256 ? static_cast<int16_t>(id) : 0;
+}
+}
 
 const char *SERV_STR = "UA:SOURCE TEST NETWORK";
 
@@ -778,7 +789,7 @@ void UserData::yw_JoinNetGame()
                     {
                         buf.resize(i);
 
-                        netLevelID = atoi(buf.c_str());
+                        netLevelID = LevelIdFromSessionName(buf);
                         break;
                     }
                 }
@@ -878,7 +889,7 @@ void UserData::JoinLobbyLessGame()
                 {
                     buf.resize(i);
 
-                    netLevelID = std::stoi(buf);
+                    netLevelID = LevelIdFromSessionName(buf);
                     break;
                 }
             }

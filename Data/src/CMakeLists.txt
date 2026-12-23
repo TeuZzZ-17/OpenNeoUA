@@ -385,6 +385,23 @@ if(CMAKE_BUILD_TYPE MATCHES [dD][eE][bB][uU][gG])
     endif()
 endif()
 
+# Test build that stops on memory errors and lists undefined behaviour (platform/memcheck.cpp). Never ship it:
+#   cmake -S Data/src -B Data/BuildCheck -DONUA_MEMORY_CHECKS=ON (plus the usual options), then
+#   python Data/src/world/tests/run_native_probe.py --all --build BuildCheck
+option(ONUA_MEMORY_CHECKS "Guarded heap and undefined-behaviour checks (Windows, Clang; slow)" OFF)
+if(ONUA_MEMORY_CHECKS)
+    target_sources(OpenNeoUA_Engine PRIVATE platform/memcheck.cpp)
+    # Alignment is left out: the file and network formats are packed on purpose and x86 reads them.
+    target_compile_options(
+        OpenNeoUA_Engine
+        PRIVATE
+        $<$<COMPILE_LANGUAGE:CXX>:-O1;-fno-omit-frame-pointer;-ftrivial-auto-var-init=pattern;-fsanitize=undefined,float-cast-overflow,local-bounds;-fno-sanitize=alignment,vptr,function;-fsanitize-minimal-runtime;-fno-rtlib-defaultlib>
+    )
+    target_compile_definitions(OpenNeoUA_Engine PRIVATE _GLIBCXX_ASSERTIONS)
+    # operator new must be the same inside the C++ library too.
+    target_link_libraries(OpenNeoUA_Engine -static-libstdc++ -static-libgcc)
+endif()
+
 # Launcher: standalone executable placed in the root OpenNeoUA folder.
 # Uses only OS libraries so no MinGW DLLs are needed outside bin/.
 if(WIN32)

@@ -308,7 +308,7 @@ int GFXEngine::LoadFontByDescr(const std::string &fontname)
     int height;
     if ( !facename.empty() && !s_height.empty() )
     {
-        height = std::stoi(s_height);
+        height = StrToInt32Or(s_height, 12);
     }
     else
     {

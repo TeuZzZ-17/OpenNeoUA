@@ -3,7 +3,8 @@
 One probe:  python Data/src/world/tests/run_native_probe.py <probe.cpp or its name>
 All of them: python Data/src/world/tests/run_native_probe.py --all [part of the names]
 --all runs them in parallel, prints only the failures and keeps one log per
-probe in Data/Build/probes/logs.
+probe in Data/Build/probes/logs. --build BuildCheck uses the memory-checking
+build instead (ONUA_MEMORY_CHECKS in CMakeLists.txt).
 Every probe gets what it needs from here (arguments, throw-away folders, build
 variant), so the same command works for all of them.
 """
@@ -68,16 +69,16 @@ def fixtures(name, root, work):
     return cwd, args, env
 
 
-def run_all(words, jobs):
+def run_all(words, jobs, build):
     """Run every probe whose name has all the words, each in its own process."""
     tests = Path(__file__).resolve().parent
-    logs = tests.parents[2] / "Build" / "probes" / "logs"
+    logs = tests.parents[2] / build / "probes" / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     names = [path.stem for path in sorted(tests.glob("*.cpp")) if all(word in path.stem for word in words)]
 
     def run(name):
         with open(logs / f"{name}.log", "w", encoding="utf-8") as log:
-            return name, subprocess.run([sys.executable, __file__, name], stdin=subprocess.DEVNULL,
+            return name, subprocess.run([sys.executable, __file__, name, "--build", build], stdin=subprocess.DEVNULL,
                                         stdout=log, stderr=subprocess.STDOUT).returncode
 
     with ThreadPoolExecutor(jobs) as pool:
@@ -95,14 +96,15 @@ def main():
     parser.add_argument("probe_args", nargs="*")
     parser.add_argument("--all", action="store_true", help="run every probe in parallel")
     parser.add_argument("-j", "--jobs", type=int, default=max(1, (os.cpu_count() or 2) * 3 // 5))
+    parser.add_argument("--build", default="Build", help="build folder inside Data")
     args = parser.parse_args()
     if args.all or not args.source:
-        return run_all([word for word in [args.source, *args.probe_args] if word], args.jobs)
+        return run_all([word for word in [args.source, *args.probe_args] if word], args.jobs, args.build)
     args.source = Path(args.source)
     if not args.source.is_file():
         args.source = Path(__file__).resolve().with_name(args.source.stem + ".cpp")
     root = Path(__file__).resolve().parents[3]
-    build = root / "Build"
+    build = root / args.build
     cache = dict(re.findall(r"^(\w+):\w+=(.*)$", (build / "CMakeCache.txt").read_text(encoding="utf-8"), re.M))
     ninja = Path(cache["CMAKE_MAKE_PROGRAM"])
     env = dict(os.environ)
@@ -137,7 +139,7 @@ def main():
     # sdl_entry holds the platform main/WinMain: probes bring their own main.
     objects = [arg for arg in link_args if arg.endswith(".obj") and not arg.endswith("/sdl_entry.cpp.obj")
                and not (name in REPLACES_YPABACT and arg.endswith("/ypabact.cpp.obj"))]
-    libraries = [arg for arg in link_args if arg.startswith("-l") or arg.endswith(".a")]
+    libraries = [arg for arg in link_args if arg.startswith(("-l", "-static-lib")) or arg.endswith(".a")]
     if own_sources is not None:
         chosen = []
         for part in own_sources:
@@ -147,7 +149,8 @@ def main():
                 part_obj = output / f"{name}_{Path(part).stem}.obj"
                 subprocess.run([str(compiler), *flags, *extra_flags, "-O0", "-c", str(root / "src" / part), "-o", str(part_obj)], cwd=build, env=env, check=True)
                 chosen.append(str(part_obj))
-        objects = chosen
+        # The checked build needs its own heap and handlers in every program.
+        objects = chosen + [arg for arg in objects if arg.endswith("/memcheck.cpp.obj")]
     else:
         source_text = args.source.read_text(encoding="utf-8", errors="ignore")
         if "SDL_ShowSimpleMessageBox" not in source_text:
@@ -165,10 +168,12 @@ def main():
     command = [str(executable), *(args.probe_args or probe_args)]
     if name == "crashdiag_probe":
         command = [sys.executable, str(args.source.resolve().with_name("crashdiag_test.py")), str(executable)]
+    # The checked build runs several times slower.
+    timeout = PROBE_TIMEOUT if args.build == "Build" else PROBE_TIMEOUT * 5
     try:
-        return subprocess.run(command, cwd=cwd, env=env, timeout=PROBE_TIMEOUT).returncode
+        return subprocess.run(command, cwd=cwd, env=env, timeout=timeout).returncode
     except subprocess.TimeoutExpired:
-        print(f"FAIL {name} did not finish within {PROBE_TIMEOUT} s")
+        print(f"FAIL {name} did not finish within {timeout} s")
         return 1
 
 

@@ -535,6 +535,17 @@ bool StrParseInt32(const std::string &str, int32_t *out)
     }
 }
 
+int32_t StrToInt32Or(const std::string &str, int32_t fallback)
+{
+    char *end = nullptr;
+    const long long value = std::strtoll(str.c_str(), &end, 10);
+    if ( end == str.c_str() ||
+         value < std::numeric_limits<int32_t>::min() ||
+         value > std::numeric_limits<int32_t>::max() )
+        return fallback;
+    return static_cast<int32_t>(value);
+}
+
 std::string StrTrim(const std::string &str)
 {
     const char *spaces = " \t\r\n\v\f";

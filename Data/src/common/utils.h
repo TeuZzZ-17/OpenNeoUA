@@ -175,6 +175,8 @@ bool StrGetBool(const std::string &str);
 // Whole-string int32 reader (decimal, 0x hex or leading-0 octal, as std::stoll base 0).
 // False on empty text, trailing characters or values outside int32.
 bool StrParseInt32(const std::string &str, int32_t *out);
+// Decimal number at the start of the text (trailing text is ignored); the fallback when there is none or it does not fit.
+int32_t StrToInt32Or(const std::string &str, int32_t fallback);
 // Copy of `str` without leading and trailing whitespace.
 std::string StrTrim(const std::string &str);
 

@@ -1,4 +1,4 @@
-// NC_STACK_Obj3D: model loaded from a 3DS file.
+// NC_STACK_Obj3D: model loaded from a Wavefront OBJ file.
 #ifndef OBJ3D_H_INCLUDED
 #define OBJ3D_H_INCLUDED
 
@@ -61,7 +61,8 @@ public:
 
 private:
     bool ParseObj(FSMgr::FileHandle *fil);
-    FaceVT ParseFaceVT(const std::string &l);
+    static FaceVT ParseFaceVT(const std::string &l);
+    bool IsValidFace(const std::vector<std::string> &tokens) const;
     bool ParseMtl(const std::string &filename);
     Mtl *FindMtl(const std::string &filename);
 

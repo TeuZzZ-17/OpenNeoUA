@@ -163,10 +163,10 @@ void NC_STACK_winp::sdlJoyReadMapping(SDL_Joystick* joystick)
 
                     if(tolower(tp[0]) == 'a')
                     {
-                        int axis = std::stoi( tp.substr(1) );
-                        int realaxis = std::stoi( val );
+                        int axis = StrToInt32Or( tp.substr(1), -1 );
+                        int realaxis = StrToInt32Or( val, MAXJOYMAP );
 
-                        if ( axis < MAXJOYMAP && axis >= 0 && abs(realaxis) < MAXJOYMAP)
+                        if ( axis < MAXJOYMAP && axis >= 0 && realaxis > -MAXJOYMAP && realaxis < MAXJOYMAP )
                         {
                             if ( realaxis < 0 )
                                 _joyAxisMapInv[ axis ] = true;
@@ -180,10 +180,10 @@ void NC_STACK_winp::sdlJoyReadMapping(SDL_Joystick* joystick)
                     }
                     else if (tolower(tp[0]) == 'b')
                     {
-                        int btn = std::stoi( tp.substr(1) );
-                        int realbtn = abs(  std::stoi( val )  );
+                        int btn = StrToInt32Or( tp.substr(1), -1 );
+                        int realbtn = abs( StrToInt32Or( val, MAXJOYMAP ) );
 
-                        if ( btn < MAXJOYMAP && btn >= 0 && realbtn < MAXJOYMAP)
+                        if ( btn < MAXJOYMAP && btn >= 0 && realbtn >= 0 && realbtn < MAXJOYMAP )
                         {
                             _joyButtonMap[ btn ] = realbtn;
                             sdlInputLog("\tButton map %d -> %d\n", realbtn, btn);
@@ -191,10 +191,10 @@ void NC_STACK_winp::sdlJoyReadMapping(SDL_Joystick* joystick)
                     }
                     else if (tolower(tp[0]) == 'h')
                     {
-                        int hat = std::stoi( tp.substr(1) );
-                        int realhat = abs(  std::stoi( val )  );
+                        int hat = StrToInt32Or( tp.substr(1), -1 );
+                        int realhat = abs( StrToInt32Or( val, MAXJOYHAT ) );
 
-                        if ( hat < MAXJOYHAT && hat >= 0 && realhat < MAXJOYHAT)
+                        if ( hat < MAXJOYHAT && hat >= 0 && realhat >= 0 && realhat < MAXJOYHAT )
                         {
                             _joyHatMap[ hat ] = realhat;
                             sdlInputLog("\tHat map %d -> %d\n", realhat, hat);

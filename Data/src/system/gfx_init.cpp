@@ -242,8 +242,10 @@ void GFXEngine::Init()
             SDL_DisplayMode closest;
 
             GfxMode mode;
-            mode.w = std::stoi(vals[0]);
-            mode.h = std::stoi(vals[1]);
+            mode.w = StrToInt32Or(vals[0], 0);
+            mode.h = StrToInt32Or(vals[1], 0);
+            if ( mode.w <= 0 || mode.h <= 0 )
+                continue;
             mode.bpp = _pixfmt->bytes_per_pixel;
             mode.name = GfxMode::GenName(mode.w, mode.h);
 
