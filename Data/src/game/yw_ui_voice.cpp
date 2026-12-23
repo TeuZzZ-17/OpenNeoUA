@@ -543,10 +543,12 @@ void NC_STACK_ypaworld::VoiceMessagePlayMsg(NC_STACK_ypabact *unit, int priority
                             }
                         }
                     }
-                    const std::string paths[] = {
-                        World::Speech::PackEventPath(factionPack, speechEvent),
-                        World::Speech::PackEventPath(vhclProto.speech_voicepack, speechEvent)
-                    };
+                    // The multiplayer voice of the unit's faction comes after everything a script asks for.
+                    std::vector<std::string> paths = World::Speech::UnitEventPaths(
+                        vhclProto.speech_voicepack, speechEvent, unit->_owner,
+                        _isNetGame && System::IniConf::GameFactionVoices.Get<bool>());
+                    packVoice = !paths.empty();
+                    paths.insert(paths.begin(), World::Speech::PackEventPath(factionPack, speechEvent));
                     for (const std::string &path : paths)
                     {
                         if ( path.empty() ) continue;
@@ -575,7 +577,7 @@ void NC_STACK_ypaworld::VoiceMessagePlayMsg(NC_STACK_ypabact *unit, int priority
             if ( !VoiceMessagePlayFile(fmt::sprintf("%x%x%x%x%x.wav", msgvals.v1, vo_type, msgvals.v3, msgvals.v4, v16), unit, priority, ignoreTimeScale) &&
                  packVoice && vo_type != 11 )
             {
-                // A configured pack with a missing combat event can use the
+                // An explicit or faction pack with a missing combat event can use the
                 // existing generic unit voice after its vanilla voice fails.
                 VoiceMessagePlayFile(fmt::sprintf("1b%x%x%x.wav", msgvals.v3, msgvals.v4, v16), unit, priority, ignoreTimeScale);
             }

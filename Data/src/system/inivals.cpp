@@ -321,6 +321,7 @@ Common::Ini::Key IniConf::GameSpectatorMode("game.spectator_mode", Common::Ini::
 Common::Ini::Key IniConf::GamePlayAsOtherFactions("game.play_as_other_factions", Common::Ini::KT_BOOL, false);
 Common::Ini::Key IniConf::GameWeaponVsWeaponCollision("game.weapon_vs_weapon_collision", Common::Ini::KT_BOOL, false);
 Common::Ini::Key IniConf::GameSpecialAbilities("game.special_abilities", Common::Ini::KT_BOOL, false);
+Common::Ini::Key IniConf::GameFactionVoices("game.faction_voices", Common::Ini::KT_BOOL, true);
 Common::Ini::Key IniConf::GameRoboBuildingCollisionEnergy("game.robo_building_collision_energy", Common::Ini::KT_WORD, std::string());
 // OpenNeoUA custom: collision damage when two enemy non-neutral units first touch.
 // Explicit % uses each target's max energy; bare value is absolute raw damage.
@@ -715,6 +716,7 @@ void IniConf::Init()
         , &GamePlayAsOtherFactions
         , &GameWeaponVsWeaponCollision
         , &GameSpecialAbilities
+        , &GameFactionVoices
         , &GameRoboBuildingCollisionEnergy
         , &GameUnitEnemyCollisionEnergy
         , &GameUnitFriendlyCollisionEnergy

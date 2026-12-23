@@ -189,6 +189,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 **Voice events.** `speech_voiceset` points to a folder of WAV files named after the 16 supported events: unit_ready, unit_idle, order_ack_friendly, order_ack_enemy, unit_control_entered, enemy_sector_entered, unit_recovered, enemy_unit_spotted, enemy_host_found, request_support, unit_retreating, unit_lost, enemy_unit_engaged, enemy_unit_destroyed, enemy_host_destroyed, powerstation_captured.
 
 - Units owned by faction 5 first try the sibling `blacksect-<class>` folder for named tank, car, heli, flyer, UFO and gun packs. Missing events fall back to the configured pack, then the existing vanilla sources. Missing or disabled packs keep vanilla selection.
+- In network games, units of the Black Sect, the Sulgogars, the Ghorkovs and the Taerkasten use `black-sect-mp`, `sulgogars-mp`, `ghorkov-mp` and `taerkasten-mp` when their script names no voice set, or when that set has no file for the event. `game.faction_voices = no` turns this off.
 - Existing scripts can still use `speech_voicepack` as an alias for `speech_voiceset`.
 
 - Numbered variants (`unit_ready_01.wav`, `unit_ready_02.wav`) are picked at random without an immediate repeat.
@@ -1543,6 +1544,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 - 🟢 `game.crash_diagnostics = yes` — yes enables persistent crash diagnostics from startup, independent of `game.new.debug` (restart required). no, absent or invalid = off. Each launch creates a session folder under `Data/Env/Diagnostics/`; see the note above.
 - 🟢 `game.pause_on_focus_loss = yes` — Pauses single-player gameplay automatically when the game window loses focus or is minimized. `yes` or absent = enabled; `no` lets matches keep running in the background.
 - 🟢 `game.special_abilities = no` — Also exposed in the game options. yes enables Host Station Special Abilities in single player; no, absent or invalid = off, no button and no AI casting. Never active in network games.
+- 🟢 `game.faction_voices = yes` — Also exposed in the game options. yes or absent gives Black Sect, Ghorkov, Sulgogar and Taerkasten units voices of their own in network games; no = the original voices. A `speech_voiceset` in a script always comes first.
 - 🟢 `game.play_as_other_factions = yes` — Also exposed in the game options. Allows other factions to be selected and played from the briefing screen.
 - 🟢 `game.cockpit_camera = no` — Enables OpenNeoUA cockpit camera mode in gameplay. yes = enabled; no or absent = disabled.
 
