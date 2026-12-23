@@ -58,6 +58,11 @@ int CountCommandersTargeting(NC_STACK_yparobo *robo, int tgType, uint32_t primCo
 }
 }
 
+int NC_STACK_yparobo::CountSquadsOnTheirWay(const Common::Point &sc)
+{
+    return CountCommandersTargeting(this, BACT_TGT_TYPE_CELL, 0, sc);
+}
+
 int NC_STACK_yparobo::yparobo_func70__sub6__sub0(const Common::Point &sc)
 {
     cellArea &cell = _world->SectorAt(sc);
@@ -74,6 +79,11 @@ int NC_STACK_yparobo::yparobo_func70__sub6__sub0(const Common::Point &sc)
         return -1;
 
     float v8 = _cellId.LengthTo<float>( sc );
+
+    // The station has to go there to build it, away from its power stations and to where the
+    // enemy is. A skilled one does not go far for a radar.
+    if ( _roboSkilled && v8 > 3.0f )
+        return -1;
 
     float v14 = ( v8 <= 0.01 ? 500.0 : 1000.0 / v8 );
 
@@ -99,6 +109,9 @@ int NC_STACK_yparobo::yparobo_func70__sub6__sub1(const Common::Point &sc)
     cellArea &cell = _world->SectorAt(sc);
 
     if ( cell.IsCanSee(_owner) )
+        return -1;
+
+    if ( _roboSkilled && GetSquadFor(sc) > 40000 )
         return -1;
 
     float dist = _cellId.LengthTo<float>( sc );
@@ -226,6 +239,9 @@ int32_t NC_STACK_yparobo::yparobo_func70__sub6__sub4(const Common::Point &sc)
     cellArea &cell = _world->SectorAt(sc);
 
     if ( cell.owner == _owner )
+        return -1;
+
+    if ( _roboSkilled && !CanAffordSquad(GetSquadFor(sc)) )
         return -1;
 
     float v7 = _cellId.LengthTo<float>( sc );
@@ -633,6 +649,8 @@ int NC_STACK_yparobo::sub_4F4E48(const Common::Point &cellId)
 int NC_STACK_yparobo::yparobo_func70__sub6__sub7()
 {
     Common::Point pt( _roboPositionCellIndex % _wrldSectors.x, _roboPositionCellIndex / _wrldSectors.x);
+    if ( _roboSkilled )
+        return RateNewPlace(pt);
 
     int a1_4 = sub_4F4E48(_cellId);
     int v14 = sub_4F4E48( pt );
@@ -1078,6 +1096,11 @@ void NC_STACK_yparobo::AI_layer3(update_msg *arg)
 
             if ( !IsPlayerRobo() )
             {
+                if ( _roboSkilled )
+                {
+                    AI_remember(arg);
+                    AI_keepBusy(arg);
+                }
                 AI_checkWorld(arg);
                 AI_doWish(arg);
                 AI_service(arg);

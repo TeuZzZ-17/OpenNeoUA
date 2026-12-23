@@ -298,6 +298,34 @@ void NC_STACK_yparobo::sub_4F4FF4(int sectID, setTarget_msg *parg67)
     parg67->tgt_pos = World::SectorIDToCenterPos3( pt );
 }
 
+// In a network game the others have to hear about a building, no matter who starts it.
+bool NC_STACK_yparobo::StartBuilding(int buildingID, const Common::Point &cell)
+{
+    ypaworld_arg148 arg148;
+    arg148.owner = _owner;
+    arg148.blg_ID = buildingID;
+    arg148.CellId = cell;
+    arg148.field_C = 0;
+    arg148.field_18 = 0;
+
+    if ( !_world->ypaworld_func148(&arg148) )
+        return false;
+
+    if ( _world->_isNetGame )
+    {
+        uamessage_startBuild sbMsg;
+        sbMsg.msgID = UAMSG_STARTBUILD;
+        sbMsg.owner = _owner;
+        sbMsg.bproto = buildingID;
+        sbMsg.sec_x = cell.x;
+        sbMsg.sec_y = cell.y;
+
+        _world->NetBroadcastMessage(&sbMsg, sizeof(sbMsg), true);
+    }
+
+    return true;
+}
+
 void NC_STACK_yparobo::buildRadar(update_msg *arg)
 {
     Common::Point pt( _roboBuildingCellID % _wrldSectors.x, _roboBuildingCellID / _wrldSectors.x );
@@ -368,15 +396,7 @@ void NC_STACK_yparobo::buildRadar(update_msg *arg)
                 }
                 else
                 {
-                    ypaworld_arg148 arg148;
-
-                    arg148.owner = _owner;
-                    arg148.blg_ID = build_id;
-                    arg148.CellId = pt;
-                    arg148.field_C = 0;
-                    arg148.field_18 = 0;
-
-                    if ( _world->ypaworld_func148(&arg148) )
+                    if ( StartBuilding(build_id, pt) )
                     {
                         const World::TBuildingProto &proto = _world->GetBuildProtos().at(build_id);
 
@@ -427,13 +447,18 @@ int NC_STACK_yparobo::FindBestBldPowerStation()
     int power = 0;
     int i = 0;
 
+    // A skilled station that has none spends whatever it has.
+    const double budget = _roboSkilled && NeedsPower() ?
+        _roboBuildSpare + _roboVehicleSpare + _energy - _energy_max * 0.05 :
+        _roboBuildSpare + _energy - _energy_max * 0.2;
+
     for (const World::TBuildingProto &proto : _world->GetBuildProtos())
     {
         if ( proto.EnableMask & (1 << _owner) )
         {
             if ( proto.ModelID == 1 )
             {
-                if ( (_roboBuildSpare + _energy - _energy_max * 0.2) > proto.Energy )
+                if ( budget > proto.Energy )
                 {
                     int protoPow = proto.Power;
 
@@ -530,16 +555,16 @@ void NC_STACK_yparobo::buildPower(update_msg *arg)
                     }
                     else
                     {
-                        ypaworld_arg148 arg148;
-                        arg148.owner = _owner;
-                        arg148.blg_ID = bldid;
-                        arg148.CellId = pt;
-                        arg148.field_C = 0;
-                        arg148.field_18 = 0;
-
-                        if ( _world->ypaworld_func148(&arg148) )
+                        if ( StartBuilding(bldid, pt) )
                         {
                             const World::TBuildingProto &proto = _world->GetBuildProtos().at(bldid);
+
+                            if ( _roboSkilled && NeedsPower() )
+                            {
+                                const int more = std::clamp(proto.Energy - _roboBuildSpare, 0, _roboVehicleSpare);
+                                _roboVehicleSpare -= more;
+                                _roboBuildSpare += more;
+                            }
 
                             if ( _roboBuildSpare >= proto.Energy )
                             {
@@ -693,15 +718,7 @@ void NC_STACK_yparobo::buildSafe(update_msg *arg)
                 }
                 else
                 {
-                    ypaworld_arg148 arg148;
-
-                    arg148.owner = _owner;
-                    arg148.blg_ID = build_id;
-                    arg148.CellId = pt;
-                    arg148.field_C = 0;
-                    arg148.field_18 = 0;
-
-                    if ( _world->ypaworld_func148(&arg148) )
+                    if ( StartBuilding(build_id, pt) )
                     {
                         const World::TBuildingProto &proto = _world->GetBuildProtos().at(build_id);
 

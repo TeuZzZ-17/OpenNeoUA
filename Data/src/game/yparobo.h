@@ -2,6 +2,7 @@
 #ifndef YROBO_H_INCLUDED
 #define YROBO_H_INCLUDED
 
+#include <memory>
 #include "nucleus/nucleas.h"
 #include "game/ypabact.h"
 #include "world/protos.h"
@@ -250,6 +251,7 @@ protected:
     void buildReconnoitre();
     void buildSupport(update_msg *arg);
 
+    bool StartBuilding(int buildingID, const Common::Point &cell);
     void buildRadar(update_msg *arg);
     void buildPower(update_msg *arg);
     void buildSafe(update_msg *arg);
@@ -261,6 +263,25 @@ protected:
     void AI_clearAttackerSlots();
     void AI_solveTrouble(update_msg *arg);
     void AI_checkWorld(update_msg *arg);
+
+    // What only a skilled station does, see yparobo_ai_skilled.cpp
+    int RateNewPlace(const Common::Point &sc);
+    float GetStationDistance(const Common::Point &sc) const;
+    bool MustLeave() const;
+    int RateVehicle(int vehicleID, int job, int value) const;
+    bool NeedsPower() const;
+    float GetDanger(const Common::Point &sc) const;
+    float GetDangerOnWay(const Common::Point &from, const Common::Point &to) const;
+    int GetSquadFor(const Common::Point &sc) const;
+    bool CanAffordSquad(int energy);
+    void RememberOrder(const NC_STACK_ypabact *squad, const Common::Point &sc);
+    float RateNextSector(const NC_STACK_ypabact *squad, const cellArea &cell);
+    void AI_remember(update_msg *arg);
+    void AI_keepBusy(update_msg *arg);
+
+    int CountSquadsOnTheirWay(const Common::Point &sc);
+    int GetVehicleBudget(bool attack) const;
+    void PayVehicle(int cost, bool attack);
 
     void doBeamUpdate(int a2);
     void doUserCommands(update_msg *arg);
@@ -349,6 +370,12 @@ public:
     int32_t _roboState;
     int _roboNewAI;
     int _roboTimeScale;
+
+    // Plays to win, as the bots do. The enemies of the campaign don't.
+    bool _roboSkilled = false;
+    int _roboOrderPause = 1500;         // ms between two looks at squads without an order
+    int _roboOrderDelay = 0;
+    std::shared_ptr<struct TStationMemory> _roboMemory;
 
     uint8_t _roboEpConquer;
     uint8_t _roboEpRadar;

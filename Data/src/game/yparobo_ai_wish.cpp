@@ -65,7 +65,7 @@ void NC_STACK_yparobo::AI_doWish(update_msg *arg)
         {
             if ( _roboPositionValue )
             {
-                if ( HostAI::EmergencyMove(_roboNewAI, _roboState & ROBOSTATE_DANGER, _energy, _energy_max) )
+                if ( MustLeave() || HostAI::EmergencyMove(_roboNewAI, _roboState & ROBOSTATE_DANGER, _energy, _energy_max) )
                 {
                     found = ROBOSTATE_CHANGEPLACE;
                     found_time = std::numeric_limits<int>::max();
@@ -304,7 +304,9 @@ void NC_STACK_yparobo::AI_service(update_msg *arg)
 
 void NC_STACK_yparobo::AI_solveTrouble(update_msg *arg)
 {
-    if ( (float)_energy / (float)_energy_max < 0.2 && (arg->gTime - _roboTestEnemyTime) > 20000 )
+    // A skilled station calls its squads before it is almost too late.
+    const double alarm = _roboSkilled ? 0.5 : 0.2;
+    if ( (float)_energy / (float)_energy_max < alarm && (arg->gTime - _roboTestEnemyTime) > 20000 )
     {
         _roboTestEnemyTime = arg->gTime;
 

@@ -564,6 +564,17 @@ void GFXEngine::SetResolution(const Common::Point &res, bool windowed)
         picked = windd_func0__sub0("env/vid.def");
     }
 
+    // A small window beside the player's game, on every screen.
+    const bool isBot = System::FindCmdLineArg("-bot") >= 0;
+    if ( isBot )
+    {
+        picked.w = DEFAULT_WIDTH;
+        picked.h = DEFAULT_HEIGHT;
+        picked.bpp = _pixfmt->bytes_per_pixel;
+        picked.name = GfxMode::GenName(picked.w, picked.h);
+        picked.windowed = true;
+    }
+
     System::SetVideoMode(Common::Point(picked.w, picked.h), !picked.windowed);
 
     SetResVariables(picked);
@@ -576,7 +587,7 @@ void GFXEngine::SetResolution(const Common::Point &res, bool windowed)
 
     GfxSelectedMode = picked;
 
-    FSMgr::FileHandle *fil = System::FindCmdLineArg("--workshop-benchmark") < 0 ?
+    FSMgr::FileHandle *fil = System::FindCmdLineArg("--workshop-benchmark") < 0 && !isBot ?
         uaOpenFileAlloc("env/vid.def", "w") : nullptr;
     if ( fil )
     {

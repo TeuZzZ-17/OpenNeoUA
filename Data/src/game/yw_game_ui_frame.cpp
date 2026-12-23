@@ -1417,7 +1417,7 @@ int NC_STACK_ypaworld::sb_0x4d3d44(TClickBoxInf *winp)
     if ( !yw_MouseFindCreationPoint(winp) )
         return 1;
 
-    if ( _isNetGame && !_levelUnitLimitType && _levelUnitLimit <= _countUnitsPerOwner[_userRobo->_owner] )
+    if ( IsUnitLimitReached(_userRobo->_owner) )
         return 3;
 
     return 0;
