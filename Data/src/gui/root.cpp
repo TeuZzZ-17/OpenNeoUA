@@ -122,7 +122,7 @@ void Root::ModAlpha(SDL_Surface *surf, Common::Rect space, uint8_t alpha)
             {
                 for (int y = space.top; y < space.bottom; y++)
                 {
-                    uint32_t *pixels = (uint32_t *)((uint8_t *)surf->pixels + y * surf->pitch + space.left * bpp);
+                    uint32_t *pixels = reinterpret_cast<uint32_t *>(static_cast<uint8_t *>(surf->pixels) + y * surf->pitch + space.left * bpp);
 
                     for (int x = space.left; x < space.right; x++)
                     {

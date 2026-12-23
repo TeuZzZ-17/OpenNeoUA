@@ -221,7 +221,7 @@ void UAWindow::Update()
 
 void UAWindow::OnCloseClick(Widget *w, void *d)
 {
-    Widget *form = (Widget *)d;
+    Widget *form = static_cast<Widget *>(d);
     form->SetEnable(false);
 }
 

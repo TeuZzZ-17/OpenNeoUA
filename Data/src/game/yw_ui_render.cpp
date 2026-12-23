@@ -769,7 +769,7 @@ void sb_0x4d7c08__sub0__sub4__sub2__sub0(NC_STACK_ypaworld *yw)
                         }
                         else if ( bact->_bact_type == BACT_TYPES_GUN )
                         {
-                            NC_STACK_ypagun *gun = (NC_STACK_ypagun *)bact;
+                            NC_STACK_ypagun *gun = static_cast<NC_STACK_ypagun *>(bact);
 
                             if ( !gun->IsRoboGun() && !v19 )
                             {

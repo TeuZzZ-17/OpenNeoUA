@@ -229,7 +229,7 @@ uint32_t StoreUniforms(const void *data, uint32_t size)
 {
     const uint32_t offset = (uint32_t)g_uniforms.size();
     if ( data && size )
-        g_uniforms.insert(g_uniforms.end(), (const uint8_t *)data, (const uint8_t *)data + size);
+        g_uniforms.insert(g_uniforms.end(), static_cast<const uint8_t *>(data), static_cast<const uint8_t *>(data) + size);
     return offset;
 }
 
@@ -411,7 +411,7 @@ SDL_GPUShader *CompileStage(const std::string &source, bool fragment, uint32_t s
     if ( shaderc_result_get_compilation_status(result) == shaderc_compilation_status_success )
     {
         SDL_GPUShaderCreateInfo info = {};
-        info.code = (const Uint8 *)shaderc_result_get_bytes(result);
+        info.code = reinterpret_cast<const Uint8 *>(shaderc_result_get_bytes(result));
         info.code_size = shaderc_result_get_length(result);
         info.entrypoint = "main";
         info.format = SDL_GPU_SHADERFORMAT_SPIRV;
@@ -718,7 +718,7 @@ void UploadTexture(TextureId id, const void *pixels, int pitch)
     const uint32_t size = row * (uint32_t)texture->h;
     const uint32_t offset = Stage(nullptr, size);
     for (int y = 0; y < texture->h; ++y)
-        std::memcpy(g_staging.data() + offset + y * row, (const uint8_t *)pixels + (size_t)y * pitch, row);
+        std::memcpy(g_staging.data() + offset + y * row, static_cast<const uint8_t *>(pixels) + (size_t)y * pitch, row);
 
     if ( texture->pendingUpload >= 0 )
         g_uploads[texture->pendingUpload].skip = true;
@@ -1047,7 +1047,7 @@ void Present()
             g_transfer = SDL_CreateGPUTransferBuffer(g_device, &info);
         }
 
-        uint8_t *mapped = (uint8_t *)SDL_MapGPUTransferBuffer(g_device, g_transfer, true);
+        uint8_t *mapped = static_cast<uint8_t *>(SDL_MapGPUTransferBuffer(g_device, g_transfer, true));
         if ( mapped )
         {
             if ( !g_staging.empty() )
@@ -1311,7 +1311,7 @@ bool ReadLastFrameRGB(std::vector<uint8_t> *rgb, int *outW, int *outH)
     {
         SDL_WaitForGPUFences(g_device, true, &fence, 1);
         SDL_ReleaseGPUFence(g_device, fence);
-        const uint8_t *bgra = (const uint8_t *)SDL_MapGPUTransferBuffer(g_device, download, false);
+        const uint8_t *bgra = static_cast<const uint8_t *>(SDL_MapGPUTransferBuffer(g_device, download, false));
         if ( bgra )
         {
             rgb->resize((size_t)w * h * 3);

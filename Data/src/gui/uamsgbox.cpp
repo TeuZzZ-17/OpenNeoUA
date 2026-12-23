@@ -212,8 +212,8 @@ void UAMessageBox::OnBtnPressSound(Widget *w, void *d)
 
 void UAMessageBox::OnBtnClick(Widget* w, void *d)
 {
-    UAMessageBox *mbox = (UAMessageBox *)d;
-    UABaseButton *btn = (UABaseButton *)w;
+    UAMessageBox *mbox = static_cast<UAMessageBox *>(d);
+    UABaseButton *btn = static_cast<UABaseButton *>(w);
     if (mbox && btn)
     {
         mbox->Result = btn->Tag;
@@ -275,8 +275,8 @@ UAMessageBox *UABlockMsgBox::GetMsgBox()
 
 void UABlockMsgBox::OnBtnClick(Widget* w, void *d)
 {
-    UABlockMsgBox *mbox = (UABlockMsgBox *)d;
-    UABaseButton *btn = (UABaseButton *)w;
+    UABlockMsgBox *mbox = static_cast<UABlockMsgBox *>(d);
+    UABaseButton *btn = static_cast<UABaseButton *>(w);
     if (mbox && btn)
     {
         mbox->_msgBox->Result = btn->Tag;

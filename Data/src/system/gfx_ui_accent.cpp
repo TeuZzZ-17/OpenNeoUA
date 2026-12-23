@@ -164,11 +164,11 @@ SDL_Surface *GFXEngine::GetUiAccentSurface(SDL_Surface *source, const SDL_Color 
     {
         for (int y = 0; y < copy->h; ++y)
         {
-            uint8_t *row = (uint8_t *)copy->pixels + y * copy->pitch;
+            uint8_t *row = static_cast<uint8_t *>(copy->pixels) + y * copy->pitch;
             // SDL_ConvertSurface turns colour-key pixels into zero-alpha pixels.
             // DrawFill tests the packed colour key, so preserve the source bytes
             // before remapping: transparent glyph pixels must not erase the UI below.
-            memcpy(row, (uint8_t *)source->pixels + y * source->pitch,
+            memcpy(row, static_cast<uint8_t *>(source->pixels) + y * source->pitch,
                    source->w * bytesPerPixel);
             for (int x = 0; x < copy->w; ++x)
             {

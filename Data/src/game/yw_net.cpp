@@ -17,8 +17,8 @@
 #include "fmtlib/printf.h"
 #include "system/inivals.h"
 
-#define C_2PI_127       0.04947390005653217698   // (2PI / 127)
-#define C_127_2PI       20.21267777267070764265  // (127 / 2PI)
+static constexpr double C_2PI_127 = 0.04947390005653217698;   // (2PI / 127)
+static constexpr double C_127_2PI = 20.21267777267070764265;  // (127 / 2PI)
 
 extern char **ypaworld__string_pointers;
 
@@ -801,7 +801,7 @@ void yw_netSendUpdate(NC_STACK_ypaworld *yw, uint8_t owner, const char *recvID)
     numb++;
 
     updinf.owner = owner;
-    updinf.sz = ((char *)&updinf.data[numb] - (char *)&updinf);
+    updinf.sz = (reinterpret_cast<char *>(&updinf.data[numb]) - reinterpret_cast<char *>(&updinf));
 
     updinf.msgID = UAMSG_UPDATE;
     updinf.num = numb;
@@ -1084,9 +1084,9 @@ void yw_HandleNetMsg(NC_STACK_ypaworld *yw)
         if ( yw_prepareVHCLData(yw, vhcldata) )
         {
             if ( yw->_netInterpolate )
-                vhcldata->hdr.size = ((char *)&vhcldata_interpolate.data[ vhcldata->hdr.number ]) - ((char *)vhcldata);
+                vhcldata->hdr.size = (reinterpret_cast<char *>(&vhcldata_interpolate.data[ vhcldata->hdr.number ])) - (reinterpret_cast<char *>(vhcldata));
             else
-                vhcldata->hdr.size = ((char *)&vhcldata_exact.data[ vhcldata->hdr.number ]) - ((char *)vhcldata);
+                vhcldata->hdr.size = (reinterpret_cast<char *>(&vhcldata_exact.data[ vhcldata->hdr.number ])) - (reinterpret_cast<char *>(vhcldata));
 
             vhcldata->hdr.diffTime = yw->_timeStamp - yw->_netUpdateTimeStamp;
 
@@ -1315,7 +1315,7 @@ void yw_HandleNetMsg(NC_STACK_ypaworld *yw)
                         if ( msgSizes >= recvMsg._data.size() )
                             break;
                         else
-                            recvMsg.data = (char *)recvMsg.data + msg_size;
+                            recvMsg.data = static_cast<char *>(recvMsg.data) + msg_size;
                     }
                     if (msgcnt == 1)
                         printf("RECVMSG_NORMAL ID %d\n", HNDL_MSG[1]);

@@ -155,7 +155,7 @@ void ILBM_BODY_READ__sub0(BMHD_type *bmhd, const std::vector<int8_t> &ilbm_data,
 
     for (int y = 0; y < bmhd->height; y++)
     {
-        uint8_t *img_buffer = (uint8_t *)img->swTex->pixels + y * img->swTex->pitch;
+        uint8_t *img_buffer = static_cast<uint8_t *>(img->swTex->pixels) + y * img->swTex->pitch;
         if ( bmhd->compression )
         {
             for (int plan = 0; plan < planes; plan++)
@@ -358,7 +358,7 @@ rsrc * NC_STACK_ilbm::READ_ILBM(IDVList &stak, IFFile *mfil, int transp)
                 {
                     SDL_LockSurface(bitm->swTex);
                     for(int y = 0; y < bitm->height; y++)
-                        mfil->read((uint8_t *)bitm->swTex->pixels + y * bitm->swTex->pitch, bitm->width);
+                        mfil->read(static_cast<uint8_t *>(bitm->swTex->pixels) + y * bitm->swTex->pitch, bitm->width);
                     SDL_UnlockSurface(bitm->swTex);
                     success = true;
                 }
@@ -493,10 +493,10 @@ static SDL_Surface *ILBM_PrepareTruecolorPngSurface(SDL_Surface *loaded, int tra
     SDL_LockSurface(rgba);
     for (int y = 0; y < rgba->h; y++)
     {
-        uint8_t *row = (uint8_t *)rgba->pixels + y * rgba->pitch;
+        uint8_t *row = static_cast<uint8_t *>(rgba->pixels) + y * rgba->pitch;
         for (int x = 0; x < rgba->w; x++)
         {
-            uint32_t *pixel = (uint32_t *)(row + x * SDL_BYTESPERPIXEL(rgba->format));
+            uint32_t *pixel = reinterpret_cast<uint32_t *>(row + x * SDL_BYTESPERPIXEL(rgba->format));
 
             uint8_t r, g, b, a;
             SDL_GetRGBA(*pixel, SDL_GetPixelFormatDetails(rgba->format), SDL_GetSurfacePalette(rgba), &r, &g, &b, &a);
@@ -574,8 +574,8 @@ void ILBM_NormalizeLegacyColorKeyPngSurface(SDL_Surface *s)
 
     for (int y = 0; y < s->h; y++)
     {
-        uint8_t *row = (uint8_t *)s->pixels + y * s->pitch;
-        uint32_t *pixel = (uint32_t *)row;
+        uint8_t *row = static_cast<uint8_t *>(s->pixels) + y * s->pitch;
+        uint32_t *pixel = reinterpret_cast<uint32_t *>(row);
 
         for (int x = 0; x < s->w; x++)
         {
@@ -608,8 +608,8 @@ static SDL_Surface *ILBM_NormalizeIndexedPngSurface(SDL_Surface *loaded, UA_PALE
     SDL_LockSurface(indexed);
     for (int y = 0; y < loaded->h; y++)
     {
-        uint8_t *src = (uint8_t *)loaded->pixels + y * loaded->pitch;
-        uint8_t *dst = (uint8_t *)indexed->pixels + y * indexed->pitch;
+        uint8_t *src = static_cast<uint8_t *>(loaded->pixels) + y * loaded->pitch;
+        uint8_t *dst = static_cast<uint8_t *>(indexed->pixels) + y * indexed->pitch;
         memcpy(dst, src, loaded->w);
     }
     SDL_UnlockSurface(indexed);
@@ -779,7 +779,7 @@ static rsrc *ILBM_ReadSet46RootPngOverride(NC_STACK_ilbm *obj, IDVList &stak, co
         return nullptr;
     }
 
-    ResBitmap *pngBitmap = (ResBitmap *)pngRes->data;
+    ResBitmap *pngBitmap = static_cast<ResBitmap *>(pngRes->data);
     int legacyWidth = 0;
     int legacyHeight = 0;
     if ( pngBitmap && ILBM_ReadLegacyDimensions(name, &legacyWidth, &legacyHeight) &&
@@ -984,7 +984,7 @@ int ILBM__WRITE_TO_FILE_BODY(IFFile *mfile, ResBitmap *bitm)
     mfile->pushChunk(0, TAG_BODY, 8 * bitm->height * planeSz);
 
     SDL_LockSurface(bitm->swTex);
-    const uint8_t *bfline = (uint8_t *)bitm->swTex->pixels;
+    const uint8_t *bfline = static_cast<uint8_t *>(bitm->swTex->pixels);
 
     for (int i = bitm->height; i > 0; i-- )
     {
@@ -998,7 +998,7 @@ int ILBM__WRITE_TO_FILE_BODY(IFFile *mfile, ResBitmap *bitm)
                     buf[ x / 8 ] |= ( 1 << ( (x & 7) ^ 7) );
             }
 
-            mfile->write((const void *)buf.data(), planeSz);
+            mfile->write(static_cast<const void *>(buf.data()), planeSz);
         }
 
         bfline += bitm->swTex->pitch;
@@ -1066,7 +1066,7 @@ int VBMP__WRITE_TO_FILE(IFFile *mfile, ResBitmap *bitm)
     SDL_LockSurface(bitm->swTex);
     // Row by row: the surface pitch can be wider than the image.
     for (int y = 0; y < bitm->height; y++)
-        mfile->write((const uint8_t *)bitm->swTex->pixels + y * bitm->swTex->pitch, bitm->width);
+        mfile->write(static_cast<const uint8_t *>(bitm->swTex->pixels) + y * bitm->swTex->pitch, bitm->width);
     SDL_UnlockSurface(bitm->swTex);
 
     mfile->popChunk();

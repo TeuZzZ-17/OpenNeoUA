@@ -250,7 +250,7 @@ void GFXEngine::setViewZoom(float zoom)
 
 void GFXEngine::ConvAlphaPalette(UA_PALETTE *dst, const UA_PALETTE &src, bool transp)
 {
-    for (uint16_t i = 0; i < dst->size(); i++)
+    for (size_t i = 0; i < dst->size(); i++)
     {
         SDL_Color &c = (*dst)[i];
         c = src[i];

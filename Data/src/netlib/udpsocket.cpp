@@ -76,7 +76,7 @@ UDPsocket UdpOpen(uint16_t port)
     local.sin_port = htons(port);
 
     const int yes = 1;
-    setsockopt(fd, SOL_SOCKET, SO_BROADCAST, (const char *)&yes, sizeof(yes));
+    setsockopt(fd, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char *>(&yes), sizeof(yes));
 
 #ifdef _WIN32
     u_long nonBlocking = 1;
@@ -86,7 +86,7 @@ UDPsocket UdpOpen(uint16_t port)
     const bool configured = flags >= 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0;
 #endif
 
-    if ( !configured || bind(fd, (const sockaddr *)&local, sizeof(local)) != 0 )
+    if ( !configured || bind(fd, reinterpret_cast<const sockaddr *>(&local), sizeof(local)) != 0 )
     {
         CloseNative(fd);
         return nullptr;
@@ -115,8 +115,8 @@ bool UdpSend(UDPsocket sock, const UDPpacket *packet)
     to.sin_family = AF_INET;
     to.sin_addr.s_addr = packet->address.host;
     to.sin_port = packet->address.port;
-    return sendto(sock->fd, (const char *)packet->data, packet->len, 0,
-                  (const sockaddr *)&to, sizeof(to)) == packet->len;
+    return sendto(sock->fd, reinterpret_cast<const char *>(packet->data), packet->len, 0,
+                  reinterpret_cast<const sockaddr *>(&to), sizeof(to)) == packet->len;
 }
 
 int UdpRecv(UDPsocket sock, UDPpacket **packets)
@@ -130,8 +130,8 @@ int UdpRecv(UDPsocket sock, UDPpacket **packets)
         UDPpacket *pkt = packets[count];
         sockaddr_in from;
         socklen_t fromLen = sizeof(from);
-        const int got = (int)recvfrom(sock->fd, (char *)pkt->data, pkt->maxlen, 0,
-                                      (sockaddr *)&from, &fromLen);
+        const int got = (int)recvfrom(sock->fd, reinterpret_cast<char *>(pkt->data), pkt->maxlen, 0,
+                                      reinterpret_cast<sockaddr *>(&from), &fromLen);
         if ( got < 0 )
             return WouldBlock() ? count : (count ? count : -1);
 
@@ -174,7 +174,7 @@ bool ResolveHost(IPaddress *out, const char *host, uint16_t port)
         return false;
     }
 
-    out->host = ((const sockaddr_in *)found->ai_addr)->sin_addr.s_addr;
+    out->host = (reinterpret_cast<const sockaddr_in *>(found->ai_addr))->sin_addr.s_addr;
     freeaddrinfo(found);
     return true;
 }

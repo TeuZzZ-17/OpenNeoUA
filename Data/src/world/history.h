@@ -82,7 +82,7 @@ public:
 
     void WriteBytes(void *dst) const override
     {
-        uint8_t *d = (uint8_t *)dst;
+        uint8_t *d = static_cast<uint8_t *>(dst);
         d[0] = TYPE_FRAME;
         Utils::ByteUL32(&d[1], TimeStamp);
     }
@@ -121,7 +121,7 @@ public:
 
     void WriteBytes(void *dst) const override
     {
-        uint8_t *d = (uint8_t *)dst;
+        uint8_t *d = static_cast<uint8_t *>(dst);
         d[0] = TYPE_CONQ;
         d[1] = secX;
         d[2] = secY;
@@ -130,7 +130,7 @@ public:
 
     void ReadBytes(const void *bt) override
     {
-        const uint8_t *d = (const uint8_t *)bt;
+        const uint8_t *d = static_cast<const uint8_t *>(bt);
         secX = d[0];
         secY = d[1];
         owner = d[2];
@@ -177,7 +177,7 @@ public:
 
     void WriteBytes(void *dst) const override
     {
-        uint8_t *d = (uint8_t *)dst;
+        uint8_t *d = static_cast<uint8_t *>(dst);
         d[0] = TYPE_VHCLKILL;
         d[1] = owners;
         Utils::ByteUL16(&d[2], vp);
@@ -187,7 +187,7 @@ public:
 
     void ReadBytes(const void *bt) override
     {
-        const uint8_t *d = (const uint8_t *)bt;
+        const uint8_t *d = static_cast<const uint8_t *>(bt);
         owners = d[0];
         vp = Utils::UL16Byte(&d[1]);
         posX = d[3];
@@ -256,7 +256,7 @@ public:
 
     void WriteBytes(void *dst) const override
     {
-        uint8_t *d = (uint8_t *)dst;
+        uint8_t *d = static_cast<uint8_t *>(dst);
         d[0] = TYPE_VHCLCREATE;
         d[1] = owner;
         Utils::ByteUL16(&d[2], vp);
@@ -266,7 +266,7 @@ public:
 
     void ReadBytes(const void *bt) override
     {
-        const uint8_t *d = (const uint8_t *)bt;
+        const uint8_t *d = static_cast<const uint8_t *>(bt);
         owner = d[0];
         vp = Utils::UL16Byte(&d[1]);
         posX = d[3];
@@ -302,7 +302,7 @@ public:
 
     void WriteBytes(void *dst) const override
     {
-        uint8_t *d = (uint8_t *)dst;
+        uint8_t *d = static_cast<uint8_t *>(dst);
         d[0] = TYPE_PLASMA;
         Utils::ByteUL32(&d[1], (uint32_t)(amount & 0xFFFFFFFFULL));
         Utils::ByteUL32(&d[5], (uint32_t)(amount >> 32));
@@ -313,7 +313,7 @@ public:
 
     void ReadBytes(const void *bt) override
     {
-        const uint8_t *d = (const uint8_t *)bt;
+        const uint8_t *d = static_cast<const uint8_t *>(bt);
         amount = (uint64_t)Utils::UL32Byte(&d[0]) |
                  ((uint64_t)Utils::UL32Byte(&d[4]) << 32);
         posX = d[8];
@@ -351,7 +351,7 @@ public:
 
     void WriteBytes(void *dst) const override
     {
-        uint8_t *d = (uint8_t *)dst;
+        uint8_t *d = static_cast<uint8_t *>(dst);
         d[0] = TYPE_POWERST;
         d[1] = secX;
         d[2] = secY;
@@ -360,7 +360,7 @@ public:
 
     void ReadBytes(const void *bt) override
     {
-        const uint8_t *d = (const uint8_t *)bt;
+        const uint8_t *d = static_cast<const uint8_t *>(bt);
         secX = d[0];
         secY = d[1];
         owner = d[2];
@@ -430,7 +430,7 @@ public:
 
     void WriteBytes(void *dst) const override
     {
-        uint8_t *d = (uint8_t *)dst;
+        uint8_t *d = static_cast<uint8_t *>(dst);
         d[0] = TYPE_UPGRADE;
         d[1] = secX;
         d[2] = secY;
@@ -444,7 +444,7 @@ public:
 
     void ReadBytes(const void *bt) override
     {
-        const uint8_t *d = (const uint8_t *)bt;
+        const uint8_t *d = static_cast<const uint8_t *>(bt);
         secX = d[0];
         secY = d[1];
         owner = d[2];

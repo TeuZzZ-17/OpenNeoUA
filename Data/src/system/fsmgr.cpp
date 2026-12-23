@@ -933,7 +933,7 @@ float iFileHandle::readFloatL()
         _ReadERR = true;
 
 #ifndef BYTEORDER_LITTLE
-    uint32_t *p = (uint32_t *)&val;
+    uint32_t *p = static_cast<uint32_t *>(&val);
     *p = ((*p & 0xFF000000) >> 24) | ((*p & 0xFF0000) >> 8) | ((*p & 0xFF00) << 8) | ((*p & 0xFF) << 24);
 #endif // BYTEORDER_LITTLE
     return val;
@@ -949,7 +949,7 @@ float iFileHandle::readFloatB()
         _ReadERR = true;
 
 #ifdef BYTEORDER_LITTLE
-    uint32_t *p = (uint32_t *)&val;
+    uint32_t *p = reinterpret_cast<uint32_t *>(&val);
     *p = ((*p & 0xFF000000) >> 24) | ((*p & 0xFF0000) >> 8) | ((*p & 0xFF00) << 8) | ((*p & 0xFF) << 24);
 #endif // BYTEORDER_LITTLE
     return val;
@@ -1065,7 +1065,7 @@ bool iFileHandle::writeFloatL(float val)
         return false;
 
 #ifndef BYTEORDER_LITTLE
-    uint32_t *p = (uint32_t *)&val;
+    uint32_t *p = static_cast<uint32_t *>(&val);
     *p = ((*p & 0xFF000000) >> 24) | ((*p & 0xFF0000) >> 8) | ((*p & 0xFF00) << 8) | ((*p & 0xFF) << 24);
 #endif // BYTEORDER_LITTLE
     return write(&val, 4) == 4;
@@ -1077,7 +1077,7 @@ bool iFileHandle::writeFloatB(float val)
         return false;
 
 #ifdef BYTEORDER_LITTLE
-    uint32_t *p = (uint32_t *)&val;
+    uint32_t *p = reinterpret_cast<uint32_t *>(&val);
     *p = ((*p & 0xFF000000) >> 24) | ((*p & 0xFF0000) >> 8) | ((*p & 0xFF00) << 8) | ((*p & 0xFF) << 24);
 #endif // BYTEORDER_LITTLE
     return write(&val, 4) == 4;

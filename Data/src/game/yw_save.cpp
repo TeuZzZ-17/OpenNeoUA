@@ -737,7 +737,7 @@ int yw_write_gun(NC_STACK_ypabact *bct, FSMgr::FileHandle *fil)
 {
     if ( bct->_bact_type == BACT_TYPES_GUN )
     {
-        NC_STACK_ypagun *guno = (NC_STACK_ypagun *)bct;
+        NC_STACK_ypagun *guno = static_cast<NC_STACK_ypagun *>(bct);
 
         fil->printf("    gunbasis = %7.6f_%7.6f_%7.6f\n",
                     guno->_gunBasis.x,
@@ -818,7 +818,7 @@ bool NC_STACK_ypaworld::yw_write_units(FSMgr::FileHandle *fil)
 
         if ( station->_status != BACT_STATUS_DEAD )
         {
-            if ( !yw_write_robo((NC_STACK_yparobo *)station, fil) )
+            if ( !yw_write_robo(static_cast<NC_STACK_yparobo *>(station), fil) )
                 return false;
 
             for ( World::RefBactList::reverse_iterator comIt = station->_kidList.rbegin(); comIt != station->_kidList.rend(); comIt++ )

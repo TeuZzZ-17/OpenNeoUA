@@ -413,7 +413,7 @@ void FontUA::FormateAlignedClippedString(NC_STACK_ypaworld *yw, CmdStream *cmdbu
 
     size_t cI = 0;
 
-    while (v28 > 0)
+    while (v28 > 0 && cI < arg->txt.size())
     {
         chr = arg->txt[cI];
         cI++;

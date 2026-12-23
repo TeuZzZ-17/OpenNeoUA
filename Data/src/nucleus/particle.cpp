@@ -465,7 +465,7 @@ size_t NC_STACK_particle::LoadingFromIFF(IFFile **file)
         }
         else if ( chunk.Is(TAG_FORM, TAG_OBJT) )
         {
-            NC_STACK_ade *ade = (NC_STACK_ade *)LoadObjectFromIFF(mfile);
+            NC_STACK_ade *ade = static_cast<NC_STACK_ade *>(LoadObjectFromIFF(mfile));
             if (!ade)
             {
                 Deinit();

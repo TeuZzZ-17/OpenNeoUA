@@ -657,7 +657,7 @@ void GFXEngine::ProcessDrawSeq(const CmdStream &drawSeq, const CmdIncludes *incl
                     return;
 
                 std::string txt;
-                txt.assign((const char *)(curStream->data()) + curPos, sz);
+                txt.assign(reinterpret_cast<const char *>(curStream->data()) + curPos, sz);
 
                 curPos += sz + 1;
                 AddScreenText(txt, x_out_txt, y_out_txt, block_width, tile->h, flag);

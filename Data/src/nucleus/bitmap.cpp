@@ -17,7 +17,7 @@ size_t NC_STACK_bitmap::Init(IDVList &stak)
     if ( v9 )
         outline_coords = *v9;
 
-    bitm_intern = (ResBitmap *)getRsrc_pData();
+    bitm_intern = static_cast<ResBitmap *>(getRsrc_pData());
 
     return 1;
 }
@@ -62,7 +62,7 @@ rsrc * NC_STACK_bitmap::rsrc_func64(IDVList &stak)
 
 size_t NC_STACK_bitmap::rsrc_func65(rsrc *res)
 {
-    ResBitmap *intern = (ResBitmap *)(res)->data;
+    ResBitmap *intern = static_cast<ResBitmap *>((res)->data);
 
     if ( intern )
     {

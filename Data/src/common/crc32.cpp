@@ -49,7 +49,7 @@ static uint32_t crc32_tab[] = {
 
 uint32_t crc32(uint32_t crc, const void *buf, size_t size)
 {
-    const uint8_t *p = (const uint8_t *)buf;
+    const uint8_t *p = static_cast<const uint8_t *>(buf);
 
     crc = crc ^ ~0U;
 

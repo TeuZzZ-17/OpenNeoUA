@@ -14,7 +14,7 @@
 #include "world/collision_shape.h"
 
 // !!!! if period is small, then this never happen
-#define BACT_MIN_ANGLE 0.0002
+inline constexpr double BACT_MIN_ANGLE = 0.0002;
 
 class NC_STACK_ypabact;
 class NC_STACK_yparobo;

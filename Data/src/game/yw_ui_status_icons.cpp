@@ -139,7 +139,7 @@ bool StatusIconIsNonRoboGun(NC_STACK_ypabact *bact)
     if ( !bact || bact->_bact_type != BACT_TYPES_GUN )
         return false;
 
-    NC_STACK_ypagun *gun = (NC_STACK_ypagun *)bact;
+    NC_STACK_ypagun *gun = static_cast<NC_STACK_ypagun *>(bact);
     return !gun->IsRoboGun();
 }
 

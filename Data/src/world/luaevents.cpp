@@ -209,7 +209,7 @@ void LuaEvents::RegisterUnitIter()
 
 int LuaEvents::Lua_WrldShowMessageID(lua_State *l)
 {
-    NC_STACK_ypaworld *wrld = (NC_STACK_ypaworld *)lua_touserdata(l, 1);
+    NC_STACK_ypaworld *wrld = static_cast<NC_STACK_ypaworld *>(lua_touserdata(l, 1));
     int32_t msgId = lua_tointeger(l, 2);
 
     yw_arg159 arg159;
@@ -223,7 +223,7 @@ int LuaEvents::Lua_WrldShowMessageID(lua_State *l)
 
 int LuaEvents::Lua_WrldStartIterateUnits(lua_State *l)
 {
-    NC_STACK_ypaworld *wrld = (NC_STACK_ypaworld *)lua_touserdata(l, 1);
+    NC_STACK_ypaworld *wrld = static_cast<NC_STACK_ypaworld *>(lua_touserdata(l, 1));
 
     UnitIter *it = new UnitIter(wrld->_unitsList);
 
@@ -237,7 +237,7 @@ int LuaEvents::Lua_WrldStartIterateUnits(lua_State *l)
 
 int LuaEvents::Lua_BactStartIterateKids(lua_State* l)
 {
-    NC_STACK_ypabact *bact = (NC_STACK_ypabact *)lua_touserdata(l, 1);
+    NC_STACK_ypabact *bact = static_cast<NC_STACK_ypabact *>(lua_touserdata(l, 1));
 
     UnitIter *it = new UnitIter(bact->_kidList);
 
@@ -251,7 +251,7 @@ int LuaEvents::Lua_BactStartIterateKids(lua_State* l)
 
 int LuaEvents::Lua_IterUnitsNext(lua_State *l)
 {
-    UnitIter *it = (UnitIter *)lua_touserdata(l, 1);
+    UnitIter *it = static_cast<UnitIter *>(lua_touserdata(l, 1));
     it->It++;
     if (it->It != it->Lst.end())
         lua_pushlightuserdata(l, *it->It);
@@ -262,14 +262,14 @@ int LuaEvents::Lua_IterUnitsNext(lua_State *l)
 
 int LuaEvents::Lua_IterUnitsFree(lua_State *l)
 {
-    UnitIter *it = (UnitIter *)lua_touserdata(l, 1);
+    UnitIter *it = static_cast<UnitIter *>(lua_touserdata(l, 1));
     delete it;
     return 0;
 }
 
 int LuaEvents::Lua_IterUnitsGet(lua_State *l)
 {
-    UnitIter *it = (UnitIter *)lua_touserdata(l, 1);
+    UnitIter *it = static_cast<UnitIter *>(lua_touserdata(l, 1));
     if (it->It != it->Lst.end())
         lua_pushlightuserdata(l, *it->It);
     else
@@ -279,7 +279,7 @@ int LuaEvents::Lua_IterUnitsGet(lua_State *l)
 
 int LuaEvents::Lua_WrldGetUnits(lua_State *l)
 {
-    NC_STACK_ypaworld *wrld = (NC_STACK_ypaworld *)lua_touserdata(l, 1);
+    NC_STACK_ypaworld *wrld = static_cast<NC_STACK_ypaworld *>(lua_touserdata(l, 1));
 
     lua_newtable(l);
 
@@ -297,35 +297,35 @@ int LuaEvents::Lua_WrldGetUnits(lua_State *l)
 
 int LuaEvents::Lua_BactGetStatus(lua_State *l)
 {
-    NC_STACK_ypabact *bact = (NC_STACK_ypabact *)lua_touserdata(l, 1);
+    NC_STACK_ypabact *bact = static_cast<NC_STACK_ypabact *>(lua_touserdata(l, 1));
     lua_pushinteger(l, bact->_status);
     return 1;
 }
 
 int LuaEvents::Lua_BactGetVehicleId(lua_State *l)
 {
-    NC_STACK_ypabact *bact = (NC_STACK_ypabact *)lua_touserdata(l, 1);
+    NC_STACK_ypabact *bact = static_cast<NC_STACK_ypabact *>(lua_touserdata(l, 1));
     lua_pushinteger(l, bact->_vehicleID);
     return 1;
 }
 
 int LuaEvents::Lua_BactGetOwner(lua_State *l)
 {
-    NC_STACK_ypabact *bact = (NC_STACK_ypabact *)lua_touserdata(l, 1);
+    NC_STACK_ypabact *bact = static_cast<NC_STACK_ypabact *>(lua_touserdata(l, 1));
     lua_pushinteger(l, bact->_owner);
     return 1;
 }
 
 int LuaEvents::Lua_BactGetType(lua_State *l)
 {
-    NC_STACK_ypabact *bact = (NC_STACK_ypabact *)lua_touserdata(l, 1);
+    NC_STACK_ypabact *bact = static_cast<NC_STACK_ypabact *>(lua_touserdata(l, 1));
     lua_pushinteger(l, bact->_bact_type);
     return 1;
 }
 
 int LuaEvents::Lua_BactGetUnits(lua_State *l)
 {
-    NC_STACK_ypabact *master = (NC_STACK_ypabact *)lua_touserdata(l, 1);
+    NC_STACK_ypabact *master = static_cast<NC_STACK_ypabact *>(lua_touserdata(l, 1));
 
     lua_newtable(l);
 
@@ -343,7 +343,7 @@ int LuaEvents::Lua_BactGetUnits(lua_State *l)
 
 int LuaEvents::Lua_BactGetPSector(lua_State *l)
 {
-    NC_STACK_ypabact *master = (NC_STACK_ypabact *)lua_touserdata(l, 1);
+    NC_STACK_ypabact *master = static_cast<NC_STACK_ypabact *>(lua_touserdata(l, 1));
 
     PushPointer(l, master->_pSector);
     return 1;
@@ -351,35 +351,35 @@ int LuaEvents::Lua_BactGetPSector(lua_State *l)
 
 int LuaEvents::Lua_WrldGetUserRobo(lua_State *l)
 {
-    NC_STACK_ypaworld *wrld = (NC_STACK_ypaworld *)lua_touserdata(l, 1);
+    NC_STACK_ypaworld *wrld = static_cast<NC_STACK_ypaworld *>(lua_touserdata(l, 1));
     lua_pushlightuserdata(l, wrld->_userRobo);
     return 1;
 }
 
 int LuaEvents::Lua_WrldGetUserUnit(lua_State *l)
 {
-    NC_STACK_ypaworld *wrld = (NC_STACK_ypaworld *)lua_touserdata(l, 1);
+    NC_STACK_ypaworld *wrld = static_cast<NC_STACK_ypaworld *>(lua_touserdata(l, 1));
     lua_pushlightuserdata(l, wrld->_userUnit);
     return 1;
 }
 
 int LuaEvents::Lua_WrldIsInRoboGun(lua_State *l)
 {
-    NC_STACK_ypaworld *wrld = (NC_STACK_ypaworld *)lua_touserdata(l, 1);
+    NC_STACK_ypaworld *wrld = static_cast<NC_STACK_ypaworld *>(lua_touserdata(l, 1));
     lua_pushboolean(l, wrld->_playerInHSGun );
     return 1;
 }
 
 int LuaEvents::Lua_WrldGetUserSquadsCount(lua_State *l)
 {
-    NC_STACK_ypaworld *wrld = (NC_STACK_ypaworld *)lua_touserdata(l, 1);
+    NC_STACK_ypaworld *wrld = static_cast<NC_STACK_ypaworld *>(lua_touserdata(l, 1));
     lua_pushinteger(l, wrld->_cmdrsRemap.size());
     return 1;
 }
 
 int LuaEvents::Lua_WrldGetSector(lua_State *l)
 {
-    NC_STACK_ypaworld *wrld = (NC_STACK_ypaworld *)lua_touserdata(l, 1);
+    NC_STACK_ypaworld *wrld = static_cast<NC_STACK_ypaworld *>(lua_touserdata(l, 1));
     int32_t x = lua_tointeger(l, 2);
     int32_t y = lua_tointeger(l, 3);
 
@@ -394,7 +394,7 @@ int LuaEvents::Lua_WrldGetSector(lua_State *l)
 
 int LuaEvents::Lua_WrldGetSectorInfo(lua_State *l)
 {
-    cellArea *area = (cellArea *)lua_touserdata(l, 1);
+    cellArea *area = static_cast<cellArea *>(lua_touserdata(l, 1));
 
     lua_newtable(l);
 
@@ -421,7 +421,7 @@ int LuaEvents::Lua_WrldGetSectorInfo(lua_State *l)
 
 int LuaEvents::Lua_WrldGetPowerStations(lua_State *l)
 {
-    NC_STACK_ypaworld *wrld = (NC_STACK_ypaworld *)lua_touserdata(l, 1);
+    NC_STACK_ypaworld *wrld = static_cast<NC_STACK_ypaworld *>(lua_touserdata(l, 1));
 
     lua_newtable(l);
 
@@ -449,7 +449,7 @@ int LuaEvents::Lua_WrldGetPowerStations(lua_State *l)
 
 int LuaEvents::Lua_WrldGetGates(lua_State *l)
 {
-    NC_STACK_ypaworld *wrld = (NC_STACK_ypaworld *)lua_touserdata(l, 1);
+    NC_STACK_ypaworld *wrld = static_cast<NC_STACK_ypaworld *>(lua_touserdata(l, 1));
 
     lua_newtable(l);
 
@@ -487,7 +487,7 @@ int LuaEvents::Lua_WrldGetGates(lua_State *l)
 
 int LuaEvents::Lua_WrldExitTutorialWindow(lua_State *l)
 {
-    NC_STACK_ypaworld *wrld = (NC_STACK_ypaworld *)lua_touserdata(l, 1);
+    NC_STACK_ypaworld *wrld = static_cast<NC_STACK_ypaworld *>(lua_touserdata(l, 1));
 
     if ( sub_4C885C() != 3 )
     {

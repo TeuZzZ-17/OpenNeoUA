@@ -30,7 +30,7 @@ Common::PlaneBytes GetPlaneBytesFromBitmap(NC_STACK_bitmap *bitmap)
     for(int32_t y = 0; y < ibitm->swTex->h; ++y)
     {
         uint8_t *pl = plane.Line(y);
-        uint8_t *bl = ((uint8_t *)ibitm->swTex->pixels) + ibitm->swTex->pitch * y;
+        uint8_t *bl = (static_cast<uint8_t *>(ibitm->swTex->pixels)) + ibitm->swTex->pitch * y;
         for(int32_t x = 0; x < ibitm->swTex->w; ++x)
             pl[x] = bl[x];
     }

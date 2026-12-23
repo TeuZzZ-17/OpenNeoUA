@@ -282,7 +282,7 @@ void NC_STACK_ypaworld::RefreshUnitPRT(NC_STACK_ypabact *unit, NC_STACK_ypabact 
 
     if ( unit->_bact_type == BACT_TYPES_GUN )
     {
-        NC_STACK_ypagun *guno = (NC_STACK_ypagun *)unit;
+        NC_STACK_ypagun *guno = static_cast<NC_STACK_ypagun *>(unit);
 
         guno->ypagun_func128(guno->_gunBasis, false);
     }

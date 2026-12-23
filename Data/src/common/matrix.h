@@ -5,8 +5,8 @@
 #include <math.h>
 #include "common/vectors.h"
 
-#define MAT_FLAG_INV_SIN   1
-#define MAT_FLAG_INV_COS   2
+inline constexpr int MAT_FLAG_INV_SIN = 1;
+inline constexpr int MAT_FLAG_INV_COS = 2;
 
 template <typename T> struct Tmat3x3;
 template <typename T> struct Tmat4x4;

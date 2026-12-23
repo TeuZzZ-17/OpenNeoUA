@@ -19,7 +19,7 @@ size_t NC_STACK_bmpanim::Init(IDVList &stak)
     if ( !NC_STACK_bitmap::Init(stak) )
         return 0;
 
-    _pData = (ResBmpAnm *)getRsrc_pData();
+    _pData = static_cast<ResBmpAnm *>(getRsrc_pData());
     _frmAdd = 1;
     _animType = 0;
     _leftTime = 0;
@@ -434,7 +434,7 @@ rsrc * NC_STACK_bmpanim::rsrc_func64(IDVList &stak)
 
 size_t NC_STACK_bmpanim::rsrc_func65(rsrc *res)
 {
-    ResBmpAnm *v5 = (ResBmpAnm *)res->data;
+    ResBmpAnm *v5 = static_cast<ResBmpAnm *>(res->data);
 
     if ( v5 )
     {

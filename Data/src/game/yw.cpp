@@ -1091,7 +1091,7 @@ size_t NC_STACK_ypaworld::Process(base_64arg *arg)
                 {
                     if ( _debugHostStationCheat )
                         _updateMessage.energy = 0;
-                    ((NC_STACK_yparobo *)_userRobo)->HandleUserCommands(&_updateMessage);
+                    (static_cast<NC_STACK_yparobo *>(_userRobo))->HandleUserCommands(&_updateMessage);
                 }
             }
 

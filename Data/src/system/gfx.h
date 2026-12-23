@@ -22,7 +22,7 @@
 #include "gpu.h"
 
 
-#define GFX_MAX_VERTEX 12
+inline constexpr int GFX_MAX_VERTEX = 12;
 
 class NC_STACK_bitmap;
 

@@ -150,7 +150,7 @@ void NC_STACK_ypabact::sub_493480(NC_STACK_ypabact *bact2, int mode)
         }
 
         ordMsg.owner = _owner;
-        ordMsg.sz = (char *)&ordMsg.units[ordMsg.num] - (char *)&ordMsg;
+        ordMsg.sz = reinterpret_cast<char *>(&ordMsg.units[ordMsg.num]) - reinterpret_cast<char *>(&ordMsg);
         ordMsg.mode = mode;
         ordMsg.msgID = UAMSG_REORDER;
 

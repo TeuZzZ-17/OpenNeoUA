@@ -1151,7 +1151,7 @@ bool NC_STACK_yparobo::MakeSquad(const std::vector<int> &VhclIDS, vec3d pos, boo
         arg146.pos.x = 100.0 * (curid % col - col / 2.0) + pos.x;
         arg146.pos.z = 100.0 * (curid / col) + pos.z;
 
-        NC_STACK_ypabact *next_bact = (NC_STACK_ypabact *)_world->ypaworld_func146(&arg146);
+        NC_STACK_ypabact *next_bact = static_cast<NC_STACK_ypabact *>(_world->ypaworld_func146(&arg146));
 
         if ( !next_bact )
             break;

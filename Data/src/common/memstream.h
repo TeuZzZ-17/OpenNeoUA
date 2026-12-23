@@ -218,7 +218,7 @@ friend class Reader;
             {
                 auto &blk = _o._blocks[_idx];
 
-                size_t r = blk.Read(_blockPos, (uint8_t *)data + readed, sz - readed);
+                size_t r = blk.Read(_blockPos, static_cast<uint8_t *>(data) + readed, sz - readed);
 
                 readed += r;
 

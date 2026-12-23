@@ -90,8 +90,8 @@ static bool yw_netValidateNormMsg(NC_STACK_ypaworld *yw, const void *data, size_
         memcpy(&header, bytes + sizeof(uamessage_base), sizeof(header));
 
         const size_t capacity = baseMsg.msgID == UAMSG_VHCLDATA_I
-                                ? sizeof(((uamessage_vhclDataI *)nullptr)->data) / sizeof(vhcldata)
-                                : sizeof(((uamessage_vhclDataE *)nullptr)->data) / sizeof(vhcldataE);
+                                ? sizeof((static_cast<uamessage_vhclDataI *>(nullptr))->data) / sizeof(vhcldata)
+                                : sizeof((static_cast<uamessage_vhclDataE *>(nullptr))->data) / sizeof(vhcldataE);
         if ( header.number > capacity )
             return fail("vehicle-data count exceeds capacity");
 
@@ -105,7 +105,7 @@ static bool yw_netValidateNormMsg(NC_STACK_ypaworld *yw, const void *data, size_
 
     case UAMSG_UPDATE:
     {
-        const size_t capacity = sizeof(((uamessage_update *)nullptr)->data) / sizeof(vhclUpdData);
+        const size_t capacity = sizeof((static_cast<uamessage_update *>(nullptr))->data) / sizeof(vhclUpdData);
         const size_t headerSize = sizeof(uamessage_update) - capacity * sizeof(vhclUpdData);
         if ( remaining < headerSize )
             return fail("truncated update header");
@@ -138,7 +138,7 @@ static bool yw_netValidateNormMsg(NC_STACK_ypaworld *yw, const void *data, size_
 
     case UAMSG_REORDER:
     {
-        const size_t capacity = sizeof(((uamessage_reorder *)nullptr)->units) / sizeof(uint32_t);
+        const size_t capacity = sizeof((static_cast<uamessage_reorder *>(nullptr))->units) / sizeof(uint32_t);
         const size_t headerSize = sizeof(uamessage_reorder) - capacity * sizeof(uint32_t);
         if ( remaining < headerSize )
             return fail("truncated reorder header");
@@ -237,7 +237,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         return 0;
     }
 
-    uamessage_base *bMsg = (uamessage_base *)msg->data;
+    uamessage_base *bMsg = static_cast<uamessage_base *>(msg->data);
     uint32_t msgID = bMsg->msgID;
     uint8_t owner = bMsg->owner;
     uint32_t tstamp = bMsg->tstamp;
@@ -326,7 +326,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         if (yw->_GameShell->netPlayers[owner].DestroyFlags)
             break;
 
-        uamessage_load *ldMsg = (uamessage_load *)msg->data;
+        uamessage_load *ldMsg = static_cast<uamessage_load *>(msg->data);
         yw->_GameShell->envAction.action = EnvAction::ACTION_NETPLAY;
         yw->_GameShell->envAction.params[0] = ldMsg->level;
         yw->_GameShell->envAction.params[1] = ldMsg->level;
@@ -339,7 +339,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_NEWVHCL:
     {
         szmsg = sizeof(uamessage_newVhcl);
-        uamessage_newVhcl *nvMsg = (uamessage_newVhcl *)msg->data;
+        uamessage_newVhcl *nvMsg = static_cast<uamessage_newVhcl *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
@@ -420,7 +420,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_DESTROYVHCL:
     {
         szmsg = sizeof(uamessage_destroyVhcl);
-        uamessage_destroyVhcl *dvMsg = (uamessage_destroyVhcl *)msg->data;
+        uamessage_destroyVhcl *dvMsg = static_cast<uamessage_destroyVhcl *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
             break;
@@ -487,7 +487,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_NEWLEADER:
     {
         szmsg = sizeof(uamessage_newLeader);
-        uamessage_newLeader *nlMsg = (uamessage_newLeader *)msg->data;
+        uamessage_newLeader *nlMsg = static_cast<uamessage_newLeader *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
             break;
@@ -538,7 +538,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_NEWWEAPON:
     {
         szmsg = sizeof(uamessage_newWeapon);
-        uamessage_newWeapon *nwMsg = (uamessage_newWeapon *)msg->data;
+        uamessage_newWeapon *nwMsg = static_cast<uamessage_newWeapon *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
             break;
@@ -656,7 +656,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_SETSTATE:
     {
         szmsg = sizeof(uamessage_setState);
-        uamessage_setState *ssMsg = (uamessage_setState *)msg->data;
+        uamessage_setState *ssMsg = static_cast<uamessage_setState *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
             break;
@@ -686,7 +686,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_VHCLDATA_I:
     {
-        uamessage_vhclData *vdMsg = (uamessage_vhclData *)msg->data;
+        uamessage_vhclData *vdMsg = static_cast<uamessage_vhclData *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) || tv481 )
             break;
@@ -709,7 +709,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_VHCLDATA_E:
     {
-        uamessage_vhclData *vdMsg = (uamessage_vhclData *)msg->data;
+        uamessage_vhclData *vdMsg = static_cast<uamessage_vhclData *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) || tv481 )
             break;
@@ -733,7 +733,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_DEAD:
     {
         szmsg = sizeof(uamessage_dead);
-        uamessage_dead *ddMsg = (uamessage_dead *)msg->data;
+        uamessage_dead *ddMsg = static_cast<uamessage_dead *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
             break;
@@ -891,7 +891,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_VHCLENERGY:
     {
         szmsg = sizeof(uamessage_vhclEnergy);
-        uamessage_vhclEnergy *veMsg = (uamessage_vhclEnergy *)msg->data;
+        uamessage_vhclEnergy *veMsg = static_cast<uamessage_vhclEnergy *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
@@ -951,7 +951,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_SECTORENERGY:
     {
         szmsg = sizeof(uamessage_sectorEnergy);
-        uamessage_sectorEnergy *seMsg = (uamessage_sectorEnergy *)msg->data;
+        uamessage_sectorEnergy *seMsg = static_cast<uamessage_sectorEnergy *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
@@ -980,7 +980,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_STARTBUILD:
     {
         szmsg = sizeof(uamessage_startBuild);
-        uamessage_startBuild *sbMsg = (uamessage_startBuild *)msg->data;
+        uamessage_startBuild *sbMsg = static_cast<uamessage_startBuild *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
@@ -1005,7 +1005,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_BUILDINGVHCL:
     {
-        uamessage_bldVhcl *bvMsg = (uamessage_bldVhcl *)msg->data;
+        uamessage_bldVhcl *bvMsg = static_cast<uamessage_bldVhcl *>(msg->data);
         szmsg = sizeof(uamessage_bldVhcl);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown)
@@ -1086,7 +1086,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_VIEWER:
     {
         szmsg = sizeof(uamessage_viewer);
-        uamessage_viewer *vwMsg = (uamessage_viewer *)msg->data;
+        uamessage_viewer *vwMsg = static_cast<uamessage_viewer *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
             break;
@@ -1131,7 +1131,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_SYNCGM:
     {
         szmsg = sizeof(uamessage_syncgame);
-        uamessage_syncgame *sgMsg = (uamessage_syncgame *)msg->data;
+        uamessage_syncgame *sgMsg = static_cast<uamessage_syncgame *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
         {
@@ -1174,7 +1174,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_HOSTDIE:
     {
-        uamessage_hostDie *hdMsg = (uamessage_hostDie *)msg->data;
+        uamessage_hostDie *hdMsg = static_cast<uamessage_hostDie *>(msg->data);
         szmsg = sizeof(uamessage_hostDie);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
@@ -1355,7 +1355,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_MESSAGE:
     {
-        uamessage_message *msgMsg = (uamessage_message *)msg->data;
+        uamessage_message *msgMsg = static_cast<uamessage_message *>(msg->data);
         szmsg = sizeof(uamessage_message);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
@@ -1396,7 +1396,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_KICK:
     {
-        uamessage_kick *kcMsg = (uamessage_kick *)msg->data;
+        uamessage_kick *kcMsg = static_cast<uamessage_kick *>(msg->data);
         szmsg = sizeof(uamessage_kick);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
@@ -1438,7 +1438,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_UPGRADE:
     {
-        uamessage_upgrade *upMsg = (uamessage_upgrade *)msg->data;
+        uamessage_upgrade *upMsg = static_cast<uamessage_upgrade *>(msg->data);
         szmsg = sizeof(uamessage_upgrade);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
@@ -1517,7 +1517,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_FRACTION:
     {
         szmsg = sizeof(uamessage_fraction);
-        uamessage_fraction *frMsg = (uamessage_fraction *)msg->data;
+        uamessage_fraction *frMsg = static_cast<uamessage_fraction *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
@@ -1537,7 +1537,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_WELCOME:
     {
         szmsg = sizeof(uamessage_welcome);
-        uamessage_welcome *wmMsg = (uamessage_welcome *)msg->data;
+        uamessage_welcome *wmMsg = static_cast<uamessage_welcome *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
@@ -1589,7 +1589,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_READY:
     {
-        uamessage_ready *rdMsg = (uamessage_ready *)msg->data;
+        uamessage_ready *rdMsg = static_cast<uamessage_ready *>(msg->data);
         szmsg = sizeof(uamessage_ready);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
@@ -1617,7 +1617,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_UPDATE:
     {
-        uamessage_update *updMsg = (uamessage_update *)msg->data;
+        uamessage_update *updMsg = static_cast<uamessage_update *>(msg->data);
         szmsg = updMsg->sz;
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
@@ -1645,7 +1645,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_IMPULSE:
     {
         szmsg = sizeof(uamessage_impulse);
-        uamessage_impulse *impMsg = (uamessage_impulse *)msg->data;
+        uamessage_impulse *impMsg = static_cast<uamessage_impulse *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
@@ -1685,7 +1685,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_LOGMSG:
     {
         szmsg = sizeof(uamessage_logmsg);
-        uamessage_logmsg *lgMsg = (uamessage_logmsg *)msg->data;
+        uamessage_logmsg *lgMsg = static_cast<uamessage_logmsg *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
@@ -1727,7 +1727,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_REORDER:
     {
-        uamessage_reorder *ordMsg = (uamessage_reorder *)msg->data;
+        uamessage_reorder *ordMsg = static_cast<uamessage_reorder *>(msg->data);
         szmsg = ordMsg->sz;
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
@@ -1770,7 +1770,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_LOBBYINIT:
     {
-        uamessage_lobbyInit *lobbyMsg = (uamessage_lobbyInit *)msg->data;
+        uamessage_lobbyInit *lobbyMsg = static_cast<uamessage_lobbyInit *>(msg->data);
         szmsg = sizeof(uamessage_lobbyInit);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
@@ -1873,7 +1873,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_SETLEVEL:
     {
-        uamessage_setLevel *stlvlMsg = (uamessage_setLevel *)msg->data;
+        uamessage_setLevel *stlvlMsg = static_cast<uamessage_setLevel *>(msg->data);
         szmsg = sizeof(uamessage_setLevel);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
@@ -1973,7 +1973,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_STARTPLASMA:
     {
         szmsg = sizeof(uamessage_startPlasma);
-        uamessage_startPlasma *plasmaMsg = (uamessage_startPlasma *)msg->data;
+        uamessage_startPlasma *plasmaMsg = static_cast<uamessage_startPlasma *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
             break;
@@ -2008,7 +2008,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_ENDPLASMA:
     {
         szmsg = sizeof(uamessage_endPlasma);
-        uamessage_endPlasma *endpMsg = (uamessage_endPlasma *)msg->data;
+        uamessage_endPlasma *endpMsg = static_cast<uamessage_endPlasma *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
             break;
@@ -2039,7 +2039,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_STARTBEAM:
     {
         szmsg = sizeof(uamessage_startBeam);
-        uamessage_startBeam *stbmMsg = (uamessage_startBeam *)msg->data;
+        uamessage_startBeam *stbmMsg = static_cast<uamessage_startBeam *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
@@ -2065,7 +2065,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_ENDBEAM:
     {
-        uamessage_endBeam *enbmMsg = (uamessage_endBeam *)msg->data;
+        uamessage_endBeam *enbmMsg = static_cast<uamessage_endBeam *>(msg->data);
         szmsg = sizeof(uamessage_endBeam);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
@@ -2087,7 +2087,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_EXIT:
     {
         szmsg = sizeof(uamessage_exit);
-        uamessage_exit *exitMsg = (uamessage_exit *)msg->data;
+        uamessage_exit *exitMsg = static_cast<uamessage_exit *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags && exitMsg->norm )
             break;
@@ -2143,7 +2143,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     case UAMSG_CRC:
     {
         szmsg = sizeof(uamessage_crc);
-        uamessage_crc *crcMsg = (uamessage_crc *)msg->data;
+        uamessage_crc *crcMsg = static_cast<uamessage_crc *>(msg->data);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
@@ -2158,7 +2158,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_REQPING:
     {
-        uamessage_ping *pingMsg = (uamessage_ping *)msg->data;
+        uamessage_ping *pingMsg = static_cast<uamessage_ping *>(msg->data);
         szmsg = sizeof(uamessage_ping);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
@@ -2180,7 +2180,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_PONG:
     {
-        uamessage_ping *pongMsg = (uamessage_ping *)msg->data;
+        uamessage_ping *pongMsg = static_cast<uamessage_ping *>(msg->data);
         szmsg = sizeof(uamessage_ping);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
@@ -2211,7 +2211,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_STARTPROBLEM:
     {
-        uamessage_startproblem *prblmMsg = (uamessage_startproblem *)msg->data;
+        uamessage_startproblem *prblmMsg = static_cast<uamessage_startproblem *>(msg->data);
         szmsg = sizeof(uamessage_startproblem);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
@@ -2228,7 +2228,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_ENDPROBLEM:
     {
-        uamessage_endproblem *eprblmMsg = (uamessage_endproblem *)msg->data;
+        uamessage_endproblem *eprblmMsg = static_cast<uamessage_endproblem *>(msg->data);
         szmsg = sizeof(uamessage_endproblem);
 
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
@@ -2246,7 +2246,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
     case UAMSG_SCORE:
     {
-        uamessage_score *scoreMsg = (uamessage_score *)msg->data;
+        uamessage_score *scoreMsg = static_cast<uamessage_score *>(msg->data);
         szmsg = sizeof(uamessage_score);
 
         yw->_gameplayStats = scoreMsg->status;

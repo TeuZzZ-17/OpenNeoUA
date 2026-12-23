@@ -140,7 +140,7 @@ void NC_STACK_ypabact::Update(update_msg *arg)
     NC_STACK_ypabact *roboHost = _world->getYW_userHostStation();
 
     if ( _pSector->PurposeType == cellArea::PT_GATEOPENED && _bact_type == BACT_TYPES_ROBO && this == roboHost )
-        ((NC_STACK_yparobo *)roboHost)->ypabact_func65__sub0();
+        (static_cast<NC_STACK_yparobo *>(roboHost))->ypabact_func65__sub0();
 
     if ( !(_status_flg & BACT_STFLAG_DEATH1) && _energy <= 0 && _bact_type != BACT_TYPES_MISSLE )
     {

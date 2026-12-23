@@ -188,10 +188,10 @@ void NC_STACK_ypaworld::recorder_world_to_frame(TGameRecorder *rcrd)
 
 void recorder_pack_soundstates(TGameRecorder *rcrd)
 {
-    uint8_t *in = (uint8_t *)rcrd->sound_status.data();
+    uint8_t *in = reinterpret_cast<uint8_t *>(rcrd->sound_status.data());
     int in_pos = 0;
 
-    uint8_t *output = (uint8_t *)rcrd->ainf.data();
+    uint8_t *output = static_cast<uint8_t *>(rcrd->ainf.data());
     int out_pos = 0;
 
     int max_bytes_count = 4 * rcrd->bacts_count;
@@ -246,9 +246,9 @@ void recorder_pack_soundstates(TGameRecorder *rcrd)
 
 void recorder_unpack_soundstates(TGameRecorder *rcrd)
 {
-    uint8_t *out = (uint8_t *)rcrd->sound_status.data();
-    uint8_t *in = (uint8_t *)rcrd->ainf.data();
-    uint8_t *in_end = ((uint8_t *)rcrd->ainf.data()) + rcrd->ainf_size;
+    uint8_t *out = reinterpret_cast<uint8_t *>(rcrd->sound_status.data());
+    uint8_t *in = static_cast<uint8_t *>(rcrd->ainf.data());
+    uint8_t *in_end = (static_cast<uint8_t *>(rcrd->ainf.data())) + rcrd->ainf_size;
 
     while ( in < in_end )
     {
@@ -527,7 +527,7 @@ NC_STACK_ypabact *NC_STACK_ypaworld::recorder_newObject(trec_bct *oinf)
         bacto->_kidRef.Detach();
 
         bacto->_gid = oinf->bact_id;
-        bacto->_host_station = (NC_STACK_yparobo *)_userUnit;
+        bacto->_host_station = static_cast<NC_STACK_yparobo *>(_userUnit);
         bacto->_parent = _userUnit;
     }
 

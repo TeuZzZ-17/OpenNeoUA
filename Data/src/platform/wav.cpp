@@ -61,7 +61,7 @@ static rsrc * wav_alloc_sample(NC_STACK_wav *obj, IDVList &stak, const std::vect
     if ( !res )
         return nullptr;
 
-    TSampleData *smpl = (TSampleData *)res->data;
+    TSampleData *smpl = static_cast<TSampleData *>(res->data);
 
     if ( !smpl )
     {
@@ -474,7 +474,7 @@ static rsrc * wav_load_legacy_raw_wav(NC_STACK_wav *obj, IDVList &stak, const st
 
                 if ( res )
                 {
-                    TSampleData *smpl = (TSampleData *)res->data;
+                    TSampleData *smpl = static_cast<TSampleData *>(res->data);
 
                     if ( !smpl )
                     {

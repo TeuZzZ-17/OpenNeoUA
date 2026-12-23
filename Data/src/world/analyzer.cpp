@@ -199,7 +199,7 @@ bool GameAnalyzer::IsSpottedEnemyPS(NC_STACK_ypaworld *world)
 
 bool GameAnalyzer::IsCanBuildPowerStation(NC_STACK_ypaworld *world)
 {
-    int32_t enrg = ((NC_STACK_yparobo *)world->_userRobo)->getROBO_battVehicle();
+    int32_t enrg = (static_cast<NC_STACK_yparobo *>(world->_userRobo))->getROBO_battVehicle();
     for(int i = 0; i < bzda.field_8E4; i++)
     {
         TBuildingProto &proto = world->_buildProtos.at( bzda.field_3DC[i] );

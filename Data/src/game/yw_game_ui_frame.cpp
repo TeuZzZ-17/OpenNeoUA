@@ -628,7 +628,7 @@ void NC_STACK_ypaworld::ypaworld_func64__sub7(TInputState *inpt)
 
             if ( inpt->ClickInf.selected_btn )
             {
-                GuiBase *v9 = (GuiBase *)inpt->ClickInf.selected_btn->pobject;
+                GuiBase *v9 = static_cast<GuiBase *>(inpt->ClickInf.selected_btn->pobject);
                 if ( v9 )
                 {
                     if ( v9->flags & 1 )

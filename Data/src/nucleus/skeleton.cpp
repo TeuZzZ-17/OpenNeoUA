@@ -21,7 +21,7 @@ size_t NC_STACK_skeleton::Init(IDVList &stak)
     if ( !NC_STACK_rsrc::Init(stak) )
         return 0;
 
-    _resData = (UAskeleton::Data *)getRsrc_pData();
+    _resData = static_cast<UAskeleton::Data *>(getRsrc_pData());
 
     return 1;
 }
@@ -74,7 +74,7 @@ rsrc * NC_STACK_skeleton::rsrc_func64(IDVList &stak)
 
 size_t NC_STACK_skeleton::rsrc_func65(rsrc *res)
 {
-    UAskeleton::Data *sklt = (UAskeleton::Data *)res->data;
+    UAskeleton::Data *sklt = static_cast<UAskeleton::Data *>(res->data);
 
     if ( sklt )
     {

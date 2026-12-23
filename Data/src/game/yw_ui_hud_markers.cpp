@@ -699,7 +699,7 @@ void yw_RenderOverlayCursors(
 
                     if ( bct->_bact_type == BACT_TYPES_GUN )
                     {
-                        NC_STACK_ypagun *gun = (NC_STACK_ypagun *)bct;
+                        NC_STACK_ypagun *gun = static_cast<NC_STACK_ypagun *>(bct);
                         if ( gun->IsRoboGun() )
                             continue;
                     }

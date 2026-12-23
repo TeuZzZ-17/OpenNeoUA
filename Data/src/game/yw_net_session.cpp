@@ -296,7 +296,7 @@ size_t NC_STACK_ypaworld::ypaworld_func179(yw_arg161 *arg)
 
             int rbgun = 0;
             if (bct->_bact_type == BACT_TYPES_GUN)
-                rbgun = ((NC_STACK_ypagun *)bct)->IsRoboGun();
+                rbgun = (static_cast<NC_STACK_ypagun *>(bct))->IsRoboGun();
 
             if (rbgun)
             {

@@ -14,7 +14,7 @@ inline bool IPCMP(const IPaddress &a, const IPaddress &b)
 
 inline void writeU32(uint32_t u, void *dst)
 {
-    uint8_t *dst8 = (uint8_t *)dst;
+    uint8_t *dst8 = static_cast<uint8_t *>(dst);
     dst8[0] = u & 0xFF;
     dst8[1] = (u >> 8) & 0xFF;
     dst8[2] = (u >> 16) & 0xFF;
@@ -23,8 +23,8 @@ inline void writeU32(uint32_t u, void *dst)
 
 inline uint32_t readU32(const void *src)
 {
-    uint8_t *src8 = (uint8_t *)src;
-    return src8[0] | (src8[1] << 8) | (src8[2] << 16) | (src8[3] << 24);
+    const uint8_t *src8 = static_cast<const uint8_t *>(src);
+    return src8[0] | (src8[1] << 8) | (src8[2] << 16) | (static_cast<uint32_t>(src8[3]) << 24);
 }
 
 
@@ -72,7 +72,7 @@ public:
         if (toread > n)
             toread = n;
 
-        str.assign((const char *)&_data[_pos], toread);
+        str.assign(reinterpret_cast<const char *>(&_data[_pos]), toread);
 
         _pos += toread;
 
@@ -92,7 +92,7 @@ public:
             toread = n;
 
         if (toread > 0)
-            str.assign((const char *)&_data[_pos], toread);
+            str.assign(reinterpret_cast<const char *>(&_data[_pos]), toread);
 
         _pos += toread;
 
@@ -146,7 +146,7 @@ public:
     size_t    size() { return _size; };
 
     MemReader(const void *data, size_t sz)
-    : _data((const uint8_t *)data), _size(sz), _pos(0)
+    : _data(static_cast<const uint8_t *>(data)), _size(sz), _pos(0)
     {}
 
 protected:

@@ -6,7 +6,7 @@
 #include "gfx.h"
 #include "platform/wrapal.h"
 
-#define AUDIO_CHANNELS   256
+inline constexpr int AUDIO_CHANNELS = 256;
 
 struct TSndCarrier;
 

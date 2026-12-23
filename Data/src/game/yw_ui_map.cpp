@@ -528,7 +528,7 @@ bool yw_ReadSurfacePixel(SDL_Surface *surface, int x, int y, Uint32 *out)
         return false;
 
     const int bpp = SDL_BYTESPERPIXEL(surface->format);
-    Uint8 *p = (Uint8 *)surface->pixels + y * surface->pitch + x * bpp;
+    Uint8 *p = static_cast<Uint8 *>(surface->pixels) + y * surface->pitch + x * bpp;
 
     switch ( bpp )
     {
@@ -537,7 +537,7 @@ bool yw_ReadSurfacePixel(SDL_Surface *surface, int x, int y, Uint32 *out)
         return true;
 
     case 2:
-        *out = *(Uint16 *)p;
+        *out = *reinterpret_cast<Uint16 *>(p);
         return true;
 
     case 3:
@@ -548,7 +548,7 @@ bool yw_ReadSurfacePixel(SDL_Surface *surface, int x, int y, Uint32 *out)
         return true;
 
     case 4:
-        *out = *(Uint32 *)p;
+        *out = *reinterpret_cast<Uint32 *>(p);
         return true;
 
     default:
@@ -809,7 +809,7 @@ void yw_RenderLegacyStrategicMap(NC_STACK_ypaworld *yw)
                         }
                         else if ( bct->_bact_type == BACT_TYPES_GUN )
                         {
-                            NC_STACK_ypagun *gn = (NC_STACK_ypagun *)bct;
+                            NC_STACK_ypagun *gn = static_cast<NC_STACK_ypagun *>(bct);
 
                             if ( !gn->IsRoboGun() )
                             {

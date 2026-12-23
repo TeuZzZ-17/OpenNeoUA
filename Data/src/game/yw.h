@@ -53,7 +53,7 @@
 
 // Internal maximum for the automatically calculated centered sector window.
 // The window remains odd-sized and is derived from gfx.skydistance.
-#define YW_RENDER_SECTORS_MAX   99
+inline constexpr int YW_RENDER_SECTORS_MAX = 99;
 
 // Advanced Graphics Settings UI bounds/defaults for existing runtime controls.
 constexpr int32_t YW_PARTICLE_LIMIT_UI_MAX = 20000;

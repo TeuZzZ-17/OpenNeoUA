@@ -129,7 +129,7 @@ void GFXEngine::DrawLine(SDL_Surface *surface, const Common::Line &line, uint8_t
 
     SDL_LockSurface(surface);
 
-    void *surfPos = (void *) ((uint8_t *) surface->pixels
+    void *surfPos = (void *) (static_cast<uint8_t *>(surface->pixels)
                     + line.y1 * surface->pitch
                     + line.x1 * SDL_BYTESPERPIXEL(surface->format) );
 
@@ -137,7 +137,7 @@ void GFXEngine::DrawLine(SDL_Surface *surface, const Common::Line &line, uint8_t
     {
         case 1:
         {
-            uint8_t *surf = (uint8_t *)surfPos;
+            uint8_t *surf = static_cast<uint8_t *>(surfPos);
 
             for (int i = 0; i <= steps; i++) // Verify i bound
             {
@@ -158,7 +158,7 @@ void GFXEngine::DrawLine(SDL_Surface *surface, const Common::Line &line, uint8_t
 
         case 2:
         {
-            uint16_t *surf = (uint16_t *)surfPos;
+            uint16_t *surf = static_cast<uint16_t *>(surfPos);
 
             for (int i = 0; i <= steps; i++) // Verify i bound
             {
@@ -178,7 +178,7 @@ void GFXEngine::DrawLine(SDL_Surface *surface, const Common::Line &line, uint8_t
 
         case 4:
         {
-            uint32_t *surf = (uint32_t *)surfPos;
+            uint32_t *surf = static_cast<uint32_t *>(surfPos);
 
             for (int i = 0; i <= steps; i++) // Verify i bound
             {
@@ -238,9 +238,9 @@ void GFXEngine::BlitScaleMasked(SDL_Surface *src, Common::Rect sRect, SDL_Surfac
                 int32_t srcY  = sRect.top << 16;
                 for (int y = dRect.top; y < dRect.bottom; y++)
                 {
-                    uint16_t *dBuf = (uint16_t *)((uint8_t *)dst->pixels + y * dst->pitch) + dRect.left;
-                    uint16_t *sBuf = (uint16_t *)((uint8_t *)src->pixels + (srcY >> 16) * src->pitch) + sRect.left;
-                    uint8_t  *mBuf = (uint8_t *)mask->pixels + (srcY >> 16) * mask->pitch + sRect.left;
+                    uint16_t *dBuf = reinterpret_cast<uint16_t *>(static_cast<uint8_t *>(dst->pixels) + y * dst->pitch) + dRect.left;
+                    uint16_t *sBuf = reinterpret_cast<uint16_t *>(static_cast<uint8_t *>(src->pixels) + (srcY >> 16) * src->pitch) + sRect.left;
+                    uint8_t  *mBuf = static_cast<uint8_t *>(mask->pixels) + (srcY >> 16) * mask->pitch + sRect.left;
 
                     int32_t xx = 0;
                     for (int x = dRect.left; x < dRect.right; x++)
@@ -271,9 +271,9 @@ void GFXEngine::BlitScaleMasked(SDL_Surface *src, Common::Rect sRect, SDL_Surfac
                 int32_t srcY  = sRect.top << 16;
                 for (int y = dRect.top; y < dRect.bottom; y++)
                 {
-                    uint32_t *dBuf = (uint32_t *)((uint8_t *)dst->pixels + y * dst->pitch) + dRect.left;
-                    uint32_t *sBuf = (uint32_t *)((uint8_t *)src->pixels + (srcY >> 16) * src->pitch) + sRect.left;
-                    uint8_t  *mBuf = (uint8_t *)mask->pixels + (srcY >> 16) * mask->pitch + sRect.left;
+                    uint32_t *dBuf = reinterpret_cast<uint32_t *>(static_cast<uint8_t *>(dst->pixels) + y * dst->pitch) + dRect.left;
+                    uint32_t *sBuf = reinterpret_cast<uint32_t *>(static_cast<uint8_t *>(src->pixels) + (srcY >> 16) * src->pitch) + sRect.left;
+                    uint8_t  *mBuf = static_cast<uint8_t *>(mask->pixels) + (srcY >> 16) * mask->pitch + sRect.left;
 
                     int32_t xx = 0;
                     for (int x = dRect.left; x < dRect.right; x++)
@@ -311,9 +311,9 @@ void GFXEngine::BlitScaleMasked(SDL_Surface *src, Common::Rect sRect, SDL_Surfac
         int32_t srcY  = sRect.top << 16;
         for (int y = dRect.top; y < dRect.bottom; y++)
         {
-            uint8_t *dBuf = (uint8_t *)dst->pixels + y * dst->pitch + dRect.left * dbpp;
-            uint8_t *sBuf = (uint8_t *)src->pixels + (srcY >> 16) * src->pitch + sRect.left * sbpp;
-            uint8_t  *mBuf = (uint8_t *)mask->pixels + (srcY >> 16) * mask->pitch + sRect.left;
+            uint8_t *dBuf = static_cast<uint8_t *>(dst->pixels) + y * dst->pitch + dRect.left * dbpp;
+            uint8_t *sBuf = static_cast<uint8_t *>(src->pixels) + (srcY >> 16) * src->pitch + sRect.left * sbpp;
+            uint8_t  *mBuf = static_cast<uint8_t *>(mask->pixels) + (srcY >> 16) * mask->pitch + sRect.left;
 
             int32_t xx = 0;
             for (int x = dRect.left; x < dRect.right; x++)
@@ -357,8 +357,8 @@ void GFXEngine::DrawFillIntCpy(SDL_Surface *src, const Common::Rect &sRect, SDL_
 
     if (dw > sw)
     {
-        uint8_t *psrc = (uint8_t *)src->pixels + sRect.top * src->pitch + sRect.left * SDL_BYTESPERPIXEL(src->format);
-        uint8_t *pdst = (uint8_t *)dst->pixels + dRect.top * dst->pitch + dRect.left * SDL_BYTESPERPIXEL(dst->format);
+        uint8_t *psrc = static_cast<uint8_t *>(src->pixels) + sRect.top * src->pitch + sRect.left * SDL_BYTESPERPIXEL(src->format);
+        uint8_t *pdst = static_cast<uint8_t *>(dst->pixels) + dRect.top * dst->pitch + dRect.left * SDL_BYTESPERPIXEL(dst->format);
 
         const int32_t nit = dw / sw;
         const int32_t nit2 = (dw % sw) * SDL_BYTESPERPIXEL(dst->format);
@@ -392,8 +392,8 @@ void GFXEngine::DrawFillIntCpy(SDL_Surface *src, const Common::Rect &sRect, SDL_
     }
     else
     {
-        uint8_t *psrc = (uint8_t *)src->pixels + sRect.top * src->pitch + sRect.left * SDL_BYTESPERPIXEL(src->format);
-        uint8_t *pdst = (uint8_t *)dst->pixels + dRect.top * dst->pitch + dRect.left * SDL_BYTESPERPIXEL(dst->format);
+        uint8_t *psrc = static_cast<uint8_t *>(src->pixels) + sRect.top * src->pitch + sRect.left * SDL_BYTESPERPIXEL(src->format);
+        uint8_t *pdst = static_cast<uint8_t *>(dst->pixels) + dRect.top * dst->pitch + dRect.left * SDL_BYTESPERPIXEL(dst->format);
 
         const int32_t cpsz = dw * SDL_BYTESPERPIXEL(dst->format);
         const int32_t skipdst = dst->pitch;
@@ -439,8 +439,8 @@ void GFXEngine::DrawFillIntCKey(SDL_Surface *src, const Common::Rect &sRect, SDL
     if (dw > sw)
     {
         const int32_t skipdst = dst->pitch - dw * SDL_BYTESPERPIXEL(dst->format);
-        uint8_t *psrc = (uint8_t *)src->pixels + sRect.top * src->pitch + sRect.left * SDL_BYTESPERPIXEL(src->format);
-        uint8_t *pdst = (uint8_t *)dst->pixels + dRect.top * dst->pitch + dRect.left * SDL_BYTESPERPIXEL(dst->format);
+        uint8_t *psrc = static_cast<uint8_t *>(src->pixels) + sRect.top * src->pitch + sRect.left * SDL_BYTESPERPIXEL(src->format);
+        uint8_t *pdst = static_cast<uint8_t *>(dst->pixels) + dRect.top * dst->pitch + dRect.left * SDL_BYTESPERPIXEL(dst->format);
 
         const int32_t nit = dw / sw;
         const int32_t nit2 = dw % sw;
@@ -459,8 +459,8 @@ void GFXEngine::DrawFillIntCKey(SDL_Surface *src, const Common::Rect &sRect, SDL
                 const uint8_t *lsrc = psrcl;
                 for (int iw = sw; iw > 0; --iw)
                 {
-                    if (*(T *)lsrc != clrKey)
-                        *(T *)pdst = *(T *)lsrc;
+                    if (*reinterpret_cast<const T *>(lsrc) != clrKey)
+                        *reinterpret_cast<T *>(pdst) = *reinterpret_cast<const T *>(lsrc);
 
                     lsrc += sz;
                     pdst += sz;
@@ -470,8 +470,8 @@ void GFXEngine::DrawFillIntCKey(SDL_Surface *src, const Common::Rect &sRect, SDL
             uint8_t *rsrc = psrcl;
             for(int iw = nit2; iw > 0; --iw)
             {
-                if (*(T *)rsrc != clrKey)
-                    *(T *)pdst = *(T *)rsrc;
+                if (*reinterpret_cast<T *>(rsrc) != clrKey)
+                    *reinterpret_cast<T *>(pdst) = *reinterpret_cast<T *>(rsrc);
 
                 rsrc += sz;
                 pdst += sz;
@@ -492,8 +492,8 @@ void GFXEngine::DrawFillIntCKey(SDL_Surface *src, const Common::Rect &sRect, SDL
     else
     {
         const int32_t skipdst = dst->pitch - dw * SDL_BYTESPERPIXEL(dst->format);
-        uint8_t *psrc = (uint8_t *)src->pixels + sRect.top * src->pitch + sRect.left * SDL_BYTESPERPIXEL(src->format);
-        uint8_t *pdst = (uint8_t *)dst->pixels + dRect.top * dst->pitch + dRect.left * SDL_BYTESPERPIXEL(dst->format);
+        uint8_t *psrc = static_cast<uint8_t *>(src->pixels) + sRect.top * src->pitch + sRect.left * SDL_BYTESPERPIXEL(src->format);
+        uint8_t *pdst = static_cast<uint8_t *>(dst->pixels) + dRect.top * dst->pitch + dRect.left * SDL_BYTESPERPIXEL(dst->format);
 
         const int sz = SDL_BYTESPERPIXEL(dst->format);
 
@@ -506,8 +506,8 @@ void GFXEngine::DrawFillIntCKey(SDL_Surface *src, const Common::Rect &sRect, SDL
             uint8_t *rsrc = psrcl;
             for(int iw = dw; iw > 0; --iw)
             {
-                if (*(T *)rsrc != clrKey)
-                    *(T *)pdst = *(T *)rsrc;
+                if (*reinterpret_cast<T *>(rsrc) != clrKey)
+                    *reinterpret_cast<T *>(pdst) = *reinterpret_cast<T *>(rsrc);
 
                 rsrc += sz;
                 pdst += sz;
@@ -544,8 +544,8 @@ void GFXEngine::DrawFillIntACpy(SDL_Surface* src, const Common::Rect& sRect, SDL
     if (dw > sw)
     {
         const int32_t skipdst = dst->pitch - dw * SDL_BYTESPERPIXEL(dst->format);
-        uint8_t *psrc = (uint8_t *)src->pixels + sRect.top * src->pitch + sRect.left * SDL_BYTESPERPIXEL(src->format);
-        uint8_t *pdst = (uint8_t *)dst->pixels + dRect.top * dst->pitch + dRect.left * SDL_BYTESPERPIXEL(dst->format);
+        uint8_t *psrc = static_cast<uint8_t *>(src->pixels) + sRect.top * src->pitch + sRect.left * SDL_BYTESPERPIXEL(src->format);
+        uint8_t *pdst = static_cast<uint8_t *>(dst->pixels) + dRect.top * dst->pitch + dRect.left * SDL_BYTESPERPIXEL(dst->format);
 
         const int32_t nit = dw / sw;
         const int32_t nit2 = dw % sw;
@@ -565,8 +565,8 @@ void GFXEngine::DrawFillIntACpy(SDL_Surface* src, const Common::Rect& sRect, SDL
                 const uint8_t *lsrc = psrcl;
                 for (int iw = sw; iw > 0; --iw)
                 {
-                    if (*(T *)lsrc & amask)
-                        *(T *)pdst = *(T *)lsrc;
+                    if (*reinterpret_cast<const T *>(lsrc) & amask)
+                        *reinterpret_cast<T *>(pdst) = *reinterpret_cast<const T *>(lsrc);
 
                     lsrc += sz;
                     pdst += sz;
@@ -576,8 +576,8 @@ void GFXEngine::DrawFillIntACpy(SDL_Surface* src, const Common::Rect& sRect, SDL
             uint8_t *rsrc = psrcl;
             for(int iw = nit2; iw > 0; --iw)
             {
-                if (*(T *)rsrc & amask)
-                    *(T *)pdst = *(T *)rsrc;
+                if (*reinterpret_cast<T *>(rsrc) & amask)
+                    *reinterpret_cast<T *>(pdst) = *reinterpret_cast<T *>(rsrc);
 
                 rsrc += sz;
                 pdst += sz;
@@ -598,8 +598,8 @@ void GFXEngine::DrawFillIntACpy(SDL_Surface* src, const Common::Rect& sRect, SDL
     else
     {
         const int32_t skipdst = dst->pitch - dw * SDL_BYTESPERPIXEL(dst->format);
-        uint8_t *psrc = (uint8_t *)src->pixels + sRect.top * src->pitch + sRect.left * SDL_BYTESPERPIXEL(src->format);
-        uint8_t *pdst = (uint8_t *)dst->pixels + dRect.top * dst->pitch + dRect.left * SDL_BYTESPERPIXEL(dst->format);
+        uint8_t *psrc = static_cast<uint8_t *>(src->pixels) + sRect.top * src->pitch + sRect.left * SDL_BYTESPERPIXEL(src->format);
+        uint8_t *pdst = static_cast<uint8_t *>(dst->pixels) + dRect.top * dst->pitch + dRect.left * SDL_BYTESPERPIXEL(dst->format);
 
         const int sz = SDL_BYTESPERPIXEL(dst->format);
 
@@ -613,8 +613,8 @@ void GFXEngine::DrawFillIntACpy(SDL_Surface* src, const Common::Rect& sRect, SDL
             uint8_t *rsrc = psrcl;
             for(int iw = dw; iw > 0; --iw)
             {
-                if (*(T *)rsrc & amask)
-                    *(T *)pdst = *(T *)rsrc;
+                if (*reinterpret_cast<T *>(rsrc) & amask)
+                    *reinterpret_cast<T *>(pdst) = *reinterpret_cast<T *>(rsrc);
 
                 rsrc += sz;
                 pdst += sz;

@@ -277,26 +277,29 @@ inline void StringSetEnd(std::string *str, const std::string &chars)
 
 inline uint16_t UL16Byte(const void *dat)
 {
-    return ((uint8_t *)dat)[0] | (((uint8_t *)dat)[1] << 8);
+    const uint8_t *bytes = static_cast<const uint8_t *>(dat);
+    return bytes[0] | (bytes[1] << 8);
 }
 
 inline uint32_t UL32Byte(const void *dat)
 {
-    return ((uint8_t *)dat)[0] | (((uint8_t *)dat)[1] << 8) | (((uint8_t *)dat)[2] << 16) | (((uint8_t *)dat)[3] << 24);
+    const uint8_t *bytes = static_cast<const uint8_t *>(dat);
+    return bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | (static_cast<uint32_t>(bytes[3]) << 24);
 }
 
 inline void ByteUL16(void *dat, uint16_t v)
 {
-    ((uint8_t *)dat)[0] = v & 0xFF;
-    ((uint8_t *)dat)[1] = (v >> 8) & 0xFF;
+    uint8_t *bytes = static_cast<uint8_t *>(dat);
+    bytes[0] = v & 0xFF;
+    bytes[1] = (v >> 8) & 0xFF;
 }
 
 inline void ByteUL32(void *dat, uint32_t v)
 {
-    ((uint8_t *)dat)[0] = v & 0xFF;
-    ((uint8_t *)dat)[1] = (v >> 8) & 0xFF;
-    ((uint8_t *)dat)[2] = (v >> 16) & 0xFF;
-    ((uint8_t *)dat)[3] = (v >> 24) & 0xFF;
+    (static_cast<uint8_t *>(dat))[0] = v & 0xFF;
+    (static_cast<uint8_t *>(dat))[1] = (v >> 8) & 0xFF;
+    (static_cast<uint8_t *>(dat))[2] = (v >> 16) & 0xFF;
+    (static_cast<uint8_t *>(dat))[3] = (v >> 24) & 0xFF;
 }
 
 template <typename T>

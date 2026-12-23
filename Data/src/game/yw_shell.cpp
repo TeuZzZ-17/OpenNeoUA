@@ -605,7 +605,7 @@ void sb_0x4e75e8__sub0(NC_STACK_ypaworld *yw)
         SDL_LockSurface(bitm->swTex);
         for (int y = 0; y < bitm->height; y++ )
         {
-            uint8_t *ln = ((uint8_t *)bitm->swTex->pixels + y * bitm->swTex->pitch);
+            uint8_t *ln = (static_cast<uint8_t *>(bitm->swTex->pixels) + y * bitm->swTex->pitch);
 
             for (int x = 0; x < bitm->width; x++)
             {

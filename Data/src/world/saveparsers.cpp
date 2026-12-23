@@ -311,7 +311,7 @@ bool SaveBact::SaveBactParser(ScriptParser::Parser &parser, NC_STACK_ypabact *b,
             b->_primTtype = parser.stoi(tmp);
             if ( stok.GetNext(&tmp) )
             {
-                b->_primT.pbact = (NC_STACK_ypabact *)(size_t)parser.stoi(tmp);
+                b->_primT.pbact = reinterpret_cast<NC_STACK_ypabact *>(static_cast<size_t>(parser.stoi(tmp)));
                 if ( stok.GetNext(&tmp) )
                 {
                     b->_primTpos.x = parser.stod(tmp, nullptr);

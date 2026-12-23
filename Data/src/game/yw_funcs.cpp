@@ -467,7 +467,7 @@ void ypaworld_func158__sub4__sub1__sub0(NC_STACK_ypaworld *yw, TInputState *inpt
             int ypos = a4->height * v4;
 
             SDL_LockSurface(a4->swTex);
-            v7 = ((uint8_t *)a4->swTex->pixels)[a4->swTex->pitch * ypos + xpos];
+            v7 = (static_cast<uint8_t *>(a4->swTex->pixels))[a4->swTex->pitch * ypos + xpos];
             SDL_UnlockSurface(a4->swTex);
 
             if ( v7 > 0 && v7 < 256 )

@@ -150,7 +150,7 @@ SDL_Cursor *GFXEngine::LoadCursor(const std::string &name, bool retro)
     for (int y = 0; y < height; y++)
     {
         const int invY = bmpHeight < 0 ? y : height - 1 - y;
-        uint8_t *row = (uint8_t *)cursr->pixels + y * cursr->pitch;
+        uint8_t *row = static_cast<uint8_t *>(cursr->pixels) + y * cursr->pitch;
 
         for (int x = 0; x < width; x++)
         {
