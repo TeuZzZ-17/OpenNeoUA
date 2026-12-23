@@ -2,6 +2,7 @@
 #ifndef ENGINE_MOVIE_H_INCLUDED
 #define ENGINE_MOVIE_H_INCLUDED
 
+#include <memory>
 #include <string>
 #include <SDL3/SDL.h>
 
@@ -35,7 +36,7 @@ private:
 public:
     static TMovie Instance;
 private:
-    Context *_ctx = nullptr;
+    std::unique_ptr<Context> _ctx; // Only while a movie is open
 };
 
 static constexpr TMovie &Movie = TMovie::Instance;

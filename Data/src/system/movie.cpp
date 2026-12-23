@@ -1,10 +1,11 @@
 // Movie playback (FFmpeg).
+#include <list>
+
+#include "platform/ffmpeg_ptr.h"
+
 extern "C" {
-#include <libavcodec/avcodec.h>
-#include <libavformat/avformat.h>
 #include <libavutil/imgutils.h>
 #include <libswscale/swscale.h>
-#include <libswresample/swresample.h>
 }
 
 #include "movie.h"
@@ -14,80 +15,47 @@ extern "C" {
 #include "gpu.h"
 #include "sound.h"
 
-#if (LIBAVFORMAT_VERSION_INT < AV_VERSION_INT(57, 33, 100))
-#define OLDCTX
-#endif
-
-#if (LIBAVCODEC_VERSION_INT < AV_VERSION_INT(57, 12, 100))
-#define OLDPKT
-#endif
-
-#if (LIBAVCODEC_VERSION_INT < AV_VERSION_INT(57, 106, 102))
-#define OLDDECODE
-#endif
-
-#if (LIBAVUTIL_VERSION_INT < AV_VERSION_INT(56, 0, 100))
-#define OLDPTS
-#endif
-
-#if (LIBAVUTIL_VERSION_INT < AV_VERSION_INT(57, 24, 100))
-#define OLDCHANNEL
-#endif
-
 namespace System
 {
 
 TMovie TMovie::Instance;
 
+// Everything one movie needs. The members are released in reverse order, so the
+// format context goes last.
 struct TMovie::Context
 {
-    AVFormatContext *FormatCtx = nullptr;
-    AVCodecContext  *VidCodecCtx = nullptr;
-    AVCodecContext  *AudCodecCtx = nullptr;
+    struct SwsDeleter { void operator()(SwsContext *p) const { sws_freeContext(p); } };
 
-#if LIBAVCODEC_VERSION_MAJOR < 59
-    AVCodec         *VidCodec = nullptr;
-    AVCodec         *AudCodec = nullptr;
-#else
-    const AVCodec   *VidCodec = nullptr;
-    const AVCodec   *AudCodec = nullptr;
-#endif
+    FFmpeg::FormatPtr format;
+    FFmpeg::CodecPtr vidCodec;
+    FFmpeg::CodecPtr audCodec;
 
     int videoStream = -1;
-    int audioStream = -1;
+    int audioStream = -1; // Set only when the audio can also be played
 
-    std::list<AVFrame *> vidFrames;
-    std::list<AVFrame *> audFrames;
+    std::list<FFmpeg::FramePtr> vidFrames;
+    std::list<FFmpeg::FramePtr> audFrames;
 
-    AVPacket *packet = nullptr;
-    AVFrame *vidFrame = nullptr;
-    AVFrame *audFrame = nullptr;
+    FFmpeg::PacketPtr packet;
+    FFmpeg::FramePtr frame; // Reused by both decoders
 
     bool playing = false;
     bool fileEOF = false;
 
-    struct SwsContext *sws_ctx = nullptr;
+    std::unique_ptr<SwsContext, SwsDeleter> sws;
+    std::vector<uint8_t> picture; // RGBA, no padding
     GPU::TextureId screenTex = 0;
 
-    uint8_t *dst_data[4];
-    int dst_linesize[4];
+    bool audioReady = false;
+    bool audio8bit = false;
+    FFmpeg::ResamplerPtr swr; // Only if the decoder output can't be played as it is
+    std::vector<uint8_t> samples;
 
-    bool AudioSetted = false;
-    struct SwrContext *swr_ctx = nullptr;
-    uint8_t **adst_data = nullptr;
-    int adst_linesize = 0;
-    int adst_nb_samples = 0;
+    ~Context() { GPU::DestroyTexture(screenTex); }
 };
 
-TMovie::TMovie()
-{
-    _ctx = new Context();
-}
-
-TMovie::~TMovie()
-{
-    delete _ctx;
-}
+TMovie::TMovie() = default;
+TMovie::~TMovie() = default;
 
 void TMovie::Init()
 {
@@ -101,7 +69,8 @@ bool TMovie::EventsWatcher(void *, SDL_Event *event)
     switch(event->type)
     {
         case SDL_EVENT_KEY_DOWN:
-            Instance._ctx->playing = false;
+            if (Instance._ctx)
+                Instance._ctx->playing = false;
             return false;
 
         case SDL_EVENT_KEY_UP:
@@ -115,6 +84,25 @@ bool TMovie::EventsWatcher(void *, SDL_Event *event)
     return true; // This event can be passed to another event watcher
 }
 
+static FFmpeg::CodecPtr OpenDecoder(const AVStream &stream)
+{
+    auto *codec = avcodec_find_decoder(stream.codecpar->codec_id);
+    if (!codec)
+        return nullptr;
+
+    FFmpeg::CodecPtr ctx( avcodec_alloc_context3(codec) );
+    if (!ctx
+        || avcodec_parameters_to_context(ctx.get(), stream.codecpar) < 0
+        || avcodec_open2(ctx.get(), codec, nullptr) < 0)
+        return nullptr;
+
+    return ctx;
+}
+
+static uint32_t FrameTime(const AVFrame &frame, const AVStream &stream)
+{
+    return 1000 * frame.best_effort_timestamp * stream.time_base.num / stream.time_base.den;
+}
 
 bool TMovie::OpenFile(const std::string &fname)
 {
@@ -122,226 +110,86 @@ bool TMovie::OpenFile(const std::string &fname)
     if (!file)
         return false;
 
-    // Trying to open video file
-    if (avformat_open_input(&_ctx->FormatCtx, file->getPath().c_str(), nullptr, nullptr) != 0)
+    auto ctx = std::make_unique<Context>();
+
+    AVFormatContext *format = nullptr;
+    if (avformat_open_input(&format, file->getPath().c_str(), nullptr, nullptr) != 0)
+        return false;
+    ctx->format.reset(format);
+
+    if (avformat_find_stream_info(format, nullptr) < 0)
         return false;
 
-    _ctx->fileEOF = false;
-
-    if (avformat_find_stream_info(_ctx->FormatCtx, nullptr) < 0)
-      return false;
-
-    _ctx->videoStream = av_find_best_stream(_ctx->FormatCtx, AVMEDIA_TYPE_VIDEO, -1, -1, &_ctx->VidCodec, 0);
-
-    if (_ctx->videoStream == -1)
+    ctx->videoStream = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+    if (ctx->videoStream < 0)
         return false;
 
-    _ctx->VidCodecCtx = avcodec_alloc_context3(_ctx->VidCodec);
-#ifndef OLDCTX
-    avcodec_parameters_to_context(_ctx->VidCodecCtx, _ctx->FormatCtx->streams[_ctx->videoStream]->codecpar);
-#else
-    avcodec_copy_context(_ctx->VidCodecCtx, _ctx->FormatCtx->streams[_ctx->videoStream]->codec);
-#endif
+    ctx->vidCodec = OpenDecoder(*format->streams[ctx->videoStream]);
+    ctx->packet.reset( av_packet_alloc() );
+    ctx->frame.reset( av_frame_alloc() );
+    if (!ctx->vidCodec || !ctx->packet || !ctx->frame)
+        return false;
 
-    if (avcodec_open2(_ctx->VidCodecCtx, _ctx->VidCodec, nullptr) < 0)
+    if (SFXEngine::SFXe.AudioStream)
     {
-        avcodec_free_context(&_ctx->VidCodecCtx);
-        avformat_close_input(&_ctx->FormatCtx);
-        return false;
+        const int stream = av_find_best_stream(format, AVMEDIA_TYPE_AUDIO, -1, ctx->videoStream, nullptr, 0);
+        if (stream >= 0)
+            ctx->audCodec = OpenDecoder(*format->streams[stream]);
+        if (ctx->audCodec)
+            ctx->audioStream = stream;
     }
 
-#ifndef OLDPKT
-    _ctx->packet = av_packet_alloc();
-#else
-    _ctx->packet = (AVPacket *)av_malloc(sizeof(AVPacket));
-    av_init_packet(_ctx->packet);
-#endif
-    _ctx->vidFrame = av_frame_alloc();
-
-    _ctx->audioStream = SFXEngine::SFXe.AudioStream
-        ? av_find_best_stream(_ctx->FormatCtx, AVMEDIA_TYPE_AUDIO, -1, _ctx->videoStream, &_ctx->AudCodec, 0)
-        : -1;
-    _ctx->AudioSetted = false;
-
-    _ctx->swr_ctx = nullptr;
-    _ctx->adst_data = nullptr;
-    _ctx->adst_linesize = 0;
-    _ctx->adst_nb_samples = 0;
-
-    if (_ctx->audioStream >= 0)
-    {
-        _ctx->AudCodecCtx = avcodec_alloc_context3(_ctx->AudCodec);
-#ifndef OLDCTX
-        avcodec_parameters_to_context(_ctx->AudCodecCtx, _ctx->FormatCtx->streams[_ctx->audioStream]->codecpar);
-#else
-        avcodec_copy_context(_ctx->AudCodecCtx, _ctx->FormatCtx->streams[_ctx->audioStream]->codec);
-#endif
-
-        int ret = avcodec_open2(_ctx->AudCodecCtx, _ctx->AudCodec, nullptr);
-        if (ret < 0)
-        {
-            avcodec_free_context(&_ctx->AudCodecCtx);
-            _ctx->audioStream = -1;
-        }
-
-        _ctx->audFrame = av_frame_alloc();
-    }
-
+    _ctx = std::move(ctx);
     return true;
 }
 
 void TMovie::Close()
 {
-    _ctx->playing = false;
-
-#ifndef OLDPKT
-    av_packet_free(&_ctx->packet);
-#else
-    av_free_packet(_ctx->packet);
-    av_free(_ctx->packet);
-#endif
-    av_frame_free(&_ctx->vidFrame);
-
-    if (_ctx->audFrame)
-        av_frame_free(&_ctx->audFrame);
-
-    if (_ctx->sws_ctx)
-    {
-        sws_freeContext(_ctx->sws_ctx);
-        _ctx->sws_ctx = nullptr;
-
-        av_freep(&_ctx->dst_data[0]);
-    }
-
-    while(!_ctx->audFrames.empty())
-    {
-        av_frame_free(&_ctx->audFrames.front());
-        _ctx->audFrames.pop_front();
-    }
-
-    while(!_ctx->vidFrames.empty())
-    {
-        av_frame_free(&_ctx->vidFrames.front());
-        _ctx->vidFrames.pop_front();
-    }
-
-    avcodec_free_context(&_ctx->AudCodecCtx);
-    avcodec_free_context(&_ctx->VidCodecCtx);
-    avformat_close_input(&_ctx->FormatCtx);
-
-    _ctx->audioStream = -1;
-    _ctx->videoStream = -1;
-
-    GPU::DestroyTexture(_ctx->screenTex);
-    _ctx->screenTex = 0;
-
-    if (_ctx->swr_ctx)
-    {
-        swr_free(&_ctx->swr_ctx);
-        _ctx->swr_ctx = nullptr;
-    }
-
-    if (_ctx->adst_data)
-    {
-        av_freep(&_ctx->adst_data[0]);
-        av_freep(_ctx->adst_data);
-    }
-
-    _ctx->screenTex = 0;
+    _ctx.reset();
 }
 
 void TMovie::ReadFrames()
 {
-    if ( (_ctx->vidFrames.empty() || _ctx->audFrames.empty()) )
+    // Without audio its queue is always empty: don't load the whole movie in memory.
+    if (!_ctx->vidFrames.empty() && (_ctx->audioStream < 0 || !_ctx->audFrames.empty()))
+        return;
+
+    AVPacket *packet = _ctx->packet.get();
+
+    const int ret = av_read_frame(_ctx->format.get(), packet);
+    if (ret == AVERROR_EOF)
     {
-        int ret = av_read_frame(_ctx->FormatCtx, _ctx->packet);
-        if ( ret >= 0 )
-        {
-            if (_ctx->packet->stream_index == _ctx->videoStream)
-            {
-#ifndef OLDDECODE
-                ret = avcodec_send_packet(_ctx->VidCodecCtx, _ctx->packet);
-                if (ret < 0)
-                {
-                    _ctx->playing = false;
-                }
-                else
-                {
-                    ret = 0;
-
-                    while (ret >= 0 )
-                    {
-                        ret = avcodec_receive_frame(_ctx->VidCodecCtx, _ctx->vidFrame);
-
-                        if (ret < 0)
-                            break;
-
-                        _ctx->vidFrames.push_back( av_frame_clone(_ctx->vidFrame) );
-                        av_frame_unref(_ctx->vidFrame);
-                    }
-                }
-#else
-                int gotFrame = 0;
-                ret = avcodec_decode_video2(_ctx->VidCodecCtx, _ctx->vidFrame, &gotFrame, _ctx->packet);
-                if (ret < 0)
-                {
-                    _ctx->playing = false;
-                }
-                else if (gotFrame)
-                {
-                    _ctx->vidFrames.push_back( av_frame_clone(_ctx->vidFrame) );
-                    av_frame_unref(_ctx->vidFrame);
-                }
-#endif
-            }
-            else if (_ctx->audioStream >= 0 && _ctx->packet->stream_index == _ctx->audioStream)
-            {
-#ifndef OLDDECODE
-                ret = avcodec_send_packet(_ctx->AudCodecCtx, _ctx->packet);
-                if (ret < 0)
-                {
-                    _ctx->playing = false;
-                }
-                else
-                {
-                    ret = 0;
-
-                    while (ret >= 0 )
-                    {
-                        ret = avcodec_receive_frame(_ctx->AudCodecCtx, _ctx->audFrame);
-
-                        if (ret < 0)
-                            break;
-
-                        _ctx->audFrames.push_back( av_frame_clone(_ctx->audFrame) );
-                        av_frame_unref(_ctx->audFrame);
-                    }
-                }
-#else
-                int gotFrame = 0;
-                ret = avcodec_decode_audio4(_ctx->AudCodecCtx, _ctx->audFrame, &gotFrame, _ctx->packet);
-                if (ret < 0)
-                {
-                    _ctx->playing = false;
-                }
-                else if (gotFrame)
-                {
-                    _ctx->audFrames.push_back( av_frame_clone(_ctx->audFrame) );
-                    av_frame_unref(_ctx->audFrame);
-                }
-#endif
-            }
-
-            av_packet_unref(_ctx->packet);
-        }
-        else
-        {
-            if (ret == AVERROR_EOF)
-                _ctx->fileEOF = true;
-            else
-                _ctx->playing = false;
-        }
+        _ctx->fileEOF = true;
+        return;
     }
+    if (ret < 0)
+    {
+        _ctx->playing = false;
+        return;
+    }
+
+    auto decode = [this, packet](AVCodecContext *codec, std::list<FFmpeg::FramePtr> &frames)
+    {
+        if (avcodec_send_packet(codec, packet) < 0)
+        {
+            _ctx->playing = false;
+            return;
+        }
+
+        while (avcodec_receive_frame(codec, _ctx->frame.get()) >= 0)
+        {
+            if (FFmpeg::FramePtr copy{ av_frame_clone(_ctx->frame.get()) })
+                frames.push_back(std::move(copy));
+            av_frame_unref(_ctx->frame.get());
+        }
+    };
+
+    if (packet->stream_index == _ctx->videoStream)
+        decode(_ctx->vidCodec.get(), _ctx->vidFrames);
+    else if (_ctx->audioStream >= 0 && packet->stream_index == _ctx->audioStream)
+        decode(_ctx->audCodec.get(), _ctx->audFrames);
+
+    av_packet_unref(packet);
 }
 
 void TMovie::ProcessFrame(uint32_t tm)
@@ -349,45 +197,27 @@ void TMovie::ProcessFrame(uint32_t tm)
     if (_ctx->vidFrames.empty())
         return;
 
-    AVFrame *frm = _ctx->vidFrames.front();
-
-    AVStream * vids = _ctx->FormatCtx->streams[_ctx->videoStream];
-
-#ifndef OLDPTS // + frm->pkt_duration
-    uint32_t frmTime = 1000 * (frm->best_effort_timestamp) * vids->time_base.num / vids->time_base.den;
-#else
-    uint32_t frmTime = 1000 * av_frame_get_best_effort_timestamp(frm) * vids->time_base.num / vids->time_base.den;
-#endif
-
-    if (frmTime > tm)
+    if (FrameTime(*_ctx->vidFrames.front(), *_ctx->format->streams[_ctx->videoStream]) > tm)
         return;
 
+    const FFmpeg::FramePtr frm = std::move(_ctx->vidFrames.front());
     _ctx->vidFrames.pop_front();
 
-    if (!_ctx->sws_ctx)
-    {
-        _ctx->sws_ctx = sws_getContext(frm->width,
-                        frm->height,
-                        _ctx->VidCodecCtx->pix_fmt,
-                        frm->width,
-                        frm->height,
-                        AV_PIX_FMT_RGBA,
-                        SWS_BILINEAR,
-                        nullptr,
-                        nullptr,
-                        nullptr
-                        );
+    // Follows a size or format change in the middle of the movie.
+    _ctx->sws.reset( sws_getCachedContext(_ctx->sws.release(),
+                                          frm->width, frm->height, static_cast<AVPixelFormat>(frm->format),
+                                          frm->width, frm->height, AV_PIX_FMT_RGBA,
+                                          SWS_BILINEAR, nullptr, nullptr, nullptr) );
+    if (!_ctx->sws)
+        return;
 
-        av_image_alloc(_ctx->dst_data, _ctx->dst_linesize,
-                  frm->width, frm->height, AV_PIX_FMT_RGBA, 1);
+    const int pitch = frm->width * 4;
+    // sws_scale writes with SIMD: leave it some room after the last row.
+    _ctx->picture.resize((size_t)pitch * frm->height + 64);
 
-
-    }
-
-    sws_scale(_ctx->sws_ctx, (uint8_t const * const *)frm->data,
-            frm->linesize, 0, frm->height,
-            _ctx->dst_data, _ctx->dst_linesize);
-
+    uint8_t *dstData[4] = { _ctx->picture.data() };
+    const int dstPitch[4] = { pitch };
+    sws_scale(_ctx->sws.get(), frm->data, frm->linesize, 0, frm->height, dstData, dstPitch);
 
     Common::Point scrSz = System::GetResolution();
     GPU::SetTarget(GPU::BACKBUFFER, GPU::BACKBUFFER_DEPTH);
@@ -415,7 +245,7 @@ void TMovie::ProcessFrame(uint32_t tm)
         GPU::DestroyTexture(_ctx->screenTex);
         _ctx->screenTex = GPU::CreateTexture(frm->width, frm->height, GPU::Format::RGBA8, GPU::USAGE_SAMPLED);
     }
-    GPU::UploadTexture(_ctx->screenTex, _ctx->dst_data[0], _ctx->dst_linesize[0]);
+    GPU::UploadTexture(_ctx->screenTex, _ctx->picture.data(), pitch);
 
     pStates.Tex = _ctx->screenTex;
     pStates.LinearFilter = true;
@@ -430,7 +260,7 @@ void TMovie::ProcessFrame(uint32_t tm)
     else if (scrAspect < frmAspect)
         qH = scrAspect / frmAspect;
 
-    static std::array<GFX::TVertex, 4> vtx = {
+    const std::array<GFX::TVertex, 4> vtx = {
         GFX::TVertex( vec3f(-1.0 * qW,  1.0 * qH, 0.0), tUtV(0.0, 0.0) ),
         GFX::TVertex( vec3f(-1.0 * qW, -1.0 * qH, 0.0), tUtV(0.0, 1.0) ),
         GFX::TVertex( vec3f( 1.0 * qW, -1.0 * qH, 0.0), tUtV(1.0, 1.0) ),
@@ -442,131 +272,61 @@ void TMovie::ProcessFrame(uint32_t tm)
     GPU::Present();
 
     pStates = saved;
-
-    av_frame_free(&frm);
 }
 
 void TMovie::ProcessAudio()
 {
-    size_t minLeft = SFXEngine::SFXe.AudioStream->BuffersCapacity() * 2;
+    WALStream &out = *SFXEngine::SFXe.AudioStream;
+    const size_t minLeft = out.BuffersCapacity() * 2;
 
-    while (!_ctx->audFrames.empty())
+    while (!_ctx->audFrames.empty() && out.DataLeft() < minLeft)
     {
-        if (SFXEngine::SFXe.AudioStream->DataLeft() >= minLeft)
-            break;
-
-        AVFrame *frm = _ctx->audFrames.front();
+        const FFmpeg::FramePtr frm = std::move(_ctx->audFrames.front());
         _ctx->audFrames.pop_front();
 
-        AVStream * s = _ctx->FormatCtx->streams[_ctx->audioStream];
-#ifndef OLDPTS
-        uint32_t ts = 1000 * (frm->best_effort_timestamp) * s->time_base.num / s->time_base.den;
-#else
-        uint32_t ts = 1000 * av_frame_get_best_effort_timestamp(frm) * s->time_base.num / s->time_base.den;
-#endif
+        const uint32_t ts = FrameTime(*frm, *_ctx->format->streams[_ctx->audioStream]);
+        const int channels = Common::MIN(2, FFmpeg::Channels(*_ctx->audCodec));
 
-#ifndef OLDCHANNEL
-        int32_t channels = frm->ch_layout.nb_channels;
-#else
-        int32_t channels = frm->channels;
-#endif
-
-        if (!_ctx->AudioSetted)
+        if (!_ctx->audioReady)
         {
-            switch(_ctx->AudCodecCtx->sample_fmt)
+            // OpenAL plays packed 8 or 16 bit samples, mono or stereo: convert the rest.
+            const AVSampleFormat inFormat = _ctx->audCodec->sample_fmt;
+            _ctx->audio8bit = inFormat == AV_SAMPLE_FMT_U8 || inFormat == AV_SAMPLE_FMT_U8P;
+            const AVSampleFormat outFormat = _ctx->audio8bit ? AV_SAMPLE_FMT_U8 : AV_SAMPLE_FMT_S16;
+
+            if (inFormat != outFormat || FFmpeg::Channels(*_ctx->audCodec) > 2)
             {
-                case AV_SAMPLE_FMT_U8P:
-#ifndef OLDCHANNEL
-                    swr_alloc_set_opts2(&_ctx->swr_ctx, &frm->ch_layout, AV_SAMPLE_FMT_U8, _ctx->AudCodecCtx->sample_rate,
-                                                &_ctx->AudCodecCtx->ch_layout, _ctx->AudCodecCtx->sample_fmt, _ctx->AudCodecCtx->sample_rate,
-                                          0, nullptr);
-                    swr_init(_ctx->swr_ctx);
-                    av_samples_alloc_array_and_samples(&_ctx->adst_data, &_ctx->adst_linesize, Common::MIN(2, channels), frm->nb_samples, AV_SAMPLE_FMT_U8, 0);
-                    _ctx->adst_nb_samples = frm->nb_samples;
-#else
-                    _ctx->swr_ctx = swr_alloc_set_opts(nullptr, (frm->channels > 1 ? AV_CH_LAYOUT_STEREO : AV_CH_LAYOUT_MONO), AV_SAMPLE_FMT_U8, _ctx->AudCodecCtx->sample_rate,
-                                                             _ctx->AudCodecCtx->channel_layout, _ctx->AudCodecCtx->sample_fmt, _ctx->AudCodecCtx->sample_rate,
-                                                       0, nullptr);
-                    swr_init(_ctx->swr_ctx);
-                    av_samples_alloc_array_and_samples(&_ctx->adst_data, &_ctx->adst_linesize, Common::MIN(2, channels), frm->nb_samples, AV_SAMPLE_FMT_U8, 0);
-                    _ctx->adst_nb_samples = frm->nb_samples;
-#endif
-                    // fall through - planar input is converted to packed U8.
-                case AV_SAMPLE_FMT_U8:
-                    if (channels > 1)
-                        SFXEngine::SFXe.AudioStream->SetFormat(AL_FORMAT_STEREO8, _ctx->AudCodecCtx->sample_rate);
-                    else
-                        SFXEngine::SFXe.AudioStream->SetFormat(AL_FORMAT_MONO8, _ctx->AudCodecCtx->sample_rate);
-                    break;
-
-
-                case AV_SAMPLE_FMT_S16P:
-                default:
-#ifndef OLDCHANNEL
-                    swr_alloc_set_opts2(&_ctx->swr_ctx, &frm->ch_layout, AV_SAMPLE_FMT_S16, _ctx->AudCodecCtx->sample_rate,
-                                              &_ctx->AudCodecCtx->ch_layout, _ctx->AudCodecCtx->sample_fmt, _ctx->AudCodecCtx->sample_rate,
-                                          0, nullptr);
-                    swr_init(_ctx->swr_ctx);
-                    av_samples_alloc_array_and_samples(&_ctx->adst_data, &_ctx->adst_linesize, Common::MIN(2, channels), frm->nb_samples, AV_SAMPLE_FMT_S16, 0);
-                    _ctx->adst_nb_samples = frm->nb_samples;
-#else
-                    _ctx->swr_ctx = swr_alloc_set_opts(nullptr, (frm->channels > 1 ? AV_CH_LAYOUT_STEREO : AV_CH_LAYOUT_MONO), AV_SAMPLE_FMT_S16, _ctx->AudCodecCtx->sample_rate,
-                                                             _ctx->AudCodecCtx->channel_layout, _ctx->AudCodecCtx->sample_fmt, _ctx->AudCodecCtx->sample_rate,
-                                                       0, nullptr);
-                    swr_init(_ctx->swr_ctx);
-                    av_samples_alloc_array_and_samples(&_ctx->adst_data, &_ctx->adst_linesize, Common::MIN(2, channels), frm->nb_samples, AV_SAMPLE_FMT_S16, 0);
-                    _ctx->adst_nb_samples = frm->nb_samples;
-#endif
-                    // fall through - other formats are converted to packed S16.
-                case AV_SAMPLE_FMT_S16:
-                    if (channels > 1)
-                        SFXEngine::SFXe.AudioStream->SetFormat(AL_FORMAT_STEREO16, _ctx->AudCodecCtx->sample_rate);
-                    else
-                        SFXEngine::SFXe.AudioStream->SetFormat(AL_FORMAT_MONO16, _ctx->AudCodecCtx->sample_rate);
-                    break;
+                _ctx->swr = FFmpeg::MakeResampler(*_ctx->audCodec, channels, outFormat);
+                if (!_ctx->swr || swr_init(_ctx->swr.get()) < 0)
+                {
+                    _ctx->audioStream = -1; // Go on without sound
+                    _ctx->audFrames.clear();
+                    return;
+                }
             }
 
-            _ctx->AudioSetted = true;
+            if (_ctx->audio8bit)
+                out.SetFormat(channels > 1 ? AL_FORMAT_STEREO8 : AL_FORMAT_MONO8, _ctx->audCodec->sample_rate);
+            else
+                out.SetFormat(channels > 1 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16, _ctx->audCodec->sample_rate);
+
+            _ctx->audioReady = true;
         }
 
-        switch(_ctx->AudCodecCtx->sample_fmt)
+        const size_t sampleSize = channels * (_ctx->audio8bit ? 1 : 2);
+
+        if (!_ctx->swr)
         {
-            case AV_SAMPLE_FMT_U8:
-                SFXEngine::SFXe.AudioStream->Feed(frm->data[0], frm->nb_samples * channels, ts);
-                break;
-
-            case AV_SAMPLE_FMT_S16:
-                SFXEngine::SFXe.AudioStream->Feed(frm->data[0], frm->nb_samples * channels * 2, ts);
-                break;
-
-
-            case AV_SAMPLE_FMT_U8P:
-                if (frm->nb_samples > _ctx->adst_nb_samples)
-                {
-                    av_freep(&_ctx->adst_data[0]);
-                    av_samples_alloc(_ctx->adst_data, &_ctx->adst_linesize, Common::MIN(2, channels), frm->nb_samples, AV_SAMPLE_FMT_U8, 0);
-                    _ctx->adst_nb_samples = frm->nb_samples;
-                }
-                swr_convert(_ctx->swr_ctx, _ctx->adst_data, frm->nb_samples, (const uint8_t **)frm->data, frm->nb_samples);
-
-                SFXEngine::SFXe.AudioStream->Feed(_ctx->adst_data[0], frm->nb_samples * Common::MIN(2, channels), ts);
-                break;
-
-            case AV_SAMPLE_FMT_S16P:
-            default:
-                if (frm->nb_samples > _ctx->adst_nb_samples)
-                {
-                    av_freep(&_ctx->adst_data[0]);
-                    av_samples_alloc(_ctx->adst_data, &_ctx->adst_linesize, Common::MIN(2, channels), frm->nb_samples, AV_SAMPLE_FMT_S16, 0);
-                    _ctx->adst_nb_samples = frm->nb_samples;
-                }
-                swr_convert(_ctx->swr_ctx, _ctx->adst_data, frm->nb_samples, (const uint8_t **)frm->data, frm->nb_samples);
-
-                SFXEngine::SFXe.AudioStream->Feed(_ctx->adst_data[0], frm->nb_samples * 2 * Common::MIN(2, channels), ts);
-                break;
+            out.Feed(frm->data[0], frm->nb_samples * sampleSize, ts);
+            continue;
         }
 
-        av_frame_free(&frm);
+        _ctx->samples.resize(frm->nb_samples * sampleSize);
+        uint8_t *dst = _ctx->samples.data();
+        const int converted = swr_convert(_ctx->swr.get(), &dst, frm->nb_samples,
+                                          const_cast<const uint8_t **>(frm->extended_data), frm->nb_samples);
+        if (converted > 0)
+            out.Feed(dst, converted * sampleSize, ts);
     }
 }
 

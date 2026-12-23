@@ -90,8 +90,8 @@ void ypaworld_func158__d3d_list_draw(NC_STACK_ypaworld *yw, UserData *usr)
     const std::vector<GFX::TGFXDeviceInfo> &devices = GFX::Engine.GetDevices();
 
     usr->d3d_listvw.numEntries = devices.size();
-    usr->d3d_listvw.shownEntries = MMIN(4, devices.size());
-    int j = MMIN(usr->d3d_listvw.firstShownEntries + usr->d3d_listvw.shownEntries, usr->d3d_listvw.numEntries);
+    usr->d3d_listvw.shownEntries = std::min<int>(4, devices.size());
+    int j = std::min<int>(usr->d3d_listvw.firstShownEntries + usr->d3d_listvw.shownEntries, usr->d3d_listvw.numEntries);
 
     for (int i = usr->d3d_listvw.firstShownEntries; i < j; i++)
     {

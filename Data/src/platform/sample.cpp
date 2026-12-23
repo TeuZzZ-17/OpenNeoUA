@@ -10,7 +10,7 @@ size_t NC_STACK_sample::Init(IDVList &stak)
     if ( !NC_STACK_rsrc::Init(stak) )
         return 0;
 
-    p_sampl = (TSampleData *)getRsrc_pData();
+    p_sampl = static_cast<TSampleData *>(getRsrc_pData());
 
     return 1;
 }
@@ -29,9 +29,6 @@ rsrc * NC_STACK_sample::rsrc_func64(IDVList &stak)
         return res;
 
     TSampleData *smpl = new TSampleData();
-
-    if ( !smpl )
-        return res;
 
     smpl->bufsz = bufsz;
     smpl->field_8 = type;
@@ -56,13 +53,8 @@ rsrc * NC_STACK_sample::rsrc_func64(IDVList &stak)
 
 size_t NC_STACK_sample::rsrc_func65(rsrc *res)
 {
-    TSampleData *smpl = (TSampleData *)res->data;
-
-    if ( smpl )
-    {
-        delete smpl;
-        res->data = nullptr;
-    }
+    delete static_cast<TSampleData *>(res->data);
+    res->data = nullptr;
 
     return NC_STACK_rsrc::rsrc_func65(res);
 }

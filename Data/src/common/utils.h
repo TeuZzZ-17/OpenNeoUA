@@ -3,106 +3,89 @@
 #define UTILS_H_INCLUDED
 
 #include <math.h>
+#include <stdint.h>
 #include <string.h>
 #include <regex>
+#include <string>
 #include <vector>
 
-#define C_2PI		6.28318530717958647693
-#define C_PI		3.14159265358979323846
-#define C_PI_2		1.57079632679489661923
-#define C_PI_180    0.01745329251994329577
+inline constexpr double C_2PI = 6.28318530717958647693;
+inline constexpr double C_PI = 3.14159265358979323846;
+inline constexpr double C_PI_2 = 1.57079632679489661923;
+inline constexpr double C_PI_180 = 0.01745329251994329577;
 
 #include "system/fsmgr.h"
 
-#define SWAP32(A) ( (((A) >> 24) & 0xFF ) | (((A) & 0xFF) << 24) | (((A) & 0xFF0000) >> 8) | (((A) & 0xFF00) << 8) )
-#define SWAP16(A) ( (((A) & 0xFF) << 8) | (((A) >> 8) & 0xFF) )
+constexpr uint32_t SWAP32(uint32_t v)
+{
+    return (v >> 24) | (v << 24) | ((v >> 8) & 0xFF00) | ((v << 8) & 0xFF0000);
+}
 
-#define MKTAG(D, C, B, A) ((A & 0xFF) | ((B & 0xFF) << 8) | ((C & 0xFF) << 16) | ((D & 0xFF) << 24))
+// Big endian chunk id of the IFF files. Not called MKTAG: FFmpeg has a macro with
+// that name and the opposite byte order, and its AVERROR_EOF depends on it.
+constexpr uint32_t ChunkTag(char a, char b, char c, char d)
+{
+    return (uint32_t)(uint8_t)a << 24 | (uint32_t)(uint8_t)b << 16 | (uint32_t)(uint8_t)c << 8 | (uint32_t)(uint8_t)d;
+}
 
-#define TAG_FORM   MKTAG('F','O','R','M')
-#define TAG_NONE   MKTAG(' ',' ',' ',' ')
-#define TAG_NAME   MKTAG('N','A','M','E')
-#define TAG_ROOT   MKTAG('R','O','O','T')
-#define TAG_CIBO   MKTAG('C','I','B','O')
-#define TAG_NAM2   MKTAG('N','A','M','2')
-#define TAG_OTL2   MKTAG('O','T','L','2')
-#define TAG_ILBM   MKTAG('I','L','B','M')
-#define TAG_VBMP   MKTAG('V','B','M','P')
-#define TAG_BMHD   MKTAG('B','M','H','D')
-#define TAG_HEAD   MKTAG('H','E','A','D')
-#define TAG_CMAP   MKTAG('C','M','A','P')
-#define TAG_BODY   MKTAG('B','O','D','Y')
-#define TAG_STRC   MKTAG('S','T','R','C')
-#define TAG_ADE    MKTAG('A','D','E',' ')
-#define TAG_ADES   MKTAG('A','D','E','S')
-#define TAG_KIDS   MKTAG('K','I','D','S')
-#define TAG_SKLC   MKTAG('S','K','L','C')
-#define TAG_TYPE   MKTAG('T','Y','P','E')
-#define TAG_POOL   MKTAG('P','O','O','L')
-#define TAG_POO2   MKTAG('P','O','O','2')
-#define TAG_POLY   MKTAG('P','O','L','Y')
-#define TAG_POL2   MKTAG('P','O','L','2')
-#define TAG_SENS   MKTAG('S','E','N','S')
-#define TAG_SEN2   MKTAG('S','E','N','2')
-#define TAG_SKLT   MKTAG('S','K','L','T')
-#define TAG_EMRS   MKTAG('E','M','R','S')
-#define TAG_EMBD   MKTAG('E','M','B','D')
-#define TAG_OBJT   MKTAG('O','B','J','T')
-#define TAG_CLID   MKTAG('C','L','I','D')
-#define TAG_AREA   MKTAG('A','R','E','A')
-#define TAG_ATTS   MKTAG('A','T','T','S')
-#define TAG_OLPL   MKTAG('O','L','P','L')
-#define TAG_AMSH   MKTAG('A','M','S','H')
-#define TAG_BASE   MKTAG('B','A','S','E')
-#define TAG_WAVE   MKTAG('W','A','V','E')
-#define TAG_RIFF   MKTAG('R','I','F','F')
-#define TAG_data   MKTAG('d','a','t','a')
-#define TAG_fmt    MKTAG('f','m','t',' ')
-#define TAG_MC2    MKTAG('M','C','2',' ')
-#define TAG_BANI   MKTAG('B','A','N','I')
-#define TAG_VANM   MKTAG('V','A','N','M')
-#define TAG_DATA   MKTAG('D','A','T','A')
-#define TAG_PTCL   MKTAG('P','T','C','L')
-#define TAG_FRAM   MKTAG('F','R','A','M')
-#define TAG_FINF   MKTAG('F','I','N','F')
-#define TAG_OINF   MKTAG('O','I','N','F')
-#define TAG_AINF   MKTAG('A','I','N','F')
-#define TAG_MODE   MKTAG('M','O','D','E')
-#define TAG_SEQN   MKTAG('S','E','Q','N')
-#define TAG_SINF   MKTAG('S','I','N','F')
-#define TAG_FLSH   MKTAG('F','L','S','H')
+inline constexpr uint32_t TAG_FORM   = ChunkTag('F','O','R','M');
+inline constexpr uint32_t TAG_NONE   = ChunkTag(' ',' ',' ',' ');
+inline constexpr uint32_t TAG_NAME   = ChunkTag('N','A','M','E');
+inline constexpr uint32_t TAG_ROOT   = ChunkTag('R','O','O','T');
+inline constexpr uint32_t TAG_CIBO   = ChunkTag('C','I','B','O');
+inline constexpr uint32_t TAG_NAM2   = ChunkTag('N','A','M','2');
+inline constexpr uint32_t TAG_OTL2   = ChunkTag('O','T','L','2');
+inline constexpr uint32_t TAG_ILBM   = ChunkTag('I','L','B','M');
+inline constexpr uint32_t TAG_VBMP   = ChunkTag('V','B','M','P');
+inline constexpr uint32_t TAG_BMHD   = ChunkTag('B','M','H','D');
+inline constexpr uint32_t TAG_HEAD   = ChunkTag('H','E','A','D');
+inline constexpr uint32_t TAG_CMAP   = ChunkTag('C','M','A','P');
+inline constexpr uint32_t TAG_BODY   = ChunkTag('B','O','D','Y');
+inline constexpr uint32_t TAG_STRC   = ChunkTag('S','T','R','C');
+inline constexpr uint32_t TAG_ADE    = ChunkTag('A','D','E',' ');
+inline constexpr uint32_t TAG_ADES   = ChunkTag('A','D','E','S');
+inline constexpr uint32_t TAG_KIDS   = ChunkTag('K','I','D','S');
+inline constexpr uint32_t TAG_SKLC   = ChunkTag('S','K','L','C');
+inline constexpr uint32_t TAG_TYPE   = ChunkTag('T','Y','P','E');
+inline constexpr uint32_t TAG_POOL   = ChunkTag('P','O','O','L');
+inline constexpr uint32_t TAG_POO2   = ChunkTag('P','O','O','2');
+inline constexpr uint32_t TAG_POLY   = ChunkTag('P','O','L','Y');
+inline constexpr uint32_t TAG_POL2   = ChunkTag('P','O','L','2');
+inline constexpr uint32_t TAG_SENS   = ChunkTag('S','E','N','S');
+inline constexpr uint32_t TAG_SEN2   = ChunkTag('S','E','N','2');
+inline constexpr uint32_t TAG_SKLT   = ChunkTag('S','K','L','T');
+inline constexpr uint32_t TAG_EMRS   = ChunkTag('E','M','R','S');
+inline constexpr uint32_t TAG_EMBD   = ChunkTag('E','M','B','D');
+inline constexpr uint32_t TAG_OBJT   = ChunkTag('O','B','J','T');
+inline constexpr uint32_t TAG_CLID   = ChunkTag('C','L','I','D');
+inline constexpr uint32_t TAG_AREA   = ChunkTag('A','R','E','A');
+inline constexpr uint32_t TAG_ATTS   = ChunkTag('A','T','T','S');
+inline constexpr uint32_t TAG_OLPL   = ChunkTag('O','L','P','L');
+inline constexpr uint32_t TAG_AMSH   = ChunkTag('A','M','S','H');
+inline constexpr uint32_t TAG_BASE   = ChunkTag('B','A','S','E');
+inline constexpr uint32_t TAG_WAVE   = ChunkTag('W','A','V','E');
+inline constexpr uint32_t TAG_RIFF   = ChunkTag('R','I','F','F');
+inline constexpr uint32_t TAG_data   = ChunkTag('d','a','t','a');
+inline constexpr uint32_t TAG_fmt    = ChunkTag('f','m','t',' ');
+inline constexpr uint32_t TAG_MC2    = ChunkTag('M','C','2',' ');
+inline constexpr uint32_t TAG_BANI   = ChunkTag('B','A','N','I');
+inline constexpr uint32_t TAG_VANM   = ChunkTag('V','A','N','M');
+inline constexpr uint32_t TAG_DATA   = ChunkTag('D','A','T','A');
+inline constexpr uint32_t TAG_PTCL   = ChunkTag('P','T','C','L');
+inline constexpr uint32_t TAG_FRAM   = ChunkTag('F','R','A','M');
+inline constexpr uint32_t TAG_FINF   = ChunkTag('F','I','N','F');
+inline constexpr uint32_t TAG_OINF   = ChunkTag('O','I','N','F');
+inline constexpr uint32_t TAG_AINF   = ChunkTag('A','I','N','F');
+inline constexpr uint32_t TAG_MODE   = ChunkTag('M','O','D','E');
+inline constexpr uint32_t TAG_SEQN   = ChunkTag('S','E','Q','N');
+inline constexpr uint32_t TAG_SINF   = ChunkTag('S','I','N','F');
+inline constexpr uint32_t TAG_FLSH   = ChunkTag('F','L','S','H');
 
-#define POW2(x)  ( (x) * (x) )
-#define MMAX(a, b) ((a) > (b) ? (a) : (b))
-#define MMIN(a, b) ((a) < (b) ? (a) : (b))
-
-//#define NANCARRY_LOG
-//#define NDIV_CARRY_LOG
-
-#ifndef NANCARRY_LOG
-
-#define NANCARRY(x) { if (isnan(x)) x = 0.0; }
-
-#else
-
-#define NANCARRY(x) { if (isnan(x)) { \
-                        x = 0.0;\
-                        ypa_log_out("Nan occur %s:%d\n", __FILE__, __LINE__);} }
-
-#endif
-
-#ifndef NDIV_CARRY_LOG
-
-#define NDIV_CARRY(x) { if (x == 0.0) x = 1.0; }
-
-#else
-
-#define NDIV_CARRY(x) { if (x == 0.0) { \
-                        x = 1.0;\
-                        ypa_log_out("Null on div occur %s:%d\n", __FILE__, __LINE__);} }
-
-#endif
-
+template <typename T>
+constexpr auto POW2(T x)
+{
+    return x * x;
+}
 
 int read_yes_no_status(const std::string &file, int result);
 

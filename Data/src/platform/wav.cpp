@@ -4,28 +4,21 @@
 #include <cstring>
 #include <vector>
 
+#include "platform/ffmpeg_ptr.h"
+
 extern "C" {
-#include <libavcodec/avcodec.h>
-#include <libavformat/avformat.h>
 #include <libavutil/error.h>
 #include <libavutil/samplefmt.h>
-#include <libswresample/swresample.h>
 }
-
-#undef MKTAG
 
 #include "common/includes.h"
 #include "nucleus/nucleas.h"
 #include "platform/wav.h"
 #include "common/utils.h"
 
-#if (LIBAVUTIL_VERSION_INT < AV_VERSION_INT(57, 24, 100))
-#define OLDCHANNEL
-#endif
-
-#define WAVE_FORMAT_PCM 1
-#define WAVE_FORMAT_IEEE_FLOAT 3
-#define WAVE_FORMAT_EXTENSIBLE 0xFFFE
+static constexpr uint16_t WAVE_FORMAT_PCM = 1;
+static constexpr uint16_t WAVE_FORMAT_IEEE_FLOAT = 3;
+static constexpr uint16_t WAVE_FORMAT_EXTENSIBLE = 0xFFFE;
 
 struct __attribute__((packed)) RIFF_HDR
 {
@@ -541,7 +534,7 @@ static rsrc * wav_load_legacy_raw_wav(NC_STACK_wav *obj, IDVList &stak, const st
 
 static int wav_ffmpeg_read(void *opaque, uint8_t *buf, int buf_size)
 {
-    FSMgr::FileHandle *fil = (FSMgr::FileHandle *)opaque;
+    FSMgr::FileHandle *fil = static_cast<FSMgr::FileHandle *>(opaque);
     size_t readed = fil->read(buf, buf_size);
 
     if ( readed == 0 )
@@ -552,7 +545,7 @@ static int wav_ffmpeg_read(void *opaque, uint8_t *buf, int buf_size)
 
 static int64_t wav_ffmpeg_seek(void *opaque, int64_t offset, int whence)
 {
-    FSMgr::FileHandle *fil = (FSMgr::FileHandle *)opaque;
+    FSMgr::FileHandle *fil = static_cast<FSMgr::FileHandle *>(opaque);
 
     if ( whence == AVSEEK_SIZE )
     {
@@ -578,41 +571,26 @@ static int64_t wav_ffmpeg_seek(void *opaque, int64_t offset, int whence)
     return (int64_t)fil->tell();
 }
 
-static bool wav_decode_frame(SwrContext *swrCtx, AVCodecContext *codecCtx, AVFrame *frame, int outChannels, std::vector<uint8_t> *pcm)
+static bool wav_decode_frame(SwrContext *swrCtx, const AVCodecContext &codecCtx, const AVFrame &frame, int outChannels, std::vector<uint8_t> &pcm)
 {
-    int dstSamples = (int)av_rescale_rnd(
-        swr_get_delay(swrCtx, codecCtx->sample_rate) + frame->nb_samples,
-        codecCtx->sample_rate,
-        codecCtx->sample_rate,
-        AV_ROUND_UP);
+    // Same input and output rate: only what the resampler still holds plus this frame.
+    int64_t dstSamples = swr_get_delay(swrCtx, codecCtx.sample_rate) + frame.nb_samples;
 
     if ( dstSamples <= 0 )
         return true;
 
-    uint8_t *outData = nullptr;
-    int outLineSize = 0;
+    const size_t sampleSize = outChannels * av_get_bytes_per_sample(AV_SAMPLE_FMT_S16);
+    const size_t oldSize = pcm.size();
+    pcm.resize(oldSize + dstSamples * sampleSize);
 
-    if ( av_samples_alloc(&outData, &outLineSize, outChannels, dstSamples, AV_SAMPLE_FMT_S16, 0) < 0 )
-        return false;
+    uint8_t *outData = pcm.data() + oldSize;
+    int converted = swr_convert(swrCtx, &outData, (int)dstSamples, const_cast<const uint8_t **>(frame.extended_data), frame.nb_samples);
 
-    int converted = swr_convert(swrCtx, &outData, dstSamples, (const uint8_t **)frame->extended_data, frame->nb_samples);
-
-    if ( converted < 0 )
-    {
-        av_freep(&outData);
-        return false;
-    }
-
-    size_t bytes = converted * outChannels * av_get_bytes_per_sample(AV_SAMPLE_FMT_S16);
-    size_t oldSize = pcm->size();
-    pcm->resize(oldSize + bytes);
-    memcpy(pcm->data() + oldSize, outData, bytes);
-
-    av_freep(&outData);
-    return true;
+    pcm.resize(oldSize + std::max(converted, 0) * sampleSize);
+    return converted >= 0;
 }
 
-static bool wav_receive_decoded_frames(SwrContext *swrCtx, AVCodecContext *codecCtx, AVFrame *frame, int outChannels, std::vector<uint8_t> *pcm)
+static bool wav_receive_decoded_frames(SwrContext *swrCtx, AVCodecContext *codecCtx, AVFrame *frame, int outChannels, std::vector<uint8_t> &pcm)
 {
     while ( 1 )
     {
@@ -624,7 +602,7 @@ static bool wav_receive_decoded_frames(SwrContext *swrCtx, AVCodecContext *codec
         if ( ret < 0 )
             return false;
 
-        bool ok = wav_decode_frame(swrCtx, codecCtx, frame, outChannels, pcm);
+        bool ok = wav_decode_frame(swrCtx, *codecCtx, *frame, outChannels, pcm);
         av_frame_unref(frame);
 
         if ( !ok )
@@ -632,307 +610,125 @@ static bool wav_receive_decoded_frames(SwrContext *swrCtx, AVCodecContext *codec
     }
 }
 
-static SwrContext * wav_create_resampler(AVCodecContext *codecCtx, int outChannels, int sampleRate)
-{
-    SwrContext *swrCtx = nullptr;
-
-#ifndef OLDCHANNEL
-    AVChannelLayout outLayout;
-    AVChannelLayout inLayout;
-    memset(&outLayout, 0, sizeof(outLayout));
-    memset(&inLayout, 0, sizeof(inLayout));
-    av_channel_layout_default(&outLayout, outChannels);
-
-    if ( codecCtx->ch_layout.nb_channels > 0 )
-        av_channel_layout_copy(&inLayout, &codecCtx->ch_layout);
-    else
-        av_channel_layout_default(&inLayout, outChannels);
-
-    if ( swr_alloc_set_opts2(&swrCtx, &outLayout, AV_SAMPLE_FMT_S16, sampleRate,
-                             &inLayout, codecCtx->sample_fmt, sampleRate, 0, nullptr) < 0 )
-    {
-        swrCtx = nullptr;
-    }
-
-    av_channel_layout_uninit(&outLayout);
-    av_channel_layout_uninit(&inLayout);
-#else
-    swrCtx = swr_alloc_set_opts(nullptr,
-                                outChannels > 1 ? AV_CH_LAYOUT_STEREO : AV_CH_LAYOUT_MONO,
-                                AV_SAMPLE_FMT_S16,
-                                sampleRate,
-                                codecCtx->channel_layout ? codecCtx->channel_layout : av_get_default_channel_layout(codecCtx->channels),
-                                codecCtx->sample_fmt,
-                                sampleRate,
-                                0,
-                                nullptr);
-#endif
-
-    return swrCtx;
-}
-
+// Decodes any audio FFmpeg knows into 16 bit PCM. Returns nullptr and the reason on failure.
 static rsrc * wav_load_modern_audio(NC_STACK_wav *obj, IDVList &stak, const std::string &filname, std::string *reason)
 {
+    auto fail = [reason](const char *text) -> rsrc *
+    {
+        if ( reason )
+            *reason = text;
+        return nullptr;
+    };
+
     auto file = wav_open(stak, filname);
 
-    if (!file.OK())
-    {
-        if ( reason )
-            *reason = "file not found";
+    if ( !file.OK() )
+        return fail("file not found");
 
-        return nullptr;
-    }
-
-    const int avioBufferSize = 32768;
-    uint8_t *avioBuffer = (uint8_t *)av_malloc(avioBufferSize);
-    AVIOContext *avioCtx = nullptr;
-    AVFormatContext *formatCtx = nullptr;
-    AVCodecContext *codecCtx = nullptr;
-    SwrContext *swrCtx = nullptr;
-    AVPacket *packet = nullptr;
-    AVFrame *frame = nullptr;
-    std::vector<uint8_t> pcm;
-    int outChannels = 1;
-    int sampleRate = 0;
-    int streamId = -1;
-    AVCodecParameters *codecPar = nullptr;
-#if LIBAVCODEC_VERSION_MAJOR < 59
-    AVCodec *codec = nullptr;
-#else
-    const AVCodec *codec = nullptr;
-#endif
-    bool openedInput = false;
-    rsrc *res = nullptr;
+    constexpr int avioBufferSize = 32768;
+    uint8_t *avioBuffer = static_cast<uint8_t *>(av_malloc(avioBufferSize));
 
     if ( !avioBuffer )
-    {
-        if ( reason )
-            *reason = "could not allocate FFmpeg AVIO buffer";
+        return fail("could not allocate FFmpeg AVIO buffer");
 
-        goto cleanup;
+    // Declared before the format context, which uses it until it is closed.
+    FFmpeg::IOPtr avio( avio_alloc_context(avioBuffer, avioBufferSize, 0, &file, wav_ffmpeg_read, nullptr, wav_ffmpeg_seek) );
+
+    if ( !avio )
+    {
+        av_free(avioBuffer);
+        return fail("could not allocate FFmpeg AVIO context");
     }
 
-    avioCtx = avio_alloc_context(avioBuffer, avioBufferSize, 0, &file, wav_ffmpeg_read, nullptr, wav_ffmpeg_seek);
+    avio->seekable = AVIO_SEEKABLE_NORMAL;
 
-    if ( !avioCtx )
-    {
-        if ( reason )
-            *reason = "could not allocate FFmpeg AVIO context";
+    AVFormatContext *rawFormat = avformat_alloc_context();
 
-        goto cleanup;
-    }
+    if ( !rawFormat )
+        return fail("could not allocate FFmpeg format context");
 
-    avioCtx->seekable = AVIO_SEEKABLE_NORMAL;
-    avioBuffer = nullptr;
-    formatCtx = avformat_alloc_context();
+    rawFormat->pb = avio.get();
+    rawFormat->flags |= AVFMT_FLAG_CUSTOM_IO;
 
-    if ( !formatCtx )
-    {
-        if ( reason )
-            *reason = "could not allocate FFmpeg format context";
+    if ( avformat_open_input(&rawFormat, nullptr, nullptr, nullptr) < 0 ) // Frees the context on failure
+        return fail("FFmpeg could not open/probe input");
 
-        goto cleanup;
-    }
+    FFmpeg::FormatPtr format(rawFormat);
 
-    formatCtx->pb = avioCtx;
-    formatCtx->flags |= AVFMT_FLAG_CUSTOM_IO;
+    if ( avformat_find_stream_info(format.get(), nullptr) < 0 )
+        return fail("FFmpeg could not find stream info");
 
-    if ( avformat_open_input(&formatCtx, nullptr, nullptr, nullptr) < 0 )
-    {
-        if ( reason )
-            *reason = "FFmpeg could not open/probe input";
-
-        goto cleanup;
-    }
-
-    openedInput = true;
-
-    if ( avformat_find_stream_info(formatCtx, nullptr) < 0 )
-    {
-        if ( reason )
-            *reason = "FFmpeg could not find stream info";
-
-        goto cleanup;
-    }
-
-    streamId = av_find_best_stream(formatCtx, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
+    const int streamId = av_find_best_stream(format.get(), AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
 
     if ( streamId < 0 )
-    {
-        if ( reason )
-            *reason = "FFmpeg found no audio stream";
+        return fail("FFmpeg found no audio stream");
 
-        goto cleanup;
-    }
-
-    codecPar = formatCtx->streams[streamId]->codecpar;
-    codec = avcodec_find_decoder(codecPar->codec_id);
+    const AVCodecParameters *codecPar = format->streams[streamId]->codecpar;
+    auto *codec = avcodec_find_decoder(codecPar->codec_id);
 
     if ( !codec )
-    {
-        if ( reason )
-            *reason = "FFmpeg found no decoder for audio stream";
+        return fail("FFmpeg found no decoder for audio stream");
 
-        goto cleanup;
-    }
-
-    codecCtx = avcodec_alloc_context3(codec);
+    FFmpeg::CodecPtr codecCtx( avcodec_alloc_context3(codec) );
 
     if ( !codecCtx )
-    {
-        if ( reason )
-            *reason = "could not allocate FFmpeg codec context";
+        return fail("could not allocate FFmpeg codec context");
 
-        goto cleanup;
-    }
+    if ( avcodec_parameters_to_context(codecCtx.get(), codecPar) < 0 )
+        return fail("FFmpeg could not copy codec parameters");
 
-    if ( avcodec_parameters_to_context(codecCtx, codecPar) < 0 )
-    {
-        if ( reason )
-            *reason = "FFmpeg could not copy codec parameters";
+    if ( avcodec_open2(codecCtx.get(), codec, nullptr) < 0 )
+        return fail("FFmpeg could not open decoder");
 
-        goto cleanup;
-    }
-
-    if ( avcodec_open2(codecCtx, codec, nullptr) < 0 )
-    {
-        if ( reason )
-            *reason = "FFmpeg could not open decoder";
-
-        goto cleanup;
-    }
-
-    sampleRate = codecCtx->sample_rate;
+    const int sampleRate = codecCtx->sample_rate;
 
     if ( sampleRate <= 0 )
-    {
-        if ( reason )
-            *reason = "decoded audio has invalid sample rate";
+        return fail("decoded audio has invalid sample rate");
 
-        goto cleanup;
-    }
+    const int outChannels = FFmpeg::Channels(*codecCtx) > 1 ? 2 : 1;
+    FFmpeg::ResamplerPtr swr = FFmpeg::MakeResampler(*codecCtx, outChannels, AV_SAMPLE_FMT_S16);
 
-#ifndef OLDCHANNEL
-    outChannels = codecCtx->ch_layout.nb_channels > 1 ? 2 : 1;
-#else
-    outChannels = codecCtx->channels > 1 ? 2 : 1;
-#endif
+    if ( !swr )
+        return fail("could not allocate FFmpeg resampler");
 
-    swrCtx = wav_create_resampler(codecCtx, outChannels, sampleRate);
+    if ( swr_init(swr.get()) < 0 )
+        return fail("could not initialize FFmpeg resampler");
 
-    if ( !swrCtx )
-    {
-        if ( reason )
-            *reason = "could not allocate FFmpeg resampler";
-
-        goto cleanup;
-    }
-
-    if ( swr_init(swrCtx) < 0 )
-    {
-        if ( reason )
-            *reason = "could not initialize FFmpeg resampler";
-
-        goto cleanup;
-    }
-
-    packet = av_packet_alloc();
-    frame = av_frame_alloc();
+    FFmpeg::PacketPtr packet( av_packet_alloc() );
+    FFmpeg::FramePtr frame( av_frame_alloc() );
 
     if ( !packet || !frame )
-    {
-        if ( reason )
-            *reason = "could not allocate FFmpeg packet/frame";
+        return fail("could not allocate FFmpeg packet/frame");
 
-        goto cleanup;
-    }
+    std::vector<uint8_t> pcm;
 
-    while ( av_read_frame(formatCtx, packet) >= 0 )
+    while ( av_read_frame(format.get(), packet.get()) >= 0 )
     {
         if ( packet->stream_index == streamId )
         {
-            if ( avcodec_send_packet(codecCtx, packet) < 0 )
-            {
-                av_packet_unref(packet);
-                if ( reason )
-                    *reason = "FFmpeg decoder rejected packet";
+            if ( avcodec_send_packet(codecCtx.get(), packet.get()) < 0 )
+                return fail("FFmpeg decoder rejected packet");
 
-                goto cleanup;
-            }
-
-            if ( !wav_receive_decoded_frames(swrCtx, codecCtx, frame, outChannels, &pcm) )
-            {
-                av_packet_unref(packet);
-                if ( reason )
-                    *reason = "FFmpeg failed while receiving decoded frames";
-
-                goto cleanup;
-            }
+            if ( !wav_receive_decoded_frames(swr.get(), codecCtx.get(), frame.get(), outChannels, pcm) )
+                return fail("FFmpeg failed while receiving decoded frames");
         }
 
-        av_packet_unref(packet);
+        av_packet_unref(packet.get());
     }
 
-    if ( avcodec_send_packet(codecCtx, nullptr) >= 0 )
+    if ( avcodec_send_packet(codecCtx.get(), nullptr) >= 0 )
     {
-        if ( !wav_receive_decoded_frames(swrCtx, codecCtx, frame, outChannels, &pcm) )
-        {
-            if ( reason )
-                *reason = "FFmpeg failed while flushing decoder";
-
-            goto cleanup;
-        }
+        if ( !wav_receive_decoded_frames(swr.get(), codecCtx.get(), frame.get(), outChannels, pcm) )
+            return fail("FFmpeg failed while flushing decoder");
     }
 
     if ( pcm.empty() )
-    {
-        if ( reason )
-            *reason = "FFmpeg decoded an empty PCM buffer";
+        return fail("FFmpeg decoded an empty PCM buffer");
 
-        goto cleanup;
-    }
+    rsrc *res = wav_alloc_sample(obj, stak, pcm, sampleRate, outChannels > 1 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16);
 
-    res = wav_alloc_sample(obj, stak, pcm, sampleRate, outChannels > 1 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16);
-
-    if ( !res && reason )
-        *reason = "could not allocate sample for FFmpeg decoded PCM";
-    else if ( res )
-    {
-        const char *sampleFmtName = av_get_sample_fmt_name(codecCtx->sample_fmt);
-
-        if ( !sampleFmtName )
-            sampleFmtName = "unknown";
-
-        // Successful FFmpeg audio load logging disabled; keep failure logs only.
-        (void)sampleFmtName;
-    }
-
-cleanup:
-    if ( frame )
-        av_frame_free(&frame);
-
-    if ( packet )
-        av_packet_free(&packet);
-
-    if ( swrCtx )
-        swr_free(&swrCtx);
-
-    if ( codecCtx )
-        avcodec_free_context(&codecCtx);
-
-    if ( openedInput )
-        avformat_close_input(&formatCtx);
-    else if ( formatCtx )
-        avformat_free_context(formatCtx);
-
-    if ( avioCtx )
-    {
-        av_freep(&avioCtx->buffer);
-        avio_context_free(&avioCtx);
-    }
-
-    if ( avioBuffer )
-        av_free(avioBuffer);
+    if ( !res )
+        return fail("could not allocate sample for FFmpeg decoded PCM");
 
     return res;
 }

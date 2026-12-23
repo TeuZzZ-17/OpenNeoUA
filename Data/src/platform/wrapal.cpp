@@ -11,9 +11,9 @@
 #include "system/sound.h"
 
 
-#define WRAP_AL_BUFFS   3
-#define WRAP_AL_BUFFSZ  4096 // Keep modern 44/48 kHz stereo WAV SFX safely ahead of the audio thread.
-#define WRAP_AL_MUSSBUFF (4096 * 2 * 2) // 2 channel 16 bit 4096 samples ~0.09sec on 44100
+static constexpr size_t WRAP_AL_BUFFS = 3;
+static constexpr size_t WRAP_AL_BUFFSZ = 4096; // Keep modern 44/48 kHz stereo WAV SFX safely ahead of the audio thread.
+static constexpr size_t WRAP_AL_MUSSBUFF = 4096 * 2 * 2; // 2 channel 16 bit 4096 samples ~0.09sec on 44100
 #ifdef WRAP_DEBUG
 
 // If in debug mode, perform a test on every call
@@ -28,7 +28,7 @@
 #endif
 
 
-void alCheckError(const char* file, unsigned int line)
+[[maybe_unused]] static void alCheckError(const char* file, unsigned int line)
 {
     ALenum errorCode = alGetError();
 
@@ -96,9 +96,7 @@ waldev::waldev()
             alCheck(alListener3f(AL_VELOCITY, 0.0, 0.0, 0.0));
             alCheck(alListenerfv(AL_ORIENTATION, ListenerOri));
 
-            mutex = SDL_CreateMutex();
-            if (mutex)
-                updateThread = SDL_CreateThread(_updateThread, "OpenNeoUA audio", this);
+            updateThread = SDL_CreateThread(_updateThread, "OpenNeoUA audio", this);
             _inited = updateThread != nullptr;
         }
         else
@@ -118,14 +116,8 @@ waldev::~waldev()
 
     if (updateThread)
         SDL_WaitThread(updateThread, nullptr);
-    if (mutex)
-        SDL_DestroyMutex(mutex);
 
-    for(std::list<CTsmpl *>::iterator it = sample_list.begin(); it != sample_list.end(); ++it)
-    {
-        if (*it)
-            delete *it;
-    }
+    sample_list.clear(); // Before the context: the samples release their OpenAL sources.
 
     if (cont)
     {
@@ -142,63 +134,41 @@ bool waldev::inited()
     return _inited;
 }
 
+template <typename T>
+T *waldev::AddSample(std::unique_ptr<T> smpl)
+{
+    T *raw = smpl.get();
+
+    std::scoped_lock lock(mutex);
+    sample_list.push_back(std::move(smpl));
+    return raw;
+}
+
 walsmpl *waldev::newSample()
 {
-    walsmpl *tmp = new walsmpl(this);
-    if ( !tmp->IsValid() )
-    {
-        delete tmp;
+    std::unique_ptr<walsmpl> smpl(new walsmpl(this)); // Protected constructor
+    if ( !smpl->IsValid() )
         return nullptr;
-    }
 
-    SDL_LockMutex(mutex);
-    {
-        sample_list.push_back(tmp);
-
-        SDL_UnlockMutex(mutex);
-    }
-    return tmp;
+    return AddSample(std::move(smpl));
 }
 
 walmus *waldev::createMusicPlayer()
 {
-    walmus *tmp = new walmus(this);
-
-    SDL_LockMutex(mutex);
-    {
-        sample_list.push_back(tmp);
-
-        SDL_UnlockMutex(mutex);
-    }
-    return tmp;
+    return AddSample(std::unique_ptr<walmus>(new walmus(this)));
 }
 
 WALStream *waldev::CreateStream()
 {
-    WALStream *tmp = new WALStream(this);
-
-    SDL_LockMutex(mutex);
-    {
-        sample_list.push_back(tmp);
-
-        SDL_UnlockMutex(mutex);
-    }
-    return tmp;
+    return AddSample(std::unique_ptr<WALStream>(new WALStream(this)));
 }
 
 bool waldev::update()
 {
-    SDL_LockMutex(mutex);
-    {
-        for(std::list<CTsmpl *>::iterator it = sample_list.begin(); it != sample_list.end(); ++it)
-        {
-            CTsmpl *smpl = *it;
+    std::scoped_lock lock(mutex);
 
-            smpl->update();
-        }
-
-        SDL_UnlockMutex(mutex);
-    }
+    for (const std::unique_ptr<CTsmpl> &smpl : sample_list)
+        smpl->update();
 
     return ende;
 }
@@ -206,37 +176,18 @@ bool waldev::update()
 
 int waldev::_updateThread(void *data)
 {
-    waldev* dev = (waldev *)data;
+    waldev *dev = static_cast<waldev *>(data);
 
-    if (dev)
-    {
-        for (;;)
-        {
-            if ( dev->update() )
-                break;
-
-            SDL_Delay(10);
-        }
-    }
+    while ( !dev->update() )
+        SDL_Delay(10);
 
     return 0;
 }
 
 
-
-
-
-
-
-
-
-
 walsmpl::walsmpl(waldev *_dev):
     CTsmpl(_dev, WRAP_AL_BUFFSZ)
 {
-    _pos = 0;
-    _len = 0;
-    _start = nullptr;
 }
 
 size_t walsmpl::_read(void *buf, size_t bufsz, int32_t *endTs)
@@ -248,7 +199,7 @@ size_t walsmpl::_read(void *buf, size_t bufsz, int32_t *endTs)
         bufsz = _len - _pos;
 
     if (bufsz)
-        memcpy(buf, (uint8_t *)_start + _pos, bufsz);
+        memcpy(buf, _start + _pos, bufsz);
 
     _pos += bufsz;
 
@@ -270,61 +221,50 @@ void walsmpl::_reset()
 }
 
 
-void walsmpl::address(void *start, size_t size, int freq, ALenum format)
+void walsmpl::address(const void *start, size_t size, int freq, ALenum format)
 {
-    SDL_LockMutex(_mutex);
-    {
-        alCheck(alSourceStop(_source));
+    std::scoped_lock lock(_mutex);
+    alCheck(alSourceStop(_source));
 
-        _clearQueue();
+    _clearQueue();
 
-        _start = start;
-        _len = size;
-        _pos = 0;
+    _start = static_cast<const uint8_t *>(start);
+    _len = size;
+    _pos = 0;
 
-        _freq = freq;
-        _format = format;
+    _freq = freq;
+    _format = format;
 
-        _endStreamed = false;
+    _endStreamed = false;
 
-        _status = SMPL_STATUS_STOPPED;
-
-        SDL_UnlockMutex(_mutex);
-    }
+    _status = SMPL_STATUS_STOPPED;
 }
 
 void walsmpl::position(size_t newpos)
 {
-    SDL_LockMutex(_mutex);
+    std::scoped_lock lock(_mutex);
+    if (newpos < _len)
     {
-        if (newpos >= 0 && newpos < _len)
+        if ( _status == SMPL_STATUS_PLAYING )
+            alCheck(alSourceStop(_source));
+
+        _clearQueue();
+
+        _pos = newpos;
+        _endStreamed = false;
+        _playedBytes = 0;
+        _queuedBytes = 0;
+
+        for ( AlBuffer &bf : _buffers )
         {
-            if ( _status == SMPL_STATUS_PLAYING )
-                alCheck(alSourceStop(_source));
-
-            _clearQueue();
-
-            _pos = newpos;
-            _endStreamed = false;
-            _playedBytes = 0;
-            _queuedBytes = 0;
-
-            for ( AlBuffer &bf : _buffers )
-            {
-                if ( !_fill_n_queue(&bf) )
-                    break;
-            }
-
-            if ( _status == SMPL_STATUS_PLAYING )
-                alCheck(alSourcePlay(_source));
+            if ( !_fill_n_queue(&bf) )
+                break;
         }
 
-        SDL_UnlockMutex(_mutex);
+        if ( _status == SMPL_STATUS_PLAYING )
+            alCheck(alSourcePlay(_source));
     }
 }
-
-
-
 
 
 static size_t read(void* ptr, size_t size, size_t nmemb, void* data)
@@ -361,48 +301,41 @@ walmus::~walmus()
 
 bool walmus::open(const std::string &fname)
 {
-    SDL_LockMutex(_mutex);
+    std::scoped_lock lock(_mutex);
+    _clearQueue();
+    _status = SMPL_STATUS_STOPPED;
+    _endStreamed = false;
+
+    if (hndl)
     {
-        _clearQueue();
-        _status = SMPL_STATUS_STOPPED;
-        _endStreamed = false;
-
-        if (hndl)
-        {
-            ov_clear(&m_vorbis);
-            hndl.reset();
-        }
-
-        hndl = FSMgr::iDir::openFileAlloc(fname, "rb");
-
-        if (!hndl)
-        {
-            SDL_UnlockMutex(_mutex);
-            return false;
-        }
-
-        int status = ov_open_callbacks(hndl.get(), &m_vorbis, nullptr, 0, callbacks);
-        if (status < 0)
-        {
-            hndl.reset();
-            SDL_UnlockMutex(_mutex);
-            return false;
-        }
-
-        vorbis_info* vorbisInfo = ov_info(&m_vorbis, -1);
-
-        if (vorbisInfo->channels == 1)
-            _format = AL_FORMAT_MONO16;
-        else if (vorbisInfo->channels == 2)
-            _format = AL_FORMAT_STEREO16;
-
-        _freq = vorbisInfo->rate;
-
-        len = ov_pcm_total(&m_vorbis, -1) * 1000 / _freq;
-
-        SDL_UnlockMutex(_mutex);
-        return true;
+        ov_clear(&m_vorbis);
+        hndl.reset();
     }
+
+    hndl = FSMgr::iDir::openFileAlloc(fname, "rb");
+
+    if (!hndl)
+        return false;
+
+    int status = ov_open_callbacks(hndl.get(), &m_vorbis, nullptr, 0, callbacks);
+    if (status < 0)
+    {
+        hndl.reset();
+        return false;
+    }
+
+    vorbis_info* vorbisInfo = ov_info(&m_vorbis, -1);
+
+    if (vorbisInfo->channels == 1)
+        _format = AL_FORMAT_MONO16;
+    else if (vorbisInfo->channels == 2)
+        _format = AL_FORMAT_STEREO16;
+
+    _freq = vorbisInfo->rate;
+
+    len = ov_pcm_total(&m_vorbis, -1) * 1000 / _freq;
+
+    return true;
     return false;
 }
 
@@ -411,7 +344,7 @@ size_t walmus::_read(void *buf, size_t bufsz, int32_t *endTs)
     if ( !hndl )
         return 0;
 
-    return ov_read(&m_vorbis, (char *)buf, bufsz, 0, 2, 1, nullptr);
+    return ov_read(&m_vorbis, static_cast<char *>(buf), bufsz, 0, 2, 1, nullptr);
 }
 
 void walmus::_rewind()
@@ -421,31 +354,16 @@ void walmus::_rewind()
 }
 
 
-
-
-
-
 CTsmpl::CTsmpl(waldev *dev, size_t bufsz)
 :   _device(dev)
-,   _source(0)
 ,   _BufSZ(bufsz)
 {
-    _mutex = SDL_CreateMutex();
-
     // Clear stale AL error state before checking whether the driver granted a source.
     alGetError();
     alGenSources(1, &_source);
     if ( alGetError() != AL_NO_ERROR || _source == 0 )
     {
         _source = 0;
-        _status = SMPL_STATUS_STOPPED;
-        _freq = 44100;
-        _format = AL_FORMAT_STEREO16;
-        _endStreamed = false;
-        _eosfunc = nullptr;
-        _cVolume = 1.0;
-        _mVolume = 1.0;
-        _loops = 1;
         return;
     }
 
@@ -453,27 +371,13 @@ CTsmpl::CTsmpl(waldev *dev, size_t bufsz)
 
     for (AlBuffer &buf : _buffers)
     {
-        buf.ID = 0;
         alCheck(alGenBuffers(1, &buf.ID));
         buf.Samples.resize(bufsz + bufsz % 2);
-
-        buf.Size = 0;
-        buf.Used = false;
     }
 
     alCheck(alSource3f(_source, AL_POSITION, 0.0, 0.0, 0.0));
     alCheck(alSourcef(_source, AL_GAIN, 1.0));
     alCheck(alSourcef(_source, AL_PITCH, 1.0));
-
-    _status = SMPL_STATUS_STOPPED;
-    _freq = 44100;
-    _format = AL_FORMAT_STEREO16;
-    _endStreamed = false;
-    _eosfunc = nullptr;
-    _cVolume = 1.0;
-    _mVolume = 1.0;
-
-    _loops = 1;
 }
 
 CTsmpl::~CTsmpl()
@@ -489,17 +393,15 @@ CTsmpl::~CTsmpl()
 
         alCheck(alDeleteSources(1, &_source));
     }
-
-    SDL_DestroyMutex(_mutex);
 }
 
 void CTsmpl::update()
 {
-    if ( SDL_TryLockMutex(_mutex) ) // we can't wait!
+    if ( std::unique_lock lock(_mutex, std::try_to_lock); lock ) // we can't wait!
     {
         if ( _status == SMPL_STATUS_PLAYING )
         {
-            ALint state;
+            ALint state = AL_INITIAL;
             alCheck(alGetSourcei(_source, AL_SOURCE_STATE, &state));
 
             if (state == AL_STOPPED || state == AL_INITIAL) // If stream stopped or never started(but must)
@@ -543,7 +445,7 @@ void CTsmpl::update()
 
                 while (processed--)
                 {
-                    ALuint bufid;
+                    ALuint bufid = 0;
                     alCheck(alSourceUnqueueBuffers(_source, 1, &bufid));
 
                     for ( AlBuffer &bf : _buffers )
@@ -561,20 +463,18 @@ void CTsmpl::update()
                 }
             }
         }
-
-        SDL_UnlockMutex(_mutex);
     }
 }
 
 
 void CTsmpl::_clearQueue()
 {
-    ALint queued;
+    ALint queued = 0; // Stays 0 without a valid source
     alCheck(alGetSourcei(_source, AL_BUFFERS_QUEUED, &queued));
 
     for (ALint i = 0; i < queued; ++i)
     {
-        ALuint buffer;
+        ALuint buffer = 0;
         alCheck(alSourceUnqueueBuffers(_source, 1, &buffer));
 
         for ( AlBuffer &bf : _buffers )
@@ -591,44 +491,28 @@ void CTsmpl::_clearQueue()
 
 void CTsmpl::EOS_callback( void (*func)(void *) )
 {
-    SDL_LockMutex(_mutex);
-    {
-        _eosfunc = func;
-
-        SDL_UnlockMutex(_mutex);
-    }
+    std::scoped_lock lock(_mutex);
+    _eosfunc = func;
 }
 
 void CTsmpl::volume(int vol)
 {
-    SDL_LockMutex(_mutex);
-    {
-        _cVolume = (float)vol / 127.0;
-        alCheck(alSourcef(_source, AL_GAIN, _cVolume * _mVolume));
-
-        SDL_UnlockMutex(_mutex);
-    }
+    std::scoped_lock lock(_mutex);
+    _cVolume = vol / 127.0f;
+    alCheck(alSourcef(_source, AL_GAIN, _cVolume * _mVolume));
 }
 
 void CTsmpl::setMasterVolume(int vol)
 {
-    SDL_LockMutex(_mutex);
-    {
-        _mVolume = (float)vol / 127.0;
-        alCheck(alSourcef(_source, AL_GAIN, _cVolume * _mVolume));
-
-        SDL_UnlockMutex(_mutex);
-    }
+    std::scoped_lock lock(_mutex);
+    _mVolume = vol / 127.0f;
+    alCheck(alSourcef(_source, AL_GAIN, _cVolume * _mVolume));
 }
 
 void CTsmpl::loop_count(int loops)
 {
-    SDL_LockMutex(_mutex);
-    {
-        _loops = loops;
-
-        SDL_UnlockMutex(_mutex);
-    }
+    std::scoped_lock lock(_mutex);
+    _loops = loops;
 }
 
 size_t CTsmpl::BuffersCapacity() const
@@ -662,7 +546,6 @@ int32_t CTsmpl::GetTS() const
 {
     return _TS;
 }
-
 
 
 bool CTsmpl::_fill_n_queue(AlBuffer *buf)
@@ -781,46 +664,30 @@ void CTsmpl::_reset()
 
 void CTsmpl::reset()
 {
-    SDL_LockMutex(_mutex);
-    {
-        _reset();
-
-        SDL_UnlockMutex(_mutex);
-    }
+    std::scoped_lock lock(_mutex);
+    _reset();
 }
 
 void CTsmpl::stop()
 {
-    SDL_LockMutex(_mutex);
-    {
-        _stop();
-
-        SDL_UnlockMutex(_mutex);
-    }
+    std::scoped_lock lock(_mutex);
+    _stop();
 }
 
 void CTsmpl::pan(int _pan)
 {
-    SDL_LockMutex(_mutex);
-    {
-        float perc = ((float)_pan - 64.0) / 64.0;
+    std::scoped_lock lock(_mutex);
+    float perc = ((float)_pan - 64.0) / 64.0;
 
-        float angl = C_PI_2 + perc * C_PI_2;
+    float angl = C_PI_2 + perc * C_PI_2;
 
-        alCheck(alSource3f(_source, AL_POSITION, (float)cos(angl), 0.0, (float)sin(angl)));
-
-        SDL_UnlockMutex(_mutex);
-    }
+    alCheck(alSource3f(_source, AL_POSITION, (float)cos(angl), 0.0, (float)sin(angl)));
 }
 
 void CTsmpl::playback_rate(int newfreq)
 {
-    SDL_LockMutex(_mutex);
-    {
-        alCheck(alSourcef(_source, AL_PITCH, (float)newfreq / (float)_freq));
-
-        SDL_UnlockMutex(_mutex);
-    }
+    std::scoped_lock lock(_mutex);
+    alCheck(alSourcef(_source, AL_PITCH, (float)newfreq / (float)_freq));
 }
 
 void CTsmpl::playback_scale(float scale)
@@ -828,61 +695,49 @@ void CTsmpl::playback_scale(float scale)
     if ( scale != scale || scale <= 0.0f )
         scale = 1.0f;
 
-    SDL_LockMutex(_mutex);
-    {
-        alCheck(alSourcef(_source, AL_PITCH, scale));
-
-        SDL_UnlockMutex(_mutex);
-    }
+    std::scoped_lock lock(_mutex);
+    alCheck(alSourcef(_source, AL_PITCH, scale));
 }
 
 void CTsmpl::pause(bool paused)
 {
-    SDL_LockMutex(_mutex);
+    std::scoped_lock lock(_mutex);
+    if ( paused )
     {
-        if ( paused )
+        if ( _status == SMPL_STATUS_PLAYING )
         {
-            if ( _status == SMPL_STATUS_PLAYING )
-            {
-                alCheck(alSourcePause(_source));
-                _status = SMPL_STATUS_PAUSED;
-            }
+            alCheck(alSourcePause(_source));
+            _status = SMPL_STATUS_PAUSED;
         }
-        else if ( _status == SMPL_STATUS_PAUSED )
-        {
-            alCheck(alSourcePlay(_source));
-            _status = SMPL_STATUS_PLAYING;
-        }
-
-        SDL_UnlockMutex(_mutex);
+    }
+    else if ( _status == SMPL_STATUS_PAUSED )
+    {
+        alCheck(alSourcePlay(_source));
+        _status = SMPL_STATUS_PLAYING;
     }
 }
 
 void CTsmpl::play()
 {
-    SDL_LockMutex(_mutex);
+    std::scoped_lock lock(_mutex);
+    if ( _status == SMPL_STATUS_PLAYING )
+        _stop(); //Rewind, clear flags
+
+    _playedBytes = 0;
+    _queuedBytes = 0;
+
+    for ( AlBuffer &bf : _buffers )
     {
-        if ( _status == SMPL_STATUS_PLAYING )
-            _stop(); //Rewind, clear flags
-
-        _playedBytes = 0;
-        _queuedBytes = 0;
-
-        for ( AlBuffer &bf : _buffers )
+        if ( !bf.Used )
         {
-            if ( !bf.Used )
-            {
-                if ( !_fill_n_queue(&bf) ) //No data - don't try
-                    break;
-            }
+            if ( !_fill_n_queue(&bf) ) //No data - don't try
+                break;
         }
-
-        alCheck(alSourcePlay(_source));
-
-        _status = SMPL_STATUS_PLAYING;
-
-        SDL_UnlockMutex(_mutex);
     }
+
+    alCheck(alSourcePlay(_source));
+
+    _status = SMPL_STATUS_PLAYING;
 }
 
 bool CTsmpl::isStopped()
@@ -891,54 +746,47 @@ bool CTsmpl::isStopped()
 }
 
 
-
-
 WALStream::WALStream(waldev *dev):
     CTsmpl(dev, WRAP_AL_MUSSBUFF)
 {
 }
 
-WALStream::~WALStream()
-{
-}
-
 void WALStream::SetFormat(ALenum fmt, uint32_t freq)
 {
+    std::scoped_lock lock(_mutex);
     _freq = freq;
     _format = fmt;
 }
 
-void WALStream::Feed(void *data, size_t sz, int32_t ts)
+void WALStream::Feed(const void *data, size_t sz, int32_t ts)
 {
-    SDL_LockMutex(_mutex);
-    {
-        _status = SMPL_STATUS_PLAYING;
-        _endStreamed = false;
+    std::scoped_lock lock(_mutex);
+    _status = SMPL_STATUS_PLAYING;
+    _endStreamed = false;
 
-        _queue.emplace();
-        _queue.back().TS = ts;
-        _queue.back().Samples.assign((uint8_t *)data, (uint8_t *)data + sz );
+    _queue.emplace();
+    _queue.back().TS = ts;
+    const uint8_t *bytes = static_cast<const uint8_t *>(data);
+    _queue.back().Samples.assign(bytes, bytes + sz);
 
-        _dataLeft += sz;
-
-        SDL_UnlockMutex(_mutex);
-    }
+    _dataLeft += sz;
 
 }
 
 size_t WALStream::_read(void *buf, size_t bufsz, int32_t *endTs)
 {
+    // Skip the consumed chunks: the queue may become empty here.
+    while (!_queue.empty() && _bufPos >= _queue.front().Samples.size())
+    {
+        _bufPos = 0;
+        _queue.pop();
+    }
+
     if (_queue.empty())
     {
         _bufPos = 0;
         _dataLeft = 0;
         return 0;
-    }
-
-    if (_bufPos >= _queue.front().Samples.size())
-    {
-        _bufPos = 0;
-        _queue.pop();
     }
 
     int32_t ts = _queue.front().TS;
@@ -951,7 +799,7 @@ size_t WALStream::_read(void *buf, size_t bufsz, int32_t *endTs)
         TSSamples &bf = _queue.front();
 
         size_t toRead = Common::MIN(bufsz - readed, bf.Samples.size() - _bufPos);
-        ::memcpy((uint8_t *)buf + readed, (uint8_t *)bf.Samples.data() + _bufPos, toRead );
+        memcpy(static_cast<uint8_t *>(buf) + readed, bf.Samples.data() + _bufPos, toRead);
 
         readed += toRead;
         _bufPos += toRead;
@@ -981,8 +829,7 @@ void WALStream::_stop()
 {
     CTsmpl::_stop();
 
-    while(!_queue.empty())
-        _queue.pop();
+    _queue = {};
     _bufPos = 0;
     _dataLeft = 0;
 }
