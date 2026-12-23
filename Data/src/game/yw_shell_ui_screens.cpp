@@ -1035,7 +1035,7 @@ bool NC_STACK_ypaworld::CreateNetworkControls()
                                                             btn_64arg.xpos = bottomCenteredSecondBtnPosX;
                                                             btn_64arg.ypos = bottomButtonsY + _fontH;
                                                             btn_64arg.width = button1LineWidth;
-                                                            btn_64arg.caption = Locale::Text::Netdlg(Locale::NETDLG_BACK);
+                                                            btn_64arg.caption = Locale::Text::Netdlg(Locale::NETDLG_CANCEL);
                                                             btn_64arg.caption2.clear();
                                                             btn_64arg.upCode = 1202;
                                                             btn_64arg.pressedCode = 0;
