@@ -1012,64 +1012,53 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
         if ( bhost )
         {
-            ypaworld_arg146 newVhcl;
-            newVhcl.vehicle_id = bvMsg->vhcl[0].protoID;
-            newVhcl.pos = bvMsg->vhcl[0].pos;
+            // The first record is the leader of the others. A zero ends the list,
+            // unless all eight places are taken.
+            NC_STACK_ypabact *kmnd = nullptr;
 
-            NC_STACK_ypabact *kmnd = yw->ypaworld_func146(&newVhcl);
-            if ( kmnd )
+            for (const uamessage_bldVhcl::bldVhcl &record : bvMsg->vhcl)
             {
-                NC_STACK_ypagun *kmnd_gn = dynamic_cast<NC_STACK_ypagun *>(kmnd);
+                if ( !record.protoID )
+                    break;
 
-                if (kmnd_gn)
-                    kmnd_gn->ypagun_func128(bvMsg->vhcl[0].base, false);
+                ypaworld_arg146 newVhcl;
+                newVhcl.vehicle_id = record.protoID;
+                newVhcl.pos = record.pos;
+
+                NC_STACK_ypabact *unit = yw->ypaworld_func146(&newVhcl);
+
+                if ( !unit )
+                {
+                    if ( !kmnd )
+                        break;
+                    continue;
+                }
+
+                NC_STACK_ypagun *gun = dynamic_cast<NC_STACK_ypagun *>(unit);
+
+                if ( gun )
+                    gun->ypagun_func128(record.base, false);
 
                 setState_msg ssms;
                 ssms.newStatus = BACT_STATUS_CREATE;
                 ssms.setFlags = 0;
                 ssms.unsetFlags = 0;
-                kmnd->SetStateInternal(&ssms);
-                kmnd->_scale_time = kmnd->GetCreationTime(0);
+                unit->SetStateInternal(&ssms);
+                unit->_scale_time = unit->GetCreationTime(0);
 
-                kmnd->_gid = bvMsg->vhcl[0].id;
-                kmnd->_owner = bvMsg->owner;
-                kmnd->_host_station = dynamic_cast<NC_STACK_yparobo *>(bhost);
+                unit->_gid = record.id;
+                unit->_owner = bvMsg->owner;
+                unit->_host_station = dynamic_cast<NC_STACK_yparobo *>(bhost);
 
-                bhost->AddSubject(kmnd);
-
-                netDebug_AddCreated(bhost->_owner, kmnd->_gid);
-
-                int idid = 0;
-                while (bvMsg->vhcl[idid].protoID != 0)
+                if ( kmnd )
+                    kmnd->AddSubject(unit);
+                else
                 {
-                    newVhcl.vehicle_id = bvMsg->vhcl[idid].protoID;
-                    newVhcl.pos = bvMsg->vhcl[idid].pos;
-
-                    NC_STACK_ypabact *slv = yw->ypaworld_func146(&newVhcl);
-
-                    if ( slv )
-                    {
-                        NC_STACK_ypagun *slv_gn = dynamic_cast<NC_STACK_ypagun *>(slv);
-
-                        if (slv_gn)
-                            slv_gn->ypagun_func128(bvMsg->vhcl[idid].base, false);
-
-                        ssms.newStatus = BACT_STATUS_CREATE;
-                        ssms.setFlags = 0;
-                        ssms.unsetFlags = 0;
-                        slv->SetStateInternal(&ssms);
-                        slv->_scale_time = slv->GetCreationTime(0);
-
-                        slv->_gid = bvMsg->vhcl[idid].id;
-                        slv->_owner = bvMsg->owner;
-                        slv->_host_station = dynamic_cast<NC_STACK_yparobo *>(bhost);
-
-                        kmnd->AddSubject(slv);
-
-                        netDebug_AddCreated(bhost->_owner, slv->_gid);
-                    }
-                    idid++;
+                    kmnd = unit;
+                    bhost->AddSubject(unit);
                 }
+
+                netDebug_AddCreated(bhost->_owner, unit->_gid);
             }
         }
         else
