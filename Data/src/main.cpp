@@ -937,6 +937,9 @@ int main(int argc, char *argv[])
     ShutdownWorld();
     Gui::UA::Deinit();
 
+    // The renderer closes its fonts and GPU device here, while SDL is still running:
+    // its static destructor only runs after System::Deinit has shut SDL_ttf down.
+    GFX::Engine.Deinit();
     System::Deinit();
     CrashDiag::Shutdown();
 
