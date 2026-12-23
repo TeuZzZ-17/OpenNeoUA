@@ -306,10 +306,10 @@ void UserData::GameShellUiOpenNetwork()
 
 void sb_0x46ca74__sub0(const std::string &a1, const std::string &a2)
 {
-    FSMgr::FileHandle *f1 = uaOpenFileAlloc(a1, "r");
+    FSMgr::FileHandlePtr f1 = uaOpenFileAlloc(a1, "r");
     if ( f1 )
     {
-        FSMgr::FileHandle *f2 = uaOpenFileAlloc(a2, "w");
+        FSMgr::FileHandlePtr f2 = uaOpenFileAlloc(a2, "w");
 
         if ( f2 )
         {
@@ -317,11 +317,7 @@ void sb_0x46ca74__sub0(const std::string &a1, const std::string &a2)
 
             while ( f1->gets(v9, 299) )
                 f2->puts(v9);
-
-            delete f2;
         }
-
-        delete f1;
     }
 }
 
@@ -433,7 +429,7 @@ void sub_44A1FC(NC_STACK_ypaworld *yw)
 
     if ( yw->_GameShell )
     {
-        FSMgr::FileHandle *fil = nullptr;
+        FSMgr::FileHandlePtr fil;
 
         // Optional legacy level-index file. Modern builds scan level folders.
         if ( uaFileExist("env:levels.def") )
@@ -456,7 +452,6 @@ void sub_44A1FC(NC_STACK_ypaworld *yw)
             }
 
             v2 = 1;
-            delete fil;
         }
     }
 
@@ -975,11 +970,10 @@ void UserData::sub_46DC1C()
 
 int UserData::ypaworld_func158__sub0__sub7()
 {
-    FSMgr::FileHandle *fl = uaOpenFileAlloc(fmt::sprintf("save:%s/sgisold.txt",UserName), "r");
+    FSMgr::FileHandlePtr fl = uaOpenFileAlloc(fmt::sprintf("save:%s/sgisold.txt",UserName), "r");
     if ( !fl )
         return 0;
 
-    delete fl;
     return 1;
 }
 
@@ -1351,7 +1345,7 @@ bool SaveIniKey(const std::string &iniPath, const std::string &key, const std::s
     std::vector<std::string> lines;
     bool replaced = false;
 
-    FSMgr::FileHandle *in = uaOpenFileAlloc(iniPath, "r");
+    FSMgr::FileHandlePtr in = uaOpenFileAlloc(iniPath, "r");
     if (in)
     {
         std::string line;
@@ -1379,26 +1373,25 @@ bool SaveIniKey(const std::string &iniPath, const std::string &key, const std::s
             }
         }
 
-        delete in;
+        in.reset();
     }
 
     if (!replaced)
         lines.push_back(newLine);
 
-    FSMgr::FileHandle *out = uaOpenFileAlloc(iniPath, "w");
+    FSMgr::FileHandlePtr out = uaOpenFileAlloc(iniPath, "w");
     if (!out)
         return false;
 
     for (const std::string &line : lines)
         out->puts(line + "\n");
 
-    delete out;
     return true;
 }
 
 bool RemoveIniKey(const std::string &iniPath, const std::string &key)
 {
-    FSMgr::FileHandle *in = uaOpenFileAlloc(iniPath, "r");
+    FSMgr::FileHandlePtr in = uaOpenFileAlloc(iniPath, "r");
     if (!in)
         return true;
 
@@ -1421,15 +1414,14 @@ bool RemoveIniKey(const std::string &iniPath, const std::string &key)
 
         lines.push_back(line);
     }
-    delete in;
+    in.reset();
 
-    FSMgr::FileHandle *out = uaOpenFileAlloc(iniPath, "w");
+    FSMgr::FileHandlePtr out = uaOpenFileAlloc(iniPath, "w");
     if (!out)
         return false;
 
     for (const std::string &kept : lines)
         out->puts(kept + "\n");
-    delete out;
     return true;
 }
 

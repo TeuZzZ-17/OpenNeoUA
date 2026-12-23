@@ -422,33 +422,28 @@ rsrc * NC_STACK_ilbm::READ_ILBM(IDVList &stak, IFFile *mfil, int transp)
 
 static rsrc *ILBM_ReadOpenedOrVanilla(NC_STACK_ilbm *obj, IDVList &stak, const std::string &name, int transp)
 {
-    IFFile *mfile = IFFile::RsrcOpenIFFile(name, "rb", "NC_STACK_ilbm::rsrc_func64");
+    IFFilePtr mfile = IFFile::RsrcOpenIFFile(name, "rb", "NC_STACK_ilbm::rsrc_func64");
     if ( !mfile )
         return nullptr;
 
-    rsrc *res = obj->READ_ILBM(stak, mfile, transp);
+    rsrc *res = obj->READ_ILBM(stak, mfile.get(), transp);
     if ( res )
     {
         mfile->ReportSetLooseOverrideUsed();
-        delete mfile;
         return res;
     }
 
     if ( mfile->IsSetLooseOverride() )
     {
         mfile->ReportSetLooseOverrideFailed("loose file existed but failed to load; vanilla fallback used.");
-        delete mfile;
 
         mfile = IFFile::RsrcOpenIFFileVanilla(name, "rb");
         if ( !mfile )
             return nullptr;
 
-        res = obj->READ_ILBM(stak, mfile, transp);
-        delete mfile;
-        return res;
+        return obj->READ_ILBM(stak, mfile.get(), transp);
     }
 
-    delete mfile;
     return nullptr;
 }
 
@@ -650,22 +645,16 @@ static SDL_Surface *ILBM_NormalizeIndexedPngSurface(SDL_Surface *loaded, UA_PALE
 
 static rsrc *ILBM_ReadPngOverride(NC_STACK_ilbm *obj, IDVList &stak, const std::string &path, int transp, bool legacyColorKey = false)
 {
-    FSMgr::FileHandle *fil = FSMgr::iDir::openFileAlloc(path, "rb");
+    FSMgr::FileHandlePtr fil = FSMgr::iDir::openFileAlloc(path, "rb");
     if ( !fil )
-        fil = new FSMgr::FileHandle(path, "rb");
+        fil = std::make_unique<FSMgr::FileHandle>(path, "rb");
 
-    if ( !fil || !fil->OK() )
-    {
-        delete fil;
+    if ( !fil->OK() )
         return nullptr;
-    }
 
-    SDL_IOStream *rwops = NC_STACK_image::OpenRWops(fil);
+    SDL_IOStream *rwops = NC_STACK_image::OpenRWops(std::move(fil));
     if ( !rwops )
-    {
-        delete fil;
         return nullptr;
-    }
 
     SDL_Surface *loaded = IMG_Load_IO(rwops, true);
     if ( !loaded )
@@ -744,7 +733,7 @@ static rsrc *ILBM_ReadPngOverride(NC_STACK_ilbm *obj, IDVList &stak, const std::
 
 static bool ILBM_ReadLegacyDimensions(const std::string &name, int *width, int *height)
 {
-    IFFile *mfile = IFFile::RsrcOpenIFFileVanilla(name, "rb");
+    IFFilePtr mfile = IFFile::RsrcOpenIFFileVanilla(name, "rb");
     if ( !mfile )
         return false;
 
@@ -790,7 +779,6 @@ static bool ILBM_ReadLegacyDimensions(const std::string &name, int *width, int *
         }
     }
 
-    delete mfile;
     return ok;
 }
 
@@ -1097,17 +1085,17 @@ int VBMP__WRITE_TO_FILE(IFFile *mfile, ResBitmap *bitm)
 
 size_t NC_STACK_ilbm::rsrc_func66(rsrc_func66_arg *arg)
 {
-    IFFile *mfile;
+    IFFilePtr ownFile; // Only when the file is opened here
+    IFFile *mfile = arg->file;
 
     if ( arg->OpenedStream == 1 )
     {
         if ( !arg->filename )
             return 0;
 
-        mfile = IFFile::RsrcOpenIFFile(arg->filename, "wb");
+        ownFile = IFFile::RsrcOpenIFFile(arg->filename, "wb");
+        mfile = ownFile.get();
     }
-    else
-        mfile = arg->file;
 
     if ( !mfile )
         return 0;
@@ -1127,13 +1115,7 @@ size_t NC_STACK_ilbm::rsrc_func66(rsrc_func66_arg *arg)
         res = VBMP__WRITE_TO_FILE(mfile, bitm);
 
     //// CHECK THIS---
-    if ( res )
-    {
-        if ( arg->OpenedStream == 1 )
-            delete mfile;
-        res = arg->OpenedStream;
-    }
-    return res;
+    return res ? arg->OpenedStream : 0;
     //// CHECK THIS+++
 }
 

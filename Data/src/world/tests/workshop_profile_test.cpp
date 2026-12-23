@@ -68,11 +68,11 @@ int main()
     check(world.GetWorkshopBuildings().count(32) && !world.GetWorkshopBuildings().count(77), "owned building read, invalid id ignored");
 
     world._workshopVehicleLevels[14] = Workshop::VehicleLevels();
-    auto *file = uaOpenFileAlloc("save:workshop-profile.txt", "w");
+    auto file = uaOpenFileAlloc("save:workshop-profile.txt", "w");
     check(file != nullptr, "open disposable output");
     if ( !file ) return 1;
-    yw_write_workshop(&world, file);
-    delete file;
+    yw_write_workshop(&world, file.get());
+    file.reset();
     std::ifstream written(std::string(fixtureDir) + "/workshop-profile.txt");
     const std::string text((std::istreambuf_iterator<char>(written)), {});
     check(text.find("workshop_unit_v2 = 12|3|1|2|1|3") != std::string::npos, "vehicle levels written");

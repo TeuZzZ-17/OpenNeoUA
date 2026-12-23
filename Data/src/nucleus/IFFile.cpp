@@ -984,43 +984,28 @@ IFFile::IFFile(const std::string &diskPath, const std::string &mode)
 }
 
 
-IFFile::IFFile(FSMgr::FileHandle *f, bool del)
-: file_handle(f, false)
-{
-    ctxStack.emplace_front(TAG_FORM, TAG_NONE, 0x80000000, 0);
-
-    if (f && del)
-        delete f;
-}
-
-IFFile::IFFile(FSMgr::FileHandle &f)
-: file_handle(&f, false)
-{
-    ctxStack.emplace_front(TAG_FORM, TAG_NONE, 0x80000000, 0);
-}
-
 IFFile::IFFile(FSMgr::FileHandle &&f)
 : file_handle( std::move(f) )
 {
     ctxStack.emplace_front(TAG_FORM, TAG_NONE, 0x80000000, 0);
 }
 
-IFFile *IFFile::RsrcOpenIFFile(const std::string &filename, const std::string &mode, const char *sourceFunction)
+IFFilePtr IFFile::RsrcOpenIFFile(const std::string &filename, const std::string &mode, const char *sourceFunction)
 {
     IFFile result = UAOpenIFFile("rsrc:" + filename, mode, sourceFunction ? sourceFunction : "IFFile::RsrcOpenIFFile");
     if ( !result.OK() )
         return nullptr;
 
-    return new IFFile(std::move(result));
+    return std::make_unique<IFFile>(std::move(result));
 }
 
-IFFile *IFFile::RsrcOpenIFFileVanilla(const std::string &filename, const std::string &mode)
+IFFilePtr IFFile::RsrcOpenIFFileVanilla(const std::string &filename, const std::string &mode)
 {
     IFFile result = UAOpenIFFileVanilla("rsrc:" + filename, mode);
     if ( !result.OK() )
         return nullptr;
 
-    return new IFFile(std::move(result));
+    return std::make_unique<IFFile>(std::move(result));
 }
 
 FSMgr::FileHandle IFFile::UAOpenFileVanilla(const std::string &filename, const std::string &mode)

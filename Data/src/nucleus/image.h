@@ -12,7 +12,8 @@ public:
 
     static bool SavePng(ResBitmap *bmp, const std::string &fname);
     // SDL_IOStream over an engine file handle; closing the RWops deletes the handle.
-    static SDL_IOStream *OpenRWops(FSMgr::FileHandle *fil);
+    // The stream takes the file over: it is closed with the stream, or here on failure.
+    static SDL_IOStream *OpenRWops(FSMgr::FileHandlePtr fil);
 
     NC_STACK_image();
     virtual ~NC_STACK_image();

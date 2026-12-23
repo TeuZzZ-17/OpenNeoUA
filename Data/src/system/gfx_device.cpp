@@ -28,12 +28,11 @@
 namespace GFX {
 bool out_guid_to_file(const std::string &filename, const std::string &name)
 {
-    FSMgr::FileHandle *fil = uaOpenFileAlloc(filename, "w");
+    FSMgr::FileHandlePtr fil = uaOpenFileAlloc(filename, "w");
     if ( !fil )
         return false;
 
     fil->puts(name);
-    delete fil;
     return true;
 }
 

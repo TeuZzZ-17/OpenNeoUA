@@ -71,21 +71,16 @@ void NC_STACK_ypaworld::DeleteLevel()
     {
         if ( _GameShell )
         {
-            FSMgr::FileHandle *fil = uaOpenFileAlloc(fmt::sprintf("save:%s/sgisold.txt", _GameShell->UserName), "w");
-
-            if ( fil )
-                delete fil;
+            // Only creates the empty marker file
+            uaOpenFileAlloc(fmt::sprintf("save:%s/sgisold.txt", _GameShell->UserName), "w");
 
             if ( IsPlasmaCurrencyEnabled() )
                 WorkshopCollectOwned();
             SaveSettings(_GameShell, fmt::sprintf("%s/user.txt", _GameShell->UserName), World::SDF_ALL);
 
-            fil = uaOpenFileAlloc("env:user.def", "w");
-
-            if ( fil )
+            if ( FSMgr::FileHandlePtr fil = uaOpenFileAlloc("env:user.def", "w") )
             {
                 fil->printf("%s", _GameShell->UserName.c_str());
-                delete fil;
             }
         }
     }
@@ -520,13 +515,7 @@ bool NC_STACK_ypaworld::NetBroadcastMessage(uamessage_base *data, size_t dataSiz
 
 int ypaworld_func183__sub0(int lvlID, const char *userName)
 {
-    FSMgr::FileHandle *fil = uaOpenFileAlloc( fmt::sprintf("save:%s/%d.fin", userName, lvlID) , "r");
-
-    if ( !fil )
-        return 0;
-
-    delete fil;
-    return 1;
+    return uaOpenFileAlloc( fmt::sprintf("save:%s/%d.fin", userName, lvlID) , "r") ? 1 : 0;
 }
 
 // Advanced Create Level

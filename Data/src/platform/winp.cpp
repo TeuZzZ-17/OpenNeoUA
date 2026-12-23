@@ -58,11 +58,10 @@ Common::Point        NC_STACK_winp::_joyZRZpos;
 
 void sdlInputResetLog()
 {
-    FSMgr::FileHandle *v0 = uaOpenFileAlloc("env/sdlInputLog.txt", "w");
+    FSMgr::FileHandlePtr v0 = uaOpenFileAlloc("env/sdlInputLog.txt", "w");
     if ( v0 )
     {
         v0->printf("YPA SDL Input log\n---------------------\n");
-        delete v0;
     }
 }
 
@@ -70,11 +69,10 @@ void sdlInputLog(const char *format, ...)
 {
     va_list va;
     va_start(va, format);
-    FSMgr::FileHandle *f = uaOpenFileAlloc("env/sdlInputLog.txt", "a");
+    FSMgr::FileHandlePtr f = uaOpenFileAlloc("env/sdlInputLog.txt", "a");
     if ( f )
     {
         f->vprintf(format, va);
-        delete f;
     }
     va_end(va);
 }
@@ -83,7 +81,7 @@ SDL_GUID NC_STACK_winp::sdlReadJoyGuid()
 {
     SDL_GUID guid;
 
-    FSMgr::FileHandle *f = nullptr;
+    FSMgr::FileHandlePtr f;
 
     // Optional legacy joystick selection. Missing file means "auto/default".
     if ( uaFileExist("env/sdlJoy.txt") )
@@ -93,7 +91,6 @@ SDL_GUID NC_STACK_winp::sdlReadJoyGuid()
     {
         std::string buf;
         f->ReadLine(&buf);
-        delete f;
 
         size_t endp = buf.find_first_of("\r\n");
 
@@ -149,7 +146,7 @@ void NC_STACK_winp::sdlJoyReadMapping(SDL_Joystick* joystick)
         _joyButtonMap[i] = i;
     }
 
-    FSMgr::FileHandle *f = uaOpenFileAlloc("joyconf.txt", "r");
+    FSMgr::FileHandlePtr f = uaOpenFileAlloc("joyconf.txt", "r");
 
     if ( f )
     {
@@ -207,8 +204,6 @@ void NC_STACK_winp::sdlJoyReadMapping(SDL_Joystick* joystick)
                 break;
             }
         }
-
-        delete f;
     }
 }
 

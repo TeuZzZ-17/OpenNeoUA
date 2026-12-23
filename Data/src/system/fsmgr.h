@@ -18,6 +18,11 @@ namespace FSMgr
 class DirIter;
 class iDir;
 class FileHandle;
+class iNode;
+
+// Every node belongs to its directory, every handle to whoever opened it: no manual delete.
+using iNodePtr = std::unique_ptr<iNode>;
+using FileHandlePtr = std::unique_ptr<FileHandle>;
 
 class iNode
 {
@@ -25,7 +30,10 @@ class iNode
 
 public:
     iNode(const std::string &name, const std::string &path);
-    virtual ~iNode() { Detach(); };
+    virtual ~iNode() = default;
+
+    iNode(const iNode &) = delete;
+    iNode &operator=(const iNode &) = delete;
 
     iDir *GetParent() const { return parent; }
 
@@ -35,8 +43,6 @@ public:
     std::string getVPath() const;
     std::string getName() const;
     //const std::string &getName();
-
-    bool Detach();
 
     enum NTYPE
     {
@@ -67,9 +73,8 @@ class iDir: public iNode
 
 public:
     iDir(const std::string &name, const std::string &path);
-    virtual ~iDir();
 
-    void addNode(iNode *nw);
+    void addNode(iNodePtr nw);
 
     iNode *getNode(const std::string &name);
 
@@ -90,23 +95,22 @@ public:
     static bool createDir(const std::string &path);
     static bool deleteDir(const std::string &path);
     static DirIter readDir(const std::string &path);
-    static FileHandle *openFileAlloc(const std::string &path, const std::string &mode);
-    static FileHandle *openFileAlloc(iNode *nod, const std::string &mode);
+    static FileHandlePtr openFileAlloc(const std::string &path, const std::string &mode);
+    static FileHandlePtr openFileAlloc(iNode *nod, const std::string &mode);
     static FileHandle openFile(const std::string &path, const std::string &mode);
     static FileHandle openFile(iNode *nod, const std::string &mode);
     static bool deleteFile(const std::string &path);
     static bool replaceFile(iNode *source, iNode *destination);
 
-    bool Detach(iNode *node);
-
     bool Detach(const std::string &name);
 
-
 protected:
-    std::list<iNode *> nodes;
+    std::list<iNodePtr> nodes;
 
-    static iDir *_scanDir(iDir *_node, const std::string &_name, const std::string &_path, iDir *_parent);
-    static iNode *_createNodeFromPath(const std::string &diskPath);
+    // Fills the directory from the disk; false when the path can't be listed.
+    bool _scanDir(const std::string &diskPath);
+    static iNodePtr _createNodeFromPath(const std::string &diskPath);
+    static bool _removeNode(iNode *node);
 
     iNode *_parseNodePath(const std::string &path, std::string *out);
 };
@@ -117,15 +121,15 @@ class DirIter
 {
 public:
     explicit DirIter(iDir *dr);
-    DirIter();
+    DirIter() = default;
     iNode *getNext();
     bool getNext(iNode **node);
 
     explicit operator bool() const;
 
 private:
-    iDir *_d;
-    std::list<iNode *>::iterator _cur;
+    iDir *_d = nullptr;
+    std::list<iNodePtr>::iterator _cur;
 };
 
 
@@ -185,12 +189,10 @@ class FileHandle : public iFileHandle
 public:
     FileHandle() = default;
     FileHandle(const std::string &diskPath, const std::string &mode);
-    virtual ~FileHandle();
+    virtual ~FileHandle() = default;
 
     FileHandle(FileHandle &&b) = default;
     FileHandle& operator=(FileHandle &&b) = default;
-
-    FileHandle(FileHandle *b, bool del = true);
 
     FileHandle(const FileHandle&) = delete;
     FileHandle& operator=(const FileHandle &) = delete;
@@ -215,18 +217,17 @@ public:
 
     virtual bool OK() const override;
 
-    static void closeFile(FileHandle *fl) {
-        if (fl) delete fl;
-    };
-
     bool IsWriting() const {
         return _writeMode;
     }
 
 protected:
-    typedef std::unique_ptr<FILE, decltype(&fclose)> __FPtr;
+    struct FileCloser
+    {
+        void operator()(FILE *file) const { fclose(file); }
+    };
 
-    __FPtr hndl = {nullptr, nullptr};
+    std::unique_ptr<FILE, FileCloser> hndl;
     bool _writeMode = false;
 
 };

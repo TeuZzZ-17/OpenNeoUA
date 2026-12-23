@@ -30,7 +30,7 @@ size_t NC_STACK_image::Init(IDVList &stak)
 // SDL_IOStream over an engine file handle (Data paths, archives and overrides).
 static Sint64 FileIOSize(void *userdata)
 {
-    FSMgr::FileHandle *fil = (FSMgr::FileHandle *)userdata;
+    FSMgr::FileHandle *fil = static_cast<FSMgr::FileHandle *>(userdata);
     const size_t curr = fil->tell();
     fil->seek(0, SEEK_END);
     const size_t sz = fil->tell();
@@ -40,7 +40,7 @@ static Sint64 FileIOSize(void *userdata)
 
 static Sint64 FileIOSeek(void *userdata, Sint64 offset, SDL_IOWhence whence)
 {
-    FSMgr::FileHandle *fil = (FSMgr::FileHandle *)userdata;
+    FSMgr::FileHandle *fil = static_cast<FSMgr::FileHandle *>(userdata);
     const int origin = whence == SDL_IO_SEEK_CUR ? SEEK_CUR : whence == SDL_IO_SEEK_END ? SEEK_END : SEEK_SET;
     if ( fil->seek(offset, origin) != 0 )
         return -1;
@@ -49,7 +49,7 @@ static Sint64 FileIOSeek(void *userdata, Sint64 offset, SDL_IOWhence whence)
 
 static size_t FileIORead(void *userdata, void *ptr, size_t size, SDL_IOStatus *status)
 {
-    FSMgr::FileHandle *fil = (FSMgr::FileHandle *)userdata;
+    FSMgr::FileHandle *fil = static_cast<FSMgr::FileHandle *>(userdata);
     const size_t got = size ? fil->read(ptr, size) : 0;
     if ( got < size )
         *status = fil->eof() ? SDL_IO_STATUS_EOF : SDL_IO_STATUS_ERROR;
@@ -58,7 +58,7 @@ static size_t FileIORead(void *userdata, void *ptr, size_t size, SDL_IOStatus *s
 
 static size_t FileIOWrite(void *userdata, const void *ptr, size_t size, SDL_IOStatus *status)
 {
-    FSMgr::FileHandle *fil = (FSMgr::FileHandle *)userdata;
+    FSMgr::FileHandle *fil = static_cast<FSMgr::FileHandle *>(userdata);
     const size_t put = size ? fil->write(ptr, size) : 0;
     if ( put < size )
         *status = SDL_IO_STATUS_ERROR;
@@ -67,11 +67,11 @@ static size_t FileIOWrite(void *userdata, const void *ptr, size_t size, SDL_IOSt
 
 static bool FileIOClose(void *userdata)
 {
-    delete (FSMgr::FileHandle *)userdata;
+    delete static_cast<FSMgr::FileHandle *>(userdata);
     return true;
 }
 
-SDL_IOStream *NC_STACK_image::OpenRWops(FSMgr::FileHandle *fil)
+SDL_IOStream *NC_STACK_image::OpenRWops(FSMgr::FileHandlePtr fil)
 {
     SDL_IOStreamInterface iface;
     SDL_INIT_INTERFACE(&iface);
@@ -80,7 +80,11 @@ SDL_IOStream *NC_STACK_image::OpenRWops(FSMgr::FileHandle *fil)
     iface.read = FileIORead;
     iface.write = FileIOWrite;
     iface.close = FileIOClose;
-    return SDL_OpenIO(&iface, fil);
+
+    SDL_IOStream *stream = SDL_OpenIO(&iface, fil.get());
+    if (stream)
+        fil.release(); // FileIOClose owns it now.
+    return stream;
 }
 
 static bool IsSvgResourceName(const std::string &resName)
@@ -105,16 +109,13 @@ rsrc * NC_STACK_image::rsrc_func64(IDVList &stak)
     std::string tmpBuf = "rsrc:";
     tmpBuf += resName;
 
-    FSMgr::FileHandle *fil = uaOpenFileAlloc(tmpBuf, "rb");
+    FSMgr::FileHandlePtr fil = uaOpenFileAlloc(tmpBuf, "rb");
     if (!fil)
         return nullptr;
 
-    SDL_IOStream *rwops = OpenRWops(fil);
+    SDL_IOStream *rwops = OpenRWops(std::move(fil));
     if (!rwops)
-    {
-        delete fil;
         return nullptr;
-    }
 
     SDL_Surface *loaded = nullptr;
 
@@ -143,11 +144,7 @@ rsrc * NC_STACK_image::rsrc_func64(IDVList &stak)
 
             fil = uaOpenFileAlloc(tmpBuf, "rb");
             if ( fil )
-            {
-                rwops = OpenRWops(fil);
-                if ( !rwops )
-                    delete fil;
-            }
+                rwops = OpenRWops(std::move(fil));
         }
     }
 
@@ -215,14 +212,13 @@ bool NC_STACK_image::SavePng(ResBitmap *bitm, const std::string &fname)
     if (!bitm->swTex)
         return false;
 
-    std::unique_ptr<FSMgr::FileHandle> fil(uaOpenFileAlloc(fname, "wb"));
+    FSMgr::FileHandlePtr fil = uaOpenFileAlloc(fname, "wb");
     if (!fil || !fil->OK())
         return false;
 
-    SDL_IOStream *rwops = OpenRWops(fil.get());
+    SDL_IOStream *rwops = OpenRWops(std::move(fil));
     if (!rwops)
         return false;
-    fil.release(); // FileIOClose owns it after SDL_OpenIO succeeds.
 
     return IMG_SavePNG_IO(bitm->swTex, rwops, true);
 }

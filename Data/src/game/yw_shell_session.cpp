@@ -975,7 +975,7 @@ size_t NC_STACK_ypaworld::SaveGame(const std::string &saveFile)
     if (_historyLastIsTimeStamp)
         _history.Write( _historyLastFrame.MakeByteArray() );
 
-    FSMgr::FileHandle *fil = uaOpenFileAlloc( saveFile, "w");
+    FSMgr::FileHandlePtr fil = uaOpenFileAlloc( saveFile, "w");
 
     if ( !fil )
     {
@@ -983,38 +983,38 @@ size_t NC_STACK_ypaworld::SaveGame(const std::string &saveFile)
         return 0;
     }
 
-    WriteLocations(fil);
+    WriteLocations(fil.get());
 
     if ( write_modifers )
     {
-        if ( !yw_write_item_modifers(this, fil) )
+        if ( !yw_write_item_modifers(this, fil.get()) )
             write_ok = false;
     }
 
     if ( write_user )
     {
-        if ( !yw_write_user(fil, _GameShell) )
+        if ( !yw_write_user(fil.get(), _GameShell) )
             write_ok = false;
     }
 
     if ( write_ok )
     {
-        if ( yw_write_levelnum(this, fil) )
+        if ( yw_write_levelnum(this, fil.get()) )
         {
-            yw_write_ownermap(this, fil);
-            yw_write_buildmap(this, fil);
-            yw_write_energymap(this, fil);
-            WriteTerrainCraters(fil);
+            yw_write_ownermap(this, fil.get());
+            yw_write_buildmap(this, fil.get());
+            yw_write_energymap(this, fil.get());
+            WriteTerrainCraters(fil.get());
 
-            if ( yw_write_units(fil) )
+            if ( yw_write_units(fil.get()) )
             {
-                if ( yw_write_wunderinfo(this, fil) )
+                if ( yw_write_wunderinfo(this, fil.get()) )
                 {
-                    if ( yw_write_kwfactor(this, fil) )
+                    if ( yw_write_kwfactor(this, fil.get()) )
                     {
-                        if ( yw_write_globals(this, fil, isfin_save) )
+                        if ( yw_write_globals(this, fil.get(), isfin_save) )
                         {
-                            if ( yw_write_superbomb(this, fil) )
+                            if ( yw_write_superbomb(this, fil.get()) )
                                 write_ok = true;
                         }
                     }
@@ -1029,7 +1029,7 @@ size_t NC_STACK_ypaworld::SaveGame(const std::string &saveFile)
         {
             if ( _globalMapRegions.MapRegions[i].Status != TMapRegionInfo::STATUS_NONE )
             {
-                if ( !yw_write_level_status(fil, this, i) )
+                if ( !yw_write_level_status(fil.get(), this, i) )
                 {
                     write_ok = false;
                     break;
@@ -1042,8 +1042,8 @@ size_t NC_STACK_ypaworld::SaveGame(const std::string &saveFile)
     {
         if ( !isfin_save )
         {
-            yw_write_history(this, fil);
-            yw_write_masks(this, fil);
+            yw_write_history(this, fil.get());
+            yw_write_masks(this, fil.get());
         }
     }
 
@@ -1060,7 +1060,6 @@ size_t NC_STACK_ypaworld::SaveGame(const std::string &saveFile)
         }
     }
 
-    delete fil;
     return write_ok;
 }
 
@@ -1073,70 +1072,60 @@ bool NC_STACK_ypaworld::SaveSettings(UserData *usr, const std::string &fileName,
         return false;
     }
 
-    FSMgr::FileHandle *sfil = uaOpenFileAlloc(fmt::sprintf("save:%s", fileName), "w");
+    FSMgr::FileHandlePtr sfil = uaOpenFileAlloc(fmt::sprintf("save:%s", fileName), "w");
 
     if ( !sfil )
         return false;
 
-    if ( (sdfMask & World::SDF_USER) && !yw_write_user(sfil, usr) )
+    if ( (sdfMask & World::SDF_USER) && !yw_write_user(sfil.get(), usr) )
     {
         ypa_log_out("Unable to write user data to file\n");
-        delete sfil;
         return false;
     }
 
-    if ( (sdfMask & World::SDF_INPUT) && !yw_write_input(sfil, usr) )
+    if ( (sdfMask & World::SDF_INPUT) && !yw_write_input(sfil.get(), usr) )
     {
         ypa_log_out("Unable to write input data to file\n");
-        delete sfil;
         return false;
     }
 
-    if ( (sdfMask & World::SDF_SOUND) && !yw_write_sound(sfil, usr) )
+    if ( (sdfMask & World::SDF_SOUND) && !yw_write_sound(sfil.get(), usr) )
     {
         ypa_log_out("Unable to write sound data to file\n");
-        delete sfil;
         return false;
     }
 
-    if ( (sdfMask & World::SDF_VIDEO) && !yw_write_video(sfil, usr) )
+    if ( (sdfMask & World::SDF_VIDEO) && !yw_write_video(sfil.get(), usr) )
     {
         ypa_log_out("Unable to write video data to file\n");
-        delete sfil;
         return false;
     }
 
-    if ( (sdfMask & World::SDF_SCORE) && !yw_write_levels_statuses(sfil, usr->p_YW) )
+    if ( (sdfMask & World::SDF_SCORE) && !yw_write_levels_statuses(sfil.get(), usr->p_YW) )
     {
         ypa_log_out("Unable to write score data to file\n");
-        delete sfil;
         return false;
     }
 
-    if ( (sdfMask & World::SDF_BUDDY) && !yw_write_buddies(sfil, usr->p_YW) )
+    if ( (sdfMask & World::SDF_BUDDY) && !yw_write_buddies(sfil.get(), usr->p_YW) )
     {
         ypa_log_out("Unable to write buddies to file\n");
-        delete sfil;
         return false;
     }
 
-    if ( (sdfMask & World::SDF_SHELL) && !yw_write_shell(sfil, usr) )
+    if ( (sdfMask & World::SDF_SHELL) && !yw_write_shell(sfil.get(), usr) )
     {
         ypa_log_out("Unable to write shell data to file\n");
-        delete sfil;
         return false;
     }
 
-    if ( (sdfMask & World::SDF_PROTO) && !yw_write_item_modifers(usr->p_YW, sfil) )
+    if ( (sdfMask & World::SDF_PROTO) && !yw_write_item_modifers(usr->p_YW, sfil.get()) )
     {
         ypa_log_out("Unable to write build info to file\n");
-        delete sfil;
         return false;
     }
 
-    const bool written = sfil->FlushAndClose();
-    delete sfil;
-    return written;
+    return sfil->FlushAndClose();
 }
 
 int NC_STACK_ypaworld::ParseSettingsFile(const std::string &fname, uint32_t sdfMask)

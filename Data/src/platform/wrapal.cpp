@@ -327,19 +327,19 @@ void walsmpl::position(size_t newpos)
 
 
 
-size_t read(void* ptr, size_t size, size_t nmemb, void* data)
+static size_t read(void* ptr, size_t size, size_t nmemb, void* data)
 {
     FSMgr::FileHandle *stream = static_cast<FSMgr::FileHandle *>(data);
     return stream->read(ptr, size * nmemb);
 }
 
-int seek(void* data, ogg_int64_t offset, int whence)
+static int seek(void* data, ogg_int64_t offset, int whence)
 {
     FSMgr::FileHandle *stream = static_cast<FSMgr::FileHandle *>(data);
     return stream->seek(offset, whence);
 }
 
-long tell(void* data)
+static long tell(void* data)
 {
     FSMgr::FileHandle *stream = static_cast<FSMgr::FileHandle *>(data);
     return stream->tell();
@@ -351,15 +351,12 @@ static ov_callbacks callbacks = {&read, &seek, nullptr, &tell};
 walmus::walmus(waldev *_dev):
     CTsmpl(_dev, WRAP_AL_MUSSBUFF)
 {
-    hndl = nullptr;
 }
 
 walmus::~walmus()
 {
     if (hndl)
-        delete hndl;
-
-    hndl = nullptr;
+        ov_clear(&m_vorbis);
 }
 
 bool walmus::open(const std::string &fname)
@@ -373,19 +370,22 @@ bool walmus::open(const std::string &fname)
         if (hndl)
         {
             ov_clear(&m_vorbis);
-            delete hndl;
+            hndl.reset();
         }
 
         hndl = FSMgr::iDir::openFileAlloc(fname, "rb");
 
         if (!hndl)
+        {
+            SDL_UnlockMutex(_mutex);
             return false;
+        }
 
-        int status = ov_open_callbacks(hndl, &m_vorbis, nullptr, 0, callbacks);
+        int status = ov_open_callbacks(hndl.get(), &m_vorbis, nullptr, 0, callbacks);
         if (status < 0)
         {
-            delete hndl;
-            hndl = nullptr;
+            hndl.reset();
+            SDL_UnlockMutex(_mutex);
             return false;
         }
 

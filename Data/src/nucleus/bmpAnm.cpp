@@ -281,7 +281,7 @@ static ResBmpAnm *bmpanim_load_from_file_handle(FSMgr::FileHandle fil)
 
     if ( tmp == TAG_FORM )
     {
-        iffOpened = IFFile(fil);
+        iffOpened = IFFile(std::move(fil));
         pfile = &iffOpened;
         iff = &iffOpened;
     }

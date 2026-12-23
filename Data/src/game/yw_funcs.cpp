@@ -40,7 +40,7 @@ int loadTOD(NC_STACK_ypaworld *yw, const char *fname)
         if ( !uaFileExist(path) )
             return tod;
 
-        FSMgr::FileHandle *fil = uaOpenFileAlloc(path, "r");
+        FSMgr::FileHandlePtr fil = uaOpenFileAlloc(path, "r");
 
         if ( fil )
         {
@@ -53,7 +53,6 @@ int loadTOD(NC_STACK_ypaworld *yw, const char *fname)
 
                 tod = std::stol(lnbuf, 0, 0);
             }
-            delete fil;
         }
     }
     return tod;
@@ -64,12 +63,11 @@ int writeTOD(NC_STACK_ypaworld *yw, const char *fname, int tod)
     int v6 = 0;
     if ( yw->_GameShell )
     {
-        FSMgr::FileHandle *fil = uaOpenFileAlloc( fmt::sprintf("save:%s/%s", yw->_GameShell->UserName, fname), "w");
+        FSMgr::FileHandlePtr fil = uaOpenFileAlloc( fmt::sprintf("save:%s/%s", yw->_GameShell->UserName, fname), "w");
 
         if ( fil )
         {
             fil->printf("%d", tod);
-            delete fil;
             v6 = 1;
         }
     }

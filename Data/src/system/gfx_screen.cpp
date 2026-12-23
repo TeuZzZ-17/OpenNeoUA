@@ -346,7 +346,7 @@ void GFXEngine::DrawVirtualUISurface()
 
 std::string GFXEngine::ReadShaderFile(const std::string &fl)
 {
-    FSMgr::FileHandle *f = FSMgr::iDir::openFileAlloc(uaDataFirstResolvedReadPath(fl), "rb");
+    FSMgr::FileHandlePtr f = FSMgr::iDir::openFileAlloc(uaDataFirstResolvedReadPath(fl), "rb");
     if (!f)
         return std::string();
 
@@ -356,7 +356,6 @@ std::string GFXEngine::ReadShaderFile(const std::string &fl)
 
     std::string text(sz, '\0');
     f->read(&text[0], sz);
-    delete f;
     return text;
 }
 

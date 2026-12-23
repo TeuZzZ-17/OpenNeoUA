@@ -651,15 +651,14 @@ bool LoadDefaultUserSettings()
     std::string settingsFileName = "sdu7/user.txt";
     userdata.UserName = "SDU7";
 
-    if ( FSMgr::FileHandle *userDef = uaOpenFileAlloc("env:user.def", "r") )
+    if ( FSMgr::FileHandlePtr userDef = uaOpenFileAlloc("env:user.def", "r") )
     {
         std::string line;
         userDef->ReadLine(&line);
-        delete userDef;
+        userDef.reset();
 
-        if ( FSMgr::FileHandle *userTxt = uaOpenFileAlloc(fmt::sprintf("save:%s/user.txt", line), "r") )
+        if ( FSMgr::FileHandlePtr userTxt = uaOpenFileAlloc(fmt::sprintf("save:%s/user.txt", line), "r") )
         {
-            delete userTxt;
             userdata.UserName = line;
             settingsFileName = fmt::sprintf("%s/user.txt", line);
         }

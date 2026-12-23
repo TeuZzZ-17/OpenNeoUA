@@ -940,12 +940,10 @@ int LevelGemParser::Handle(ScriptParser::Parser &parser, const std::string &p1, 
     {
         _g->ScriptFile = p2;
 
-        FSMgr::FileHandle *tmp = uaOpenFileAlloc(_g->ScriptFile, "r");
+        FSMgr::FileHandlePtr tmp = uaOpenFileAlloc(_g->ScriptFile, "r");
 
         if ( !tmp )
             return ScriptParser::RESULT_BAD_DATA;
-
-        delete tmp;
     }
     else if ( !StriCmp(p1, "mb_status") )
     {

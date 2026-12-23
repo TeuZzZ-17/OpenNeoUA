@@ -127,7 +127,7 @@ int yw_InitSceneRecorder(NC_STACK_ypaworld *yw)
 void yw_setInitScriptLoc(NC_STACK_ypaworld *yw)
 {
     bool ok = false;
-    FSMgr::FileHandle *fil = nullptr;
+    FSMgr::FileHandlePtr fil;
 
     // Optional legacy override. Modern layouts use Data/Scripts/Startup.cfg.
     if ( uaFileExist("env:startup.def") )
@@ -145,9 +145,6 @@ void yw_setInitScriptLoc(NC_STACK_ypaworld *yw)
             yw->_initScriptFilePath = line;
             ok = true;
         }
-
-
-        delete fil;
     }
 
     if (!ok)

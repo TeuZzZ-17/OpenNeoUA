@@ -470,7 +470,7 @@ GfxMode GFXEngine::sub_41F68C()
 
 GfxMode GFXEngine::windd_func0__sub0(const std::string &file)
 {
-    FSMgr::FileHandle *fil = uaOpenFileAlloc(file, "r");
+    FSMgr::FileHandlePtr fil = uaOpenFileAlloc(file, "r");
 
     if ( fil )
     {
@@ -501,7 +501,6 @@ GfxMode GFXEngine::windd_func0__sub0(const std::string &file)
                 }
             }
         }
-        delete fil;
     }
 
     return sub_41F68C();
@@ -576,7 +575,7 @@ void GFXEngine::SetResolution(const Common::Point &res, bool windowed)
 
     GfxSelectedMode = picked;
 
-    FSMgr::FileHandle *fil = System::FindCmdLineArg("--workshop-benchmark") < 0 ?
+    FSMgr::FileHandlePtr fil = System::FindCmdLineArg("--workshop-benchmark") < 0 ?
         uaOpenFileAlloc("env/vid.def", "w") : nullptr;
     if ( fil )
     {
@@ -584,8 +583,6 @@ void GFXEngine::SetResolution(const Common::Point &res, bool windowed)
             fil->printf("%s Windowed\n", picked.name.c_str());
         else
             fil->printf("%s\n", picked.name.c_str());
-
-        delete fil;
     }
 
     Gui::Instance.SetScreenSize(GetScreenSize());

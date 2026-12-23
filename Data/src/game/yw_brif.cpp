@@ -131,7 +131,7 @@ int yw_MBLoadSet(NC_STACK_ypaworld *yw, int setID)
     if ( setID != 46 )
     {
         yw->ClearExternalSectors(true);
-        FSMgr::FileHandle *fil = uaOpenFileAlloc("rsrc:scripts/set.sdf", "r");
+        FSMgr::FileHandlePtr fil = uaOpenFileAlloc("rsrc:scripts/set.sdf", "r");
         if ( !fil )
         {
             ypa_log_out("Briefing: no set description file.\n");
@@ -145,44 +145,28 @@ int yw_MBLoadSet(NC_STACK_ypaworld *yw, int setID)
             if ( kid_id == 0 )
             {
                 if ( !sub_44A12C(yw, bs) )
-                {
-                    delete fil;
                     return 0;
-                }
             }
             else if ( kid_id == 1 )
             {
-                if ( !yw_parse_lego(yw, fil, bs) )
-                {
-                    delete fil;
+                if ( !yw_parse_lego(yw, fil.get(), bs) )
                     return 0;
-                }
 
-                if ( !yw_parse_subSect(yw, fil) )
-                {
-                    delete fil;
+                if ( !yw_parse_subSect(yw, fil.get()) )
                     return 0;
-                }
 
-                if ( !yw_parse_sektor(yw, fil) )
-                {
-                    delete fil;
+                if ( !yw_parse_sektor(yw, fil.get()) )
                     return 0;
-                }
             }
             else if ( kid_id == 2 )
             {
                 if ( !sub_44A97C(yw, bs) )
-                {
-                    delete fil;
                     return 0;
-                }
             }
 
             kid_id++;
         }
 
-        delete fil;
 
         yw->LoadOverrideModels();
         yw->LoadExternalSectors();

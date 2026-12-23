@@ -124,34 +124,31 @@ std::string MenuFontDisplayName(const std::string &fontName)
 
 void SavePaletteThemeCache(const std::string &theme)
 {
-    FSMgr::FileHandle *fil = uaOpenFileAlloc("env:visual_filter.txt", "w");
+    FSMgr::FileHandlePtr fil = uaOpenFileAlloc("env:visual_filter.txt", "w");
     if (!fil)
         return;
 
     fil->puts(PaletteThemeStorageValue(theme) + "\n");
-    delete fil;
 }
 
 void SaveGraphicProfileCache(const std::string &name)
 {
-    FSMgr::FileHandle *fil = uaOpenFileAlloc("env:graphic_profile.txt", "w");
+    FSMgr::FileHandlePtr fil = uaOpenFileAlloc("env:graphic_profile.txt", "w");
     if (!fil)
         return;
 
     if (!name.empty())
         fil->puts(name + "\n");
-    delete fil;
 }
 
 std::string LoadGraphicProfileCache()
 {
-    FSMgr::FileHandle *fil = uaOpenFileAlloc("env:graphic_profile.txt", "r");
+    FSMgr::FileHandlePtr fil = uaOpenFileAlloc("env:graphic_profile.txt", "r");
     if (!fil)
         return std::string();
 
     std::string line;
     const bool ok = fil->ReadLine(&line);
-    delete fil;
     return ok ? StrTrim(line) : std::string();
 }
 

@@ -31,16 +31,16 @@ int main()
     vehicle.mimic_energy_cost_max = 30000;
 
     // Written through the game file system: it does not see files made behind its back.
-    auto *legacy = uaOpenFileAlloc("save:range-legacy.txt", "w");
+    auto legacy = uaOpenFileAlloc("save:range-legacy.txt", "w");
     check(legacy != nullptr, "open legacy fixture");
     if ( !legacy ) return 1;
     legacy->puts("modify_vehicle 1\nnum_weapons = 7_11\nmimic_energy_cost = 20000_30000\nend\n");
-    delete legacy;
-    auto *file = uaOpenFileAlloc("save:range-test.txt", "w");
+    legacy.reset();
+    auto file = uaOpenFileAlloc("save:range-test.txt", "w");
     check(file != nullptr, "open disposable output");
     if ( !file ) return 1;
-    check(yw_write_item_modifers(&world, file), "write vehicle modifiers");
-    delete file;
+    check(yw_write_item_modifers(&world, file.get()), "write vehicle modifiers");
+    file.reset();
     std::ifstream written(std::string(fixtureDir) + "/range-test.txt");
     const std::string text((std::istreambuf_iterator<char>(written)), {});
     check(text.find("num_weapons    = 1~2") != std::string::npos, "write weapon range using tilde");

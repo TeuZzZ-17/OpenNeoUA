@@ -147,7 +147,7 @@ protected:
     virtual void _rewind() override;
 
     OggVorbis_File m_vorbis;
-    FSMgr::FileHandle *hndl;
+    FSMgr::FileHandlePtr hndl; // Set only while m_vorbis is open
 
     size_t len;
 };

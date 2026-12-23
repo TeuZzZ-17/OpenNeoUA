@@ -23,13 +23,12 @@ static void AppendLog(const char *category, const char *file, const char *prefix
     va_list fileArgs;
     va_copy(fileArgs, args);
     CrashDiag::LogMessage(category, format, args);
-    FSMgr::FileHandle *f = FSMgr::iDir::openFileAlloc(uaDataFirstResolvedWritePath(file), "a");
+    FSMgr::FileHandlePtr f = FSMgr::iDir::openFileAlloc(uaDataFirstResolvedWritePath(file), "a");
     if ( f )
     {
         if ( prefix )
             f->printf("%s", prefix);
         f->vprintf(format, fileArgs);
-        delete f;
     }
     va_end(fileArgs);
 }
@@ -39,11 +38,10 @@ static void ResetLog(const char *file, const char *header)
 {
     if (!logFilesEnabled)
         return;
-    FSMgr::FileHandle *f = FSMgr::iDir::openFileAlloc(uaDataFirstResolvedWritePath(file), "w");
+    FSMgr::FileHandlePtr f = FSMgr::iDir::openFileAlloc(uaDataFirstResolvedWritePath(file), "w");
     if ( f )
     {
         f->printf("%s", header);
-        delete f;
     }
 }
 

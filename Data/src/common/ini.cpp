@@ -172,7 +172,7 @@ bool ParseIniFileImpl(std::string iniFile, std::vector<T> *lst, bool resetKeys)
     if ( iniFile.empty() )
         return false;
 
-    FSMgr::FileHandle *fil = FSMgr::iDir::openFileAlloc(iniFile, "r");
+    FSMgr::FileHandlePtr fil = FSMgr::iDir::openFileAlloc(iniFile, "r");
 
     if ( !fil )
         return false;
@@ -184,7 +184,6 @@ bool ParseIniFileImpl(std::string iniFile, std::vector<T> *lst, bool resetKeys)
     while ( fil->ReadLine(&buf) )
         ParseLine(buf, lst);
 
-    delete fil;
     return true;
 }
 

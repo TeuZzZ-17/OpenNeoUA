@@ -18,14 +18,13 @@ int yw_write_callSign(NC_STACK_ypaworld *yw, const char *filename, const char *c
     if ( usr->UserName.empty() )
         return 0;
 
-    FSMgr::FileHandle *fil = uaOpenFileAlloc( fmt::sprintf("save:%s/%s", usr->UserName, filename), "w");
+    FSMgr::FileHandlePtr fil = uaOpenFileAlloc( fmt::sprintf("save:%s/%s", usr->UserName, filename), "w");
 
     if ( !fil )
         return 0;
 
     fil->printf("%s", callsign);
 
-    delete fil;
 
     return 1;
 }

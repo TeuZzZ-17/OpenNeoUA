@@ -439,19 +439,18 @@ rsrc * NC_STACK_sklt::rsrc_func64(IDVList &stak)
     {
         IFFile *mfile = stak.Get<IFFile *>(RSRC_ATT_PIFFFILE, nullptr);
 
-        int selfopened = 0;
+        IFFilePtr ownFile; // Only when the file is opened here
 
         if ( !mfile )
         {
-            mfile = IFFile::RsrcOpenIFFile(filename, "rb", "NC_STACK_sklt::rsrc_func64");
+            ownFile = IFFile::RsrcOpenIFFile(filename, "rb", "NC_STACK_sklt::rsrc_func64");
+            mfile = ownFile.get();
 
             if ( !mfile )
                 return nullptr;
-
-            selfopened = 1;
         }
 
-        if ( !selfopened && !stak.Get<int32_t>(RSRC_ATT_SKIP_SET_LOOSE_OVERRIDE, 0) )
+        if ( !ownFile && !stak.Get<int32_t>(RSRC_ATT_SKIP_SET_LOOSE_OVERRIDE, 0) )
         {
             rsrc *overrideRes = sklt_ReadEmbeddedOverride(this, stak, filename, mfile);
             if ( overrideRes )
@@ -460,24 +459,18 @@ rsrc * NC_STACK_sklt::rsrc_func64(IDVList &stak)
 
         rsrc *res = sklt_func64__sub0(this, stak, mfile);
 
-        if ( res && selfopened )
+        if ( res && ownFile )
             mfile->ReportSetLooseOverrideUsed();
-        else if ( !res && selfopened && mfile->IsSetLooseOverride() )
+        else if ( !res && ownFile && mfile->IsSetLooseOverride() )
         {
             mfile->ReportSetLooseOverrideFailed("loose file existed but failed to load; vanilla fallback used.");
-            delete mfile;
 
-            mfile = IFFile::RsrcOpenIFFileVanilla(filename, "rb");
-            if ( !mfile )
+            ownFile = IFFile::RsrcOpenIFFileVanilla(filename, "rb");
+            if ( !ownFile )
                 return nullptr;
 
-            res = sklt_func64__sub0(this, stak, mfile);
-            delete mfile;
-            return res;
+            return sklt_func64__sub0(this, stak, ownFile.get());
         }
-
-        if ( selfopened )
-            delete mfile;
 
         return res;
     }
@@ -492,17 +485,17 @@ size_t NC_STACK_sklt::rsrc_func66(rsrc_func66_arg *arg)
     if ( !sklt )
         return 0;
 
-    IFFile *mfile;
+    IFFilePtr ownFile; // Only when the file is opened here
+    IFFile *mfile = arg->file;
 
     if ( arg->OpenedStream == 1 )
     {
         if ( !arg->filename )
             return 0;
 
-        mfile = IFFile::RsrcOpenIFFile(arg->filename, "wb");
+        ownFile = IFFile::RsrcOpenIFFile(arg->filename, "wb");
+        mfile = ownFile.get();
     }
-    else
-        mfile = arg->file;
 
     if ( !mfile )
         return 0;
@@ -554,7 +547,5 @@ size_t NC_STACK_sklt::rsrc_func66(rsrc_func66_arg *arg)
     if ( mfile->popChunk() )
         return 0;
 
-    if ( arg->OpenedStream == 1 )
-        delete mfile;
     return arg->OpenedStream;
 }

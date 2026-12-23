@@ -38,14 +38,13 @@ bool UserParser::ReadUserNameFile(const std::string &filename)
     if ( !uaFileExist(buf) )
         return false;
 
-    FSMgr::FileHandle *signFile = uaOpenFileAlloc(buf, "r");
+    FSMgr::FileHandlePtr signFile = uaOpenFileAlloc(buf, "r");
 
     if ( !signFile )
         return false;
 
     bool res = signFile->ReadLine(&_o._GameShell->netPlayerName);
 
-    delete signFile;
     return res;
 }
 

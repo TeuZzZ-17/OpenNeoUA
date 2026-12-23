@@ -3,9 +3,13 @@
 #define IFFile_H_INCLUDED
 
 #include <deque>
+#include <memory>
 #include <string>
 #include <vector>
 #include "system/fsmgr.h"
+
+class IFFile;
+using IFFilePtr = std::unique_ptr<IFFile>;
 
 class IFFile : public FSMgr::iFileHandle
 {
@@ -60,8 +64,6 @@ public:
     IFFile(IFFile &&) = default;
     IFFile& operator=(IFFile &&) = default;
 
-    IFFile(FSMgr::FileHandle *, bool del = true);
-    IFFile(FSMgr::FileHandle &);
     IFFile(FSMgr::FileHandle &&);
 
     IFFile(const IFFile&) = delete;
@@ -129,10 +131,10 @@ public:
     static FSMgr::FileHandle UAOpenFileWithSetLooseOverride(const std::string &filename, const std::string &mode, SetLooseOverride *out, const char *sourceFunction = nullptr);
     static FSMgr::FileHandle UAOpenFileWithSetLooseEmbeddedOverride(const std::string &filename, const std::string &mode, SetLooseOverride *out, const char *sourceFunction = nullptr);
     static FSMgr::FileHandle UAOpenFileVanilla(const std::string &filename, const std::string &mode);
-    static IFFile *RsrcOpenIFFileVanilla(const std::string &filename, const std::string &mode);
+    static IFFilePtr RsrcOpenIFFileVanilla(const std::string &filename, const std::string &mode);
     static IFFile UAOpenIFFileVanilla(const std::string &filename, const std::string &mode);
     static IFFile UAOpenIFFileWithSetLooseEmbeddedOverride(const std::string &filename, const std::string &mode, SetLooseOverride *out, const char *sourceFunction = nullptr);
-    static IFFile *RsrcOpenIFFile(const std::string &filename, const std::string &mode, const char *sourceFunction = nullptr);
+    static IFFilePtr RsrcOpenIFFile(const std::string &filename, const std::string &mode, const char *sourceFunction = nullptr);
     static IFFile UAOpenIFFile(const std::string &filename, const std::string &mode, const char *sourceFunction = nullptr);
 
     static void BeginSetLooseBaseObjectScope();

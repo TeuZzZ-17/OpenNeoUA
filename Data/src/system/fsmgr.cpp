@@ -58,17 +58,6 @@ std::string iNode::getVPath() const
         return name;
 }
 
-bool iNode::Detach()
-{
-    if (!parent)
-        return true;
-
-    return parent->Detach(this);
-}
-
-
-
-
 iFile::iFile(const std::string &_name, const std::string &filepath):
     iNode(_name, filepath)
 {
@@ -82,21 +71,15 @@ iDir::iDir(const std::string &_name, const std::string &filepath):
     type = NTYPE_DIR;
 }
 
-iDir::~iDir()
-{
-    flush();
-}
-
 iDir *iDir::GetRoot()
 {
     return &directories;
 }
 
-void iDir::addNode(iNode *nw)
+void iDir::addNode(iNodePtr nw)
 {
-    nw->Detach();
     nw->parent = this;
-    nodes.push_back(nw);
+    nodes.push_back(std::move(nw));
 }
 
 iNode *iDir::getNode(const std::string &n)
@@ -110,7 +93,7 @@ iNode *iDir::getNode(const std::string &n)
         for (const auto &i : nodes)
         {
             if ( !StriCmp(n, i->name) )
-                return i;
+                return i.get();
         }
     }
 
@@ -119,14 +102,7 @@ iNode *iDir::getNode(const std::string &n)
 
 void iDir::flush()
 {
-    while(!nodes.empty())
-    {
-        iNode *n = nodes.front();
-        nodes.pop_front();
-
-        n->parent = nullptr;
-        delete n;
-    }
+    nodes.clear();
 }
 
 
@@ -135,126 +111,79 @@ void iDir::_dumpdir()
     std::string pth = getVPath();
     printf("%s \t(%s)\n", pth.c_str(), getPath().c_str());
 
-    for (std::list<iNode *>::iterator it = nodes.begin(); it != nodes.end(); it++)
+    for (const iNodePtr &node : nodes)
     {
-        if ( (*it)->getType() == iNode::NTYPE_FILE )
-        {
-            printf("%s%s%s \t(%s)\n", pth.c_str(), FSD.c_str(), (*it)->getName().c_str(), (*it)->getPath().c_str());
-        }
+        if ( node->getType() == NTYPE_FILE )
+            printf("%s%s%s \t(%s)\n", pth.c_str(), FSD.c_str(), node->getName().c_str(), node->getPath().c_str());
     }
 
-    for (std::list<iNode *>::iterator it = nodes.begin(); it != nodes.end(); it++)
+    for (const iNodePtr &node : nodes)
     {
-        if ( (*it)->getType() == iNode::NTYPE_DIR )
-        {
-            ((iDir *) (*it) )->_dumpdir();
-        }
+        if ( node->getType() == NTYPE_DIR )
+            static_cast<iDir *>(node.get())->_dumpdir();
     }
 }
 
 
 #if defined(WIN32) && !defined(__WINE__)
-iDir *iDir::_scanDir(iDir *_node, const std::string &_name, const std::string &_path, iDir *_parent)
+bool iDir::_scanDir(const std::string &diskPath)
 {
-    std::string tmp = _path + "\\*";
-
     WIN32_FIND_DATA fdata;
-    HANDLE hf = FindFirstFile(tmp.c_str(), &fdata);
+    HANDLE hf = FindFirstFile((diskPath + "\\*").c_str(), &fdata);
     if (hf == INVALID_HANDLE_VALUE)
-        return nullptr;
+        return false;
 
-    tmp.pop_back(); // delete *
-
-    iDir *ndr;
-
-    if ( !_node )
-    {
-        ndr = new iDir(_name, _path);
-        ndr->parent = _parent;
-    }
-    else
-    {
-        _node->name = _name;
-        _node->path = _path;
-        _node->parent = _parent;
-
-        ndr = _node;
-    }
+    const std::string prefix = diskPath + "\\";
 
     do
     {
-        if ( strcmp(fdata.cFileName, ".") != 0 && strcmp(fdata.cFileName, "..") != 0 )
-        {
-            std::string tmp2 = tmp + fdata.cFileName;
+        const std::string entry = fdata.cFileName;
+        if ( entry == "." || entry == ".." )
+            continue;
 
-            if (fdata.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-            {
-                iNode *sub = _scanDir(nullptr, fdata.cFileName, tmp2, ndr);
-                if (sub)
-                    ndr->addNode(sub);
-            }
-            else
-            {
-                ndr->addNode(new iFile(fdata.cFileName, tmp2));
-            }
+        if (fdata.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+        {
+            auto sub = std::make_unique<iDir>(entry, prefix + entry);
+            if (sub->_scanDir(prefix + entry))
+                addNode(std::move(sub));
         }
+        else
+            addNode(std::make_unique<iFile>(entry, prefix + entry));
     }
     while ( FindNextFile(hf, &fdata) != 0);
 
     FindClose(hf);
 
-    return ndr;
+    return true;
 }
 #else
-iDir *iDir::_scanDir(iDir *_node, const std::string &_name, const std::string &_path, iDir *_parent)
+bool iDir::_scanDir(const std::string &diskPath)
 {
-    DIR *dr = opendir(_path.c_str());
+    DIR *dr = opendir(diskPath.c_str());
     if (!dr)
-        return nullptr;
+        return false;
 
-    iDir *ndr;
-
-    if ( !_node )
-    {
-        ndr = new iDir(_name, _path);
-        ndr->parent = _parent;
-    }
-    else
-    {
-        _node->name = _name;
-        _node->path = _path;
-        _node->parent = _parent;
-
-        ndr = _node;
-    }
-
-    std::string tmp = _path + "/";
+    const std::string prefix = diskPath + "/";
 
     for (dirent *ent = readdir(dr); ent; ent = readdir(dr))
     {
-        if (ent->d_type == DT_REG || ent->d_type == DT_DIR)
-        {
-            if ( strcmp(ent->d_name, ".") != 0 && strcmp(ent->d_name, "..") != 0 )
-            {
-                std::string tmp2 = tmp + ent->d_name;
+        const std::string entry = ent->d_name;
+        if ( entry == "." || entry == ".." )
+            continue;
 
-                if (ent->d_type == DT_REG)
-                {
-                    ndr->addNode(new iFile(ent->d_name, tmp2) );
-                }
-                else
-                {
-                    iNode *sub = _scanDir(nullptr, ent->d_name, tmp2, ndr);
-                    if (sub)
-                        ndr->addNode(sub);
-                }
-            }
+        if (ent->d_type == DT_REG)
+            addNode(std::make_unique<iFile>(entry, prefix + entry));
+        else if (ent->d_type == DT_DIR)
+        {
+            auto sub = std::make_unique<iDir>(entry, prefix + entry);
+            if (sub->_scanDir(prefix + entry))
+                addNode(std::move(sub));
         }
     }
 
     closedir(dr);
 
-    return ndr;
+    return true;
 }
 #endif // WIN32
 
@@ -271,12 +200,19 @@ void iDir::setBaseDir(const std::string &_path)
 
     directories.flush();
 
-    _scanDir(&directories, "", tmp, nullptr);
+    if (directories._scanDir(tmp))
+        directories.path = tmp;
 }
 
-iNode *iDir::_createNodeFromPath(const std::string &diskPath)
+iNodePtr iDir::_createNodeFromPath(const std::string &diskPath)
 {
-    iNode *node = nullptr;
+    auto scannedDir = [](const std::string &name, const std::string &path) -> iNodePtr
+    {
+        auto dir = std::make_unique<iDir>(name, path);
+        if (!dir->_scanDir(path))
+            return nullptr;
+        return dir;
+    };
 
     std::string tmp = diskPath;
     if (!tmp.empty() && (tmp.back() == '\\' || tmp.back() == '/') )
@@ -297,9 +233,9 @@ iNode *iDir::_createNodeFromPath(const std::string &diskPath)
     if ( attr != INVALID_FILE_ATTRIBUTES)
     {
         if ( attr & FILE_ATTRIBUTE_DIRECTORY )
-            node = _scanDir(nullptr, tmpName, tmp, nullptr);
+            return scannedDir(tmpName, tmp);
         else
-            node = new iFile(tmpName, tmp);
+            return std::make_unique<iFile>(tmpName, tmp);
     }
 #else
     struct stat attr;
@@ -307,13 +243,13 @@ iNode *iDir::_createNodeFromPath(const std::string &diskPath)
     if ( stat(diskPath.c_str(), &attr) == 0)
     {
         if ( S_ISDIR(attr.st_mode) )
-            node = _scanDir(nullptr, tmpName, tmp, nullptr);
+            return scannedDir(tmpName, tmp);
         else if ( S_ISREG(attr.st_mode) )
-            node = new iFile(tmpName, tmp);
+            return std::make_unique<iFile>(tmpName, tmp);
     }
 #endif // WIN32
 
-    return node;
+    return nullptr;
 }
 
 
@@ -328,32 +264,35 @@ bool iDir::replacePath(const std::string &path, const std::string &diskPath)
     if (oldNode->parent == nullptr) //It's root node, we can't replace it
         return false;
 
-    iNode *newNode = _createNodeFromPath(diskPath);
+    iNodePtr newNode = _createNodeFromPath(diskPath);
 
     if (!newNode)
         return false;
 
     iDir *upNode = oldNode->parent;
 
-    for (std::list<iNode *>::iterator it = upNode->nodes.begin(); it != upNode->nodes.end(); it++)
+    for (iNodePtr &node : upNode->nodes)
     {
-        if ( *it == oldNode )
+        if ( node.get() == oldNode )
         {
             newNode->name = oldNode->name;
             newNode->parent = upNode;
-            *it = newNode;
-
-            delete oldNode;
+            node = std::move(newNode);
             return true;
         }
     }
 
-    delete newNode;
     return false;
 }
 
+// Forgets a node of the tree; the file on the disk isn't touched.
+bool iDir::_removeNode(iNode *node)
+{
+    if (!node || !node->parent)
+        return false;
 
-
+    return node->parent->nodes.remove_if([node](const iNodePtr &n) { return n.get() == node; }) != 0;
+}
 
 
 iNode *iDir::_parseNodePath(const std::string &vpath, std::string *out)
@@ -390,7 +329,7 @@ iNode *iDir::_parseNodePath(const std::string &vpath, std::string *out)
             {
                 if (nd->getType() == iNode::NTYPE_DIR)
                 {
-                    curdir = (iDir *)nd;
+                    curdir = static_cast<iDir *>(nd);
                     node = nd;
                 }
                 else
@@ -427,9 +366,10 @@ bool iDir::createDir(const std::string &path)
             return false;
 #endif // WIN32
 
-        iDir *newDir = new iDir(name, newPath);
-        ((iDir *)node)->addNode(newDir);
-        node = newDir;
+        auto newDir = std::make_unique<iDir>(name, newPath);
+        iDir *parentDir = static_cast<iDir *>(node);
+        node = newDir.get();
+        parentDir->addNode(std::move(newDir));
         begin = end;
         if ( end == std::string::npos )
             break;
@@ -462,8 +402,7 @@ bool iDir::deleteDir(const std::string &path)
             return false;
 #endif // WIN32
 
-        node->parent->nodes.remove(node);
-        delete node;
+        _removeNode(node);
     }
     else
         return false;
@@ -485,41 +424,31 @@ DirIter iDir::readDir(const std::string &path)
     if ( !leaved.empty() ) //If not exist
         return DirIter();
 
-    return DirIter( (iDir *)node );
+    return DirIter( static_cast<iDir *>(node) );
 }
 
 void iDir::Override(iDir *nod)
 {
     path = nod->path;
 
-    for(std::list<iNode *>::iterator it = nod->nodes.begin();
-        it != nod->nodes.end();
-        it = nodes.erase(it))
+    while (!nod->nodes.empty())
     {
-        iNode *nev = *it;
-        // Will be erased from list, so do silent detach
-        nev->parent = nullptr;
+        iNodePtr nev = std::move(nod->nodes.front());
+        nod->nodes.pop_front();
 
-        iNode *old = getNode((*it)->name);
+        iNode *old = getNode(nev->name);
 
-        if (old)
+        // Two directories are merged, anything else is replaced
+        if ( old && nev->type == NTYPE_DIR && old->type == NTYPE_DIR )
         {
-            // Do mix by override
-            if ( nev->type == NTYPE_DIR &&
-                 nev->type == old->type )
-            {
-                dynamic_cast<iDir *>(old)->Override( dynamic_cast<iDir *>(nev) );
-                delete nev;
-            }
-            else // Replace
-            {
-                delete old;
-
-                addNode(nev);
-            }
+            static_cast<iDir *>(old)->Override( static_cast<iDir *>(nev.get()) );
+            continue;
         }
-        else
-            addNode(nev);
+
+        if (old && old != this)
+            _removeNode(old);
+
+        addNode(std::move(nev));
     }
 }
 
@@ -555,84 +484,25 @@ bool iDir::fileExist(const std::string &path)
 }
 
 
-FileHandle *iDir::openFileAlloc(iNode *nod, const std::string &mode)
+static FileHandlePtr HandleOnHeap(FileHandle handle)
 {
-    if (!nod)
-        return nullptr;
-
-    if ( nod->getType() != NTYPE_FILE )
-        return nullptr;
-
-    FileHandle * fhnd = new FileHandle(nod->path, mode);
-    if (!fhnd->OK())
-    {
-        delete fhnd;
-        return nullptr;
-    }
-
-    return fhnd;
+    return handle.OK() ? std::make_unique<FileHandle>(std::move(handle)) : nullptr;
 }
 
-FileHandle *iDir::openFileAlloc(const std::string &path, const std::string &mode)
+FileHandlePtr iDir::openFileAlloc(iNode *nod, const std::string &mode)
 {
-    std::string leaved;
-    iNode *node = directories._parseNodePath(path, &leaved);
+    return HandleOnHeap( openFile(nod, mode) );
+}
 
-    if (!node)
-        return nullptr;
-
-    if ( !leaved.empty() ) // Not exists
-    {
-        if (mode.find('r') != std::string::npos) //it's must be exist for reading
-            return nullptr;
-
-        if (node->getType() != NTYPE_DIR ) // If node not dir
-            return nullptr;
-
-        if ( leaved.find_first_of("\\/") != std::string::npos ) // With path
-            return nullptr;
-
-        if (node->getType() != NTYPE_DIR)
-            return nullptr;
-
-        iDir *dr = (iDir *)node;
-
-        std::string newPath = dr->path + FSD + leaved;
-
-        FileHandle * fhnd = new FileHandle(newPath, mode);
-
-        if (!fhnd->OK())
-        {
-            delete fhnd;
-            return nullptr;
-        }
-
-        dr->addNode( new iFile(leaved, newPath) );
-        return fhnd;
-    }
-    else if ( node->getType() == NTYPE_FILE ) // if exist and file
-    {
-        FileHandle * fhnd = new FileHandle(node->path, mode);
-
-        if (!fhnd->OK())
-        {
-            delete fhnd;
-            return nullptr;
-        }
-
-        return fhnd;
-    }
-
-    return nullptr;
+FileHandlePtr iDir::openFileAlloc(const std::string &path, const std::string &mode)
+{
+    return HandleOnHeap( openFile(path, mode) );
 }
 
 FileHandle iDir::openFile(iNode *nod, const std::string &mode)
 {
-    if (!nod)
-        return nullptr;
-
-    if ( nod->getType() != NTYPE_FILE )
-        return nullptr;
+    if ( !nod || nod->getType() != NTYPE_FILE )
+        return FileHandle();
 
     return FileHandle(nod->path, mode);
 }
@@ -656,10 +526,7 @@ FileHandle iDir::openFile(const std::string &path, const std::string &mode)
         if ( leaved.find_first_of("\\/") != std::string::npos ) // With path
             return FileHandle();
 
-        if (node->getType() != NTYPE_DIR)
-            return FileHandle();
-
-        iDir *dr = (iDir *)node;
+        iDir *dr = static_cast<iDir *>(node);
 
         std::string newPath = dr->path + FSD + leaved;
 
@@ -668,7 +535,7 @@ FileHandle iDir::openFile(const std::string &path, const std::string &mode)
         if (!fhnd.OK())
             return fhnd;
 
-        dr->addNode( new iFile(leaved, newPath) );
+        dr->addNode( std::make_unique<iFile>(leaved, newPath) );
         return fhnd;
     }
     else if ( node->getType() == NTYPE_FILE ) // if exist and file
@@ -698,10 +565,7 @@ bool iDir::deleteFile(const std::string &path)
         return false;
 #endif // WIN32
 
-    if (node->parent)
-        node->parent->nodes.remove(node);
-
-    delete node;
+    _removeNode(node);
 
     return true;
 }
@@ -718,48 +582,17 @@ bool iDir::replaceFile(iNode *source, iNode *destination)
     if (std::rename(source->path.c_str(), destination->path.c_str()) != 0)
         return false;
 #endif
-    delete source;
+    _removeNode(source);
     return true;
-}
-
-bool iDir::Detach(iNode *node)
-{
-    for(std::list<iNode *>::iterator nod = nodes.begin(); nod != nodes.end(); nod++)
-    {
-        if (*nod == node)
-        {
-            if (node->parent == this)
-                node->parent = nullptr;
-            nodes.erase(nod);
-            return true;
-        }
-    }
-
-    return false;
 }
 
 bool iDir::Detach(const std::string &vname)
 {
-    for(std::list<iNode *>::iterator nod = nodes.begin(); nod != nodes.end(); nod++)
-    {
-        if (!StriCmp((*nod)->name, vname))
-        {
-            (*nod)->parent = nullptr;
-            delete *nod;
-            nodes.erase(nod);
-            return true;
-        }
-    }
-    return false;
+    return _removeNode( getNode(vname) );
 }
 
 DirIter::DirIter(iDir *dr)
 : _d(dr), _cur(dr->nodes.begin())
-{
-}
-
-DirIter::DirIter()
-: _d(nullptr)
 {
 }
 
@@ -768,7 +601,7 @@ iNode *DirIter::getNext()
     if (!_d || _cur == _d->nodes.end())
         return nullptr;
 
-    iNode *ret = *_cur;
+    iNode *ret = _cur->get();
     _cur++;
 
     return ret;
@@ -782,7 +615,7 @@ bool DirIter::getNext(iNode **node)
         return false;
     }
 
-    *node = *_cur;
+    *node = _cur->get();
     _cur++;
 
     return true;
@@ -796,34 +629,15 @@ DirIter::operator bool() const
 
 FileHandle::FileHandle(const std::string &diskPath, const std::string &mode)
 {
-    hndl = __FPtr( fopen(diskPath.c_str(), mode.c_str()), &fclose );
+    hndl.reset( fopen(diskPath.c_str(), mode.c_str()) );
 
     if (mode.find("w") != std::string::npos)
         _writeMode = true;
 }
 
-FileHandle::FileHandle(FileHandle *b, bool del)
-{
-    if (b)
-    {
-        *this = std::move(*b);
-
-        if (del)
-            delete b;
-    }
-}
-
-
-FileHandle::~FileHandle()
-{
-}
-
 bool FileHandle::OK() const
 {
-    if (hndl)
-        return true;
-    else
-        return false;
+    return hndl != nullptr;
 }
 
 bool FileHandle::eof() const

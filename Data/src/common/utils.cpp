@@ -15,7 +15,7 @@
 
 int read_yes_no_status(const std::string &file, int result)
 {
-    FSMgr::FileHandle *fil = uaOpenFileAlloc(file, "r");
+    FSMgr::FileHandlePtr fil = uaOpenFileAlloc(file, "r");
     if ( fil )
     {
         std::string line;
@@ -27,7 +27,6 @@ int read_yes_no_status(const std::string &file, int result)
 
             result = StrGetBool(line);
         }
-        delete fil;
     }
     return result;
 }
@@ -430,20 +429,12 @@ bool uaFileExist(const std::string &src_path)
     return FSMgr::iDir::fileExist(uaDataFirstResolvedReadPath(src_path));
 }
 
-//FSMgr::FileHandle *uaOpenFile(const char *src_path, const char *mode)
-//    std::string path;
-//
-//    FSMgr::FileHandle *v4 = FSMgr::iDir::openFile(path.c_str(), mode);
-//
-//        ypa_log_out("uaOpenFile('%s','%s') failed!\n", path.c_str(), mode);
-//
-
-FSMgr::FileHandle *uaOpenFileAlloc(const std::string &src_path, const std::string &mode)
+FSMgr::FileHandlePtr uaOpenFileAlloc(const std::string &src_path, const std::string &mode)
 {
     bool forWrite = mode.find('r') == std::string::npos;
     std::string path = forWrite ? uaDataFirstResolvedWritePath(src_path) : uaDataFirstResolvedReadPath(src_path);
 
-    FSMgr::FileHandle *v4 = FSMgr::iDir::openFileAlloc(path, mode);
+    FSMgr::FileHandlePtr v4 = FSMgr::iDir::openFileAlloc(path, mode);
 
     if ( !v4 )
         ypa_log_out("uaOpenFile('%s','%s') failed!\n", path.c_str(), mode.c_str());

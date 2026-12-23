@@ -28,14 +28,13 @@
 namespace GFX {
 void out_yes_no_status(const char *filename, int val)
 {
-    FSMgr::FileHandle *fil = uaOpenFileAlloc(filename, "w");
+    FSMgr::FileHandlePtr fil = uaOpenFileAlloc(filename, "w");
     if ( fil )
     {
         if ( val )
             fil->puts("yes");
         else
             fil->puts("no");
-        delete fil;
     }
 }
 
