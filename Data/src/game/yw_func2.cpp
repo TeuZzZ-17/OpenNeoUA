@@ -1627,7 +1627,35 @@ void UserData::ConnectToServer(std::string connStr){
     }
     else
     {
-        printf("Can't connect: Time OUT\n");
+        uint32_t reason = Locale::OUA_NET_JOIN_NO_ANSWER;
+
+        switch ( p_YW->_netDriver->_connectFailure )
+        {
+        case ZNDNet::CONNFAIL_ADDRESS:
+            reason = Locale::OUA_NET_JOIN_ADDRESS;
+            break;
+        case ZNDNet::CONNFAIL_FULL:
+            reason = Locale::OUA_NET_JOIN_FULL;
+            break;
+        case ZNDNet::CONNFAIL_NAME:
+            reason = Locale::OUA_NET_JOIN_NAME;
+            break;
+        case ZNDNet::CONNFAIL_VERSION:
+            reason = Locale::OUA_NET_JOIN_VERSION;
+            break;
+        case ZNDNet::CONNFAIL_DROPPED:
+            reason = Locale::OUA_NET_JOIN_DROPPED;
+            break;
+        default:
+            break;
+        }
+
+        // The callers emptied the field, but the address in it may only need a correction.
+        netName = connStr;
+        netNameCurPos = netName.size();
+
+        ShowMenuMsgBox(0, fmt::sprintf(Locale::Text::OpenUA(Locale::OUA_NET_JOIN_FAILED), connStr),
+                       Locale::Text::OpenUA(reason), true);
     }
 }
 

@@ -1,4 +1,5 @@
 #include "zndNet.h"
+#include "world/net_protocol.h"
 
 namespace ZNDNet
 {
@@ -183,7 +184,7 @@ void ZNDClient::ProcessSystemPkt(Pkt* pkt)
             if (cME.status == NetUser::STATUS_CONNECTING && rd.size() == 1)
             {
                 uint8_t type = rd.readU8();
-                if (type == ERR_CONN_FULL || type == ERR_CONN_NAME)
+                if (type == ERR_CONN_FULL || type == ERR_CONN_NAME || type == ERR_CONN_VERSION)
                 {
                     threadsEnd = true; //Go to
                     Events_Push( new Event(EVENT_CONNERR, type) );
@@ -356,6 +357,9 @@ void ZNDClient::SendConnect()
     rfdata->writeU8(cME.name.size());
     rfdata->writeStr(servString);
     rfdata->writeStr(cME.name);
+    unsigned char verBytes[2];
+    World::NetProtocol::EncodeProtoVer(World::NetProtocol::ProtoVer, verBytes);
+    rfdata->write(verBytes, 2);
 
     Send_PushData( new SendingData(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
 }

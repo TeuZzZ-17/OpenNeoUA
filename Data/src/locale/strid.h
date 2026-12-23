@@ -230,6 +230,16 @@ enum OPENUA_STRING
     OUA_VS_CRUISER = 3166,
 
 
+    // Why joining a network game failed. Their numbers start far behind all others, so
+    // that they stay the same whatever is appended to this list.
+    OUA_NET_JOIN_FAILED = 3940,
+    OUA_NET_JOIN_ADDRESS,
+    OUA_NET_JOIN_NO_ANSWER,
+    OUA_NET_JOIN_FULL,
+    OUA_NET_JOIN_NAME,
+    OUA_NET_JOIN_VERSION,
+    OUA_NET_JOIN_DROPPED,
+
     // Visual-only toggle for the vanilla RAND map boundary walls.
     OUA_HIDE_MAP_BORDER_WALLS = 3169,
 
