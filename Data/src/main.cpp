@@ -41,6 +41,7 @@
 #include "game/yparobo.h"
 #include "game/ypaufo.h"
 #include "game/yw.h"
+#include "game/yw_bot.h"
 #include "gui/font.h"
 #include "gui/button.h"
 #include "gui/widget.h"
@@ -686,7 +687,8 @@ bool LoadDefaultUserSettings()
         element++;
     }
 
-    return ypaworld->LoadSettings(settingsFileName, userdata.UserName, World::SDF_ALL, true, true) != 0;
+    const bool playIntro = System::FindCmdLineArg("-bot") < 0;
+    return ypaworld->LoadSettings(settingsFileName, userdata.UserName, World::SDF_ALL, true, playIntro) != 0;
 }
 
 void ReadSnapsDir()
@@ -881,6 +883,8 @@ int main(int argc, char *argv[])
     const int32_t envArgument = System::FindCmdLineArg("-env");
     if (envArgument >= 0 && envArgument + 1 < static_cast<int32_t>(cmdl.size()))
         Common::Env.SetPrefix("env", cmdl[envArgument + 1]);
+    if ( !Bot::Init() )
+        return 1;
     CrashDiag::Init(System::IniConf::GameCrashDiagnostics.Get<bool>(),
                     std::string("OpenNeoUA ") + __DATE__ + " " + __TIME__);
     CrashDiag::SetPhase("SystemInit");
@@ -924,7 +928,7 @@ int main(int argc, char *argv[])
     ypaworld->LoadGuiFonts();
     ypaworld->CreateNewGuiElements();
 
-    while ( ProcessNextFrame() && !System::ProcessEvents() )
+    while ( ProcessNextFrame() && Bot::Update(ypaworld) && !System::ProcessEvents() )
     {
         System::Frames.SetIdleFrameRateLimit(IdleFrameRateLimit());
         System::Frames.EndFrame();

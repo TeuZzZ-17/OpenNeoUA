@@ -2414,6 +2414,7 @@ public:
     void CountBuildingPlacement(int owner, int buildingId);
     std::map<int, int> _buildingPlacements; // player placements per building in this mission (max_placements)
     bool IsVehicleProductionLimitReached(int owner, int vehicleId);
+    bool IsUnitLimitReached(int owner) const;
     virtual NC_STACK_ypamissile * ypaworld_func147(ypaworld_arg146 *arg);
     virtual size_t ypaworld_func148(ypaworld_arg148 *arg);
     virtual void ypaworld_func149(ypaworld_arg136 *arg);

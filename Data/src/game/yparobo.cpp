@@ -391,10 +391,7 @@ void NC_STACK_yparobo::InitForce(NC_STACK_ypabact *unit)
         return;
     }
 
-    int v6 = _energy - _energy_max * 0.2;
-
-    if ( _roboState & ROBOSTATE_USEVHCLPARTS )
-        v6 += _roboVehicleSpare;
+    const int v6 = GetVehicleBudget(_roboState & ROBOSTATE_USEVHCLPARTS);
 
     bact_arg81 arg81;
     arg81.enrg_type = 3;
@@ -457,22 +454,7 @@ void NC_STACK_yparobo::InitForce(NC_STACK_ypabact *unit)
         _world->NetBroadcastMessage(&nvMsg, sizeof(nvMsg), true);
     }
 
-    if ( _roboState & ROBOSTATE_USEVHCLPARTS )
-    {
-        if ( v23 > _roboVehicleSpare )
-        {
-            _energy -= v23 - _roboVehicleSpare;
-            _roboVehicleSpare = 0;
-        }
-        else
-        {
-            _roboVehicleSpare -= v23;
-        }
-    }
-    else
-    {
-        _energy -= v23;
-    }
+    PayVehicle(v23, _roboState & ROBOSTATE_USEVHCLPARTS);
 
     _roboDockEnerg -= unitCost;
 

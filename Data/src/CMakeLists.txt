@@ -147,6 +147,7 @@ set(SOURCES
     game/yw_locations.cpp
     game/yw_protos.cpp
     game/yw_attached_fx.cpp
+    game/yw_bot.cpp
     game/yw_brif.cpp
     game/yw_debrief.cpp
     game/yw_funcs.cpp
@@ -248,6 +249,7 @@ set(SOURCES
     game/yparobo_player.cpp
     game/yparobo_ai.cpp
     game/yparobo_ai_production.cpp
+    game/yparobo_ai_skilled.cpp
     game/yparobo_ai_wish.cpp
     game/yparobo_ai_world.cpp
     game/ypatank.cpp

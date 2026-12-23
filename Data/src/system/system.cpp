@@ -388,7 +388,8 @@ static SDL_Window *CreateGameWindow()
 {
     // No API flag: the GPU device claims the window later (GPU::Init).
     const auto flags = SDL_WINDOW_RESIZABLE |
-        (System::FindCmdLineArg("--workshop-benchmark") >= 0 ? SDL_WINDOW_HIDDEN : 0);
+        (System::FindCmdLineArg("--workshop-benchmark") >= 0 ? SDL_WINDOW_HIDDEN : 0) |
+        (System::FindCmdLineArg("-bot") >= 0 ? SDL_WINDOW_MINIMIZED : 0);
     SDL_Window *wnd = SDL_CreateWindow("OpenNeoUA (Urban Assault)", winRes.W, winRes.H, flags);
     if (wnd)
         SDL_SetWindowPosition(wnd, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);

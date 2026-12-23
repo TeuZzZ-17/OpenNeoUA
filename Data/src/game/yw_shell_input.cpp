@@ -11,6 +11,7 @@
 #include "common/includes.h"
 #include "game/yw.h"
 #include "game/yw_internal.h"
+#include "game/yw_bot.h"
 #include "system/framepacer.h"
 #include "gui/font.h"
 #include "gui/button.h"
@@ -1744,6 +1745,9 @@ void UserData::GameShellUiHandleInput()
     uamessage_fraction fracMsg;
 
     r = network_button->ProcessWidgetsEvents(Input);
+
+    if ( const uint16_t code = Bot::NetworkButton(this) )
+        r = code;
 
     if ( r )
     {

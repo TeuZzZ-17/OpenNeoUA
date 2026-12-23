@@ -113,6 +113,12 @@ bool NC_STACK_ypaworld::IsVehicleProductionLimitReached(int owner, int vehicleId
     return GetVehicleProductionLimitRemaining(owner, vehicleId) == 0;
 }
 
+// The unit limit of a multiplayer map, if it is a hard one.
+bool NC_STACK_ypaworld::IsUnitLimitReached(int owner) const
+{
+    return _isNetGame && !_levelUnitLimitType && _levelUnitLimit <= _countUnitsPerOwner[owner];
+}
+
 NC_STACK_ypabact *yparobo_TryCreateGenesisUnit(NC_STACK_yparobo *robo,
                                                        ypaworld_arg146 *arg)
 {
@@ -120,7 +126,8 @@ NC_STACK_ypabact *yparobo_TryCreateGenesisUnit(NC_STACK_yparobo *robo,
         return nullptr;
 
     NC_STACK_ypaworld *world = robo->getBACT_pWorld();
-    if ( !world || world->IsVehicleProductionLimitReached(robo->_owner, arg->vehicle_id) )
+    if ( !world || world->IsVehicleProductionLimitReached(robo->_owner, arg->vehicle_id) ||
+         world->IsUnitLimitReached(robo->_owner) )
         return nullptr;
 
     NC_STACK_ypabact *unit = world->ypaworld_func146(arg);
@@ -212,6 +219,28 @@ void yparobo_AdvanceMimicProductionCost(NC_STACK_ypaworld *world, int vehicleId)
         proto.RollMimicProductionCost();
 }
 
+// What the station can spend on a vehicle. A fifth of its battery stays untouched, because that
+// is also what it lives from. The purse is for attacks on other Host Stations only, unless the
+// station is a skilled one; and that one needs the fifth for defenders when it is attacked.
+int NC_STACK_yparobo::GetVehicleBudget(bool attack) const
+{
+    if ( _roboSkilled )
+    {
+        const float reserve = _roboState & ROBOSTATE_DANGER ? 0.05f : 0.2f;
+        return std::max(0, int(_energy - _energy_max * reserve)) + _roboVehicleSpare;
+    }
+
+    const int budget = _energy - _energy_max * 0.2;
+    return attack ? budget + _roboVehicleSpare : budget;
+}
+
+void NC_STACK_yparobo::PayVehicle(int cost, bool attack)
+{
+    const int spare = attack || _roboSkilled ? std::min(cost, _roboVehicleSpare) : 0;
+    _roboVehicleSpare -= spare;
+    _energy -= cost - spare;
+}
+
 NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
 {
     int v72 = 0;
@@ -249,6 +278,7 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
             selectedCommander->SetTarget(&order);
         }
         selectedCommander->setBACT_aggression(arg->aggr);
+        RememberOrder(selectedCommander, World::PositionToSectorID(arg->tgt_pos));
         selectedCommander->_status_flg &= ~BACT_STFLAG_PLAYER_ORDER;
         if ( _world->CanShareHostUnits(selectedCommander->_host_station, this) )
             AddSubject(selectedCommander);
@@ -286,6 +316,8 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
 
                     int v8 = _world->TestVehicle(node->_vehicleID, arg->job, arg->tgt_bact,
                                                  node->GetLiveSupportGenerator() == nullptr);
+                    if ( _roboSkilled )
+                        v8 = RateVehicle(node->_vehicleID, arg->job, v8);
 
                     Common::Point tmp = _cellId.AbsDistance( node->_cellId );
                     if ( tmp.x < 2 && tmp.y < 2 )
@@ -360,11 +392,7 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
         {
             if ( proto.model_id != BACT_TYPES_NOPE )
             {
-                float v20 = _energy_max * 0.2;
-                int v67 = _energy - v20;
-
-                if ( _roboState & ROBOSTATE_BUILDROBO )
-                    v67 += _roboVehicleSpare;
+                const int v67 = GetVehicleBudget(_roboState & ROBOSTATE_BUILDROBO);
 
                 if ( (1 << _owner) & proto.disable_enable_bitmask )
                 {
@@ -375,6 +403,8 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
                              !_world->IsVehicleProductionLimitReached(_owner, i) )
                         {
                             int v80 = _world->TestVehicle(i, arg->job, arg->tgt_bact);
+                            if ( _roboSkilled )
+                                v80 = RateVehicle(i, arg->job, v80);
 
                             int v27 = 0;
                             if ( v2 < (_wrldSectors.x + _wrldSectors.y) / 5 )
@@ -452,7 +482,7 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
             v33 = v87;
         }
 
-        if ( _world->IsVehicleProductionLimitReached(_owner, v33) )
+        if ( _world->IsVehicleProductionLimitReached(_owner, v33) || _world->IsUnitLimitReached(_owner) )
             return dispatchIdle();
 
         ypaworld_arg146 arg146;
@@ -527,25 +557,11 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
 
         int v70 = (float)producedUnitCost * v73;
 
-        if ( _roboState & ROBOSTATE_BUILDROBO )
-        {
-            if ( v70 > _roboVehicleSpare )
-            {
-                _energy -= v70 - _roboVehicleSpare;
-                _roboVehicleSpare = 0;
-            }
-            else
-            {
-                _roboVehicleSpare -= v70;
-            }
-        }
-        else
-        {
-            _energy -= v70;
-        }
+        PayVehicle(v70, _roboState & ROBOSTATE_BUILDROBO);
 
         selectedCommander = newUnit;
         v72 = 1;
+        RememberOrder(newUnit, World::PositionToSectorID(arg->tgt_pos));
         _world->HistoryAktCreate(newUnit);
         yparobo_AdvanceMimicProductionCost(_world, newUnit->_vehicleID);
     }
@@ -631,6 +647,9 @@ void NC_STACK_yparobo::buildConquer()
 
     if ( enrg > v20 )
         v20 = enrg;
+
+    if ( _roboSkilled )
+        v20 = std::max(v20, GetSquadFor(arg130.pcell->CellId));
 
     ypaworld_arg136 arg136;
     arg136.stPos = _position + _roboDockPos - vec3d::OY(100.0);
