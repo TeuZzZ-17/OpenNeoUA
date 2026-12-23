@@ -182,6 +182,7 @@ bool NC_STACK_windp::Connect(const std::string &connString)
                         log_netlog("Connection to %s as %s failed: %s (transport code %u)\n",
                                    connString.c_str(), _myName.c_str(),
                                    ZNDNet::ConnectFailureName(_connectFailure), (unsigned)evt->value);
+                        delete evt;
                         zcli->Stop();
                         return false;
                     }

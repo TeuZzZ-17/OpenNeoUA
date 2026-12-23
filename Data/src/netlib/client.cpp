@@ -337,6 +337,9 @@ void ZNDClient::Start(const std::string &name, const IPaddress &addr)
     cSessionsReqTimeNext = 0;
     cSessionsMakeRequest = false;
 
+    // An answer to an earlier attempt that nobody has read yet.
+    Events_Clear();
+
     threadsEnd = false;
 
     cTimeOut = ttime.GetTicks() + TIMEOUT_CONNECT;

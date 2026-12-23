@@ -703,7 +703,7 @@ void ZNDNet::Recv_Clear()
 {
     SDL_LockMutex(recvPktListMutex);
     {
-        if (!recvPktList.empty())
+        while (!recvPktList.empty())
         {
             delete recvPktList.front();
             recvPktList.pop_front();
