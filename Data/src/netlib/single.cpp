@@ -1,4 +1,5 @@
 #include "zndNet.h"
+#include "world/net_protocol.h"
 
 namespace ZNDNet
 {
@@ -111,14 +112,13 @@ void ZNDSingle::ProcessSystemPkt(Pkt* pkt)
 
     if (pkt->user == nullptr)
     {
-        if (pkt->data[0] == SYS_MSG_HANDSHAKE && rd.size() >= 4 &&
-            session.open && session.HasSlot())
+        if (pkt->data[0] == SYS_MSG_HANDSHAKE && rd.size() >= 4)
         {
             uint8_t servstrSz = rd.readU8();
             uint8_t namestrSz = rd.readU8();
 
             if (namestrSz == 0 || servstrSz == 0 ||
-               ((size_t)namestrSz + (size_t)servstrSz + 2) != rd.size() ||
+               (((size_t)namestrSz + (size_t)servstrSz + 2) != rd.size() && ((size_t)namestrSz + (size_t)servstrSz + 4) != rd.size()) ||
                     servstrSz != servString.size())
             {
                 return;
@@ -132,6 +132,22 @@ void ZNDSingle::ProcessSystemPkt(Pkt* pkt)
 
             std::string nm;
             rd.readStr(nm,  namestrSz);
+
+            unsigned char verBytes[2];
+            verBytes[0] = rd.readU8();
+            verBytes[1] = rd.readU8();
+            if (!World::NetProtocol::ProtoCompatible(World::NetProtocol::DecodeProtoVer(verBytes)))
+            {
+                SrvSendConnErr(pkt->addr, ERR_CONN_VERSION);
+                return;
+            }
+
+            // Every seat is taken, or the match has started.
+            if (!session.open || !session.HasSlot())
+            {
+                SrvSendConnErr(pkt->addr, ERR_CONN_FULL);
+                return;
+            }
 
             CorrectName(nm);
 

@@ -16,6 +16,8 @@
 #include "platform/windp.h"
 #include "fmtlib/printf.h"
 #include "system/inivals.h"
+#include "world/net_factions.h"
+#include "world/net_faction_selection.h"
 
 
 static bool yw_netValidateNormMsg(NC_STACK_ypaworld *yw, const void *data, size_t remaining,
@@ -164,10 +166,19 @@ static bool yw_netValidateNormMsg(NC_STACK_ypaworld *yw, const void *data, size_
     if ( required > remaining )
         return fail("truncated message payload");
 
+    // Checks against the loaded level run only while one is loaded. Without
+    // a level these messages are consumed unapplied (yw_handleNormMsg), so
+    // their framing is all that matters, and rejecting them here would drop
+    // the rest of the packet.
+    const bool levelLoaded = yw_netLevelLoaded(yw);
+
     switch ( baseMsg.msgID )
     {
     case UAMSG_STARTBUILD:
     {
+        if ( !levelLoaded )
+            break;
+
         const uamessage_startBuild *buildMsg = static_cast<const uamessage_startBuild *>(data);
         if ( buildMsg->bproto >= yw->GetBuildProtos().size() )
             return fail("invalid building prototype");
@@ -179,6 +190,9 @@ static bool yw_netValidateNormMsg(NC_STACK_ypaworld *yw, const void *data, size_
 
     case UAMSG_UPGRADE:
     {
+        if ( !levelLoaded )
+            break;
+
         const uamessage_upgrade *upgradeMsg = static_cast<const uamessage_upgrade *>(data);
         if ( upgradeMsg->upgradeID < 0 ||
                 (size_t)upgradeMsg->upgradeID >= yw->_techUpgrades.size() )
@@ -223,6 +237,17 @@ static bool yw_netValidateNormMsg(NC_STACK_ypaworld *yw, const void *data, size_
     if ( validationError )
         *validationError = nullptr;
     return true;
+}
+
+// Logs a message that is consumed without being applied. There can be many of
+// them, so lines are written for the 1st, 2nd, 4th, 8th... only.
+static void yw_netLogIgnored(uint32_t msgID, const std::string &sender, const char *why)
+{
+    static uint32_t ignored = 0;
+    ++ignored;
+    if ( (ignored & (ignored - 1)) == 0 )
+        log_netlog("Ignored message %u from %s: %s (%u ignored so far)\n",
+                   msgID, sender.c_str(), why, ignored);
 }
 
 size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remaining, std::string *err)
@@ -302,17 +327,32 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         if (StriCmp(pl.Name, msg->senderName) == 0)
         {
             plr = &pl;
-
-            if (pl.UpdateCountDown)
-            {
-                pl.UpdateCountDown -= yw->_updateMessage.frameTime;
-
-                if (pl.UpdateCountDown)
-                    pl.UpdateCountDown = 0;
-            }
-
             break;
         }
+    }
+
+    // While an UPDATE requested from this sender is pending, its unit events
+    // are ignored: the update replaces the tree they would apply to. The
+    // sender's own traffic never ends the hold (World::NetUpdate::PeerGate).
+    const uint32_t netNow = static_cast<uint32_t>(yw->_timeStamp);
+    const bool updatePending = plr && plr->Update.HoldsEvents(netNow);
+
+    // Lobby messages mean nothing once the level is loaded (the stations are
+    // seated), and level messages cannot be applied without one: SECTORENERGY
+    // on an empty sector grid throws, and a null _userRobo crashes at power
+    // station cells. Either kind is consumed and logged, so the rest of the
+    // packet still runs.
+    const bool levelLoaded = yw_netLevelLoaded(yw);
+    const NetMsgScope scope = NetMsgScopeOf(msgID);
+    if ( scope == NetMsgScope::Lobby && levelLoaded )
+    {
+        yw_netLogIgnored(msgID, msg->senderName, "lobby message during the match");
+        return validatedSize;
+    }
+    if ( scope == NetMsgScope::Level && !levelLoaded )
+    {
+        yw_netLogIgnored(msgID, msg->senderName, "no level is loaded");
+        return validatedSize;
     }
 
     size_t szmsg = validatedSize;
@@ -344,7 +384,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
 
-        if ( plr && plr->UpdateCountDown )
+        if ( updatePending )
             break;
 
         ypaworld_arg146 newVhcl;
@@ -422,7 +462,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         szmsg = sizeof(uamessage_destroyVhcl);
         uamessage_destroyVhcl *dvMsg = (uamessage_destroyVhcl *)msg->data;
 
-        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
+        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || updatePending )
             break;
 
         NC_STACK_ypabact *host_node = yw->yw_getHostByOwner(dvMsg->owner);
@@ -489,7 +529,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         szmsg = sizeof(uamessage_newLeader);
         uamessage_newLeader *nlMsg = (uamessage_newLeader *)msg->data;
 
-        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
+        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || updatePending )
             break;
 
         NC_STACK_ypabact *host_node = yw->yw_getHostByOwner(nlMsg->owner);
@@ -540,7 +580,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         szmsg = sizeof(uamessage_newWeapon);
         uamessage_newWeapon *nwMsg = (uamessage_newWeapon *)msg->data;
 
-        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
+        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || updatePending )
             break;
 
         NC_STACK_ypabact *host_node = yw->yw_getHostByOwner(nwMsg->owner);
@@ -658,7 +698,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         szmsg = sizeof(uamessage_setState);
         uamessage_setState *ssMsg = (uamessage_setState *)msg->data;
 
-        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
+        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || updatePending )
             break;
 
         NC_STACK_ypabact *host_node = yw->yw_getHostByOwner(ssMsg->owner);
@@ -688,7 +728,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     {
         uamessage_vhclData *vdMsg = (uamessage_vhclData *)msg->data;
 
-        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) || tv481 )
+        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || updatePending || tv481 )
             break;
 
         if ( yw->_netInterpolate )
@@ -711,7 +751,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
     {
         uamessage_vhclData *vdMsg = (uamessage_vhclData *)msg->data;
 
-        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) || tv481 )
+        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || updatePending || tv481 )
             break;
 
         if ( yw->_netInterpolate )
@@ -735,7 +775,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         szmsg = sizeof(uamessage_dead);
         uamessage_dead *ddMsg = (uamessage_dead *)msg->data;
 
-        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
+        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || updatePending )
             break;
 
         NC_STACK_ypabact *host_node = yw->yw_getHostByOwner(ddMsg->owner);
@@ -956,6 +996,17 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
 
+        // ypaworld_func129 indexes the sector grid with this position, and a
+        // position off the map throws in PlaneVector::At or wraps into
+        // another row. Such a message is skipped alone: it is well framed, so
+        // the rest of its packet still runs.
+        const Common::Point mapSize = yw->GetMapSize();
+        if ( !NetPositionOnMap(seMsg->pos.x, seMsg->pos.y, seMsg->pos.z, mapSize.x, mapSize.y) )
+        {
+            yw_netLogIgnored(msgID, msg->senderName, "sector energy position off the map");
+            break;
+        }
+
         NC_STACK_ypabact *host_node = yw->yw_getHostByOwner(seMsg->owner);
 
         yw_arg129 arg129;
@@ -1008,71 +1059,60 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         uamessage_bldVhcl *bvMsg = (uamessage_bldVhcl *)msg->data;
         szmsg = sizeof(uamessage_bldVhcl);
 
-        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) || !bvMsg->vhcl[0].protoID )
+        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || updatePending || !bvMsg->vhcl[0].protoID )
             break;
 
         NC_STACK_ypabact *bhost = yw->yw_getHostByOwner(bvMsg->owner);
 
         if ( bhost )
         {
-            ypaworld_arg146 newVhcl;
-            newVhcl.vehicle_id = bvMsg->vhcl[0].protoID;
-            newVhcl.pos = bvMsg->vhcl[0].pos;
+            // The first record is the leader of the others. A zero ends the list,
+            // unless all eight places are taken.
+            NC_STACK_ypabact *kmnd = nullptr;
 
-            NC_STACK_ypabact *kmnd = yw->ypaworld_func146(&newVhcl);
-            if ( kmnd )
+            for (const uamessage_bldVhcl::bldVhcl &record : bvMsg->vhcl)
             {
-                NC_STACK_ypagun *kmnd_gn = dynamic_cast<NC_STACK_ypagun *>(kmnd);
+                if ( !record.protoID )
+                    break;
 
-                if (kmnd_gn)
-                    kmnd_gn->ypagun_func128(bvMsg->vhcl[0].base, false);
+                ypaworld_arg146 newVhcl;
+                newVhcl.vehicle_id = record.protoID;
+                newVhcl.pos = record.pos;
+
+                NC_STACK_ypabact *unit = yw->ypaworld_func146(&newVhcl);
+
+                if ( !unit )
+                {
+                    if ( !kmnd )
+                        break;
+                    continue;
+                }
+
+                NC_STACK_ypagun *gun = dynamic_cast<NC_STACK_ypagun *>(unit);
+
+                if ( gun )
+                    gun->ypagun_func128(record.base, false);
 
                 setState_msg ssms;
                 ssms.newStatus = BACT_STATUS_CREATE;
                 ssms.setFlags = 0;
                 ssms.unsetFlags = 0;
-                kmnd->SetStateInternal(&ssms);
-                kmnd->_scale_time = kmnd->GetCreationTime(0);
+                unit->SetStateInternal(&ssms);
+                unit->_scale_time = unit->GetCreationTime(0);
 
-                kmnd->_gid = bvMsg->vhcl[0].id;
-                kmnd->_owner = bvMsg->owner;
-                kmnd->_host_station = dynamic_cast<NC_STACK_yparobo *>(bhost);
+                unit->_gid = record.id;
+                unit->_owner = bvMsg->owner;
+                unit->_host_station = dynamic_cast<NC_STACK_yparobo *>(bhost);
 
-                bhost->AddSubject(kmnd);
-
-                netDebug_AddCreated(bhost->_owner, kmnd->_gid);
-
-                int idid = 0;
-                while (bvMsg->vhcl[idid].protoID != 0)
+                if ( kmnd )
+                    kmnd->AddSubject(unit);
+                else
                 {
-                    newVhcl.vehicle_id = bvMsg->vhcl[idid].protoID;
-                    newVhcl.pos = bvMsg->vhcl[idid].pos;
-
-                    NC_STACK_ypabact *slv = yw->ypaworld_func146(&newVhcl);
-
-                    if ( slv )
-                    {
-                        NC_STACK_ypagun *slv_gn = dynamic_cast<NC_STACK_ypagun *>(slv);
-
-                        if (slv_gn)
-                            slv_gn->ypagun_func128(bvMsg->vhcl[idid].base, false);
-
-                        ssms.newStatus = BACT_STATUS_CREATE;
-                        ssms.setFlags = 0;
-                        ssms.unsetFlags = 0;
-                        slv->SetStateInternal(&ssms);
-                        slv->_scale_time = slv->GetCreationTime(0);
-
-                        slv->_gid = bvMsg->vhcl[idid].id;
-                        slv->_owner = bvMsg->owner;
-                        slv->_host_station = dynamic_cast<NC_STACK_yparobo *>(bhost);
-
-                        kmnd->AddSubject(slv);
-
-                        netDebug_AddCreated(bhost->_owner, slv->_gid);
-                    }
-                    idid++;
+                    kmnd = unit;
+                    bhost->AddSubject(unit);
                 }
+
+                netDebug_AddCreated(bhost->_owner, unit->_gid);
             }
         }
         else
@@ -1085,7 +1125,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         szmsg = sizeof(uamessage_viewer);
         uamessage_viewer *vwMsg = (uamessage_viewer *)msg->data;
 
-        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
+        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || updatePending )
             break;
 
         NC_STACK_ypabact *bhost = yw->yw_getHostByOwner(vwMsg->owner);
@@ -1174,7 +1214,9 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         uamessage_hostDie *hdMsg = (uamessage_hostDie *)msg->data;
         szmsg = sizeof(uamessage_hostDie);
 
-        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
+        // Not held while an update is pending: the sector hand-over to the
+        // killer is not part of any UPDATE, and a dead station sends none.
+        if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
 
         NC_STACK_ypabact *bhost = yw->yw_getHostByOwner(hdMsg->owner);
@@ -1307,7 +1349,12 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
                     arg159.MsgID = 87;
                     break;
                 case 2:
+                    arg159.MsgID = 11; // Generic enemy-host destruction voice.
+                    arg159.txt = "Sulgogar host station destroyed.";
+                    break;
                 case 5:
+                    arg159.MsgID = 11;
+                    arg159.txt = "Black Sect host station destroyed.";
                     break;
                 }
                 yw->ypaworld_func159(&arg159);
@@ -1474,10 +1521,13 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
             lastVhcl = gemProt.NwVprotoNum4;
             lastBuild = gemProt.NwBprotoNum4;
             break;
-        case 2:
         case 5:
-            lastBuild = 0;
-            lastVhcl = 0;
+            lastVhcl = gemProt.NwVprotoNum5;
+            lastBuild = gemProt.NwBprotoNum5;
+            break;
+        case 2:
+            lastVhcl = gemProt.NwVprotoNum6;
+            lastBuild = gemProt.NwBprotoNum6;
             break;
         }
 
@@ -1550,29 +1600,17 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
             yw->_GameShell->lobbyPlayers[indx].Welcomed = true;
         }
 
-        yw->_GameShell->FreeFraction &= ~wmMsg->fraction;
+        const World::NetFactions::WelcomeSelection selection = World::NetFactions::SelectionAfterWelcome(
+            yw->_GameShell->SelectedFraction, wmMsg->fraction, yw->_GameShell->FreeFraction);
 
-        if ( yw->_GameShell->SelectedFraction == wmMsg->fraction )
+        yw->_GameShell->SelectedFraction = selection.Selected;
+        yw->_GameShell->FreeFraction = selection.FreeMask;
+
+        if ( !selection.CanAnnounce() )
         {
-            if ( yw->_GameShell->FreeFraction & World::OWNER_RESIST_BIT )
-            {
-                yw->_GameShell->SelectedFraction = World::OWNER_RESIST_BIT;
-            }
-            else if ( yw->_GameShell->FreeFraction & World::OWNER_GHOR_BIT )
-            {
-                yw->_GameShell->SelectedFraction = World::OWNER_GHOR_BIT;
-            }
-            else if ( yw->_GameShell->FreeFraction & World::OWNER_MYKO_BIT )
-            {
-                yw->_GameShell->SelectedFraction = World::OWNER_MYKO_BIT;
-            }
-            else if ( yw->_GameShell->FreeFraction & World::OWNER_TAER_BIT )
-            {
-                yw->_GameShell->SelectedFraction = World::OWNER_TAER_BIT;
-            }
+            log_netlog("Faction announcement deferred: no valid selection after WELCOME.\n");
+            break;
         }
-
-        yw->_GameShell->FreeFraction &= ~yw->_GameShell->SelectedFraction;
 
         uamessage_fraction frMsg;
         frMsg.msgID = UAMSG_FRACTION;
@@ -1608,6 +1646,17 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
 
+        // An UPDATE is up to 49 176 bytes: answer each peer at most once per
+        // World::NetUpdate::AnswerIntervalMs, however often it asks.
+        if ( plr && !plr->Update.MayAnswer(netNow) )
+        {
+            log_netlog("\n+++ UPD: REQUPDATE from %s within %u ms of the last answer: ignored\n",
+                       msg->senderName.c_str(), World::NetUpdate::AnswerIntervalMs);
+            break;
+        }
+        if ( plr )
+            plr->Update.Answered(netNow);
+
         yw_netSendUpdate(yw, yw->_GameShell->netPlayerOwner, msg->senderName.c_str());
     }
     break;
@@ -1617,17 +1666,17 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         uamessage_update *updMsg = (uamessage_update *)msg->data;
         szmsg = updMsg->sz;
 
+        // Whatever it holds, the update ends the hold on this sender's events.
+        if ( plr )
+            plr->Update.UpdateArrived();
+
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
         {
             log_netlog("\n+++UPD: got update from DEAD %s (%d)", msg->senderName.c_str(), yw->_timeStamp / 1000);
-            if ( plr )
-                plr->UpdateCountDown = 0;
         }
         else
         {
-            yw_netRecvUpdate(yw, updMsg, updMsg->owner);
-
-            if ( yw )
+            if ( yw_netRecvUpdate(yw, updMsg, updMsg->owner) )
             {
                 log_netlog("Received Update, tried successfully to restore vehicle structure\n");
             }
@@ -1644,10 +1693,9 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         szmsg = sizeof(uamessage_impulse);
         uamessage_impulse *impMsg = (uamessage_impulse *)msg->data;
 
+        // Not held while an update is pending: the impulse pushes this
+        // process's own units, which the sender's UPDATE does not carry.
         if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
-            break;
-
-        if ( plr && plr->UpdateCountDown )
             break;
 
         yw_130arg secInfo;
@@ -1727,7 +1775,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         uamessage_reorder *ordMsg = (uamessage_reorder *)msg->data;
         szmsg = ordMsg->sz;
 
-        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
+        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || updatePending )
             break;
 
         NC_STACK_ypabact *bhost = yw->yw_getHostByOwner(ordMsg->owner);
@@ -1788,80 +1836,27 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
         index = 0;
 
-        if ( minf.IsFraction(World::OWNER_RESIST) )
+        yw->_GameShell->FreeFraction = minf.FractionsBits & World::NetFactions::Mask;
+        yw->_GameShell->SelectedFraction = 0;
+
+        for (UserData::TNetPlayerLobbyData &player : yw->_GameShell->lobbyPlayers)
+            player.NetFraction = 0;
+
+        for (int factionOwner : World::NetFactions::Owners)
         {
-            if ( plCount > 0 )
+            const uint32_t bit = 1u << factionOwner;
+
+            if ( (yw->_GameShell->FreeFraction & bit) && plCount > 0 )
             {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_RESIST_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_RESIST_BIT;
+                yw->_GameShell->FreeFraction &= ~bit;
+                yw->_GameShell->lobbyPlayers[index].NetFraction = bit;
 
                 if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_RESIST_BIT;
+                    yw->_GameShell->SelectedFraction = bit;
 
                 plCount--;
                 index++;
             }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_RESIST_BIT;
-        }
-
-        if ( minf.IsFraction(World::OWNER_GHOR) )
-        {
-            if ( plCount > 0 )
-            {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_GHOR_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_GHOR_BIT;
-
-                if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_GHOR_BIT;
-
-                plCount--;
-                index++;
-            }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_GHOR_BIT;
-        }
-
-        if ( minf.IsFraction(World::OWNER_MYKO) )
-        {
-            if ( plCount > 0 )
-            {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_MYKO_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_MYKO_BIT;
-
-                if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_MYKO_BIT;
-
-                plCount--;
-                index++;
-            }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_MYKO_BIT;
-        }
-
-        if ( minf.IsFraction(World::OWNER_TAER) )
-        {
-            if ( plCount > 0 )
-            {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_TAER_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_TAER_BIT;
-
-                if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_TAER_BIT;
-
-                plCount--;
-                index++;
-            }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_TAER_BIT;
         }
 
         yw->SendCRC(yw->_GameShell->netLevelID);
@@ -1887,80 +1882,27 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         int plCount = yw->_netDriver->GetPlayerCount();
         int32_t index = 0;
 
-        if ( minf.IsFraction(World::OWNER_RESIST) )
+        yw->_GameShell->FreeFraction = minf.FractionsBits & World::NetFactions::Mask;
+        yw->_GameShell->SelectedFraction = 0;
+
+        for (UserData::TNetPlayerLobbyData &player : yw->_GameShell->lobbyPlayers)
+            player.NetFraction = 0;
+
+        for (int factionOwner : World::NetFactions::Owners)
         {
-            if ( plCount )
+            const uint32_t bit = 1u << factionOwner;
+
+            if ( (yw->_GameShell->FreeFraction & bit) && plCount > 0 )
             {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_RESIST_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_RESIST_BIT;
+                yw->_GameShell->FreeFraction &= ~bit;
+                yw->_GameShell->lobbyPlayers[index].NetFraction = bit;
 
                 if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_RESIST_BIT;
+                    yw->_GameShell->SelectedFraction = bit;
 
                 plCount--;
                 index++;
             }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_RESIST_BIT;
-        }
-
-        if ( minf.IsFraction(World::OWNER_GHOR) )
-        {
-            if ( plCount )
-            {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_GHOR_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_GHOR_BIT;
-
-                if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_GHOR_BIT;
-
-                plCount--;
-                index++;
-            }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_GHOR_BIT;
-        }
-
-        if ( minf.IsFraction(World::OWNER_MYKO) )
-        {
-            if ( plCount )
-            {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_MYKO_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_MYKO_BIT;
-
-                if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_MYKO_BIT;
-
-                plCount--;
-                index++;
-            }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_MYKO_BIT;
-        }
-
-        if ( minf.IsFraction(World::OWNER_TAER) )
-        {
-            if ( plCount )
-            {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_TAER_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_TAER_BIT;
-
-                if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_TAER_BIT;
-
-                plCount--;
-                index++;
-            }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_TAER_BIT;
         }
 
         yw->SendCRC(yw->_GameShell->netLevelID);
@@ -1972,7 +1914,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         szmsg = sizeof(uamessage_startPlasma);
         uamessage_startPlasma *plasmaMsg = (uamessage_startPlasma *)msg->data;
 
-        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
+        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || updatePending )
             break;
 
         NC_STACK_ypabact *bhost = yw->yw_getHostByOwner(plasmaMsg->owner);
@@ -2007,7 +1949,9 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         szmsg = sizeof(uamessage_endPlasma);
         uamessage_endPlasma *endpMsg = (uamessage_endPlasma *)msg->data;
 
-        if ( yw->_GameShell->netPlayers[owner].DestroyFlags || (plr && plr->UpdateCountDown) )
+        // Not held while an update is pending: it ends plasma on this
+        // process's own unit, which the sender's UPDATE does not carry.
+        if ( yw->_GameShell->netPlayers[owner].DestroyFlags )
             break;
 
         NC_STACK_ypabact *bhost = yw->yw_getHostByOwner(endpMsg->owner);
@@ -2107,7 +2051,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         yw->_netEvent.TimeStamp = yw->_timeStamp;
         yw->_netEvent.PlayerName = msg->senderName;
 
-        yw_arg159 arg159;
+        yw_arg159 arg159{};
         arg159.Priority = 50;
         arg159.unit = nullptr;
 
@@ -2127,6 +2071,14 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
         case 1:
             arg159.MsgID = 83;
+            break;
+
+        case 2:
+            arg159.txt = "Sulgogar player left the game.";
+            break;
+
+        case 5:
+            arg159.txt = "Black Sect player left the game.";
             break;
 
         default:

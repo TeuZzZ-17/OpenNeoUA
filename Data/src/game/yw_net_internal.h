@@ -25,6 +25,7 @@ int yw_netGetUnitsCount(NC_STACK_ypabact *host);
 void yw_cleanPlayer(NC_STACK_ypaworld *yw, const std::string &name, uint8_t owner, uint8_t mode);
 void yw_netSendUpdate(NC_STACK_ypaworld *yw, uint8_t owner, const char *recvID);
 bool yw_netRecvUpdate(NC_STACK_ypaworld *yw, uamessage_update *msg, int owner);
+bool yw_netLevelLoaded(const NC_STACK_ypaworld *yw);
 
 // yw_net_normmsg.cpp
 size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remaining, std::string *err);

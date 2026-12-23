@@ -39,6 +39,7 @@
 #include "world/tools.h"
 #include "world/parsers.h"
 #include "world/saveparsers.h"
+#include "world/net_update_gate.h"
 #include "world/nparticle.h"
 #include "world/grounddecal_smoke.h"
 #include "world/grounddecal_profile.h"
@@ -992,7 +993,7 @@ public:
         uint8_t  Owner       = 0;
         bool     Ready       = false;
         bool     Welcomed    = false;
-        int32_t  UpdateCountDown = 0;
+        World::NetUpdate::PeerGate Update; // REQUPDATE/UPDATE pacing with this peer
         uint32_t DataChecksum   = 0;
     };
 
@@ -1103,6 +1104,8 @@ public:
     void ypaworld_func151__sub7();
     void yw_FractionInit();
     void yw_netcleanup();
+    World::NetFactions::RosterCheck CheckNetLobbyRoster() const;
+    bool NetLobbyNeedsSixRows() const;
     void sub_46DC1C();
     void sub_46D960();
     void ShowOptionsMenu();
@@ -1510,10 +1513,14 @@ struct TMapGem
     int16_t NwVprotoNum2 = 0;
     int16_t NwVprotoNum3 = 0;
     int16_t NwVprotoNum4 = 0;
+    int16_t NwVprotoNum5 = 0; // optional Black Sect entry
+    int16_t NwVprotoNum6 = 0; // optional Sulgogar entry
     int16_t NwBprotoNum1 = 0;
     int16_t NwBprotoNum2 = 0;
     int16_t NwBprotoNum3 = 0;
     int16_t NwBprotoNum4 = 0;
+    int16_t NwBprotoNum5 = 0; // optional Black Sect entry
+    int16_t NwBprotoNum6 = 0; // optional Sulgogar entry
     Engine::StringList ActionsList;
     int Type = 0;
 };

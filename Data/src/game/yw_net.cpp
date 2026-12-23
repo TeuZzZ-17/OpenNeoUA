@@ -15,6 +15,7 @@
 #include "platform/windp.h"
 #include "fmtlib/printf.h"
 #include "system/inivals.h"
+#include "world/net_restore.h"
 
 #define C_2PI_127       0.04947390005653217698   // (2PI / 127)
 #define C_127_2PI       20.21267777267070764265  // (127 / 2PI)
@@ -119,7 +120,7 @@ void yw_CheckCRCs(NC_STACK_ypaworld *yw)
 {
     UserData *usr = yw->_GameShell;
 
-    std::string strs[4];
+    std::string strs[World::CVMaxNetPlayers];
 
     if ( usr->takTime > 0 )
     {
@@ -759,70 +760,44 @@ void yw_netSendUpdate(NC_STACK_ypaworld *yw, uint8_t owner, const char *recvID)
         return;
     }
 
-    int numb = 1;
+    // One record stays free for the end mark.
+    const int maxUnits = sizeof(updinf.data) / sizeof(updinf.data[0]) - 1;
+    int numb = 0;
 
-    yw_netAddVhclUpdData(updinf.data, 1, bhost);
+    const auto add = [&](uint8_t type, NC_STACK_ypabact *bact)
+    {
+        if ( numb < maxUnits )
+            yw_netAddVhclUpdData(&updinf.data[numb], type, bact);
+        numb++;
+    };
+
+    add(1, bhost);
 
     for(NC_STACK_ypamissile* &miss : bhost->_missiles_list )
-    {
-        yw_netAddVhclUpdData(&updinf.data[numb], 4, miss);
-
-        numb++;
-
-        if ( numb >= 1023 )
-            break;
-    }
+        add(4, miss);
 
     for(NC_STACK_ypabact* &comnd : bhost->_kidList)
     {
-        bool isrobogun = false;
-
-        if ( comnd->_bact_type == BACT_TYPES_GUN )
-        {
-            NC_STACK_ypagun *gn = dynamic_cast<NC_STACK_ypagun *>(comnd);
-            if ( gn )
-                isrobogun = gn->IsRoboGun();
-        }
-
-        if ( isrobogun )
-            yw_netAddVhclUpdData(&updinf.data[numb], 5, comnd);
-        else
-            yw_netAddVhclUpdData(&updinf.data[numb], 2, comnd);
-
-        numb++;
-
-        if ( numb >= 1023 )
-            break;
+        NC_STACK_ypagun *gn = dynamic_cast<NC_STACK_ypagun *>(comnd);
+        add(gn && gn->IsRoboGun() ? 5 : 2, comnd);
 
         for(NC_STACK_ypamissile* &miss : comnd->_missiles_list)
-        {
-            yw_netAddVhclUpdData(&updinf.data[numb], 4, miss);
-
-            numb++;
-
-            if ( numb >= 1023 )
-                break;
-        }
+            add(4, miss);
 
         for(NC_STACK_ypabact* &slv : comnd->_kidList)
         {
-            yw_netAddVhclUpdData(&updinf.data[numb], 3, slv);
-
-            numb++;
-
-            if ( numb >= 1023 )
-                break;
+            add(3, slv);
 
             for(NC_STACK_ypamissile* &miss : slv->_missiles_list)
-            {
-                yw_netAddVhclUpdData(&updinf.data[numb], 4, miss);
-
-                numb++;
-
-                if ( numb >= 1023 )
-                    break;
-            }
+                add(4, miss);
         }
+    }
+
+    if ( numb > maxUnits )
+    {
+        // The receiver drops every unit that is missing in here.
+        log_netlog("UPD: %d units do not fit into an update; not sent\n", numb);
+        return;
     }
 
     updinf.data[numb].type = 0;
@@ -843,151 +818,101 @@ void yw_netSendUpdate(NC_STACK_ypaworld *yw, uint8_t owner, const char *recvID)
 bool yw_netRecvUpdate(NC_STACK_ypaworld *yw, uamessage_update *msg, int owner)
 {
     NC_STACK_ypabact *bhost = yw->yw_getHostByOwner(owner);
+    if (!bhost || msg->num < 2 || msg->num > 1024)
+        return false;
 
-    if ( bhost )
+    const std::size_t hostType = msg->data[0].vhclID;
+    if (hostType >= yw->_vhclProtos.size() ||
+        yw->_vhclProtos[hostType].model_id != BACT_TYPES_ROBO ||
+        !yw->_vhclProtos[hostType].RoboProto)
+        return false;
+
+    // The whole list is checked before the old station is removed. The plan also
+    // says which turret a record belongs to, and who has fired a missile.
+    std::vector<World::NetRestore::Step> plan;
+    if (!World::NetRestore::BuildPlan(msg->data, msg->num,
+            yw->_vhclProtos[hostType].RoboProto->guns.size(), plan))
+        return false;
+
+    yw->NetRemove(bhost);
+    NC_STACK_yparobo *currHost = nullptr;
+    std::vector<NC_STACK_ypabact *> restored(plan.size(), nullptr);
+    std::vector<NC_STACK_ypabact *> hostGuns;
+
+    for (std::size_t id = 0; id < plan.size(); ++id)
     {
-        yw->NetRemove(bhost);
+        vhclUpdData *dat = &msg->data[id];
+        ypaworld_arg146 request;
+        request.pos = dat->pos;
+        request.vehicle_id = dat->vhclID;
 
-        int id = 0;
-
-        NC_STACK_yparobo *currHost = nullptr;
-        NC_STACK_ypabact *currComm = nullptr;
-        World::RefBactList *hostList = nullptr;
-        World::RefBactList::iterator hostLstIt;
-        NC_STACK_ypabact *lastBct = nullptr;
-
-        while ( msg->data[id].type != 0 )
+        switch (dat->type)
         {
-            ypaworld_arg146 newVhcl;
-            ypaworld_arg146 newMiss;
-
-            vhclUpdData *dat = &msg->data[id];
-
-            switch ( dat->type )
+        case 1:
+        {
+            currHost = dynamic_cast<NC_STACK_yparobo *>(yw->ypaworld_func146(&request));
+            if (!currHost)
             {
-            case 1:
+                log_netlog("RESTORE: Unable to create robo\n");
+                return false;
+            }
+            for (NC_STACK_ypabact *child : currHost->_kidList)
             {
-                newVhcl.pos = dat->pos;
-                newVhcl.vehicle_id = dat->vhclID;
-
-                NC_STACK_ypabact *tmp = yw->ypaworld_func146(&newVhcl);
-
-                currHost = dynamic_cast<NC_STACK_yparobo *>(tmp);
-
-                if ( !currHost )
-                {
-                    log_netlog("RESTORE: Unable to create robo\n");
-                    return false;
-                }
-
-                lastBct = currHost;
-
-                hostList = &currHost->_kidList;
-
-                hostLstIt = hostList->begin(); //CheckIT may be it must iterate to first robogun?
-
-                if ( hostLstIt == hostList->end() )
-                    hostList = nullptr;
-
-                yw_netUpdDataVhcl(dat, currHost, owner, nullptr);
-
-                yw->ypaworld_func134(currHost);
+                NC_STACK_ypagun *gun = dynamic_cast<NC_STACK_ypagun *>(child);
+                if (gun && gun->IsRoboGun())
+                    hostGuns.push_back(child);
             }
-            break;
+            yw_netUpdDataVhcl(dat, currHost, owner, nullptr);
+            yw->ypaworld_func134(currHost);
+            restored[id] = currHost;
+        }
+        break;
 
-            case 5:
+        case 5:
+        {
+            if (plan[id].gun >= hostGuns.size())
             {
-                if ( !hostList || hostLstIt == hostList->end())
-                    break;
-
-                yw_netUpdDataVhcl(dat, *hostLstIt, owner, currHost);
-
-                //Find next host gun
-                for (; hostLstIt != hostList->end(); hostLstIt++)
-                {
-                    NC_STACK_ypabact *bct = *hostLstIt;
-                    if ( bct->_bact_type == BACT_TYPES_GUN )
-                    {
-                        NC_STACK_ypagun *gn = dynamic_cast<NC_STACK_ypagun *>(bct);
-
-                        if (gn && gn->IsRoboGun())
-                            break;
-                    }
-                }
-
-                if ( hostLstIt == hostList->end() )
-                    hostList = nullptr;
+                log_netlog("RESTORE: Missing host gun\n");
+                return false;
             }
-            break;
+            NC_STACK_ypabact *gun = hostGuns[plan[id].gun];
+            yw_netUpdDataVhcl(dat, gun, owner, currHost);
+            restored[id] = gun;
+        }
+        break;
 
-            case 2:
+        case 2:
+        case 3:
+        {
+            NC_STACK_ypabact *unit = yw->ypaworld_func146(&request);
+            if (!unit)
             {
-                newVhcl.pos = dat->pos;
-                newVhcl.vehicle_id = dat->vhclID;
-                currComm = yw->ypaworld_func146(&newVhcl);
-
-                if ( !currComm )
-                {
-                    log_netlog("RESTORE: Unable to create cmdr\n");
-                    return false;
-                }
-
-                lastBct = currComm;
-
-                yw_netUpdDataVhcl(dat, currComm, owner, currHost);
-
-                currHost->AddSubject(currComm);
+                log_netlog("RESTORE: Unable to create vehicle\n");
+                return false;
             }
-            break;
+            yw_netUpdDataVhcl(dat, unit, owner, currHost);
+            restored[plan[id].parent]->AddSubject(unit);
+            restored[id] = unit;
+        }
+        break;
 
-            case 3:
+        case 4:
+        {
+            NC_STACK_ypamissile *missile = yw->ypaworld_func147(&request);
+            if (!missile)
             {
-                newVhcl.pos = dat->pos;
-                newVhcl.vehicle_id = dat->vhclID;
-
-                NC_STACK_ypabact *tmp = yw->ypaworld_func146(&newVhcl);
-                if ( !tmp )
-                {
-                    log_netlog("RESTORE: Unable to create slave\n");
-                    return false;
-                }
-
-                lastBct = tmp;
-
-                yw_netUpdDataVhcl(dat, tmp, owner, currHost);
-
-                currComm->AddSubject(tmp);
+                log_netlog("RESTORE: Unable to create weapon\n");
+                return false;
             }
-            break;
-
-            case 4:
-            {
-                newMiss.pos = dat->pos;
-                newMiss.vehicle_id = dat->vhclID;
-                NC_STACK_ypamissile *tmp = yw->ypaworld_func147(&newMiss);
-
-                if ( !tmp )
-                {
-                    log_netlog("RESTORE: Unable to create weapon\n");
-                    return false;
-                }
-
-                yw_netUpdDataVhcl(dat, tmp, owner, currHost);
-
-                tmp->_kidRef.Detach();
-                tmp->_parent = nullptr;
-
-                lastBct->_missiles_list.push_back(tmp);
-
-                tmp->SetLauncherBact(lastBct);
-            }
-            break;
-
-            default:
-                break;
-            }
-
-            id++;
+            NC_STACK_ypabact *launcher = restored[plan[id].parent];
+            yw_netUpdDataVhcl(dat, missile, owner, currHost);
+            missile->_kidRef.Detach();
+            missile->_parent = nullptr;
+            launcher->_missiles_list.push_back(missile);
+            missile->SetLauncherBact(launcher);
+            restored[id] = missile;
+        }
+        break;
         }
     }
     return true;
@@ -1018,6 +943,13 @@ NC_STACK_ypabact * yw_netFindReorderUnit(NC_STACK_ypabact *bact_host, uint32_t I
 
     yw_netReportError(bact_host, ID);
     return nullptr;
+}
+
+// A network level is loaded from the moment ypaworld_func179 seats the local
+// station until DeleteLevel clears it; the start barrier counts as loaded.
+bool yw_netLevelLoaded(const NC_STACK_ypaworld *yw)
+{
+    return yw->_userRobo != nullptr;
 }
 
 std::string yw_corruptionCheck(UserData *usr)
@@ -1174,6 +1106,16 @@ void yw_HandleNetMsg(NC_STACK_ypaworld *yw)
                 {
                 case RECVMSG_CREATEPLAYER:
                 {
+                    // The lobby welcome (WELCOME, CRC, LOBBYINIT and a lobby row)
+                    // is for players who join the lobby. During a match it would
+                    // rewrite the lobby rows and make everybody send his faction
+                    // again.
+                    if ( yw_netLevelLoaded(yw) )
+                    {
+                        log_netlog("%s joined the session during the match: lobby welcome skipped\n",
+                                   recvMsg.senderName.c_str());
+                        break;
+                    }
 
                     if ( usr->isHost && usr->remoteMode && usr->netSelMode == UserData::NETSCREEN_INSESSION )
                     {
@@ -1201,10 +1143,15 @@ void yw_HandleNetMsg(NC_STACK_ypaworld *yw)
                     if ( usr->netLevelID )
                         yw->SendCRC(usr->netLevelID);
 
-                    int plid = yw->_netDriver->GetPlayerCount();
+                    // Not simply the last row: when two players join at the same moment, both
+                    // are in the list before the first of them is announced here.
+                    const int32_t row = yw->_netDriver->GetPlayerIndex(recvMsg.senderName);
 
-                    usr->lobbyPlayers[plid - 1].Name = recvMsg.senderName;
-                    usr->lobbyPlayers[plid - 1].Welcomed = true;
+                    if ( row >= 0 && (size_t)row < usr->lobbyPlayers.size() )
+                    {
+                        usr->lobbyPlayers[row].Name = recvMsg.senderName;
+                        usr->lobbyPlayers[row].Welcomed = true;
+                    }
                 }
                 break;
 
@@ -1354,11 +1301,15 @@ void yw_HandleNetMsg(NC_STACK_ypaworld *yw)
 
                 if ( !err_sender.empty() )
                 {
+                    // One REQUPDATE per peer while its update is pending and
+                    // per World::NetUpdate::RequestIntervalMs, however many
+                    // errors this frame's messages reported.
+                    const uint32_t netNow = static_cast<uint32_t>(yw->_timeStamp);
                     for (UserData::TNetPlayerLobbyData &pl : usr->lobbyPlayers)
                     {
                         if (StriCmp(pl.Name, err_sender) == 0)
                         {
-                            if ( pl.UpdateCountDown == 0 )
+                            if ( pl.Update.MayRequest(netNow) )
                             {
                                 log_netlog("Drastic Error: Request Update from %s\n", err_sender.c_str());
 
@@ -1368,7 +1319,7 @@ void yw_HandleNetMsg(NC_STACK_ypaworld *yw)
 
                                 yw->NetSendMessage(&updMsg, sizeof(updMsg), err_sender, true);
 
-                                pl.UpdateCountDown = 2000;
+                                pl.Update.Requested(netNow);
                             }
                             break;
                         }

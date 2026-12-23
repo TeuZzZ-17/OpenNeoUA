@@ -414,6 +414,12 @@ void NC_STACK_ypaworld::DestroyUnitsCoveredByBuilding(cellArea *cell, uint8_t bu
         return false;
     };
 
+    // In a network game every player finishes this building on his own copy of
+    // the world, the builder first. Everybody destroys only his own units here
+    // and tells the others (UAMSG_DEAD). Otherwise a player whose copy finishes
+    // later destroys the new building's guns, which the builder has sent already.
+    const int localOwner = _userRobo ? _userRobo->_owner : -1;
+
     // Snapshot/safe iterator is required because ModifyEnergy may immediately
     // remove a killed actor from the sector list.
     for (NC_STACK_ypabact *unit : cell->unitsList.safe_iter())
@@ -421,6 +427,9 @@ void NC_STACK_ypaworld::DestroyUnitsCoveredByBuilding(cellArea *cell, uint8_t bu
         if ( !unit || unit->_status == BACT_STATUS_DEAD ||
              (unit->_status_flg & (BACT_STFLAG_DEATH1 | BACT_STFLAG_DEATH2)) ||
              unit->_bact_type == BACT_TYPES_MISSLE )
+            continue;
+
+        if ( _isNetGame && unit->_owner != localOwner )
             continue;
 
         bool covered = pointCovered(unit->_position);

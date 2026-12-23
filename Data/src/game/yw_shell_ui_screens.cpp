@@ -897,6 +897,28 @@ bool NC_STACK_ypaworld::CreateNetworkControls()
 
             if ( _GameShell->network_button->Add(&btn_64arg) )
             {
+                // The Black Sect and the Sulgogars have no symbol in the font of the
+                // original game, so these two buttons have their names.
+                auto named = btn_64arg;
+                named.tileset_down = 19;
+                named.tileset_up = 18;
+                named.field_3A = 30;
+                named.button_type = NC_STACK_button::TYPE_RADIOBTN;
+                named.flags = NC_STACK_button::FLAG_TEXT | NC_STACK_button::FLAG_BORDER | NC_STACK_button::FLAG_CENTER;
+                named.width = dword_5A50B6 * 0.2 - 2 * buttonsSpace;
+                named.caption = named.caption2 = "Black Sect";
+                named.downCode = 1260;
+                named.button_id = 1235;
+                if (!_GameShell->network_button->Add(&named))
+                    return false;
+
+                named.xpos = dword_5A50B6 * 0.2;
+                named.caption = named.caption2 = "Sulgogars";
+                named.downCode = 1261;
+                named.button_id = 1230;
+                if (!_GameShell->network_button->Add(&named))
+                    return false;
+
                 btn_64arg.tileset_down = 8;
                 btn_64arg.tileset_up = 8;
                 btn_64arg.field_3A = 30;
@@ -1035,7 +1057,7 @@ bool NC_STACK_ypaworld::CreateNetworkControls()
                                                             btn_64arg.xpos = bottomCenteredSecondBtnPosX;
                                                             btn_64arg.ypos = bottomButtonsY + _fontH;
                                                             btn_64arg.width = button1LineWidth;
-                                                            btn_64arg.caption = Locale::Text::Netdlg(Locale::NETDLG_BACK);
+                                                            btn_64arg.caption = Locale::Text::Netdlg(Locale::NETDLG_CANCEL);
                                                             btn_64arg.caption2.clear();
                                                             btn_64arg.upCode = 1202;
                                                             btn_64arg.pressedCode = 0;
@@ -1085,6 +1107,15 @@ bool NC_STACK_ypaworld::CreateNetworkControls()
 
                                                                             if ( _GameShell->network_button->Add(&btn_64arg) )
                                                                             {
+                                                                                auto extraRow = btn_64arg;
+                                                                                for (int row = 4; row < 6; ++row)
+                                                                                {
+                                                                                    extraRow.ypos = (4 + row) * (_fontH + buttonsSpace);
+                                                                                    extraRow.button_id = 1231 + row - 4;
+                                                                                    if (!_GameShell->network_button->Add(&extraRow))
+                                                                                        return false;
+                                                                                }
+
                                                                                 btn_64arg.tileset_down = 8;
                                                                                 btn_64arg.tileset_up = 8;
                                                                                 btn_64arg.field_3A = 8;
@@ -1120,6 +1151,15 @@ bool NC_STACK_ypaworld::CreateNetworkControls()
 
                                                                                             if ( _GameShell->network_button->Add(&btn_64arg) )
                                                                                             {
+                                                                                                auto extraRow = btn_64arg;
+                                                                                                for (int row = 4; row < 6; ++row)
+                                                                                                {
+                                                                                                    extraRow.ypos = (4 + row) * (_fontH + buttonsSpace);
+                                                                                                    extraRow.button_id = 1233 + row - 4;
+                                                                                                    if (!_GameShell->network_button->Add(&extraRow))
+                                                                                                        return false;
+                                                                                                }
+
                                                                                                 btn_64arg.tileset_down = 19;
                                                                                                 btn_64arg.tileset_up = 18;
                                                                                                 btn_64arg.xpos = 0;

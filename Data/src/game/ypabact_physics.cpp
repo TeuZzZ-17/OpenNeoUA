@@ -182,6 +182,17 @@ void NC_STACK_ypabact::FixSectorFall()
 
 void NC_STACK_ypabact::FixBeyondTheWorld()
 {
+    // A position that is no number is in no sector, and none of the comparisons below notices
+    // it. The unit stops where it was before.
+    if ( !_position.IsFinite() )
+    {
+        ypa_log_out("Owner %d, class %d, vehicle %d, status %d: its position was no number\n",
+                    _owner, _bact_type, _vehicleID, _status);
+        _position = _old_pos.IsFinite() ? _old_pos : World::SectorIDToCenterPos3(_cellId);
+        _fly_dir = vec3d(0.0, 0.0, 0.0);
+        _fly_dir_length = 0.0;
+    }
+
     vec2d mv = World::SectorIDToPos2( _world->GetMapSize() );
 
     if ( _position.x > mv.x )
