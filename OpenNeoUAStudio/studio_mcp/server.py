@@ -428,11 +428,22 @@ def _run_worker(request: dict, out_dir: Path, timeout: int, module: str = "studi
 
 
 def _prune_renders(folder: Path, keep: int = 20) -> None:
-    """Keep only the newest render folders/requests in the work folder."""
-    runs = sorted((p for p in folder.glob("render_*") if p.is_dir()), key=lambda p: p.stat().st_mtime)
-    for old in runs[:-keep]:
+    """Keep only the newest render folders/requests in the work folder.
+
+    Every Studio MCP server shares that folder, so another one may delete an entry while this one is listing it."""
+    runs = []
+    for path in folder.glob("render_*"):
+        try:
+            if path.is_dir():
+                runs.append((path.stat().st_mtime, path))
+        except OSError:
+            continue
+    for _, old in sorted(runs)[:-keep]:
         shutil.rmtree(old, ignore_errors=True)
-        old.with_suffix(".json").unlink(missing_ok=True)
+        try:
+            old.with_suffix(".json").unlink(missing_ok=True)
+        except OSError:
+            continue
 
 
 def _contact_sheet(images: list[dict], width: int, height: int, columns: int = 0) -> bytes:

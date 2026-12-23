@@ -656,3 +656,23 @@ def test_a_quarter_turn_keeps_the_uvs_inside_a_long_patch():
     turned = uvs.adjust(group, rotate_90=1, keep_box=True)
     assert uvs.uv_box(turned) == (90, 2, 174, 34)
     assert turned != group
+
+
+def test_prune_renders_tolerates_a_folder_removed_by_another_server(tmp_path, monkeypatch):
+    """Two servers share the temp folder: one may delete a render while the other is listing it."""
+    for index in range(4):
+        (tmp_path / f"render_{index}").mkdir()
+    from studio_mcp import server
+
+    original = Path.stat
+
+    def stat(self, *args, **kwargs):
+        if self.name == "render_1":
+            raise FileNotFoundError(str(self))
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", stat)
+    server._prune_renders(tmp_path, keep=1)
+    monkeypatch.undo()
+    # The vanished folder is ignored; the newest of the readable ones is kept.
+    assert len([p for p in tmp_path.glob("render_*") if p.name != "render_1"]) == 1
