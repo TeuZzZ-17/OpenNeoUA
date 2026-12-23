@@ -52,5 +52,8 @@ vec3d yparobo_FindClearDockSpawnPos(NC_STACK_yparobo *robo, int vehicleId, const
 int yparobo_GetVehicleProductionCost(NC_STACK_ypaworld *world, int vehicleId);
 int yparobo_GetUnitProductionCost(NC_STACK_ypabact *unit);
 void yparobo_AdvanceMimicProductionCost(NC_STACK_ypaworld *world, int vehicleId);
+// Final target of a squad: also for squads still at the dock or travelling by waypoints.
+bool yparobo_CommanderTargets(const NC_STACK_yparobo *robo, const NC_STACK_ypabact *commander, int tgType, uint32_t commandId, const Common::Point &sector);
+int yparobo_CountCommandersTargeting(const NC_STACK_yparobo *robo, int tgType, uint32_t commandId, const Common::Point &sector);
 
 #endif // YPAROBO_INTERNAL_H_INCLUDED

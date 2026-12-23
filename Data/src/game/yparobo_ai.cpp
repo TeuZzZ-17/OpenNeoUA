@@ -554,7 +554,10 @@ void NC_STACK_yparobo::buildPower(update_msg *arg)
                             _roboBuildingDuty = 0;
 
                             if ( _roboNewAI )
+                            {
                                 _roboPowerDelay = HostAI::Cooldown(_roboTimeScale, _roboEpPower);
+                                _roboPowerPaused = true;
+                            }
                         }
                         else
                         {

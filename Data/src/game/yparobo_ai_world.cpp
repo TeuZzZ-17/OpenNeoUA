@@ -21,43 +21,6 @@
 #include "game/yparobo_internal.h"
 #include "game/host_ai_timing.h"
 
-namespace {
-// Count allied commanders (including the one currently occupying the dock)
-// already targeting the given unit or sector.
-int CountCommandersTargeting(NC_STACK_yparobo *robo, int tgType, uint32_t primCommId, const Common::Point &tgSec)
-{
-    int count = 0;
-    for ( NC_STACK_ypabact *node : robo->_kidList )
-    {
-        // Same rule as yparobo_func128: a dying commander holds no target.
-        if ( node->_status == BACT_STATUS_DEAD || (node->_status_flg & BACT_STFLAG_DEATH1) )
-            continue;
-        if ( node->_primTtype != tgType && robo->_roboDockTargetType != tgType )
-            continue;
-
-        Common::Point rbtg;
-        uint32_t cmdId = 0;
-        if ( node->_commandID == robo->_roboDockUser && robo->_roboDockUser )
-        {
-            rbtg = World::PositionToSectorID(robo->_roboDockTargetPos);
-            cmdId = robo->_roboDockTargetCommandID;
-        }
-        else
-        {
-            rbtg = World::PositionToSectorID(node->_primTpos);
-            cmdId = node->_primT_cmdID;
-        }
-
-        if ( (tgType == BACT_TGT_TYPE_UNIT && primCommId != 0 && cmdId == primCommId) ||
-             (tgType == BACT_TGT_TYPE_CELL && rbtg == tgSec) )
-        {
-            count++;
-        }
-    }
-    return count;
-}
-}
-
 int NC_STACK_yparobo::yparobo_func70__sub6__sub0(const Common::Point &sc)
 {
     cellArea &cell = _world->SectorAt(sc);
@@ -254,8 +217,9 @@ int32_t NC_STACK_yparobo::yparobo_func70__sub6__sub4(const Common::Point &sc)
 
         if ( _world->IsGamePlaySector(pt))
         {
+            // A connected front is easier to hold and to supply with power.
             if ( _world->SectorAt(pt).owner == _owner )
-                val += 3;
+                val += _roboNewAI ? 10 : 3;
         }
     }
 
@@ -263,6 +227,9 @@ int32_t NC_STACK_yparobo::yparobo_func70__sub6__sub4(const Common::Point &sc)
     {
         for ( NC_STACK_ypabact* &bct : cell.unitsList )
         {
+            if ( _roboNewAI && bct->_status == BACT_STATUS_DEAD )
+                continue;
+
             if ( bct->_owner != _owner && bct->_owner && !bct->IsIgnoredByAI() )
             {
                 if ( bct->_bact_type != BACT_TYPES_MISSLE)
@@ -276,7 +243,43 @@ int32_t NC_STACK_yparobo::yparobo_func70__sub6__sub4(const Common::Point &sc)
         }
     }
 
+    if ( _roboNewAI )
+    {
+        // Taking land from an enemy also weakens it; neutral land can wait.
+        if ( cell.owner != 0 )
+            val += 30;
+
+        val = HostAI::ConquestValue(val, VisibleDefenders(sc), std::max<int64_t>(20000, int64_t(_energy) - _energy_max / 5));
+    }
+
     return val;
+}
+
+// Energy of the enemy units seen in a sector, plus half of those around it.
+int64_t NC_STACK_yparobo::VisibleDefenders(const Common::Point &sc) const
+{
+    int64_t energy = 0;
+    for (int y = -1; y <= 1; y++)
+    {
+        for (int x = -1; x <= 1; x++)
+        {
+            const Common::Point pt = sc + Common::Point(x, y);
+            if ( !_world->IsGamePlaySector(pt) )
+                continue;
+
+            const cellArea &cell = _world->SectorAt(pt);
+            if ( !cell.IsCanSee(_owner) )
+                continue;
+
+            for ( const NC_STACK_ypabact *unit : cell.unitsList )
+            {
+                if ( unit->_owner != _owner && unit->_owner != 0 && unit->_status != BACT_STATUS_DEAD &&
+                     unit->_bact_type != BACT_TYPES_MISSLE && !unit->IsIgnoredByAI() )
+                    energy += std::max(0, unit->_energy) / ((x || y) ? 2 : 1);
+            }
+        }
+    }
+    return energy;
 }
 
 int NC_STACK_yparobo::yparobo_func70__sub6__sub8()
@@ -372,7 +375,7 @@ int NC_STACK_yparobo::yparobo_func70__sub6__sub12()
         {
             if ( node->_bact_type == BACT_TYPES_ROBO)
             {
-                if ( _owner != node->_owner && !node->IsIgnoredByAI() )
+                if ( _owner != node->_owner && node->_owner != 0 && node->_status != BACT_STATUS_DEAD && !node->IsIgnoredByAI() )
                 {
                     Common::Point dist = _cellId.AbsDistance( node->_cellId );
                     if ( dist.x < 3 && dist.y < 3 )
@@ -458,8 +461,22 @@ float NC_STACK_yparobo::sub_4F4C6C(NC_STACK_ypabact *bact)
     return v8;
 }
 
+bool NC_STACK_yparobo::IsThreatOpen(const NC_STACK_ypabact *target, int maxSquads, bool nearOnly) const
+{
+    if ( !_roboNewAI )
+        return true;
+
+    const Common::Point dist = _cellId.AbsDistance( target->_cellId );
+    if ( nearOnly && (dist.x > 2 || dist.y > 2) )
+        return false;
+
+    return yparobo_CountCommandersTargeting(this, BACT_TGT_TYPE_UNIT, target->_commandID, target->_cellId) < maxSquads;
+}
+
 int NC_STACK_yparobo::yparobo_func70__sub6__sub5(int *a2, Common::Point *pCellId)
 {
+    // While its delay runs, only an emergency gets here: ignore everything far from the station.
+    const bool nearOnly = _roboNewAI && _roboEnemyDelay > 0;
     float v32 = -0.5;
 
     int v29 = 0;
@@ -471,7 +488,7 @@ int NC_STACK_yparobo::yparobo_func70__sub6__sub5(int *a2, Common::Point *pCellId
             if ( node->_owner != _owner  &&  node->_owner  &&  node->_status != BACT_STATUS_DEAD )
             {
                 Common::Point dist = _cellId.AbsDistance( node->_cellId );
-                if ( dist.x <= 2 && dist.y <= 2 && !node->IsIgnoredByAI() )
+                if ( dist.x <= 2 && dist.y <= 2 && !node->IsIgnoredByAI() && IsThreatOpen(node, 1, nearOnly) )
                 {
                     *a2 = node->_commandID;
                     *pCellId = node->_cellId;
@@ -497,7 +514,7 @@ int NC_STACK_yparobo::yparobo_func70__sub6__sub5(int *a2, Common::Point *pCellId
                             if ( ndbct->_status != BACT_STATUS_DEAD && !v26 )
                             {
                                 float tmp = sub_4F4C6C(ndbct);
-                                if ( tmp > v32 )
+                                if ( tmp > v32 && IsThreatOpen(ndbct, 1, nearOnly) )
                                 {
                                     v32 = tmp;
                                     v29 = ndbct->_commandID;
@@ -530,6 +547,7 @@ int NC_STACK_yparobo::yparobo_func70__sub6__sub6(int *a2, Common::Point *pCellId
 {
     float v32 = -0.5;
     int v21 = 0;
+    const bool nearOnly = _roboNewAI && _roboDangerDelay > 0;
 
     if (_kidRef)
     {
@@ -540,7 +558,18 @@ int NC_STACK_yparobo::yparobo_func70__sub6__sub6(int *a2, Common::Point *pCellId
                 if ( node->_pSector->IsCanSee(_owner) )
                 {
                     float v13 = sub_4F4C6C(node);
-                    if ( v13 > v32 )
+                    int maxSquads = 2;
+
+                    // Finish off a damaged Host Station before it recovers.
+                    if ( _roboNewAI && v13 >= 0.0f && node->_energy_max > 0 )
+                    {
+                        const float health = std::min(1.0f, std::max(0.0f, float(node->_energy) / float(node->_energy_max)));
+                        v13 += (1.0f - health) * 200.0f;
+                        if ( health < 0.35f )
+                            maxSquads = 3;
+                    }
+
+                    if ( v13 > v32 && IsThreatOpen(node, maxSquads, nearOnly) )
                     {
                         v21 = node->_commandID;
                         v32 = v13;
@@ -639,6 +668,9 @@ int NC_STACK_yparobo::yparobo_func70__sub6__sub7()
 
     float v12 = _cellId.LengthTo<float>( pt );
 
+    if ( _roboNewAI )
+        return HostAI::PlaceGain(a1_4, v14, v12);
+
     if ( v12 > 0.0 && a1_4 < v14 )
         v14 = ((float)v14 * (1.0 - v12 * 0.8 / 91.0));
 
@@ -651,12 +683,9 @@ int NC_STACK_yparobo::yparobo_func70__sub6__sub7()
 void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
 {
     int v6 = 1;
-    if ( _roboNewAI )
-    {
-        _roboConqDelay = HostAI::Tick(_roboConqDelay, arg->frameTime);
-        if ( _roboConqDelay > 0 )
-            v6 = 0;
-    }
+    _roboConqDelay = HostAI::Tick(_roboConqDelay, arg->frameTime);
+    if ( _roboConqDelay > 0 )
+        v6 = 0;
 
     robo_arg128 arg128;
 
@@ -685,7 +714,7 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
                         (targetCell.PurposeType == cellArea::PT_POWERSTATION ||
                          targetCell.PurposeType == cellArea::PT_GATEOPENED)) ? 2 : 1;
 
-                    if ( !_roboNewAI || CountCommandersTargeting(this, BACT_TGT_TYPE_CELL, 0, pt) < maxSquads )
+                    if ( !_roboNewAI || yparobo_CountCommandersTargeting(this, BACT_TGT_TYPE_CELL, 0, pt) < maxSquads )
                     {
                         _roboConqValue = v12;
                         _roboConqCellID = _roboConqCellIndex;
@@ -706,13 +735,9 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
     }
 
     v6 = 1;
-    if ( _roboNewAI )
-    {
-        _roboEnemyDelay = HostAI::Tick(_roboEnemyDelay, arg->frameTime);
-
-        if ( _roboEnemyDelay > 0 )
-            v6 = 0;
-    }
+    _roboEnemyDelay = HostAI::Tick(_roboEnemyDelay, arg->frameTime);
+    if ( _roboEnemyDelay > 0 )
+        v6 = 0;
 
     if ( yparobo_func70__sub6__sub13() )
         v6 = 1;
@@ -747,12 +772,9 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
     }
 
     v6 = 1;
-    if ( _roboNewAI )
-    {
-        _roboDangerDelay = HostAI::Tick(_roboDangerDelay, arg->frameTime);
-        if ( _roboDangerDelay > 0 )
-            v6 = 0;
-    }
+    _roboDangerDelay = HostAI::Tick(_roboDangerDelay, arg->frameTime);
+    if ( _roboDangerDelay > 0 )
+        v6 = 0;
 
     if ( yparobo_func70__sub6__sub12() )
         v6 = 1;
@@ -765,13 +787,10 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
 
         if ( v22 > _roboDangerValue )
         {
-            if ( !_roboNewAI || CountCommandersTargeting(this, BACT_TGT_TYPE_UNIT, v91, cellId) < 2 )
-            {
-                _roboDangerValue = v22;
-                _roboDangerCommandID = v91;
-                _roboDangerTime = arg->gTime;
-                _roboDangerCellID = _wrldSectors.x * cellId.y + cellId.x;
-            }
+            _roboDangerValue = v22;
+            _roboDangerCommandID = v91;
+            _roboDangerTime = arg->gTime;
+            _roboDangerCellID = _wrldSectors.x * cellId.y + cellId.x;
         }
         _roboState |= ROBOSTATE_READYROBO;
     }
@@ -782,12 +801,9 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
     }
 
     v6 = 1;
-    if ( _roboNewAI )
-    {
-        _roboPositionDelay = HostAI::Tick(_roboPositionDelay, arg->frameTime);
-        if ( _roboPositionDelay > 0 )
-            v6 = 0;
-    }
+    _roboPositionDelay = HostAI::Tick(_roboPositionDelay, arg->frameTime);
+    if ( _roboPositionDelay > 0 )
+        v6 = 0;
 
     if ( HostAI::EmergencyMove(_roboNewAI, _roboState & ROBOSTATE_DANGER, _energy, _energy_max) )
         v6 = 1;
@@ -830,12 +846,9 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
     _world->ypaworld_func176(&v85);
 
     v6 = 1;
-    if ( _roboNewAI )
-    {
-        _roboPowerDelay = HostAI::Tick(_roboPowerDelay, arg->frameTime);
-        if ( _roboPowerDelay > 0 )
-            v6 = 0;
-    }
+    _roboPowerDelay = HostAI::Tick(_roboPowerDelay, arg->frameTime);
+    if ( _roboPowerDelay > 0 )
+        v6 = 0;
 
     if ( v85.field_4 == 0.0 )
     {
@@ -885,12 +898,9 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
     }
 
     v6 = 1;
-    if ( _roboNewAI )
-    {
-        _roboRadarDelay = HostAI::Tick(_roboRadarDelay, arg->frameTime);
-        if ( _roboRadarDelay > 0 )
-            v6 = 0;
-    }
+    _roboRadarDelay = HostAI::Tick(_roboRadarDelay, arg->frameTime);
+    if ( _roboRadarDelay > 0 )
+        v6 = 0;
 
     if ( _roboEpRadar && (yparobo_func70__sub6__sub11() / 64 > yparobo_func70__sub6__sub9()) && v6 )
     {
@@ -931,12 +941,9 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
 
 
     v6 = 1;
-    if ( _roboNewAI )
-    {
-        _roboSafetyDelay = HostAI::Tick(_roboSafetyDelay, arg->frameTime);
-        if ( _roboSafetyDelay > 0 )
-            v6 = 0;
-    }
+    _roboSafetyDelay = HostAI::Tick(_roboSafetyDelay, arg->frameTime);
+    if ( _roboSafetyDelay > 0 )
+        v6 = 0;
 
     const int v92 = HostAI::SafetyDivisor(_roboEpSafety);
 
@@ -979,12 +986,9 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
 
 
     v6 = 1;
-    if ( _roboNewAI )
-    {
-        _roboExploreDelay = HostAI::Tick(_roboExploreDelay, arg->frameTime);
-        if ( _roboExploreDelay > 0 )
-            v6 = 0;
-    }
+    _roboExploreDelay = HostAI::Tick(_roboExploreDelay, arg->frameTime);
+    if ( _roboExploreDelay > 0 )
+        v6 = 0;
 
     if ( _roboEpRecon && v6 )
     {

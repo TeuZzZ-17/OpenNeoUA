@@ -1546,7 +1546,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 
 ### AI
 
-- 🟢 `game.new_ai = yes` — Enables Host Station strategy and build timing, direct-fire visibility checks including forward cones, retreat, close-attacker switching and flyer recovery. Ground vehicles seek clear shots, avoid walls and parked allies, resume tracking after blocked turns and spread out at friendly goals. Absent or `no` keeps vanilla AI.
+- 🟢 `game.new_ai = yes` — Improves the AI. Host Stations weigh sector defenders, spread squads over targets, answer nearby threats and finish weak enemy Hosts. Units check lines of fire, seek clear shots, retreat, switch to close attackers, recover flyers, avoid walls and parked allies and spread out at goals. Absent or `no` keeps vanilla AI.
   - In single player, the Host Station routes both new and reassigned ground squads around blocked corners. Each tank or car follows its own turns before rejoining formation. If no route exists from the dock, the squad waits for another order.
   - Near friendly destinations, ground vehicles in single player adjust steering and throttle to pass parked allies and turn back toward the goal. They can abandon a blocked straight maneuver and steer again toward the ordered sector.
 - 🟢 `game.ai_robo_player_behavior = yes` — Enables Host Station Flight. The player's Host Station flies to the selected destination like AI Host Stations and can use flux and twist. With `no` it teleports.
@@ -1766,7 +1766,7 @@ Base configuration file of the engine. OpenNeoUA.ini is loaded after it and wins
 
 ### Game and menu
 
-- 🔵🟢 `game.timeline = 600000` — Host AI time scale in game ticks (1024 per second). Default 600000. With `game.new_ai`, the repeat delay is `timeline * (100 - budget) / 100`, rounded down. Zero or negative values give no repeat delay. Support uses one sixth of the time scale.
+- 🔵🟢 `game.timeline = 600000` — Host AI time scale in game ticks (1024 per second). Default 600000. With `game.new_ai`, the repeat delay is `timeline * (100 - budget) / 100`, rounded down. Zero or negative values give no repeat delay. After an order that found no unit, the Host retries within 10000 ticks. Support uses one sixth of the time scale.
 - 🔵 `menu.windowed = off` — on opens the menu in a window.
 
 ### Palette (color effects)
@@ -2128,7 +2128,7 @@ Level-side settings override broader defaults where explicitly documented. This 
 - 🔵 `viewangle = 0` — Initial view / facing angle.
 Host AI budgets range from `0` to `100` per task. They do not need to total 100. Zero disables the task. Initial delays use game ticks (1024 per second). Missing budgets and delays default to zero in level files.
 
-- 🔵 `con_budget = 50` — AI budget for conquest.
+- 🔵 `con_budget = 50` — AI budget for conquest, 0 to 100. For this and the next budgets, 0 disables the task and higher values give it priority or, with `game.new_ai`, shorter pauses.
 - 🔵 `def_budget = 20` — AI budget for defense.
 - 🔵 `rob_budget = 20` — AI budget for attacks against enemy Host Stations.
 - 🔵 `rec_budget = 10` — AI budget for reconnaissance.
@@ -2136,8 +2136,8 @@ Host AI budgets range from `0` to `100` per task. They do not need to total 100.
 - 🔵 `rad_budget = 10` — AI budget for building radar stations.
 - 🔵🟢 `saf_budget = 10` — AI budget for building flak defenses.
 - 🔵🟢 `cpl_budget = 10` — AI budget for relocating the Host Station. With `game.new_ai`, an endangered Host below 45% energy can bypass the delay when a better sector is ready and the building slot is free.
-- 🔵 `con_delay = 0` — Initial delay before conquest.
-- 🔵 `def_delay = 0` — Delay before the defense budget.
+- 🔵🟢 `con_delay = 0` — Initial delay before conquest, in game ticks (1024 per second). This and the next delays also work without `game.new_ai`.
+- 🔵🟢 `def_delay = 0` — Delay before the defense budget. Enemies within two sectors of the Host Station are answered at once.
 - 🔵 `rob_delay = 0` — Delay before the attack budget.
 - 🔵 `rec_delay = 0` — Delay before the reconnaissance budget.
 - 🔵 `pow_delay = 0` — Delay before the power-station budget.

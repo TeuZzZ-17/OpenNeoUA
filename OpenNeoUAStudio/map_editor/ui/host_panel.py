@@ -203,9 +203,9 @@ class HostPanel(QWidget):
             for col, key in enumerate(HOST_AI_FIELDS[(row-1)*2:row*2], 1):
                 spin = QSpinBox(minimum=0, maximum=100 if key in HOST_AI_BUDGET_FIELDS else 2147483647)
                 if key in HOST_AI_BUDGET_FIELDS:
-                    spin.setToolTip('0 disables this task. With game.new_ai, higher budgets shorten repeat delays.')
+                    spin.setToolTip('0 disables this task. Higher budgets give it priority. With game.new_ai they shorten repeat delays.')
                 else:
-                    spin.setToolTip('Game time: 1024 ticks = 1 second. Raw script values are preserved.')
+                    spin.setToolTip('Wait before this task starts. Game time: 1024 ticks = 1 second. Raw script values are preserved.')
                 self.ai_spins[key] = spin
                 spin.valueChanged.connect(lambda value, field=key: self._change('ai.' + field, value))
                 grid.addWidget(spin, row, col)

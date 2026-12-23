@@ -220,6 +220,9 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
     int v85 = -1;
     int v86 = -1;
     int v87 = -1;
+    int valueBest = -1;
+    int valueSecond = -1;
+    int valueThird = -1;
 
     int v75 = 10000000;
     int v2 = 0;
@@ -395,6 +398,9 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
                                 v87 = v86;
                                 v86 = v85;
                                 v85 = i;
+                                valueThird = valueSecond;
+                                valueSecond = valueBest;
+                                valueBest = v80;
                             }
                         }
                     }
@@ -403,6 +409,15 @@ NC_STACK_ypabact *NC_STACK_yparobo::AllocForce(robo_loct1 *arg)
 
             i++;
         }
+    }
+
+    // Variety only among vehicles of similar value for this job.
+    if ( _roboNewAI )
+    {
+        if ( v87 != -1 && !HostAI::WorthyAlternative(valueThird, valueBest) )
+            v87 = -1;
+        if ( v86 != -1 && !HostAI::WorthyAlternative(valueSecond, valueBest) )
+            v86 = -1;
     }
 
     //there must be switch, but it's originally deleted
@@ -696,10 +711,10 @@ void NC_STACK_yparobo::buildConquer()
             }
         }
 
-        AllocForce(&loct);
+        const bool sent = AllocForce(&loct) != nullptr;
 
         if ( _roboNewAI )
-            _roboConqDelay = HostAI::Cooldown(_roboTimeScale, _roboEpConquer);
+            _roboConqDelay = HostAI::NextDelay(_roboConqDelay, sent, _roboTimeScale, _roboEpConquer);
 
         _roboVehicleDuty = 0;
     }
@@ -773,9 +788,9 @@ void NC_STACK_yparobo::buildDefense()
             int v9 = v18;
             if ( _roboNewAI )
             {
-                if ( !isStaticTurret && v9 >= 40000 )
-                    v9 = 40000;
-                else if ( isStaticTurret )
+                if ( !isStaticTurret )
+                    v9 = HostAI::DefenceForce(v9, _energy);
+                else
                     v9 = std::min(v9, std::max(120000, _energy_max / 2));
             }
 
@@ -817,10 +832,10 @@ void NC_STACK_yparobo::buildDefense()
                 break;
             }
 
-            AllocForce(&loct);
+            const bool sent = AllocForce(&loct) != nullptr;
 
             if ( _roboNewAI )
-                _roboEnemyDelay = HostAI::Cooldown(_roboTimeScale, _roboEpDefense);
+                _roboEnemyDelay = HostAI::NextDelay(_roboEnemyDelay, sent, _roboTimeScale, _roboEpDefense);
 
             _roboVehicleDuty = 0;
         }
@@ -893,7 +908,7 @@ void NC_STACK_yparobo::buildRobo()
             }
 
             if ( _roboNewAI )
-                _roboDangerDelay = HostAI::Cooldown(_roboTimeScale, _roboEpRobo);
+                _roboDangerDelay = HostAI::NextDelay(_roboDangerDelay, force != nullptr, _roboTimeScale, _roboEpRobo);
 
             _roboVehicleDuty = 0;
         }
@@ -990,7 +1005,7 @@ void NC_STACK_yparobo::buildReconnoitre()
             force->_aggr = 25;
 
         if ( _roboNewAI )
-            _roboExploreDelay = HostAI::Cooldown(_roboTimeScale, _roboEpRecon);
+            _roboExploreDelay = HostAI::NextDelay(_roboExploreDelay, force != nullptr, _roboTimeScale, _roboEpRecon);
 
         _roboVehicleDuty = 0;
     }

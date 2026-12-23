@@ -128,6 +128,47 @@ void NC_STACK_yparobo::DeadTimeUpdate(update_msg *arg)
     }
 }
 
+bool yparobo_CommanderTargets(const NC_STACK_yparobo *robo, const NC_STACK_ypabact *commander, int tgType, uint32_t commandId, const Common::Point &sector)
+{
+    int type = commander->_primTtype;
+    vec3d pos = commander->_primTpos;
+    uint32_t cmdId = commander->_primT_cmdID;
+
+    if ( robo->_roboDockUser && commander->_commandID == robo->_roboDockUser )
+    {
+        type = robo->_roboDockTargetType;
+        pos = robo->_roboDockTargetPos;
+        cmdId = robo->_roboDockTargetCommandID;
+    }
+    else if ( (commander->_status_flg & BACT_STFLAG_WAYPOINT) && !(commander->_status_flg & BACT_STFLAG_WAYPOINTCCL) &&
+              commander->_waypoints_count > 0 && commander->_waypoints_count <= int(std::size(commander->_waypoints)) )
+    {
+        // The primary target of a routed squad is only its next waypoint.
+        type = commander->_m_cmdID ? BACT_TGT_TYPE_UNIT : BACT_TGT_TYPE_CELL;
+        pos = commander->_waypoints[commander->_waypoints_count - 1];
+        cmdId = commander->_m_cmdID;
+    }
+
+    if ( type != tgType )
+        return false;
+    if ( tgType == BACT_TGT_TYPE_UNIT )
+        return commandId != 0 && cmdId == commandId;
+    return tgType == BACT_TGT_TYPE_CELL && World::PositionToSectorID(pos) == sector;
+}
+
+int yparobo_CountCommandersTargeting(const NC_STACK_yparobo *robo, int tgType, uint32_t commandId, const Common::Point &sector)
+{
+    int count = 0;
+    for ( const NC_STACK_ypabact *node : robo->_kidList )
+    {
+        // Same rule as yparobo_func128: a dying commander holds no target.
+        if ( node->_status != BACT_STATUS_DEAD && !(node->_status_flg & BACT_STFLAG_DEATH1) &&
+             yparobo_CommanderTargets(robo, node, tgType, commandId, sector) )
+            count++;
+    }
+    return count;
+}
+
 void NC_STACK_yparobo::yparobo_func128(robo_arg128 *arg)
 {
     arg->comm_bacto = nullptr;
@@ -160,7 +201,15 @@ void NC_STACK_yparobo::yparobo_func128(robo_arg128 *arg)
             int v21;
             if ( arg->flags & 2 )
             {
-                if ( node->_primTtype == arg->tgType || _roboDockTargetType == arg->tgType )
+                if ( _roboNewAI && (arg->tgType == BACT_TGT_TYPE_CELL || arg->prim_comm_id) )
+                {
+                    if ( yparobo_CommanderTargets(this, node, arg->tgType, arg->prim_comm_id, World::PositionToSectorID(arg->tgt_pos)) )
+                    {
+                        arg->comm_bact = node;
+                        arg->comm_bacto = node;
+                    }
+                }
+                else if ( node->_primTtype == arg->tgType || _roboDockTargetType == arg->tgType )
                 {
                     Common::Point tgsec = World::PositionToSectorID(arg->tgt_pos);
                     Common::Point rbtg;
@@ -893,6 +942,7 @@ NC_STACK_yparobo::NC_STACK_yparobo()
     _roboPowerCellID = 0;  //For AI
     _roboPowerCellIndex = 0;
     _roboPowerTime = 0;
+    _roboPowerPaused = false;
     _roboPowerDelay = 0; //??
 
     //Enemy

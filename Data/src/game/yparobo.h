@@ -307,6 +307,9 @@ protected:
     int yparobo_func70__sub6__sub10();
     int yparobo_func70__sub6__sub11();
     int sub_4F4E48(const Common::Point &cellId);
+    int64_t VisibleDefenders(const Common::Point &sc) const;
+    bool IsThreatOpen(const NC_STACK_ypabact *target, int maxSquads, bool nearOnly) const;
+    void dropStaleWishes();
     float sub_4F4C6C(NC_STACK_ypabact *bctnd);
 
     int yparobo_func134__sub1(robo_arg134 *arg);
@@ -390,6 +393,7 @@ public:
     int _roboPowerCellID = 0;  //For AI
     int _roboPowerCellIndex = 0;
     int _roboPowerTime = 0;
+    bool _roboPowerPaused = false; // the running power delay is a pause of this AI, not the level's opening delay
     int _roboPowerDelay = 0; //??
 
     //Enemy

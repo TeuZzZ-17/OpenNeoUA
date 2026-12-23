@@ -21,8 +21,41 @@
 #include "game/yparobo_internal.h"
 #include "game/host_ai_timing.h"
 
+// Targets wait while the dock is busy: forget those already conquered or explored.
+void NC_STACK_yparobo::dropStaleWishes()
+{
+    const auto sector = [&](int id) { return Common::Point(id % _wrldSectors.x, id / _wrldSectors.x); };
+
+    if ( _roboConqValue && yparobo_func70__sub6__sub4(sector(_roboConqCellID)) <= 0 )
+    {
+        _roboConqValue = 0;
+        _roboConqCellIndex = 0;
+        _roboState &= ~ROBOSTATE_READYCONQUER;
+    }
+
+    if ( _roboExploreValue && yparobo_func70__sub6__sub1(sector(_roboExploreCellID)) <= 0 )
+    {
+        _roboExploreValue = 0;
+        _roboExploreCellIndex = 0;
+        _roboState &= ~ROBOSTATE_READYRECON;
+    }
+}
+
 void NC_STACK_yparobo::AI_doWish(update_msg *arg)
 {
+    const auto readiness = [&](int delay, int targetTime, int budget)
+    {
+        return _roboNewAI ? -delay : delay > 0 ? 0 : HostAI::ClassicReadiness(arg->gTime - targetTime, budget);
+    };
+    // AI_checkWorld keeps targets of these tasks during a pause only in an emergency.
+    const auto urgentReadiness = [&](int delay, int targetTime, int budget)
+    {
+        return _roboNewAI ? HostAI::Readiness(delay) : HostAI::ClassicReadiness(arg->gTime - targetTime, budget);
+    };
+
+    if ( _roboNewAI )
+        dropStaleWishes();
+
     if ( !_roboBuildingDuty )
     {
         int found_time = 0;
@@ -32,10 +65,13 @@ void NC_STACK_yparobo::AI_doWish(update_msg *arg)
         {
             if ( _roboPowerValue )
             {
-                if ( -_roboPowerDelay > found_time )
+                // The opening delay of the level holds; only pauses set by this AI are cut short without power.
+                const int ready = _roboPowerPaused ? urgentReadiness(_roboPowerDelay, _roboPowerTime, _roboEpPower)
+                                                   : readiness(_roboPowerDelay, _roboPowerTime, _roboEpPower);
+                if ( ready > found_time )
                 {
                     found = ROBOSTATE_BUILDPOWER;
-                    found_time = -_roboPowerDelay;
+                    found_time = ready;
                 }
             }
         }
@@ -43,10 +79,10 @@ void NC_STACK_yparobo::AI_doWish(update_msg *arg)
         {
             if ( _roboRadarValue )
             {
-                if ( -_roboRadarDelay > found_time )
+                if ( const int ready = readiness(_roboRadarDelay, _roboRadarTime, _roboEpRadar); ready > found_time )
                 {
                     found = ROBOSTATE_BUILDRADAR;
-                    found_time = -_roboRadarDelay;
+                    found_time = ready;
                 }
             }
         }
@@ -54,10 +90,10 @@ void NC_STACK_yparobo::AI_doWish(update_msg *arg)
         {
             if ( _roboSafetyValue )
             {
-                if ( -_roboSafetyDelay > found_time )
+                if ( const int ready = readiness(_roboSafetyDelay, _roboSafetyTime, _roboEpSafety); ready > found_time )
                 {
                     found = ROBOSTATE_BUILDSAFE;
-                    found_time = -_roboSafetyDelay;
+                    found_time = ready;
                 }
             }
         }
@@ -70,10 +106,10 @@ void NC_STACK_yparobo::AI_doWish(update_msg *arg)
                     found = ROBOSTATE_CHANGEPLACE;
                     found_time = std::numeric_limits<int>::max();
                 }
-                else if ( -_roboPositionDelay > found_time )
+                else if ( const int ready = readiness(_roboPositionDelay, _roboPositionTime, _roboEpChangePlace); ready > found_time )
                 {
                     found = ROBOSTATE_CHANGEPLACE;
-                    found_time = -_roboPositionDelay;
+                    found_time = ready;
                 }
             }
         }
@@ -128,10 +164,10 @@ void NC_STACK_yparobo::AI_doWish(update_msg *arg)
         {
             if ( _roboEnemyValue )
             {
-                if ( -_roboEnemyDelay > found_time )
+                if ( const int ready = urgentReadiness(_roboEnemyDelay, _roboEnemyTime, _roboEpDefense); ready > found_time )
                 {
                     found = ROBOSTATE_BUILDDEFENSE;
-                    found_time = -_roboEnemyDelay;
+                    found_time = ready;
                 }
             }
         }
@@ -140,10 +176,10 @@ void NC_STACK_yparobo::AI_doWish(update_msg *arg)
         {
             if ( _roboConqValue )
             {
-                if ( -_roboConqDelay > found_time )
+                if ( const int ready = readiness(_roboConqDelay, _roboConqTime, _roboEpConquer); ready > found_time )
                 {
                     found = ROBOSTATE_BUILDCONQUER;
-                    found_time = -_roboConqDelay;
+                    found_time = ready;
                 }
             }
         }
@@ -152,10 +188,10 @@ void NC_STACK_yparobo::AI_doWish(update_msg *arg)
         {
             if ( _roboExploreValue )
             {
-                if ( -_roboExploreDelay > found_time )
+                if ( const int ready = readiness(_roboExploreDelay, _roboExploreTime, _roboEpRecon); ready > found_time )
                 {
                     found = ROBOSTATE_BUILDRECON;
-                    found_time = -_roboExploreDelay;
+                    found_time = ready;
                 }
             }
         }
@@ -163,10 +199,10 @@ void NC_STACK_yparobo::AI_doWish(update_msg *arg)
         {
             if ( _roboDangerValue )
             {
-                if ( -_roboDangerDelay > found_time )
+                if ( const int ready = urgentReadiness(_roboDangerDelay, _roboDangerTime, _roboEpRobo); ready > found_time )
                 {
                     found = ROBOSTATE_BUILDROBO;
-                    found_time = -_roboDangerDelay;
+                    found_time = ready;
                 }
             }
         }
@@ -553,12 +589,11 @@ void NC_STACK_yparobo::checkCommander()
             {
                 if ( _clock - _roboAttackersTime > 1000 )
                 {
-                    _roboAttackersTime = _clock;
-
                     for ( robo_t1 &ataker : _roboAttackers )
                     {
                         if ( ataker.field_0 == commander->_commandID)
                         {
+                            _roboAttackersTime = _clock;
                             sb_0x4a7010__sub1(commander, &ataker);
                             break;
                         }
@@ -587,10 +622,8 @@ void NC_STACK_yparobo::checkCommander()
                 arg124.to = _position.XZ();
                 arg124.field_12 = 1;
 
-                if ( ! commander->PathFinder(&arg124) )
-                    break;
-
-                if ( arg124.steps_cnt > 1 )
+                // Without a route retreat straight home instead of skipping the other squads.
+                if ( commander->PathFinder(&arg124) && arg124.steps_cnt > 1 )
                 {
                     arg124.steps_cnt = 32;
                     commander->SetPath(&arg124);
