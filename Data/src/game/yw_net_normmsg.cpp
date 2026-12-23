@@ -1637,9 +1637,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         }
         else
         {
-            yw_netRecvUpdate(yw, updMsg, updMsg->owner);
-
-            if ( yw )
+            if ( yw_netRecvUpdate(yw, updMsg, updMsg->owner) )
             {
                 log_netlog("Received Update, tried successfully to restore vehicle structure\n");
             }
