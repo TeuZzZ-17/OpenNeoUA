@@ -1028,6 +1028,11 @@ void UserData::GameShellUiHandleInput()
             confSpecialAbilities = false;
             _settingsChangeOptions |= SETTINGS_CHANGE_SPECIAL_ABILITIES;
         }
+        else if ( r.code == 1330 || r.code == 1331 ) // Faction Voices checkbox (checked, unchecked)
+        {
+            confFactionVoices = r.code == 1330;
+            _settingsChangeOptions |= SETTINGS_CHANGE_FACTION_VOICES;
+        }
         else if ( r.code == 1124 )
         {
             if ( (_settingsChangeOptions & 1) &&  _gfxMode != p_YW->_gfxMode && _gfxMode )

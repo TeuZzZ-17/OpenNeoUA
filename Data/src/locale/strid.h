@@ -226,6 +226,10 @@ enum OPENUA_STRING
 
     // GEM notifications for fine-grained Weapon energy upgrades.
 
+    // Options menu: voices of the factions in network games. The number is far behind all
+    // others, so that it stays the same whatever is appended to this list.
+    OUA_FACTION_VOICES = 3950,
+
     // Cruiser extension. Appended to preserve every existing OpenNeoUA string ID.
     OUA_VS_CRUISER = 3166,
 

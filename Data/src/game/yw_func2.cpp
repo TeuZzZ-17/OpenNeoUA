@@ -868,6 +868,14 @@ void UserData::sb_0x46aa8c()
             ypa_log_out("WARNING: Could not save game.special_abilities to OpenNeoUA.ini\n");
     }
 
+    if ( _settingsChangeOptions & SETTINGS_CHANGE_FACTION_VOICES )
+    {
+        System::IniConf::GameFactionVoices.Value = confFactionVoices;
+
+        if ( !SaveKeyToOpenNeoUAIni("game.faction_voices", confFactionVoices ? "yes" : "no") )
+            ypa_log_out("WARNING: Could not save game.faction_voices to OpenNeoUA.ini\n");
+    }
+
     if ( _settingsChangeOptions & SETTINGS_CHANGE_ROBO_DEATH_SLOWMO )
     {
         if ( confRoboDeathSlowMo )
@@ -1297,6 +1305,11 @@ void UserData::sub_46A3C0()
     confSpecialAbilities = System::IniConf::GameSpecialAbilities.Get<bool>();
     v10.butID = 1199;
     v10.field_4 = confSpecialAbilities ? 1 : 2;
+    video_button->SetState(&v10);
+
+    confFactionVoices = System::IniConf::GameFactionVoices.Get<bool>();
+    v10.butID = 1200;
+    v10.field_4 = confFactionVoices ? 1 : 2;
     video_button->SetState(&v10);
     UpdateGfxOptionTexts();
     UpdateMenuFontText();

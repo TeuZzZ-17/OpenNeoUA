@@ -373,6 +373,7 @@ void UserData::ShowOptionsMenu()
     confWeaponVsWeaponCollision = System::IniConf::GameWeaponVsWeaponCollision.Get<bool>();
     confRoboDeathSlowMo = yw_IsRoboDeathSlowMoEnabled();
     confSpecialAbilities = System::IniConf::GameSpecialAbilities.Get<bool>();
+    confFactionVoices = System::IniConf::GameFactionVoices.Get<bool>();
     confInterfaceStyle = interfaceStyle;
     confMaxFps = System::NormalizeFrameRateLimit(System::IniConf::GfxMaxFps.Get<int32_t>());
     confGenesisListOrder = NormalizeGenesisListOrder(System::IniConf::UiGenesisListOrder.Get<std::string>());
@@ -418,6 +419,10 @@ void UserData::ShowOptionsMenu()
 
     state.butID = 1199;
     state.field_4 = confSpecialAbilities ? 1 : 2;
+    video_button->SetState(&state);
+
+    state.butID = 1200;
+    state.field_4 = confFactionVoices ? 1 : 2;
     video_button->SetState(&state);
 
     if ( NC_STACK_button::Slider *ambientSlider = video_button->GetSliderData(1191) )
@@ -499,6 +504,7 @@ void UserData::ResetOptionsToDefaults()
     confWeaponVsWeaponCollision = OPTIONS_RESET_WEAPON_COLLISION;
     confRoboDeathSlowMo = OPTIONS_RESET_ROBO_DEATH_SLOWMO;
     confSpecialAbilities = OPTIONS_RESET_SPECIAL_ABILITIES;
+    confFactionVoices = OPTIONS_RESET_FACTION_VOICES;
 
     const bool defaultRetroInterface = OPTIONS_RESET_RETRO_INTERFACE;
     confInterfaceStyle = defaultRetroInterface ? GFX::VirtualUIStyle::RETRO : GFX::VirtualUIStyle::SMOOTH;
@@ -518,7 +524,8 @@ void UserData::ResetOptionsToDefaults()
                               SETTINGS_CHANGE_RETRO_CURSORS |
                               SETTINGS_CHANGE_WEAPON_VS_WEAPON_COLLISION |
                               SETTINGS_CHANGE_ROBO_DEATH_SLOWMO |
-                              SETTINGS_CHANGE_SPECIAL_ABILITIES;
+                              SETTINGS_CHANGE_SPECIAL_ABILITIES |
+                              SETTINGS_CHANGE_FACTION_VOICES;
 
     NC_STACK_button::button_66arg state;
 
@@ -572,6 +579,10 @@ void UserData::ResetOptionsToDefaults()
 
     state.butID = 1199;
     state.field_4 = confSpecialAbilities ? 1 : 2;
+    video_button->SetState(&state);
+
+    state.butID = 1200;
+    state.field_4 = confFactionVoices ? 1 : 2;
     video_button->SetState(&state);
 
     if ( NC_STACK_button::Slider *slider = video_button->GetSliderData(1159) )

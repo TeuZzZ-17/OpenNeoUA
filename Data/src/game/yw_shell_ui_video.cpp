@@ -55,6 +55,11 @@ bool NC_STACK_ypaworld::CreateVideoControls()
     int menuWidth = _screenSize.x * 0.7;
     int posLeftPaddingX = (_screenSize.x - menuWidth) / 2;
 
+    // This screen has 18 rows. Where the last one would touch the bottom
+    // buttons (480 lines), they go one row lower here.
+    const int rowHeight = _fontH + vertMenuSpace;
+    const int optionsButtonsY = std::max(bottomButtonsY, 18 * rowHeight);
+
     int v261 = 0;
     int v3 = 0;
 
@@ -870,7 +875,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
                                                                                                                                         const int optionsActionButtonStep = optionsActionButtonWidth + buttonsSpace;
 
                                                                                                                                         btn_64arg.xpos = 0;
-                                                                                                                                        btn_64arg.ypos = bottomButtonsY;
+                                                                                                                                        btn_64arg.ypos = optionsButtonsY;
                                                                                                                                         btn_64arg.width = optionsActionButtonWidth;
                                                                                                                                         btn_64arg.tileset_down = 19;
                                                                                                                                         btn_64arg.caption = Locale::Text::Common(Locale::CMN_OK);
@@ -887,7 +892,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
                                                                                                                                         if ( _GameShell->video_button->Add(&btn_64arg) )
                                                                                                                                         {
                                                                                                                                             btn_64arg.xpos = 2 * optionsActionButtonStep;
-                                                                                                                                            btn_64arg.ypos = bottomButtonsY;
+                                                                                                                                            btn_64arg.ypos = optionsButtonsY;
                                                                                                                                             btn_64arg.width = optionsActionButtonWidth;
                                                                                                                                             btn_64arg.caption = Locale::Text::Common(Locale::CMN_RESETDEF);
                                                                                                                                             btn_64arg.upCode = 1321;
@@ -899,7 +904,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
                                                                                                                                             if ( _GameShell->video_button->Add(&btn_64arg) )
                                                                                                                                             {
                                                                                                                                                 btn_64arg.xpos = optionsActionButtonStep;
-                                                                                                                                                btn_64arg.ypos = bottomButtonsY;
+                                                                                                                                                btn_64arg.ypos = optionsButtonsY;
                                                                                                                                                 btn_64arg.width = optionsActionButtonWidth;
                                                                                                                                                 btn_64arg.caption = Locale::Text::Common(Locale::CMN_CANCEL);
                                                                                                                                                 btn_64arg.upCode = 1125;
@@ -1039,7 +1044,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
     const int optionsActionButtonWidth = (menuWidth - 3 * buttonsSpace) / 4;
     const int optionsActionButtonStep = optionsActionButtonWidth + buttonsSpace;
     btn_64arg.xpos = 3 * optionsActionButtonStep;
-    btn_64arg.ypos = bottomButtonsY;
+    btn_64arg.ypos = optionsButtonsY;
     btn_64arg.width = optionsActionButtonWidth;
     btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_GRAPHIC_OPTIONS);
     btn_64arg.caption2.clear();
@@ -1559,10 +1564,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         }
     }
 
-    // OpenNeoUA: Special Abilities (left column, row 17), only where it fits
-    // above the bottom buttons; the ini key still works without it.
-    const int specialAbilitiesY = 17 * (_fontH + vertMenuSpace);
-    if ( specialAbilitiesY + _fontH + vertMenuSpace <= bottomButtonsY )
+    // OpenNeoUA: Special Abilities (left) & Faction Voices (right), row 17.
     {
         const int availableWidth = dword_5A50B2 - 6 * buttonsSpace - 2 * checkBoxWidth;
         const int columnWidth = availableWidth / 2;
@@ -1572,7 +1574,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         btn_64arg.field_3A = 30;
         btn_64arg.button_type = NC_STACK_button::TYPE_CHECKBX;
         btn_64arg.xpos = 0;
-        btn_64arg.ypos = specialAbilitiesY;
+        btn_64arg.ypos = 17 * rowHeight;
         btn_64arg.width = checkBoxWidth;
         btn_64arg.caption = "g";
         btn_64arg.caption2 = "g";
@@ -1608,6 +1610,49 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         if ( !_GameShell->video_button->Add(&btn_64arg) )
         {
             ypa_log_out("Unable to add Special Abilities label\n");
+            return false;
+        }
+
+        btn_64arg.tileset_down = 19;
+        btn_64arg.tileset_up = 18;
+        btn_64arg.field_3A = 30;
+        btn_64arg.button_type = NC_STACK_button::TYPE_CHECKBX;
+        btn_64arg.xpos = 3 * buttonsSpace + checkBoxWidth + columnWidth;
+        btn_64arg.width = checkBoxWidth;
+        btn_64arg.caption = "g";
+        btn_64arg.caption2 = "g";
+        btn_64arg.downCode = 1330;
+        btn_64arg.upCode = 1331;
+        btn_64arg.pressedCode = 0;
+        btn_64arg.button_id = 1200;
+        btn_64arg.flags = 0;
+
+        if ( !_GameShell->video_button->Add(&btn_64arg) )
+        {
+            ypa_log_out("Unable to add Faction Voices checkbox\n");
+            return false;
+        }
+
+        btn_64arg.tileset_down = 16;
+        btn_64arg.tileset_up = 16;
+        btn_64arg.field_3A = 16;
+        btn_64arg.button_type = NC_STACK_button::TYPE_CAPTION;
+        btn_64arg.xpos = 4 * buttonsSpace + columnWidth + 2 * checkBoxWidth;
+        btn_64arg.width = columnWidth;
+        btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_FACTION_VOICES);
+        btn_64arg.caption2.clear();
+        btn_64arg.downCode = 0;
+        btn_64arg.upCode = 0;
+        btn_64arg.pressedCode = 0;
+        btn_64arg.button_id = 0;
+        btn_64arg.flags = NC_STACK_button::FLAG_TEXT;
+        btn_64arg.txt_r = _iniColors[60].r;
+        btn_64arg.txt_g = _iniColors[60].g;
+        btn_64arg.txt_b = _iniColors[60].b;
+
+        if ( !_GameShell->video_button->Add(&btn_64arg) )
+        {
+            ypa_log_out("Unable to add Faction Voices label\n");
             return false;
         }
     }
