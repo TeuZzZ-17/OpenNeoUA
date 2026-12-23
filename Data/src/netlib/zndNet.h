@@ -31,6 +31,7 @@
 //#define ZNDNET_TUNE_SEND_MAXDATA 131070
 
 #include "errcode.h"
+#include "ratelimit.h"
 #include "types.h"
 #include "tick.h"
 #include "events.h"
@@ -199,6 +200,7 @@ protected:
     // In Raw packets
     SDL_Thread   *recvThread;
 
+    std::unordered_map<uint64_t, TokenBucket> rateBuckets;
     InRawList   recvPktList;
     SDL_Mutex  *recvPktListMutex;
     ////

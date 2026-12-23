@@ -7,6 +7,7 @@
 #include "platform/network.h"
 #include "gui/lstvw.h"
 #include "netlib/zndNet.h"
+#include "netlib/connfail.h"
 
 
 struct ProviderStruct
@@ -245,6 +246,7 @@ public:
     uint32_t _nextSessionsGet;
     uint64_t _sesID;
     std::string _sesName;
+    int _connectFailure = ZNDNet::CONNFAIL_NONE; // why the last Connect() failed (netlib/connfail.h)
     std::string version_ident;
     int version_check;
     std::vector<uint8_t> broadcastBuff;

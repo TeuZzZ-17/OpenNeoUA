@@ -400,6 +400,13 @@ std::string Text::OpenUA(uint32_t id)
         case OUA_VS_CAR:                fallback = "Vs. Cars"; break;
         case OUA_VS_GUN:                fallback = "Vs. Guns"; break;
         case OUA_SUPPORT:               fallback = "Support"; break;
+        case OUA_NET_JOIN_FAILED: fallback = "Could not join %s"; break;
+        case OUA_NET_JOIN_ADDRESS: fallback = "There is no such address."; break;
+        case OUA_NET_JOIN_NO_ANSWER: fallback = "No answer. Is UDP port 61234 open there?"; break;
+        case OUA_NET_JOIN_FULL: fallback = "The game is full or has started."; break;
+        case OUA_NET_JOIN_NAME: fallback = "Your name is taken there."; break;
+        case OUA_NET_JOIN_VERSION: fallback = "The host has another version of the game."; break;
+        case OUA_NET_JOIN_DROPPED: fallback = "The connection broke off."; break;
         case OUA_HIDE_MAP_BORDER_WALLS:        fallback = "Hide Map Border Walls"; break;
         case OUA_GENESIS_LIST_ORDER:          fallback = "Genesis List Order:"; break;
         case OUA_GENESIS_ORDER_CLASSIC:       fallback = "Classic"; break;

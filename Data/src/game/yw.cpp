@@ -987,7 +987,11 @@ size_t NC_STACK_ypaworld::Process(base_64arg *arg)
 
         _updateMessage.user_action = World::DOACTION_0;
         _updateMessage.gTime = _timeStamp;
-        _updateMessage.frameTime = arg->DTime;
+        // The clock of a network game follows real time through every long frame. The units
+        // take a step no longer than in single player (FrameClockDelta in main.cpp): in a third
+        // of a second the air slows the lightest of them so much that they fly backwards, faster
+        // each time, until their speed is no number.
+        _updateMessage.frameTime = _isNetGame ? std::min<int>(arg->DTime, 256) : arg->DTime;
         _updateMessage.units_count = 0;
         _updateMessage.inpt = arg->field_8;
         // Sprint follows the controlled actor's F2 exception; the shared world

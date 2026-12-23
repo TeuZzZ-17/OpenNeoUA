@@ -6,12 +6,11 @@
 #include "common/includes.h"
 #include "system/inpt.h"
 #include "platform/windp.h"
+#include "world/net_protocol.h"
 #include "gui/button.h"
 #include "game/yw_net.h"
 #include "system/inivals.h"
 #include "locale/locale.h"
-
-const char *SERV_STR = "UA:SOURCE TEST NETWORK";
 
 size_t NC_STACK_windp::Init(IDVList &stak)
 {
@@ -90,13 +89,13 @@ size_t NC_STACK_windp::SetMode(bool hosting)
     if (hosting)
     {
         connType = 1;
-        zhost = new ZNDNet::ZNDSingle(SERV_STR);
+        zhost = new ZNDNet::ZNDSingle(World::NetProtocol::ServiceId);
         zcon = zhost;
     }
     else
     {
         connType = 2;
-        zcli = new ZNDNet::ZNDClient(SERV_STR);
+        zcli = new ZNDNet::ZNDClient(World::NetProtocol::ServiceId);
         zcon = zcli;
     }
     return 1;
@@ -124,8 +123,14 @@ bool NC_STACK_windp::Connect(const std::string &connString)
 
     IPaddress server;
     if ( !Net::ResolveHost(&server, connString.c_str(), 61234) )
+    {
+        _connectFailure = ZNDNet::CONNFAIL_ADDRESS;
+        log_netlog("Connection to %s failed: %s (the address does not resolve)\n",
+                   connString.c_str(), ZNDNet::ConnectFailureName(_connectFailure));
         return false;
+    }
 
+    _connectFailure = ZNDNet::CONNFAIL_NONE;
     zcli->Start(_myName, server);
 
     uint32_t deadTime = SDL_GetTicks() + CONF_CONN_WAIT;
@@ -138,6 +143,9 @@ bool NC_STACK_windp::Connect(const std::string &connString)
         if (SDL_GetTicks() > deadTime)
         {
             zcli->Stop();
+            _connectFailure = ZNDNet::CONNFAIL_NO_ANSWER;
+            log_netlog("Connection to %s failed: %s (nothing within %d ms)\n",
+                       connString.c_str(), ZNDNet::ConnectFailureName(_connectFailure), (int)CONF_CONN_WAIT);
             return false;
         }
 
@@ -169,6 +177,12 @@ bool NC_STACK_windp::Connect(const std::string &connString)
                 case ZNDNet::EVENT_DISCONNECT:
                 case ZNDNet::EVENT_CONNERR:
                     {
+                        _connectFailure = evt->type == ZNDNet::EVENT_DISCONNECT
+                            ? ZNDNet::CONNFAIL_DROPPED : ZNDNet::ConnectFailureFromRefusal(evt->value);
+                        log_netlog("Connection to %s as %s failed: %s (transport code %u)\n",
+                                   connString.c_str(), _myName.c_str(),
+                                   ZNDNet::ConnectFailureName(_connectFailure), (unsigned)evt->value);
+                        delete evt;
                         zcli->Stop();
                         return false;
                     }
@@ -181,6 +195,7 @@ bool NC_STACK_windp::Connect(const std::string &connString)
         }
     }
 
+    log_netlog("Connected to %s as %s\n", connString.c_str(), _myName.c_str());
     ReloadUsersList();
     ReloadSessionsList();
 
@@ -519,10 +534,13 @@ size_t NC_STACK_windp::FlushBroadcastBuffer()
     return ret;
 }
 
+// 1 when every seat of the map is taken or the match starts, 0 when the lobby
+// has a free seat again. A locked session refuses newcomers (ERR_CONN_FULL).
 size_t NC_STACK_windp::LockSession(int *arg)
 {
-    // lock session
-    
+    if (connType == 1 && zcon && arg)
+        zcon->ShowSession(*arg == 0);
+
     return 0;
 }
 

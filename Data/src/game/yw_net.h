@@ -3,6 +3,7 @@
 #define YWNET_H_INCLUDED
 
 #include "game/yw.h"
+#include <cmath>
 
 
 enum RECVMSG
@@ -419,6 +420,45 @@ struct uamessage_score : uamessage_base
     std::array<World::TPlayerStatus, World::CVFractionsCount> status;
 };
 
+// When a message can be applied. Lobby messages describe the lobby and mean
+// nothing once a level is loaded: the stations are seated by then. Level
+// messages act on the loaded world and cannot be applied without one.
+// Chat works in both. Unknown ids count as level messages.
+enum class NetMsgScope { Lobby, Level, Any };
 
+inline NetMsgScope NetMsgScopeOf(std::uint32_t msgID)
+{
+    switch (msgID)
+    {
+    case UAMSG_LOAD:
+    case UAMSG_FRACTION:
+    case UAMSG_WELCOME:
+    case UAMSG_READY:
+    case UAMSG_LOBBYINIT:
+    case UAMSG_SETLEVEL:
+    case UAMSG_CRC:
+        return NetMsgScope::Lobby;
+    case UAMSG_MESSAGE:
+        return NetMsgScope::Any;
+    default:
+        return NetMsgScope::Level;
+    }
+}
+
+// Whether a world position lies on a map of mapW x mapH sectors, read
+// exactly the way World::PositionToSectorID reads it: column x / length and
+// row -z / length, each truncated toward zero by the conversion to int. So a
+// position less than one sector west or north of the map lands in column or
+// row 0, as it does on the sender. Coordinates that are not finite are off
+// the map: converting them to int is undefined.
+inline bool NetPositionOnMap(double x, double y, double z, int mapW, int mapH)
+{
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+        return false;
+    const double east = x / World::CVSectorLength;
+    const double south = -z / World::CVSectorLength;
+    // Truncated toward zero, v gives a cell in [0, n) exactly when -1 < v < n.
+    return east > -1.0 && east < mapW && south > -1.0 && south < mapH;
+}
 
 #endif

@@ -1759,7 +1759,7 @@ Base configuration file of the engine. OpenNeoUA.ini is loaded after it and wins
 
 ### Network and multiplayer
 
-- 🔵 `net.versioncheck = on` — on requires network players to run the same version.
+- 🔵🟢 `net.versioncheck = on` — Has no effect. A host always refuses players whose network messages differ from its own (`ProtoVer` in `Data/src/world/net_protocol.h`).
 - 🔵 `net.waitstart = 150000` — Multiplayer: maximum wait in milliseconds before the match starts.
 - 🔵 `net.kickoff = 20000` — Multiplayer: milliseconds of silence after which a player is kicked.
 - 🔵 `netgame.exclusivegem = on` — Multiplayer: when a player takes a gem, the upgrade is broadcast to everyone.
