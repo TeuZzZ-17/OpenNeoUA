@@ -246,7 +246,7 @@ size_t NC_STACK_ypaworld::ypaworld_func179(yw_arg161 *arg)
     {
         pl.Msg.clear();
         pl.IsTrouble = false;
-        pl.UpdateCountDown = 0;
+        pl.Update = World::NetUpdate::PeerGate();
     }
 
     for (UserData::TNetPlayerData &pl : _GameShell->netPlayers)

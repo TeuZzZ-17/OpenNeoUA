@@ -1359,11 +1359,15 @@ void yw_HandleNetMsg(NC_STACK_ypaworld *yw)
 
                 if ( !err_sender.empty() )
                 {
+                    // One REQUPDATE per peer while its update is pending and
+                    // per World::NetUpdate::RequestIntervalMs, however many
+                    // errors this frame's messages reported.
+                    const uint32_t netNow = static_cast<uint32_t>(yw->_timeStamp);
                     for (UserData::TNetPlayerLobbyData &pl : usr->lobbyPlayers)
                     {
                         if (StriCmp(pl.Name, err_sender) == 0)
                         {
-                            if ( pl.UpdateCountDown == 0 )
+                            if ( pl.Update.MayRequest(netNow) )
                             {
                                 log_netlog("Drastic Error: Request Update from %s\n", err_sender.c_str());
 
@@ -1373,7 +1377,7 @@ void yw_HandleNetMsg(NC_STACK_ypaworld *yw)
 
                                 yw->NetSendMessage(&updMsg, sizeof(updMsg), err_sender, true);
 
-                                pl.UpdateCountDown = 2000;
+                                pl.Update.Requested(netNow);
                             }
                             break;
                         }
