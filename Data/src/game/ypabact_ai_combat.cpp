@@ -1076,13 +1076,10 @@ bool NC_STACK_ypabact::GetFightMotivation(float *arg)
     if ( arg )
         *arg = v11;
 
-    if ( (_status_flg & BACT_STFLAG_ESCAPE) && v11 > 0.5 )
-    {
-        return true;
-    }
-    else if ( v11 > 0.2 )
-    {
-        return true;
-    }
-    return false;
+    // A squad that has fled comes back with half of its energy, not as soon as
+    // it has more than the fifth it fled with.
+    if ( _status_flg & BACT_STFLAG_ESCAPE )
+        return v11 > 0.5;
+
+    return v11 > 0.2;
 }
