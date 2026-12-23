@@ -1055,6 +1055,16 @@ bool NC_STACK_ypabact::GetFightMotivation(float *arg)
     if ( _aggr == 0 )
         return false;
 
+    // Capture the Flag: the AI's squads do not go home for repairs.
+    if ( _world->_arena.IsCTF() && _host_station &&
+         (_host_station != _world->_userRobo || _world->IsSpectatorControlled()) )
+    {
+        if ( arg )
+            *arg = 1.0;
+
+        return true;
+    }
+
     bact_arg81 arg81;
     arg81.enrg_sum = 0;
     arg81.enrg_type = 1;

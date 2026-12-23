@@ -106,6 +106,7 @@ set(SOURCES
     world/analyzer.cpp
     world/blacksecttint.cpp
     world/energyfx.cpp
+    world/flagmatch.cpp
     world/grounddecal.cpp
     world/grounddecal_smoke.cpp
     world/terraincrater.cpp
@@ -172,6 +173,9 @@ set(SOURCES
     game/yw_spectator.cpp
     game/yw_superitem.cpp
     game/yw_special_ability.cpp
+    game/yw_arena.cpp
+    game/yw_arena_draw.cpp
+    game/yw_arena_menu.cpp
     game/yw_spore_vortex.cpp
     game/yw_mobile_power.cpp
     game/yw_fx.cpp

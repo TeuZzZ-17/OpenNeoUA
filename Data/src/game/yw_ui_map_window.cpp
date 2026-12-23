@@ -24,6 +24,7 @@
 void sb_0x4f8f64(NC_STACK_ypaworld *yw)
 {
     yw_RenderLegacyStrategicMap(yw);
+    yw_RenderArenaMarks(yw, 2 * yw_RoboMapMarkerSizePx());
     yw_RenderCustomMapMarkers(yw);
     yw_RenderMapTitleToolbar(yw);
 }

@@ -464,6 +464,7 @@ void sb_0x4e75e8__sub1(NC_STACK_ypaworld *yw, int mode)
         case ENVMODE_ABOUT:
         case ENVMODE_SELPLAYER:
         case ENVMODE_HELP:
+        case ENVMODE_ARENA:
             menu_map  = yw->_globalMapRegions.menu_map[v38].PicName;
             rollover_map = yw->_globalMapRegions.settings_map[v38].PicName;
             break;
@@ -856,6 +857,8 @@ bool NC_STACK_ypaworld::OpenGameShell()
     if (!this->CreateAboutControls()) return false;
     printf("Creating CreateDatabaseControls\n");
     if (!this->CreateDatabaseControls()) return false;
+    printf("Creating CreateArenaControls\n");
+    if (!this->CreateArenaControls()) return false;
 
     dword_5A50B6 = menuWidth - _fontVBScrollW;
 
@@ -884,6 +887,9 @@ bool NC_STACK_ypaworld::OpenGameShell()
         break;
     case ENVMODE_NETPLAY:
         _GameShell->network_button->ShowScreen();
+        break;
+    case ENVMODE_ARENA:
+        _GameShell->ShowArenaMenu();
         break;
     }
 
@@ -1003,6 +1009,13 @@ void NC_STACK_ypaworld::CloseGameShell()
             _GameShell->about_button->HideScreen();
             _GameShell->about_button->Delete();
             _GameShell->about_button = nullptr;
+        }
+
+        if ( _GameShell->arena_button )
+        {
+            _GameShell->arena_button->HideScreen();
+            _GameShell->arena_button->Delete();
+            _GameShell->arena_button = NULL;
         }
 
         if ( _GameShell->network_button )

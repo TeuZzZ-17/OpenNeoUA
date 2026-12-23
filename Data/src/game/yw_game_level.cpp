@@ -477,6 +477,13 @@ bool NC_STACK_ypaworld::yw_createRobos(const std::vector<MapRobo> &Robos)
                         v20 = _maxReloadConst;
                     }
 
+                    // In an arena everybody starts with what the map gives them, and
+                    // nothing comes along from the campaign.
+                    if ( _arena.Running )
+                    {
+                        v12 = roboInf.Energy;
+                        v20 = 0;
+                    }
                 }
 
                 robo->_owner = roboInf.Owner;

@@ -65,6 +65,8 @@ void sb_0x4d7c08__sub0(NC_STACK_ypaworld *yw)
             sb_0x4d7c08__sub0__sub2(yw);
         }
 
+        yw->RenderArenaHud(up_panel.field_1CC + yw->_fontH / 2);
+
         // Ordinary GUI windows are foreground UI. Render them after world/HUD
         // overlays so status bars and other gameplay indicators cannot bleed
         // through dialogs or panels. Tooltips still render above these windows.
@@ -802,6 +804,7 @@ void sb_0x4d7c08__sub0__sub4__sub2__sub0(NC_STACK_ypaworld *yw)
 
     // Draw custom annotations last so they remain readable above unit icons and
     // cooldown bars while the player is controlling a unit.
+    yw_RenderArenaMarks(yw, 14);
     yw_RenderCustomHudRadarMarkers(yw);
 }
 

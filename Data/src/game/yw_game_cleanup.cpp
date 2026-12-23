@@ -399,6 +399,8 @@ void NC_STACK_ypaworld::HistoryAktCreate(NC_STACK_ypabact *bact)
 
 void NC_STACK_ypaworld::HistoryAktKill(NC_STACK_ypabact *bact)
 {
+    ArenaUnitKilled(bact);
+
     if ( bact->_killer )
     {
         uint8_t owners = (bact->_killer->_owner << 3) | bact->_owner;

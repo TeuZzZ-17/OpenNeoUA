@@ -407,6 +407,11 @@ void NC_STACK_ypaworld::ypaworld_func129(yw_arg129 *arg)
         return;
 
     Common::Point sec = World::PositionToSectorID( arg->pos );
+
+    // Capture the Flag: a shot at a flag's home takes the flag and leaves the ground alone.
+    if ( ArenaGroundHit(arg, sec) )
+        return;
+
     cellArea &cell = _cells.At(sec);
 
     if ( cell.IsGamePlaySector() && cell.PurposeType != cellArea::PT_CONSTRUCTING )

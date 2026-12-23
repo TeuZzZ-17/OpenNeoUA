@@ -62,6 +62,10 @@ int NC_STACK_yparobo::yparobo_func70__sub6__sub0(const Common::Point &sc)
 {
     cellArea &cell = _world->SectorAt(sc);
 
+    // Capture the Flag: nothing is built on a flag's home.
+    if ( _world->ArenaIsFlagHome(sc) )
+        return -1;
+
     if ( !cell.IsCanSee(_owner) )
         return -1;
 
@@ -119,6 +123,10 @@ int NC_STACK_yparobo::yparobo_func70__sub6__sub2(const Common::Point &sc)
 {
     cellArea &cell = _world->SectorAt(sc);
 
+    // Capture the Flag: nothing is built on a flag's home.
+    if ( _world->ArenaIsFlagHome(sc) )
+        return -1;
+
     if ( !cell.IsCanSee(_owner) )
         return -1;
 
@@ -164,6 +172,10 @@ int NC_STACK_yparobo::yparobo_func70__sub6__sub2(const Common::Point &sc)
 int NC_STACK_yparobo::yparobo_func70__sub6__sub3(const Common::Point &sc)
 {
     cellArea &cell = _world->SectorAt(sc);
+
+    // Capture the Flag: nothing is built on a flag's home.
+    if ( _world->ArenaIsFlagHome(sc) )
+        return -1;
 
     if ( !cell.IsCanSee(_owner) )
         return -1;
@@ -235,6 +247,11 @@ int32_t NC_STACK_yparobo::yparobo_func70__sub6__sub4(const Common::Point &sc)
         val = 1500;
     else
         val = 1000.0 / v7;
+
+    // Capture the Flag: nothing is worth more than the home of somebody else's flag,
+    // whether or not the flag is there. The nearest one comes first.
+    if ( _world->ArenaIsFlagHome(sc, _owner) )
+        return val + 10000;
 
     if ( cell.IsCanSee(_owner) )
     {
@@ -458,11 +475,40 @@ float NC_STACK_yparobo::sub_4F4C6C(NC_STACK_ypabact *bact)
     return v8;
 }
 
+// Whether one of its squads is after this very unit: still being built, on its way from
+// waypoint to waypoint, or at it already.
+bool NC_STACK_yparobo::ArenaIsHunted(const NC_STACK_ypabact *prey)
+{
+    if ( _roboDockUser && _roboDockTargetType == BACT_TGT_TYPE_UNIT && _roboDockTargetCommandID == prey->_commandID )
+        return true;
+
+    for ( NC_STACK_ypabact *squad : _kidList )
+    {
+        if ( squad->_status == BACT_STATUS_DEAD || (squad->_status_flg & BACT_STFLAG_DEATH1) )
+            continue;
+
+        if ( (squad->_primTtype == BACT_TGT_TYPE_UNIT && squad->_primT.pbact == prey) ||
+             (squad->_m_cmdID == (int)prey->_commandID && squad->_m_owner == prey->_owner) )
+            return true;
+    }
+    return false;
+}
+
 int NC_STACK_yparobo::yparobo_func70__sub6__sub5(int *a2, Common::Point *pCellId)
 {
     float v32 = -0.5;
 
     int v29 = 0;
+
+    // Capture the Flag: the thief of its own flag before everybody else, until a squad is
+    // after him.
+    NC_STACK_ypabact *thief = _world->ArenaThiefOf(_owner);
+    if ( thief && !ArenaIsHunted(thief) )
+    {
+        *a2 = thief->_commandID;
+        *pCellId = thief->_cellId;
+        return ARENA_THIEF_VALUE;
+    }
 
     if (_kidRef)
     {
@@ -730,7 +776,8 @@ void NC_STACK_yparobo::AI_checkWorld(update_msg *arg)
             arg128.prim_comm_id = v91;
             yparobo_func128(&arg128);
 
-            if ( !arg128.comm_bacto )
+            // A squad that fights the thief's companions does not stop him.
+            if ( !arg128.comm_bacto || v17 == ARENA_THIEF_VALUE )
             {
                 _roboEnemyValue = v17;
                 _roboEnemyCommandID = v91;
