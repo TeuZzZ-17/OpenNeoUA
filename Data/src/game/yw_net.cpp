@@ -120,7 +120,7 @@ void yw_CheckCRCs(NC_STACK_ypaworld *yw)
 {
     UserData *usr = yw->_GameShell;
 
-    std::string strs[4];
+    std::string strs[World::CVMaxNetPlayers];
 
     if ( usr->takTime > 0 )
     {

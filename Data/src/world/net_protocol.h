@@ -9,7 +9,7 @@ static_assert(sizeof(ServiceId) - 1 <= 255, "service identity fits handshake len
 // Version of the network messages, sent in the same handshake. Raise it with every
 // change of a message (yw_net.h) or of what it means: a host refuses other versions,
 // instead of playing with somebody who reads the messages differently.
-constexpr unsigned ProtoVer = 1;
+constexpr unsigned ProtoVer = 2;    // 2: up to six players
 inline bool ProtoCompatible(unsigned peer) { return peer == ProtoVer; }
 
 // Two bytes after the player's name, low byte first. A version of the game that

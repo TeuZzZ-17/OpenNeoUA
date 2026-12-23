@@ -24,6 +24,7 @@
 #include "platform/windp.h"
 #include "platform/wav.h"
 #include "game/yw_net.h"
+#include "world/net_factions.h"
 #include "gui/uacommon.h"
 #include "gui/root.h"
 #include "gui/uamsgbox.h"
@@ -897,7 +898,7 @@ bool NC_STACK_ypaworld::OpenGameShell()
     {
         _GameShell->GameShellUiOpenNetwork();
         _GameShell->p_YW->_isNetGame = true;
-        _GameShell->FreeFraction = (World::OWNER_GHOR_BIT | World::OWNER_MYKO_BIT | World::OWNER_TAER_BIT);
+        _GameShell->FreeFraction = World::NetFactions::Mask & ~World::OWNER_RESIST_BIT;
         _GameShell->SelectedFraction = World::OWNER_RESIST_BIT;
     }
     else

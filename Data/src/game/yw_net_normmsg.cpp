@@ -16,6 +16,8 @@
 #include "platform/windp.h"
 #include "fmtlib/printf.h"
 #include "system/inivals.h"
+#include "world/net_factions.h"
+#include "world/net_faction_selection.h"
 
 
 static bool yw_netValidateNormMsg(NC_STACK_ypaworld *yw, const void *data, size_t remaining,
@@ -1347,7 +1349,12 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
                     arg159.MsgID = 87;
                     break;
                 case 2:
+                    arg159.MsgID = 11; // Generic enemy-host destruction voice.
+                    arg159.txt = "Sulgogar host station destroyed.";
+                    break;
                 case 5:
+                    arg159.MsgID = 11;
+                    arg159.txt = "Black Sect host station destroyed.";
                     break;
                 }
                 yw->ypaworld_func159(&arg159);
@@ -1514,10 +1521,13 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
             lastVhcl = gemProt.NwVprotoNum4;
             lastBuild = gemProt.NwBprotoNum4;
             break;
-        case 2:
         case 5:
-            lastBuild = 0;
-            lastVhcl = 0;
+            lastVhcl = gemProt.NwVprotoNum5;
+            lastBuild = gemProt.NwBprotoNum5;
+            break;
+        case 2:
+            lastVhcl = gemProt.NwVprotoNum6;
+            lastBuild = gemProt.NwBprotoNum6;
             break;
         }
 
@@ -1590,29 +1600,17 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
             yw->_GameShell->lobbyPlayers[indx].Welcomed = true;
         }
 
-        yw->_GameShell->FreeFraction &= ~wmMsg->fraction;
+        const World::NetFactions::WelcomeSelection selection = World::NetFactions::SelectionAfterWelcome(
+            yw->_GameShell->SelectedFraction, wmMsg->fraction, yw->_GameShell->FreeFraction);
 
-        if ( yw->_GameShell->SelectedFraction == wmMsg->fraction )
+        yw->_GameShell->SelectedFraction = selection.Selected;
+        yw->_GameShell->FreeFraction = selection.FreeMask;
+
+        if ( !selection.CanAnnounce() )
         {
-            if ( yw->_GameShell->FreeFraction & World::OWNER_RESIST_BIT )
-            {
-                yw->_GameShell->SelectedFraction = World::OWNER_RESIST_BIT;
-            }
-            else if ( yw->_GameShell->FreeFraction & World::OWNER_GHOR_BIT )
-            {
-                yw->_GameShell->SelectedFraction = World::OWNER_GHOR_BIT;
-            }
-            else if ( yw->_GameShell->FreeFraction & World::OWNER_MYKO_BIT )
-            {
-                yw->_GameShell->SelectedFraction = World::OWNER_MYKO_BIT;
-            }
-            else if ( yw->_GameShell->FreeFraction & World::OWNER_TAER_BIT )
-            {
-                yw->_GameShell->SelectedFraction = World::OWNER_TAER_BIT;
-            }
+            log_netlog("Faction announcement deferred: no valid selection after WELCOME.\n");
+            break;
         }
-
-        yw->_GameShell->FreeFraction &= ~yw->_GameShell->SelectedFraction;
 
         uamessage_fraction frMsg;
         frMsg.msgID = UAMSG_FRACTION;
@@ -1838,80 +1836,27 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
         index = 0;
 
-        if ( minf.IsFraction(World::OWNER_RESIST) )
+        yw->_GameShell->FreeFraction = minf.FractionsBits & World::NetFactions::Mask;
+        yw->_GameShell->SelectedFraction = 0;
+
+        for (UserData::TNetPlayerLobbyData &player : yw->_GameShell->lobbyPlayers)
+            player.NetFraction = 0;
+
+        for (int factionOwner : World::NetFactions::Owners)
         {
-            if ( plCount > 0 )
+            const uint32_t bit = 1u << factionOwner;
+
+            if ( (yw->_GameShell->FreeFraction & bit) && plCount > 0 )
             {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_RESIST_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_RESIST_BIT;
+                yw->_GameShell->FreeFraction &= ~bit;
+                yw->_GameShell->lobbyPlayers[index].NetFraction = bit;
 
                 if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_RESIST_BIT;
+                    yw->_GameShell->SelectedFraction = bit;
 
                 plCount--;
                 index++;
             }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_RESIST_BIT;
-        }
-
-        if ( minf.IsFraction(World::OWNER_GHOR) )
-        {
-            if ( plCount > 0 )
-            {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_GHOR_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_GHOR_BIT;
-
-                if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_GHOR_BIT;
-
-                plCount--;
-                index++;
-            }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_GHOR_BIT;
-        }
-
-        if ( minf.IsFraction(World::OWNER_MYKO) )
-        {
-            if ( plCount > 0 )
-            {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_MYKO_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_MYKO_BIT;
-
-                if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_MYKO_BIT;
-
-                plCount--;
-                index++;
-            }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_MYKO_BIT;
-        }
-
-        if ( minf.IsFraction(World::OWNER_TAER) )
-        {
-            if ( plCount > 0 )
-            {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_TAER_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_TAER_BIT;
-
-                if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_TAER_BIT;
-
-                plCount--;
-                index++;
-            }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_TAER_BIT;
         }
 
         yw->SendCRC(yw->_GameShell->netLevelID);
@@ -1937,80 +1882,27 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         int plCount = yw->_netDriver->GetPlayerCount();
         int32_t index = 0;
 
-        if ( minf.IsFraction(World::OWNER_RESIST) )
+        yw->_GameShell->FreeFraction = minf.FractionsBits & World::NetFactions::Mask;
+        yw->_GameShell->SelectedFraction = 0;
+
+        for (UserData::TNetPlayerLobbyData &player : yw->_GameShell->lobbyPlayers)
+            player.NetFraction = 0;
+
+        for (int factionOwner : World::NetFactions::Owners)
         {
-            if ( plCount )
+            const uint32_t bit = 1u << factionOwner;
+
+            if ( (yw->_GameShell->FreeFraction & bit) && plCount > 0 )
             {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_RESIST_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_RESIST_BIT;
+                yw->_GameShell->FreeFraction &= ~bit;
+                yw->_GameShell->lobbyPlayers[index].NetFraction = bit;
 
                 if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_RESIST_BIT;
+                    yw->_GameShell->SelectedFraction = bit;
 
                 plCount--;
                 index++;
             }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_RESIST_BIT;
-        }
-
-        if ( minf.IsFraction(World::OWNER_GHOR) )
-        {
-            if ( plCount )
-            {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_GHOR_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_GHOR_BIT;
-
-                if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_GHOR_BIT;
-
-                plCount--;
-                index++;
-            }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_GHOR_BIT;
-        }
-
-        if ( minf.IsFraction(World::OWNER_MYKO) )
-        {
-            if ( plCount )
-            {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_MYKO_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_MYKO_BIT;
-
-                if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_MYKO_BIT;
-
-                plCount--;
-                index++;
-            }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_MYKO_BIT;
-        }
-
-        if ( minf.IsFraction(World::OWNER_TAER) )
-        {
-            if ( plCount )
-            {
-                yw->_GameShell->FreeFraction &= ~World::OWNER_TAER_BIT;
-                yw->_GameShell->lobbyPlayers[index].NetFraction = World::OWNER_TAER_BIT;
-
-                if ( index == yw->_netDriver->GetMyIndex() )
-                    yw->_GameShell->SelectedFraction = World::OWNER_TAER_BIT;
-
-                plCount--;
-                index++;
-            }
-        }
-        else
-        {
-            yw->_GameShell->FreeFraction &= ~World::OWNER_TAER_BIT;
         }
 
         yw->SendCRC(yw->_GameShell->netLevelID);
@@ -2159,7 +2051,7 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
         yw->_netEvent.TimeStamp = yw->_timeStamp;
         yw->_netEvent.PlayerName = msg->senderName;
 
-        yw_arg159 arg159;
+        yw_arg159 arg159{};
         arg159.Priority = 50;
         arg159.unit = nullptr;
 
@@ -2179,6 +2071,14 @@ size_t yw_handleNormMsg(NC_STACK_ypaworld *yw, windp_recvMsg *msg, size_t remain
 
         case 1:
             arg159.MsgID = 83;
+            break;
+
+        case 2:
+            arg159.txt = "Sulgogar player left the game.";
+            break;
+
+        case 5:
+            arg159.txt = "Black Sect player left the game.";
             break;
 
         default:

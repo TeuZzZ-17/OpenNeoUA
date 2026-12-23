@@ -2119,7 +2119,7 @@ Level-side settings override broader defaults where explicitly documented. This 
 
 - 🔵 `begin_robo` — Opens a Host Station of the level (7 at most). Closed by end.
 - 🔵 `owner = 1` — Owning faction (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghorkov). The first Host Station of the file is the player's.
-- 🔵 `vehicle = 56` — ID of the Vehicle (model = robo) used as the Host Station.
+- 🔵🟢 `vehicle = 56` — ID of the Vehicle (model = robo) used as the Host Station. In network games it counts for the Black Sect and the Sulgogars only; the other four factions always get their own Host Station.
 - 🔵 `sec_x = 8` — Sector column. Places the Host Station at the center of that sector.
 - 🔵 `sec_y = 5` — Sector row.
 - 🔵 `pos_x = 9960` — X position in world units (alternative to sec_x). A sector is 1200 x 1200 units. Avoid coordinates ending in 0 or 5, which sit on sector edges.
@@ -2182,8 +2182,8 @@ In single player, all living Host Stations of the same faction share their squad
 - 🔵 `type = 3` — Sound played by the upgrade, from 0 to 6.
 - 🔵 `script = data:scripts/gem1.scr` — Optional script run by the gem. The file must exist.
 - 🔵 `msg_default = New_technology` — Message displayed. A language line `msg_<language>` wins when that language is active.
-- 🔵 `nw_vproto_num = 11_12` — Vehicle numbers (up to 4) listed as newly available in the briefing.
-- 🔵 `nw_bproto_num = 5` — Building numbers (up to 4) listed as newly available.
+- 🔵🟢 `nw_vproto_num = 11_12` — Vehicle numbers shown as newly available, one for each faction in this order: Resistance, Ghorkov, Mykonian, Taerkasten, Black Sect, Sulgogar. The last two are new in OpenNeoUA and may be left out.
+- 🔵🟢 `nw_bproto_num = 5` — Building numbers shown as newly available, in the same order.
 - 🔵 `begin_action` — Opens the list of changes applied when the gem is collected (modify_vehicle, modify_weapon, modify_building). Closed by end_action.
 - 🔵 `mb_status = known` — Briefing visibility (known, unknown, hidden).
 

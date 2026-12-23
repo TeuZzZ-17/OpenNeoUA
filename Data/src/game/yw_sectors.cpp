@@ -61,6 +61,16 @@ void sub_47C1EC(NC_STACK_ypaworld *yw, TMapGem *gemProt, int *a3, int *a4)
         *a4 = gemProt->NwBprotoNum4;
         break;
 
+    case 5:
+        *a3 = gemProt->NwVprotoNum5;
+        *a4 = gemProt->NwBprotoNum5;
+        break;
+
+    case 2:
+        *a3 = gemProt->NwVprotoNum6;
+        *a4 = gemProt->NwBprotoNum6;
+        break;
+
     default:
         *a3 = 0;
         *a4 = 0;

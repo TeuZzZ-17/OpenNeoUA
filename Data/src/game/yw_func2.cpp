@@ -28,6 +28,7 @@
 #include "nucleus/IFFile.h"
 #include "world/gunrotation.h"
 #include "game/yw_shell_menus.h"
+#include "world/net_factions.h"
 #include "game/yw_impl.h"
 #include "game/model_preview.h"
 
@@ -951,8 +952,53 @@ void UserData::sb_0x46aa8c()
     titel_button->ShowScreen();
 }
 
+World::NetFactions::RosterCheck UserData::CheckNetLobbyRoster() const
+{
+    if (!p_YW || !p_YW->_netDriver || netLevelID <= 0 ||
+        static_cast<size_t>(netLevelID) >= p_YW->_globalMapRegions.MapRegions.size())
+        return {};
+
+    const auto players = p_YW->_netDriver->GetPlayersData();
+    if (players.empty() || players.size() > lobbyPlayers.size())
+        return {};
+
+    std::array<World::NetFactions::RosterEntry, World::CVMaxNetPlayers> entries{};
+    for (size_t i = 0; i < players.size(); ++i)
+    {
+        const TDPPlayerData &player = players[i];
+        if (static_cast<size_t>(player.Index) >= lobbyPlayers.size())
+            return {};
+        entries[i] = {static_cast<int>(player.Index),
+                      player.IsItMe() ? SelectedFraction : lobbyPlayers[player.Index].NetFraction,
+                      player.IsItMe() || lobbyPlayers[player.Index].Ready};
+    }
+    return World::NetFactions::CheckRoster(
+        p_YW->_globalMapRegions.MapRegions[netLevelID].FractionsBits, entries.data(), players.size());
+}
+
+// The lobby has four rows for players, as in the original game, and two more on maps that
+// have the Black Sect or the Sulgogars, or when that many players are there.
+bool UserData::NetLobbyNeedsSixRows() const
+{
+    if (p_YW->_netDriver && p_YW->_netDriver->GetPlayerCount() > 4)
+        return true;
+
+    const auto &maps = p_YW->_globalMapRegions.MapRegions;
+    return netLevelID > 0 && static_cast<size_t>(netLevelID) < maps.size() &&
+           (maps[netLevelID].FractionsBits & (World::OWNER_BLACK_BIT | World::OWNER_SULG_BIT));
+}
+
 void UserData::sub_46DC1C()
 {
+    // Widget enablement was computed on an earlier frame. Re-read the roster
+    // before broadcasting LOAD, including the one-player confirmation path.
+    if (!isHost || !CheckNetLobbyRoster().CanStart())
+    {
+        netGameCanStart = false;
+        log_netlog("Network launch deferred: roster or readiness changed.\n");
+        return;
+    }
+
     uamessage_load lvlMsg;
     lvlMsg.msgID = UAMSG_LOAD;
     lvlMsg.owner = 0;
