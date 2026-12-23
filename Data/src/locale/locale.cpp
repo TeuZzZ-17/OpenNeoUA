@@ -438,6 +438,21 @@ std::string Text::OpenUA(uint32_t id)
         case OUA_SECTION_SKY_FOG:                 fallback = "Sky and Fog"; break;
         case OUA_SECTION_PERFORMANCE:             fallback = "Performance"; break;
         case OUA_HIDE_VEHICLE_SILHOUETTE:         fallback = "Hide Vehicle Silhouette On/Off"; break;
+        // Arenas: world/arena.h
+        case OUA_ARENA:                fallback = "Arena"; break;
+        case OUA_ARENA_EASY:           fallback = "Easy"; break;
+        case OUA_ARENA_NORMAL:         fallback = "Normal"; break;
+        case OUA_ARENA_HARD:           fallback = "Hard"; break;
+        case OUA_ARENA_OWNER_FORMAT:   fallback = "You: %s"; break;
+        case OUA_ARENA_SKILL_FORMAT:   fallback = "Opponents: %s"; break;
+        case OUA_ARENA_START:          fallback = "Start"; break;
+        case OUA_ARENA_PAGE_FORMAT:    fallback = "Arenas  %d/%d"; break;
+        case OUA_ARENA_SIZE_FORMAT:    fallback = "%d x %d sectors"; break;
+        case OUA_ARENA_PROTOTYPE:      fallback = "From the PlayStation prototype"; break;
+        case OUA_ARENA_NO_MAPS:        fallback = "No multiplayer maps found"; break;
+        case OUA_ARENA_YOU_WIN:        fallback = "You win the match"; break;
+        case OUA_ARENA_WINS:           fallback = "%s win the match"; break;
+        case OUA_ARENA_YOU_LOSE:       fallback = "You have lost the match"; break;
         case OUA_WORKSHOP: fallback = "Workshop"; break;
         case OUA_DB_TYPE: fallback = "Type"; break;
         case OUA_DB_ATTACK: fallback = "Attack"; break;

@@ -1521,6 +1521,7 @@ OpenNeoUA uses .cfg files as the modern script/Game Config layout while retainin
 - 🟢 `Data/Scripts/Inet_ypa.scr` — Vanilla Internet multiplayer compatibility entrypoint that forwards to Multiplayer_Internet.cfg.
 - 🟢 `OpenNeoUA` / `OpenNeoUA.exe` (Launcher CLI) — Launches the classic Launcher UI by default. Supports `--play` (starts `bin/OpenNeoUA_Engine` immediately), `--studio` (opens OpenNeoUA Studio with `ONUA_DATA` set), `--data <folder>` (selects and remembers the `Data` folder), `--version` (prints the `VERSION` file), and `--help`.
 - 🟢 `bin/OpenNeoUA_Engine` (Startup path flags) — Accepts `--gamedir <folder>` (sets the working directory to the game root) and `--data <folder>` (resolves the parent game root when pointing at `Data/`). When launched directly from `bin/` with no flags, automatically steps up to `..` if `../Data/OpenNeoUA.ini` exists.
+- 🟢 `bin/OpenNeoUA_Engine` (Arena flags) — `-arena <level> [easy|normal|hard]` starts a match against the AI on that multiplayer map, without the menu. `-simulate <minutes>` plays that much of it without drawing, as fast as the computer can, and quits; with `game.spectator_mode = yes` the AI plays every side. The log has the scores, in lines that begin with `Arena:`.
 
 ## OpenNeoUA.ini
 

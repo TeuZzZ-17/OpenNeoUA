@@ -296,6 +296,23 @@ enum OPENUA_STRING
     OUA_PRESET_WRITE_FAILED,
     OUA_PRESET_OVERWRITE,
 
+    // Arenas: world/arena.h. Their numbers start far behind all others, so that they
+    // stay the same whatever is appended to this list.
+    OUA_ARENA = 3900,
+    OUA_ARENA_EASY,
+    OUA_ARENA_NORMAL,
+    OUA_ARENA_HARD,
+    OUA_ARENA_OWNER_FORMAT,
+    OUA_ARENA_SKILL_FORMAT,
+    OUA_ARENA_START,
+    OUA_ARENA_PAGE_FORMAT,
+    OUA_ARENA_SIZE_FORMAT,
+    OUA_ARENA_PROTOTYPE,
+    OUA_ARENA_NO_MAPS,
+    OUA_ARENA_YOU_WIN,
+    OUA_ARENA_WINS,
+    OUA_ARENA_YOU_LOSE,
+
     // Database and workshop share these player-facing labels.
     OUA_WORKSHOP = 3300,
     OUA_DB_TYPE,

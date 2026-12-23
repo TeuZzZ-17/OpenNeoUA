@@ -313,6 +313,10 @@ void NC_STACK_ypaworld::ypaworld_func64__sub7__sub6(TInputState *inpt)
         if ( _isNetGame )
             a4 |= 0xE00;
 
+        // An arena can start over, but there is nothing to save or load.
+        if ( _arena.Running )
+            a4 = 0x600;
+
         if ( inpt->ClickInf.selected_btn == &exit_menu )
         {
             if ( _GameShell )

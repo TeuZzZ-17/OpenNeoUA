@@ -58,9 +58,11 @@ bool NC_STACK_ypaworld::CreateTitleControls()
         {3,-1,UIWidgets::BTN_OPTIONS,UIWidgets::BTN_OPTIONS_UP,Locale::TITLE_SETTINGS},
         {4,-1,UIWidgets::BTN_ABOUT,UIWidgets::BTN_ABOUT_UP,Locale::TITLE_LOCALE},
         {5,-1,UIWidgets::BTN_SAVE_LOAD,UIWidgets::BTN_SAVE_LOAD_UP,Locale::TITLE_PROFILE},
-        {6,-1,UIWidgets::BTN_QUIT,UIWidgets::BTN_QUIT_UP,Locale::TITLE_QUIT}};
+        {6,-1,UIWidgets::BTN_QUIT,UIWidgets::BTN_QUIT_UP,Locale::TITLE_QUIT},
+        {7,-1,UIWidgets::BTN_ARENA,UIWidgets::BTN_ARENA_UP,-1}};
     const double rows[]={0.2291666666666666,0.3083333333333334,0.4333333333333334,
-                         0.5125,0.5916666666666667,0.7166666666666667,0.7958333333333333};
+                         0.5125,0.5916666666666667,0.7166666666666667,0.7958333333333333,
+                         0.3708333333333333}; // in the gap above Input Settings
     const bool workshop=IsPlasmaCurrencyEnabled();
     const int left=_screenSize.x*0.3328125,width=_screenSize.x/3,gap=std::max(2,_screenSize.x/320);
     for(const auto &item:items)
@@ -73,6 +75,7 @@ bool NC_STACK_ypaworld::CreateTitleControls()
         btn.width=split?(width-gap)/2:width;btn.ypos=_screenSize.y*rows[item.row];
         btn.caption=item.title<0?Locale::Text::OpenUA(Locale::OUA_WORKSHOP):Locale::Text::Title(item.title);
         if(item.id==UIWidgets::BTN_ABOUT)btn.caption=Locale::Text::OpenUA(Locale::OUA_ABOUT);
+        if(item.id==UIWidgets::BTN_ARENA)btn.caption=Locale::Text::OpenUA(Locale::OUA_ARENA);
         btn.caption2.clear();btn.downCode=UIWidgets::ALL_DOWN;btn.pressedCode=0;
         btn.button_id=item.id;btn.upCode=item.event;
         btn.flags=NC_STACK_button::FLAG_BORDER|NC_STACK_button::FLAG_CENTER|NC_STACK_button::FLAG_TEXT;

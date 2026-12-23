@@ -1132,6 +1132,9 @@ size_t NC_STACK_ypaworld::Process(base_64arg *arg)
             CrashDiag::SetPhase("WorldPostUpdate");
             sub_445230(this);
 
+            if ( !gameplayFrozen )
+                ArenaUpdate();
+
             uint32_t v41 = profiler_begin();
 
             if ( _isNetGame && !gameplayFrozen )

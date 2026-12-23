@@ -161,7 +161,8 @@ int ProcessGameplayFrame()
     {
         CrashDiag::Breadcrumb("LEVEL", "leave level=%d state=%d", levelInfo.LevelID, levelInfo.State);
         CrashDiag::SetPhase("DeleteLevel");
-        const bool aborted = levelInfo.State == TLevelInfo::STATE_ABORTED &&
+        const bool wasArena = ypaworld->_arena.Running;
+        const bool aborted = levelInfo.State == TLevelInfo::STATE_ABORTED && !wasArena &&
                              !ypaworld->IsPlayingAsOtherFaction();
         ypaworld->DeleteLevel();
 
@@ -175,7 +176,14 @@ int ProcessGameplayFrame()
         // A remote-mode session quits after its level instead of returning to the menu.
         const bool keepRunning = !userdata.remoteMode;
 
-        if ( userdata.EnvMode == ENVMODE_NETPLAY )
+        if ( wasArena )
+        {
+            // Back to the arena menu. There is no debriefing and nothing to save.
+            userdata.returnToTitle = false;
+            userdata.EnvMode = ENVMODE_ARENA;
+            ypaworld->_levelInfo.State = TLevelInfo::STATE_MENU;
+        }
+        else if ( userdata.EnvMode == ENVMODE_NETPLAY )
         {
             userdata.returnToTitle = true;
             userdata.EnvMode = ENVMODE_SINGLEPLAY;
@@ -203,9 +211,21 @@ int ProcessGameplayFrame()
         const int tacticalMapZoom = ypaworld->GetTacticalMapZoomLevel();
 
         CrashDiag::SetPhase("RestartDeleteLevel");
+        const bool wasArena = ypaworld->_arena.Running;
         ypaworld->DeleteLevel();
 
-        if ( !ypaworld->LoadGame(restartSave) )
+        if ( wasArena )
+        {
+            // An arena has no restart file; it simply begins again.
+            const bool restored = RestoreSavedSettings();
+            restoreSettingsOnExit = true;
+            if ( !restored || !ypaworld->ArenaCreateLevel() )
+            {
+                ypa_log_out("Sorry, unable to restart this arena!\n");
+                return 0;
+            }
+        }
+        else if ( !ypaworld->LoadGame(restartSave) )
             ypa_log_out("Warning, load error\n");
         else
             ypaworld->SetTacticalMapZoomLevel(tacticalMapZoom); // Restart keeps the player's zoom.
@@ -316,6 +336,42 @@ bool LeaveMenu()
     return userdata.SaveBuildProtoState();
 }
 
+// -arena LEVEL [easy|normal|hard] goes straight to an arena.
+// -simulate MINUTES then plays that much of it without drawing it, as fast as the
+// computer can, and quits. With game.spectator_mode the AI plays for everybody. The
+// log tells what happened.
+bool startArena = false;
+int32_t simulateTime = 0;
+
+void ReadArenaArguments()
+{
+    using Setup = World::TArenaSetup;
+
+    const std::vector<std::string> &args = System::GetCmdLineArray();
+    Setup &setup = ypaworld->_arena.Setup;
+
+    const int32_t arena = System::FindCmdLineArg("-arena");
+    if ( arena < 0 || arena + 1 >= (int32_t)args.size() )
+        return;
+
+    setup.LevelID = atoi(args[arena + 1].c_str());
+    startArena = true;
+
+    for (const std::string &arg : args)
+    {
+        if ( arg == "easy" )
+            setup.Skill = Setup::SKILL_EASY;
+        else if ( arg == "normal" )
+            setup.Skill = Setup::SKILL_NORMAL;
+        else if ( arg == "hard" )
+            setup.Skill = Setup::SKILL_HARD;
+    }
+
+    const int32_t simulate = System::FindCmdLineArg("-simulate");
+    if ( simulate >= 0 && simulate + 1 < (int32_t)args.size() )
+        simulateTime = std::max(0, atoi(args[simulate + 1].c_str())) * 60 * 1024;
+}
+
 int ProcessMenuFrame()
 {
     userdata.GlobalTime = world_update_arg.TimeStamp;
@@ -323,6 +379,23 @@ int ProcessMenuFrame()
     userdata.Input = &input_states;
 
     ypaworld->ProcessGameShell();
+
+    if ( startArena )
+    {
+        startArena = false;
+        const int level = ypaworld->_arena.Setup.LevelID;
+        if ( ypaworld->ArenaPlayable(level) )
+        {
+            userdata.envAction.action = EnvAction::ACTION_ARENA;
+            userdata.envAction.params[0] = level;
+        }
+        else
+        {
+            ypa_log_out("-arena %d: this is not a multiplayer map\n", level);
+            if ( simulateTime > 0 )
+                return 0;
+        }
+    }
 
     switch ( userdata.envAction.action )
     {
@@ -388,6 +461,29 @@ int ProcessMenuFrame()
         if ( !ypaworld->ypaworld_func179(&level) )
         {
             ypa_log_out("Sorry, unable to init this level for network!\n");
+            ypaworld->DeinitGameShell();
+            return 0;
+        }
+
+        GameScreenMode = GAME_SCREEN_MODE_GAME;
+        Input::Engine.QueryInput(&input_states);
+    }
+    break;
+
+    case EnvAction::ACTION_ARENA:
+    {
+        CrashDiag::Breadcrumb("LEVEL", "arena start requested level=%d", userdata.envAction.params[0]);
+        CrashDiag::SetPhase("ArenaStart");
+        if ( !LeaveMenu() )
+            return 0;
+
+        // The multiplayer maps set their own unit data. As after a network game, the
+        // player's own comes back when the arena is over.
+        restoreSettingsOnExit = true;
+
+        if ( !ypaworld->ArenaCreateLevel() )
+        {
+            ypa_log_out("Sorry, unable to init this arena!\n");
             ypaworld->DeinitGameShell();
             return 0;
         }
@@ -496,6 +592,27 @@ int ProcessNextFrame()
     }
 
     input_states.Period = FrameClockDelta(input_states.Period);
+
+    if ( simulateTime > 0 && GameScreenMode == GAME_SCREEN_MODE_GAME )
+    {
+        input_states = TInputState();
+        input_states.Period = 32;
+        ypaworld->setYW_dontRender(true);
+        System::Frames.SetFrameRateLimit(0);
+
+        // An effect ends when it is drawn, so here they would pile up.
+        if ( simulateTime % 1024 == 0 )
+            ypaworld->_transientVPs.clear();
+
+        simulateTime -= input_states.Period;
+        if ( ypaworld->_arena.Decided() )
+            return 0;
+        if ( simulateTime <= 0 )
+        {
+            ypaworld->ArenaLogScores();
+            return 0;
+        }
+    }
 
     world_update_arg.DTime = input_states.Period;
     world_update_arg.field_8 = &input_states;
@@ -735,6 +852,7 @@ bool InitWorld()
 
     GameScreenMode = GAME_SCREEN_MODE_MENU;
     ReadSnapsDir();
+    ReadArenaArguments();
     return true;
 }
 

@@ -35,6 +35,7 @@
 #include "common/listnode.h"
 
 #include "world/consts.h"
+#include "world/arena.h"
 #include "world/protos.h"
 #include "world/tools.h"
 #include "world/parsers.h"
@@ -125,7 +126,8 @@ namespace UIWidgets {
         BTN_MULTIPLAYER = 1016,
         BTN_HELP = 1017,
         BTN_SINGLE_PLAYER = 1018,
-        BTN_WORKSHOP = 1019
+        BTN_WORKSHOP = 1019,
+        BTN_ARENA = 2440
 
     };
     enum MAIN_MENU_EVENT_IDS{
@@ -138,7 +140,8 @@ namespace UIWidgets {
         BTN_ABOUT_UP = 1011,
         BTN_HELP_UP = 1025,
         BTN_QUIT_UP = 1013,
-        BTN_WORKSHOP_UP = 1026
+        BTN_WORKSHOP_UP = 1026,
+        BTN_ARENA_UP = 2540
     };
     enum NETWORK_MENU_WIDGET_IDS{
         TXT_MENU_TITLE = 1204,
@@ -193,6 +196,28 @@ namespace UIWidgets {
         DB_UP_NEXT        = 2106,
         // Row click events: DB_UP_LINE_BASE + k
         DB_UP_LINE_BASE   = 2110,
+    };
+
+    // The arena screen, game/yw_arena_menu.cpp
+    enum ARENA_WIDGET_IDS {
+        ARENA_PAGE        = 2400,
+        ARENA_INFO_0      = 2401,   // to 2404
+        ARENA_BTN_OWNER   = 2406,
+        ARENA_BTN_SKILL   = 2407,
+        ARENA_BTN_PREV    = 2409,
+        ARENA_BTN_NEXT    = 2410,
+        ARENA_BTN_START   = 2411,
+        ARENA_BTN_BACK    = 2412,
+        ARENA_LINE_0      = 2420,   // to 2435
+    };
+    enum ARENA_EVENT_IDS {
+        ARENA_UP_OWNER    = 2502,
+        ARENA_UP_SKILL    = 2503,
+        ARENA_UP_PREV     = 2505,
+        ARENA_UP_NEXT     = 2506,
+        ARENA_UP_START    = 2507,
+        ARENA_UP_BACK     = 2508,
+        ARENA_UP_LINE_BASE = 2520,
     };
 
 }
@@ -654,7 +679,8 @@ enum
     ENVMODE_SELPLAYER = 9,
     ENVMODE_HELP = 10,
     ENVMODE_DATABASE = 11,
-    ENVMODE_WORKSHOP = 12
+    ENVMODE_WORKSHOP = 12,
+    ENVMODE_ARENA = 13
 };
 
 struct EnvAction
@@ -667,7 +693,8 @@ struct EnvAction
         ACTION_LOAD     = 3,
         ACTION_NETPLAY  = 4,
         ACTION_REPLAY     = 5,
-        ACTION_RESTART_MISSION = 6
+        ACTION_RESTART_MISSION = 6,
+        ACTION_ARENA    = 7
     };
 
     int8_t action = ACTION_NONE;
@@ -913,6 +940,11 @@ public:
     int db_mode = DB_DATABASE;
     int db_text_scroll = 0;
 
+    // The arena screen, game/yw_arena_menu.cpp
+    NC_STACK_button *arena_button = nullptr;
+    std::vector<int> arena_levels;
+    int arena_selected = 0;
+
     NC_STACK_button *network_button;
     GuiList network_listvw;
 
@@ -1083,6 +1115,11 @@ public:
     void ShowSaveLoadMenu();
     void ShowInputSettings();
     void yw_returnToTitle();
+    void ShowArenaMenu();
+    void CloseArenaMenu();
+    void PopulateArenaPage();
+    void ArenaMenuInput();
+    void StartArena();
     void InputPageCancel();
     void InputConfCancel();
     void sub_46A3C0();
@@ -3077,6 +3114,19 @@ public:
     float TerrainCraterMoveNear(const vec3d &centre, float reach) const;
     uint32_t TerrainCraterRegionVersion(const vec3d &centre, float reach) const;
     float TerrainCraterDepthAt(double x, double z) const;
+
+    // Arenas: world/arena.h. Everything here does nothing outside of an arena match.
+    bool ArenaPlayable(int level) const;                        // a multiplayer map for two or more
+    bool ArenaCreateLevel();                                    // for _arena.Setup
+    std::vector<MapRobo> ArenaRobos(std::vector<MapRobo> robos) const;
+    void ArenaUpdate();                                         // once per simulated frame
+    void ArenaUnitKilled(const NC_STACK_ypabact *unit);
+    void ArenaDecide(int winner);
+    void ArenaLogScores() const;
+    void RenderArenaHud(int top);
+    bool CreateArenaControls();
+
+    World::TArena _arena;
     void RenderWeaponTracerSegment(baseRender_msg *arg, const vec3d &start,
                                    const vec3d &end,
                                    const World::TWeaponTracerConfig &config,
