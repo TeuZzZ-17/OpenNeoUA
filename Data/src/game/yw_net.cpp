@@ -1201,10 +1201,15 @@ void yw_HandleNetMsg(NC_STACK_ypaworld *yw)
                     if ( usr->netLevelID )
                         yw->SendCRC(usr->netLevelID);
 
-                    int plid = yw->_netDriver->GetPlayerCount();
+                    // Not simply the last row: when two players join at the same moment, both
+                    // are in the list before the first of them is announced here.
+                    const int32_t row = yw->_netDriver->GetPlayerIndex(recvMsg.senderName);
 
-                    usr->lobbyPlayers[plid - 1].Name = recvMsg.senderName;
-                    usr->lobbyPlayers[plid - 1].Welcomed = true;
+                    if ( row >= 0 && (size_t)row < usr->lobbyPlayers.size() )
+                    {
+                        usr->lobbyPlayers[row].Name = recvMsg.senderName;
+                        usr->lobbyPlayers[row].Welcomed = true;
+                    }
                 }
                 break;
 
