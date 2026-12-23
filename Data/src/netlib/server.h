@@ -13,33 +13,31 @@ namespace ZNDNet
 class ZNDServer: public ZNDNet
 {
 public:
-    ZNDServer(const std::string &servstring);
+    explicit ZNDServer(const std::string &servstring);
+    ~ZNDServer() override { Stop(); }
 
     void Start(uint16_t port);
 
-    void ShowSession(bool show) override {};
-    void CloseSession(uint32_t closeTime) override {};
+    void ShowSession(bool show) override {}
+    void CloseSession(uint32_t closeTime) override {}
 
-    void KickUser(uint64_t _ID) override {};
+    void KickUser(uint64_t _ID) override {}
 
-    bool GetUsers(UserInfoVect &dst) override {return false;};
-    bool GetUser(UserInfo &dst, const char *name) override {return false;};
-    bool GetUser(UserInfo &dst, uint64_t _ID) override {return false;};
+    bool GetUsers(UserInfoVect &dst) override { return false; }
+    bool GetUser(UserInfo &dst, const char *name) override { return false; }
+    bool GetUser(UserInfo &dst, uint64_t _ID) override { return false; }
 
-    void SendData(uint64_t to, void *data, uint32_t sz, uint8_t flags = 0, uint8_t channel = CHANNEL_USR) override {};
-    void BroadcastData(void *data, uint32_t sz, uint8_t flags = 0, uint8_t channel = CHANNEL_USR) override {};
+    void SendData(uint64_t to, const void *data, uint32_t sz, uint8_t flags = 0, uint8_t channel = CHANNEL_USR) override {}
+    void BroadcastData(const void *data, uint32_t sz, uint8_t flags = 0, uint8_t channel = CHANNEL_USR) override {}
 
 protected:
-    Pkt *Recv_PreparePacket(InRawPkt *pkt);
-    void ProcessSystemPkt(Pkt *pkt);
-    void ProcessRegularPkt(Pkt *pkt);
+    NetUser *FindSender(const IPaddress &addr) override { return users.FindByIP(addr); }
+    void OnWorkersEnd() override { SessionClear(); }
 
-    void InterprocessUpdate();
+    void ProcessSystemPkt(Pkt *pkt) override;
+    void ProcessRegularPkt(Pkt *pkt) override;
 
-    static int _RecvThread(void *data);
-    static int _SendThread(void *data);
-    static int _UpdateThread(void *data);
-
+    void InterprocessUpdate() override;
 
     void SendLeaderStatus(NetUser *usr, bool lead);
 
@@ -55,12 +53,12 @@ protected:
     void UserToLobby(NetUser *usr, uint8_t type);
     void SessionListUsers(NetUser *usr);
 
-    RefData *SessionErr(uint8_t code);
+    RefDataPtr SessionErr(uint8_t code);
     void SessionErrSend(NetUser *usr, uint8_t code);
 
 
-    RefData *USRDataGenGamesList();
-    RefData *SYSDataGenSesLeave(int8_t type);
+    RefDataPtr USRDataGenGamesList();
+    RefDataPtr SYSDataGenSesLeave(int8_t type);
 
     void SessionClear();
 
@@ -72,8 +70,6 @@ protected:
     NetSession    sLobby;
     NetSessionMap sessions;
 };
-
-
 
 }
 

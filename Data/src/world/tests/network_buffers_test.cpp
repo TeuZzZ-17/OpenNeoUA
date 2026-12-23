@@ -17,7 +17,7 @@ int main()
     for (int i = 0; i < ZNDNET_TUNE_MAXPKTS; ++i)
         if (packets[i]->data[0] != i)
             return 3;
-    std::unique_ptr<ZNDNet::RefDataWStream> stream(ZNDNet::RefDataWStream::create(3));
+    auto stream = std::make_shared<ZNDNet::RefDataWStream>(3);
     stream->writeStr("abcdef");
     if (!stream->seek(-3,2))
         return 4;

@@ -12,7 +12,8 @@ namespace ZNDNet
 class ZNDClient: public ZNDNet
 {
 public:
-    ZNDClient(const std::string &servstring);
+    explicit ZNDClient(const std::string &servstring);
+    ~ZNDClient() override { Stop(); }
 
     //Client methods
     void Start(const std::string &name, const IPaddress &addr);
@@ -30,8 +31,8 @@ public:
     bool GetUser(UserInfo &dst, const char *name) override;
     bool GetUser(UserInfo &dst, uint64_t _ID) override;
 
-    void SendData(uint64_t to, void *data, uint32_t sz, uint8_t flags = 0, uint8_t channel = CHANNEL_USR) override;
-    void BroadcastData(void *data, uint32_t sz, uint8_t flags = 0, uint8_t channel = CHANNEL_USR) override;
+    void SendData(uint64_t to, const void *data, uint32_t sz, uint8_t flags = 0, uint8_t channel = CHANNEL_USR) override;
+    void BroadcastData(const void *data, uint32_t sz, uint8_t flags = 0, uint8_t channel = CHANNEL_USR) override;
 
     void ShowSession(bool show) override;
 
@@ -42,36 +43,36 @@ public:
 
 protected:
 
-    Pkt *Recv_PreparePacket(InRawPkt *pkt);
 
-    void ProcessSystemPkt(Pkt *pkt);
-    void ProcessRegularPkt(Pkt *pkt);
+    bool AcceptsFrom(const IPaddress &addr) const override { return IPCMP(addr, cServAddress); }
+    bool KnownSendersOnly() const override { return false; } // AcceptsFrom() did it
+    void OnWorkersEnd() override { cME.status = NetUser::STATUS_DISCONNECTED; }
+
+    void ProcessSystemPkt(Pkt *pkt) override;
+    void ProcessRegularPkt(Pkt *pkt) override;
 
     void SendConnect();
     void RequestGamesList();
 
-    void InterprocessUpdate();
+    void InterprocessUpdate() override;
 
-    static int _RecvThread(void *data);
-    static int _SendThread(void *data);
-    static int _UpdateThread(void *data);
 // Data
 public:
 
 protected:
 
-    std::atomic_uint_fast32_t eStatus;
+    std::atomic_uint_fast32_t eStatus{0};
 
     IPaddress   cServAddress;
-    bool        cServHasLobby;
+    bool        cServHasLobby = false;
     NetUser     cME;
-    bool        cLeader;
+    bool        cLeader = false;
     std::string cJoinedSessionName;
-    uint64_t    cTimeOut;
+    uint64_t    cTimeOut = 0;
 
     SessionInfoVect cSessions;
-    uint64_t        cSessionsReqTimeNext;
-    std::atomic_bool cSessionsMakeRequest;
+    uint64_t        cSessionsReqTimeNext = 0;
+    std::atomic_bool cSessionsMakeRequest{false};
 
     UserInfoVect    cUsers;
 };

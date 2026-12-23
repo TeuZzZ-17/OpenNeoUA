@@ -7,33 +7,10 @@
 namespace ZNDNet
 {
 
+// Milliseconds since the start. No state: every network thread reads it.
 struct Tick64
 {
-    uint32_t lastTick;
-    uint32_t lap;
-
-    Tick64()
-    {
-        lap = 0;
-        lastTick = 0;
-    }
-
-    uint64_t GetTicks()
-    {
-        uint32_t tick = SDL_GetTicks();
-
-        if (lastTick > tick)
-            lap++;
-
-        lastTick = tick;
-
-        return ((uint64_t)lap << 32) | (uint64_t)tick;
-    }
-
-    uint32_t GetSec()
-    {
-        return GetTicks()/1000;
-    }
+    uint64_t GetTicks() const { return SDL_GetTicks(); }
 };
 
 }

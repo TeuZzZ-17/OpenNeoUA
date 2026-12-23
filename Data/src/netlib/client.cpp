@@ -12,63 +12,6 @@ ZNDClient::ZNDClient(const std::string &servstring)
     eStatus = 0;
 }
 
-Pkt *ZNDClient::Recv_PreparePacket(InRawPkt *pkt)
-{
-    if (!pkt->Parse())
-    {
-        // Incorrect packet
-        delete pkt;
-        return nullptr;
-    }
-
-
-    if (pkt->hdr.flags & PKT_FLAG_SYSTEM) // System message
-    {
-        return new Pkt(pkt, nullptr);
-    }
-    else
-    {
-        if (pkt->hdr.flags & PKT_FLAG_PART) // incomplete data, do assembly
-        {
-            AddrSeq ipseq(pkt->addr, pkt->hdr.seqid);
-
-            InPartedPkt *parted = nullptr;
-
-            for (PartedList::iterator it = pendingPkt.begin(); it != pendingPkt.end(); it++)
-            {
-                if ((*it)->ipseq == ipseq)
-                {
-                    parted = *it;
-                    break;
-                }
-            }
-
-            if (!parted)
-            {
-                parted = new InPartedPkt(ipseq, pkt->hdr.fsize, pkt->hdr.flags, pkt->hdr.uchnl);
-                pendingPkt.push_back(parted);
-            }
-
-            if ( parted->Feed(pkt, ttime.GetTicks()) ) // Is complete?
-            {
-                /*if (parted->retry != RETRY_GARANT)
-                    printf("Recovered packet! %d\n", parted->ipseq.seq);*/
-
-                pendingPkt.remove(parted);
-                return new Pkt(parted, nullptr);
-            }
-
-            // if not complete -> return NULL
-        }
-        else // not parted packet -> make it
-        {
-            return new Pkt(pkt, nullptr);
-        }
-    }
-
-    return nullptr;
-}
-
 void ZNDClient::ProcessSystemPkt(Pkt* pkt)
 {
     if (!pkt)
@@ -93,7 +36,7 @@ void ZNDClient::ProcessSystemPkt(Pkt* pkt)
                     cME.ID = ID;
                     cME.status = NetUser::STATUS_CONNECTED;
 
-                    Events_Push( new EventNameID(EVENT_CONNECTED, cServHasLobby, cME.name, cME.ID) );
+                    Events_Push( std::make_unique<EventNameID>(EVENT_CONNECTED, cServHasLobby, cME.name, cME.ID) );
 
                     cTimeOut = ttime.GetTicks() + TIMEOUT_USER;
                 }
@@ -104,7 +47,7 @@ void ZNDClient::ProcessSystemPkt(Pkt* pkt)
             {
                 eStatus = 0;
                 threadsEnd = true;
-                Events_Push( new Event(EVENT_DISCONNECT, ERR_DISCONNECT_SERVER) );
+                Events_Push( std::make_unique<Event>(EVENT_DISCONNECT, ERR_DISCONNECT_SERVER) );
             }
             break;
 
@@ -116,7 +59,7 @@ void ZNDClient::ProcessSystemPkt(Pkt* pkt)
                 eStatus &= ~(FLAGS_USERS_LIST_GET | FLAGS_USERS_LIST_UPD);
                 eStatus |= FLAGS_SESSION_JOINED;
 
-                Events_Push( new EventNameID(EVENT_SESSION_JOIN, 0, cJoinedSessionName, cME.sesID) );
+                Events_Push( std::make_unique<EventNameID>(EVENT_SESSION_JOIN, 0, cJoinedSessionName, cME.sesID) );
             }
             break;
 
@@ -126,7 +69,7 @@ void ZNDClient::ProcessSystemPkt(Pkt* pkt)
                 cME.sesID = 0;
                 eStatus &= ~(FLAGS_SESSION_JOINED | FLAGS_USERS_LIST_GET | FLAGS_USERS_LIST_UPD);
 
-                Events_Push( new Event(EVENT_SESSION_LEAVE, rd.readU8()) );
+                Events_Push( std::make_unique<Event>(EVENT_SESSION_LEAVE, rd.readU8()) );
             }
             break;
 
@@ -135,7 +78,7 @@ void ZNDClient::ProcessSystemPkt(Pkt* pkt)
                 if (cME.sesID)
                 {
                     cLeader = (rd.readU8() == 1);
-                    Events_Push( new Event(EVENT_SESSION_LEAD, cLeader ? 1 : 0) );
+                    Events_Push( std::make_unique<Event>(EVENT_SESSION_LEAD, cLeader ? 1 : 0) );
                 }
             }
             break;
@@ -144,11 +87,11 @@ void ZNDClient::ProcessSystemPkt(Pkt* pkt)
             if (rd.size() == 4)
             {
                 uint32_t seq = rd.readU32();
-                RefDataWStream *rfdat = RefDataWStream::create();
+                auto rfdat = std::make_shared<RefDataWStream>();
                 rfdat->writeU8(SYS_MSG_PING);
                 rfdat->writeU32(seq);
 
-                Send_PushData( new SendingData(cServAddress, 0, rfdat, PKT_FLAG_SYSTEM) );
+                Send_PushData( std::make_unique<SendingData>(cServAddress, 0, rfdat, PKT_FLAG_SYSTEM) );
 
                 cTimeOut = ttime.GetTicks() + TIMEOUT_USER;
             }
@@ -176,7 +119,7 @@ void ZNDClient::ProcessSystemPkt(Pkt* pkt)
             if (rd.size() == sizeof(uint32_t))
             {
                 if (eStatus & FLAGS_SESSION_JOINED)
-                    Events_Push( new Event(EVENT_SESSION_END, rd.readU32()) );
+                    Events_Push( std::make_unique<Event>(EVENT_SESSION_END, rd.readU32()) );
             }
             break;
 
@@ -187,7 +130,7 @@ void ZNDClient::ProcessSystemPkt(Pkt* pkt)
                 if (type == ERR_CONN_FULL || type == ERR_CONN_NAME)
                 {
                     threadsEnd = true; //Go to
-                    Events_Push( new Event(EVENT_CONNERR, type) );
+                    Events_Push( std::make_unique<Event>(EVENT_CONNERR, type) );
                 }
             }
             break;
@@ -216,6 +159,10 @@ void ZNDClient::ProcessRegularPkt(Pkt* pkt)
 
                 uint32_t numSessions = rd.readU32();
 
+                // The count comes from the network: no more than what the packet can hold
+                // (every entry is at least ID, users, max users, password flag and end of name)
+                numSessions = std::min<size_t>(numSessions, (rd.size() - rd.tell()) / (8 + 4 + 4 + 1 + 1));
+
                 eStatus &= (~FLAGS_SESSIONS_LIST_GET);
 
                 cSessions.resize(numSessions);
@@ -226,12 +173,12 @@ void ZNDClient::ProcessRegularPkt(Pkt* pkt)
                     inf->ID = rd.readU64();
                     inf->players = rd.readU32();
                     inf->max_players = rd.readU32();
-                    inf->pass = (rd.readU8() > 0 ? true : false);
+                    inf->pass = rd.readU8() > 0;
                     rd.readSzStr(inf->name);
                 }
 
                 eStatus |= FLAGS_SESSIONS_LIST_GET | FLAGS_SESSIONS_LIST_UPD;
-                Events_Push( new Event(EVENT_SESSION_LIST, 0) );
+                Events_Push( std::make_unique<Event>(EVENT_SESSION_LIST, 0) );
             }
             break;
 
@@ -241,6 +188,7 @@ void ZNDClient::ProcessRegularPkt(Pkt* pkt)
                     return;
 
                 uint32_t numUsers = rd.readU32();
+                numUsers = std::min<size_t>(numUsers, (rd.size() - rd.tell()) / (8 + 1)); // ID and end of name
 
                 eStatus &= (~FLAGS_USERS_LIST_GET);
 
@@ -254,7 +202,7 @@ void ZNDClient::ProcessRegularPkt(Pkt* pkt)
                 }
 
                 eStatus |= FLAGS_USERS_LIST_GET | FLAGS_USERS_LIST_UPD;
-                Events_Push( new Event(EVENT_USER_LIST, 0) );
+                Events_Push( std::make_unique<Event>(EVENT_USER_LIST, 0) );
             }
             break;
 
@@ -269,7 +217,7 @@ void ZNDClient::ProcessRegularPkt(Pkt* pkt)
                 cUsers.push_back(inf);
 
                 eStatus |= FLAGS_USERS_LIST_UPD;
-                Events_Push( new EventNameID(EVENT_USER_ADD, 0, inf.name, inf.ID) );
+                Events_Push( std::make_unique<EventNameID>(EVENT_USER_ADD, 0, inf.name, inf.ID) );
             }
             break;
 
@@ -282,7 +230,7 @@ void ZNDClient::ProcessRegularPkt(Pkt* pkt)
                 {
                     if (it->ID == UID)
                     {
-                        Events_Push( new EventNameID(EVENT_USER_LEAVE, tp, it->name, it->ID) );
+                        Events_Push( std::make_unique<EventNameID>(EVENT_USER_LEAVE, tp, it->name, it->ID) );
                         cUsers.erase(it);
                         eStatus |= FLAGS_USERS_LIST_UPD;
                         break;
@@ -304,7 +252,7 @@ void ZNDClient::ProcessRegularPkt(Pkt* pkt)
                     if ( (cast == 0 && to == cME.ID) ||
                          (cast == 1 && to == cME.sesID) )
                     {
-                        Events_Push( new EventData(EVENT_DATA, pkt->flags & (PKT_FLAG_GARANT | PKT_FLAG_ASYNC),
+                        Events_Push( std::make_unique<EventData>(EVENT_DATA, pkt->flags & (PKT_FLAG_GARANT | PKT_FLAG_ASYNC),
                                                    from, (cast == 1 ? true : false),  to,
                                                    sz,
                                                    pkt->data + 1 + rd.tell(),
@@ -325,6 +273,8 @@ void ZNDClient::Start(const std::string &name, const IPaddress &addr)
     if (cME.status != NetUser::STATUS_DISCONNECTED)
         return;
 
+    Stop(); // Join the threads of the previous connection
+
     mode = MODE_CLIENT;
     sock = Net::UdpOpen(0);
 
@@ -337,38 +287,33 @@ void ZNDClient::Start(const std::string &name, const IPaddress &addr)
     cSessionsReqTimeNext = 0;
     cSessionsMakeRequest = false;
 
-    threadsEnd = false;
-
     cTimeOut = ttime.GetTicks() + TIMEOUT_CONNECT;
 
-    recvThread = SDL_CreateThread(_RecvThread, "", this);
-    sendThread = SDL_CreateThread(_SendThread, "", this);
-
-    updateThread = SDL_CreateThread(_UpdateThread, "", this);
+    StartWorkers(ZNDNET_USER_SCHNLS);
 
     SendConnect();
 }
 
 void ZNDClient::SendConnect()
 {
-    RefDataWStream *rfdata = RefDataWStream::create();
+    auto rfdata = std::make_shared<RefDataWStream>();
     rfdata->writeU8(SYS_MSG_HANDSHAKE);
     rfdata->writeU8(servString.size());
     rfdata->writeU8(cME.name.size());
     rfdata->writeStr(servString);
     rfdata->writeStr(cME.name);
 
-    Send_PushData( new SendingData(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
+    Send_PushData( std::make_unique<SendingData>(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
 }
 
 
 void ZNDClient::RequestGamesList()
 {
-    RefDataWStream *rfdata = RefDataWStream::create();
+    auto rfdata = std::make_shared<RefDataWStream>();
     rfdata->writeU8(SYS_MSG_LIST_GAMES);
     rfdata->writeU64(cME.ID);
 
-    Send_PushData( new SendingData(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
+    Send_PushData( std::make_unique<SendingData>(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
 }
 
 uint8_t ZNDClient::GetStatus()
@@ -386,15 +331,14 @@ bool ZNDClient::GetSessions(SessionInfoVect &dst)
 
     bool res = false;
 
-    SDL_LockMutex(eSyncMutex);
     {
+        std::scoped_lock sync(eSyncMutex);
         if (eStatus & FLAGS_SESSIONS_LIST_GET)
         {
             eStatus &= (~FLAGS_SESSIONS_LIST_UPD);
             dst = cSessions;
             res = true;
         }
-        SDL_UnlockMutex(eSyncMutex);
     }
 
     return res;
@@ -408,13 +352,13 @@ void ZNDClient::CreateSession(const std::string &name, const std::string &pass, 
     if ( !SessionCheckName(name) || ( pass.size() > 0 && !SessionCheckPswd(pass) ))
         return;
 
-    RefDataWStream *rfdata = RefDataWStream::create();
+    auto rfdata = std::make_shared<RefDataWStream>();
     rfdata->writeU8(SYS_MSG_SES_CREATE);
     rfdata->writeSzStr(name);
     rfdata->writeU32(max_players);
     rfdata->writeSzStr(pass);
 
-    Send_PushData( new SendingData(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
+    Send_PushData( std::make_unique<SendingData>(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
 }
 
 void ZNDClient::JoinSession(uint64_t SID, const std::string &pass)
@@ -422,12 +366,12 @@ void ZNDClient::JoinSession(uint64_t SID, const std::string &pass)
     if ( !cME.IsOnline() )
         return;
 
-    RefDataWStream *rfdata = RefDataWStream::create();
+    auto rfdata = std::make_shared<RefDataWStream>();
     rfdata->writeU8(SYS_MSG_SES_JOIN);
     rfdata->writeU64(SID);
     rfdata->writeSzStr(pass);
 
-    Send_PushData( new SendingData(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
+    Send_PushData( std::make_unique<SendingData>(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
 }
 
 
@@ -441,15 +385,14 @@ bool ZNDClient::GetUsers(UserInfoVect &dst)
 
     bool res = false;
 
-    SDL_LockMutex(eSyncMutex);
     {
+        std::scoped_lock sync(eSyncMutex);
         if (eStatus & FLAGS_USERS_LIST_GET)
         {
             eStatus &= (~FLAGS_USERS_LIST_UPD);
             dst = cUsers;
             res = true;
         }
-        SDL_UnlockMutex(eSyncMutex);
     }
 
     return res;
@@ -463,13 +406,13 @@ bool ZNDClient::GetUser(UserInfo &dst, const char *name)
 
     bool res = false;
 
-    SDL_LockMutex(eSyncMutex);
     {
+        std::scoped_lock sync(eSyncMutex);
         if (eStatus & FLAGS_USERS_LIST_GET)
         {
             for(UserInfoVect::iterator it = cUsers.begin(); it != cUsers.end(); it++)
             {
-                if (strcmp(it->name.c_str(), name) == 0)
+                if (it->name == name)
                 {
                     dst = *it;
                     res = true;
@@ -477,7 +420,6 @@ bool ZNDClient::GetUser(UserInfo &dst, const char *name)
                 }
             }
         }
-        SDL_UnlockMutex(eSyncMutex);
     }
 
     return res;
@@ -490,8 +432,8 @@ bool ZNDClient::GetUser(UserInfo &dst, uint64_t _ID)
 
     bool res = false;
 
-    SDL_LockMutex(eSyncMutex);
     {
+        std::scoped_lock sync(eSyncMutex);
         if (eStatus & FLAGS_USERS_LIST_GET)
         {
             for(UserInfoVect::iterator it = cUsers.begin(); it != cUsers.end(); it++)
@@ -504,7 +446,6 @@ bool ZNDClient::GetUser(UserInfo &dst, uint64_t _ID)
                 }
             }
         }
-        SDL_UnlockMutex(eSyncMutex);
     }
 
     return res;
@@ -520,9 +461,9 @@ void ZNDClient::InterprocessUpdate()
         threadsEnd = true;
 
         if (cME.status == NetUser::STATUS_CONNECTING)
-            Events_Push( new Event(EVENT_CONNERR, ERR_CONN_TIMEOUT) );
+            Events_Push( std::make_unique<Event>(EVENT_CONNERR, ERR_CONN_TIMEOUT) );
         else
-            Events_Push( new Event(EVENT_DISCONNECT, ERR_DISCONNECT_TIMEOUT) );
+            Events_Push( std::make_unique<Event>(EVENT_DISCONNECT, ERR_DISCONNECT_TIMEOUT) );
 
         return;
     }
@@ -546,9 +487,9 @@ void ZNDClient::SendDisconnect()
     {
         Send_Clear();
 
-        RefDataWStream *rfdata = RefDataWStream::create(4);
+        auto rfdata = std::make_shared<RefDataWStream>(4);
         rfdata->writeU8(SYS_MSG_DISCONNECT);
-        Send_PushData( new SendingData(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
+        Send_PushData( std::make_unique<SendingData>(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
     }
 }
 
@@ -557,10 +498,10 @@ void ZNDClient::ShowSession(bool show)
     if ( !cME.IsOnline() || !(eStatus & FLAGS_SESSION_JOINED) || !cLeader )
         return;
 
-    RefDataWStream *rfdata = RefDataWStream::create(4);
+    auto rfdata = std::make_shared<RefDataWStream>(4);
     rfdata->writeU8(SYS_MSG_SES_SHOW);
     rfdata->writeU8(show ? 1 : 0);
-    Send_PushData( new SendingData(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
+    Send_PushData( std::make_unique<SendingData>(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
 }
 
 void ZNDClient::CloseSession(uint32_t closeTime)
@@ -571,10 +512,10 @@ void ZNDClient::CloseSession(uint32_t closeTime)
     if (closeTime > 60000)
         closeTime = 60000;
 
-    RefDataWStream *rfdata = RefDataWStream::create(8);
+    auto rfdata = std::make_shared<RefDataWStream>(8);
     rfdata->writeU8(SYS_MSG_SES_CLOSE);
     rfdata->writeU32(closeTime);
-    Send_PushData( new SendingData(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
+    Send_PushData( std::make_unique<SendingData>(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
 }
 
 void ZNDClient::KickUser(uint64_t _ID)
@@ -582,47 +523,47 @@ void ZNDClient::KickUser(uint64_t _ID)
     if ( !cME.IsOnline() || !(eStatus & FLAGS_SESSION_JOINED) || !cLeader )
         return;
 
-    RefDataWStream *rfdata = RefDataWStream::create(16);
+    auto rfdata = std::make_shared<RefDataWStream>(16);
     rfdata->writeU8(SYS_MSG_SES_KICK);
     rfdata->writeU64(_ID);
-    Send_PushData( new SendingData(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
+    Send_PushData( std::make_unique<SendingData>(cServAddress, 0, rfdata, PKT_FLAG_SYSTEM));
 }
 
 
-void ZNDClient::SendData(uint64_t to, void *data, uint32_t sz, uint8_t flags, uint8_t channel)
+void ZNDClient::SendData(uint64_t to, const void *data, uint32_t sz, uint8_t flags, uint8_t channel)
 {
     if (!data || !sz)
         return;
 
-    RefData *rfdat = USRDataGenData(cME.ID, false, to, data, sz);
+    RefDataPtr rfdat = USRDataGenData(cME.ID, false, to, data, sz);
 
     flags &= (PKT_FLAG_GARANT | PKT_FLAG_ASYNC);
 
     if (channel >= ZNDNET_USER_SCHNLS)
         channel = ZNDNET_USER_SCHNLS - 1;
 
-    SendingData *snd = new SendingData(cServAddress, cME.GetSeq(), rfdat, flags);
+    auto snd = std::make_unique<SendingData>(cServAddress, cME.GetSeq(), rfdat, flags);
     snd->SetChannel(0, channel);
 
-    Send_PushData(snd);
+    Send_PushData(std::move(snd));
 }
 
-void ZNDClient::BroadcastData(void *data, uint32_t sz, uint8_t flags, uint8_t channel)
+void ZNDClient::BroadcastData(const void *data, uint32_t sz, uint8_t flags, uint8_t channel)
 {
     if (!data || !sz)
         return;
 
-    RefData *rfdat = USRDataGenData(cME.ID, true, cME.sesID, data, sz);
+    RefDataPtr rfdat = USRDataGenData(cME.ID, true, cME.sesID, data, sz);
 
     flags &= (PKT_FLAG_GARANT | PKT_FLAG_ASYNC);
 
     if (channel >= ZNDNET_USER_SCHNLS)
         channel = ZNDNET_USER_SCHNLS - 1;
 
-    SendingData *snd = new SendingData(cServAddress, cME.GetSeq(), rfdat, flags);
+    auto snd = std::make_unique<SendingData>(cServAddress, cME.GetSeq(), rfdat, flags);
     snd->SetChannel(0, channel);
 
-    Send_PushData(snd);
+    Send_PushData(std::move(snd));
 }
 
 uint64_t ZNDClient::GetMyID()

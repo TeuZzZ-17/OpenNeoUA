@@ -54,9 +54,6 @@ void NC_STACK_windp::_clear()
 
     debug = 0;
 
-    zcli = nullptr;
-    zhost = nullptr;
-    zcon = nullptr;
 }
 
 bool NC_STACK_windp::init()
@@ -90,14 +87,14 @@ size_t NC_STACK_windp::SetMode(bool hosting)
     if (hosting)
     {
         connType = 1;
-        zhost = new ZNDNet::ZNDSingle(SERV_STR);
-        zcon = zhost;
+        zhost = std::make_unique<ZNDNet::ZNDSingle>(SERV_STR);
+        zcon = zhost.get();
     }
     else
     {
         connType = 2;
-        zcli = new ZNDNet::ZNDClient(SERV_STR);
-        zcon = zcli;
+        zcli = std::make_unique<ZNDNet::ZNDClient>(SERV_STR);
+        zcon = zcli.get();
     }
     return 1;
 }
@@ -141,15 +138,15 @@ bool NC_STACK_windp::Connect(const std::string &connString)
             return false;
         }
 
-        for(ZNDNet::Event *evt = zcli->Events_PopSystem(); evt != nullptr; evt = zcli->Events_PopSystem())
+        while (const ZNDNet::EventPtr evt = zcli->Events_PopSystem())
         {
             switch( evt->type )
             {
                 case ZNDNet::EVENT_CONNECTED:
                     {
-                        ZNDNet::EventNameID *dat = (ZNDNet::EventNameID *)evt;
+                        const auto *dat = static_cast<const ZNDNet::EventNameID *>(evt.get());
                         _myName = dat->name;
-                        _hasLobby = dat->value == 1 ? true : false;
+                        _hasLobby = dat->value == 1;
                         _myID = dat->id;
 
                         if (_hasLobby)
@@ -159,7 +156,7 @@ bool NC_STACK_windp::Connect(const std::string &connString)
 
                 case ZNDNet::EVENT_SESSION_JOIN:
                 {
-                    ZNDNet::EventNameID *dat = (ZNDNet::EventNameID *)evt;
+                    const auto *dat = static_cast<const ZNDNet::EventNameID *>(evt.get());
                     _sesID = dat->id;
                     _sesName = dat->name;
                     waitConn = false;
@@ -177,7 +174,6 @@ bool NC_STACK_windp::Connect(const std::string &connString)
                 default:
                     break;
             }
-            delete evt;
         }
     }
 
@@ -421,7 +417,7 @@ size_t NC_STACK_windp::SendLowLevel(void *data, size_t dataSize, const std::stri
 
 bool NC_STACK_windp::Recv(windp_recvMsg *recv)
 {
-    ZNDNet::Event *evt = zcon->Events_Pop();
+    const ZNDNet::EventPtr evt = zcon->Events_Pop();
 
     if (!evt)
         return false;
@@ -441,7 +437,7 @@ bool NC_STACK_windp::Recv(windp_recvMsg *recv)
 
         case ZNDNet::EVENT_SESSION_JOIN:
         {
-            ZNDNet::EventNameID *dat = (ZNDNet::EventNameID *)evt;
+            const auto *dat = static_cast<const ZNDNet::EventNameID *>(evt.get());
             _sesID = dat->id;
             _sesName = dat->name;
         }
@@ -449,7 +445,7 @@ bool NC_STACK_windp::Recv(windp_recvMsg *recv)
 
         case ZNDNet::EVENT_USER_ADD:
         {
-            ZNDNet::EventNameID *dat = (ZNDNet::EventNameID *)evt;
+            const auto *dat = static_cast<const ZNDNet::EventNameID *>(evt.get());
             zcon->GetUsers(_rawUsers);
             UpdateOwnPlayerIndex();
 
@@ -460,7 +456,7 @@ bool NC_STACK_windp::Recv(windp_recvMsg *recv)
 
         case ZNDNet::EVENT_USER_LEAVE:
         {
-            ZNDNet::EventNameID *dat = (ZNDNet::EventNameID *)evt;
+            const auto *dat = static_cast<const ZNDNet::EventNameID *>(evt.get());
             zcon->GetUsers(_rawUsers);
             UpdateOwnPlayerIndex();
 
@@ -471,10 +467,10 @@ bool NC_STACK_windp::Recv(windp_recvMsg *recv)
 
         case ZNDNet::EVENT_DATA:
         {
-            ZNDNet::EventData *dat = (ZNDNet::EventData *)evt;
+            const auto *dat = static_cast<const ZNDNet::EventData *>(evt.get());
 
             recv->msgType = RECVMSG_NORMAL;
-            recv->_data.assign(dat->data, dat->data + dat->size);
+            recv->_data = dat->data;
             recv->data = recv->_data.data();
             recv->size = recv->_data.size();
             recv->senderName = GetUserName(dat->from);
@@ -500,7 +496,6 @@ bool NC_STACK_windp::Recv(windp_recvMsg *recv)
         default:
             break;
     }
-    delete evt;
 
     return continueRecv;
 }
@@ -532,13 +527,11 @@ size_t NC_STACK_windp::Reset(IDVPair *stak)
     {
         zcli->SendDisconnect();
         zcli->Stop();
-        delete zcli;
     }
     else if (zhost)
     {
         zhost->CloseSession(0);
         zhost->Stop();
-        delete zhost;
     }
 
     zcon = nullptr;
@@ -563,13 +556,13 @@ bool NC_STACK_windp::GetRemoteStart(windp_arg87 *arg)
     if (!zcon)
         return true;
 
-    if (zcon == zhost)
+    if (zcon == zhost.get())
     {
         arg->isHoster = true;
         return true;
     }
 
-    if (zcon == zcli)
+    if (zcon == zcli.get())
     {
         arg->isClient = true;
         return true;

@@ -61,14 +61,12 @@ set(SOURCES
     nucleus/IFFile.cpp
     platform/network.cpp
     netlib/client.cpp
-    netlib/client_threads.cpp
     netlib/server.cpp
     netlib/server_session.cpp
-    netlib/server_threads.cpp
     netlib/single.cpp
-    netlib/single_threads.cpp
     netlib/udpsocket.cpp
     netlib/zndNet.cpp
+    netlib/zndNet_threads.cpp
     nucleus/nucleas.cpp
     nucleus/obj3d.cpp
     nucleus/particle.cpp

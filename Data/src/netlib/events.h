@@ -2,7 +2,11 @@
 #ifndef ZNDNET_EVENT_H_INCLUDED
 #define ZNDNET_EVENT_H_INCLUDED
 
+#include <cstdint>
 #include <list>
+#include <memory>
+#include <string>
+#include <vector>
 
 namespace ZNDNet
 {
@@ -30,17 +34,14 @@ class Event
 public:
     const uint32_t type;
     const uint32_t value;
-    uint32_t size;
-    uint32_t __id;
+    uint32_t size = 0;
+    uint32_t __id = 0;
 
     Event(uint32_t _type, uint32_t _value)
     : type(_type), value(_value)
-    {
-        size = 0;
-        __id = 0;
-    };
+    {}
 
-    virtual ~Event() {};
+    virtual ~Event() = default;
 };
 
 class EventNameID: public Event
@@ -50,13 +51,8 @@ public:
     uint64_t id;
 
     EventNameID(uint32_t _type, uint32_t _value, const std::string &_name, uint64_t _id)
-    : Event(_type, _value)
-    {
-        name = _name;
-        id = _id;
-    };
-
-    virtual ~EventNameID() {};
+    : Event(_type, _value), name(_name), id(_id)
+    {}
 };
 
 class EventData: public Event
@@ -65,39 +61,22 @@ public:
     uint64_t from;
     bool     cast;
     uint64_t to;
-    uint8_t *data;
+    std::vector<uint8_t> data; // Same length as size
     uint8_t  channel;
 
-    EventData(uint32_t _type, uint32_t _value, uint64_t _from, bool _cast, uint64_t _to, uint32_t _sz, uint8_t *_data, uint8_t _channel)
-    : Event(_type, _value)
+    EventData(uint32_t _type, uint32_t _value, uint64_t _from, bool _cast, uint64_t _to, uint32_t _sz, const uint8_t *_data, uint8_t _channel)
+    : Event(_type, _value), from(_from), cast(_cast), to(_to), channel(_channel)
     {
-        from = _from;
-        cast = _cast;
-        to = _to;
-        channel = _channel;
-
         if (_sz && _data)
         {
-            data = new uint8_t[_sz];
-            memcpy(data, _data, _sz);
+            data.assign(_data, _data + _sz);
             size = _sz;
         }
-        else
-        {
-            size = 0;
-            data = nullptr;
-        }
-
-    };
-
-    virtual ~EventData()
-    {
-        if (data)
-            delete[] data;
-    };
+    }
 };
 
-typedef std::list<Event *> EventList;
+using EventPtr = std::unique_ptr<Event>;
+using EventList = std::list<EventPtr>;
 
 }
 

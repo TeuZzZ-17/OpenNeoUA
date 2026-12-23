@@ -10,68 +10,6 @@ ZNDServer::ZNDServer(const std::string &servstring)
 {
 }
 
-Pkt *ZNDServer::Recv_PreparePacket(InRawPkt *pkt)
-{
-    if (!pkt->Parse())
-    {
-        // Incorrect packet
-        delete pkt;
-        return nullptr;
-    }
-
-    NetUser *from = users.FindByIP(pkt->addr);
-
-    if (pkt->hdr.flags & PKT_FLAG_SYSTEM) // System message
-    {
-        return new Pkt(pkt, from);
-    }
-    else if (from) // Not system msg and known user
-    {
-        if (pkt->hdr.flags & PKT_FLAG_PART) // incomplete data, do assembly
-        {
-            AddrSeq ipseq;
-            ipseq.set(pkt->addr, pkt->hdr.seqid);
-
-            InPartedPkt *parted = nullptr;
-
-            for (PartedList::iterator it = pendingPkt.begin(); it != pendingPkt.end(); it++)
-            {
-                if ((*it)->ipseq == ipseq)
-                {
-                    parted = *it;
-                    break;
-                }
-            }
-
-            if (!parted)
-            {
-                parted = new InPartedPkt(ipseq, pkt->hdr.fsize, pkt->hdr.flags, pkt->hdr.uchnl);
-                pendingPkt.push_back(parted);
-            }
-
-            if ( parted->Feed(pkt, ttime.GetTicks()) ) // Is complete?
-            {
-                /*if (parted->retry != RETRY_GARANT)
-                    printf("Recovered packet! %d\n", parted->ipseq.seq);*/
-                pendingPkt.remove(parted);
-                return new Pkt(parted, from);
-            }
-
-            // if not complete -> return NULL
-        }
-        else // not parted packet -> make it
-        {
-            return new Pkt(pkt, from);
-        }
-    }
-    else // Not system and unknown user -> delete packet
-    {
-        delete pkt;
-    }
-
-    return nullptr;
-}
-
 void ZNDServer::ProcessSystemPkt(Pkt* pkt)
 {
     if (!pkt)
@@ -168,10 +106,10 @@ void ZNDServer::ProcessSystemPkt(Pkt* pkt)
                     if (pkt->user->ID != rd.readU64())
                         return;
 
-                    RefData *msg = USRDataGenGamesList();
-                    SendingData *dat = new SendingData(pkt->user->addr, pkt->user->GetSeq(), msg, PKT_FLAG_ASYNC);
+                    RefDataPtr msg = USRDataGenGamesList();
+                    auto dat = std::make_unique<SendingData>(pkt->user->addr, pkt->user->GetSeq(), msg, PKT_FLAG_ASYNC);
                     dat->SetChannel(pkt->user->__idx, 0);
-                    Send_PushData(dat);
+                    Send_PushData(std::move(dat));
                 }
                 break;
 
@@ -203,13 +141,14 @@ void ZNDServer::ProcessSystemPkt(Pkt* pkt)
                         return;
                     }
 
-                    NetSession *ns = new NetSession();
+                    auto created = std::make_unique<NetSession>();
+                    NetSession *ns = created.get();
                     ns->Init(GenerateID(), sesname, false);
                     ns->max_players = mx_pl;
                     ns->password = pswd;
                     ns->open = true;
 
-                    sessions[ns->ID] = ns;
+                    sessions[ns->ID] = std::move(created);
 
                     DoSessionUserJoin(pkt->user, ns);
                 }
@@ -363,7 +302,7 @@ void ZNDServer::ProcessSystemPkt(Pkt* pkt)
                             {
                                 ses->closeTimer = ttime.GetTicks() + timeout;
 
-                                RefDataWStream *dat = RefDataWStream::create(8);
+                                auto dat = std::make_shared<RefDataWStream>(8);
                                 dat->writeU8(SYS_MSG_SES_CLOSE);
                                 dat->writeU32(timeout);
 
@@ -407,10 +346,10 @@ void ZNDServer::ProcessRegularPkt(Pkt* pkt)
                         NetUser *usr = users.FindByID(to);
                         if (usr)
                         {
-                            RefData *dat = USRDataGenData(from, false, to, pkt->data + 1 + rd.tell(), sz);
-                            SendingData *snd = new SendingData(usr->addr, usr->GetSeq(), dat, pkt->flags & (PKT_FLAG_GARANT | PKT_FLAG_ASYNC));
+                            RefDataPtr dat = USRDataGenData(from, false, to, pkt->data + 1 + rd.tell(), sz);
+                            auto snd = std::make_unique<SendingData>(usr->addr, usr->GetSeq(), dat, pkt->flags & (PKT_FLAG_GARANT | PKT_FLAG_ASYNC));
                             snd->SetChannel(usr->__idx, pkt->uchnl);
-                            Send_PushData(snd);
+                            Send_PushData(std::move(snd));
                         }
                     }
                     else if ( cast == 1 )
@@ -418,7 +357,7 @@ void ZNDServer::ProcessRegularPkt(Pkt* pkt)
                         NetSession *ses = SessionFind(to);
                         if (ses)
                         {
-                            RefData *dat = USRDataGenData(from, true, to, pkt->data + 1 + rd.tell(), sz);
+                            RefDataPtr dat = USRDataGenData(from, true, to, pkt->data + 1 + rd.tell(), sz);
                             SrvSessionBroadcast(ses, dat,  pkt->flags & (PKT_FLAG_GARANT | PKT_FLAG_ASYNC),  pkt->uchnl, pkt->user);
                         }
                     }
@@ -434,45 +373,34 @@ void ZNDServer::ProcessRegularPkt(Pkt* pkt)
 
 void ZNDServer::Start(uint16_t port)
 {
+    Stop(); // Join the threads of the previous connection
+
     mode = MODE_SERVER;
     sock = Net::UdpOpen(port);
 
     users.Init();
     sLobby.Init( GenerateID(), "", true );
 
-    threadsEnd = false;
-
-    recvThread = SDL_CreateThread(_RecvThread, "", this);
-    sendThread = SDL_CreateThread(_SendThread, "", this);
-    updateThread = SDL_CreateThread(_UpdateThread, "", this);
+    StartWorkers(ZNDNET_SYNC_CHANNELS);
 }
-
-
-
-
-
-
-
 
 void ZNDServer::SendLeaderStatus(NetUser *usr, bool lead)
 {
     if (!usr)
         return;
 
-    RefDataWStream *dat = RefDataWStream::create();
+    auto dat = std::make_shared<RefDataWStream>();
     dat->writeU8(SYS_MSG_SES_LEAD);
     dat->writeU8(lead ? 1 : 0);
 
-    SendingData *dta = new SendingData(usr->addr, usr->GetSeq(), dat, PKT_FLAG_SYSTEM); // Send, NOW YOU A LEADER!
+    auto dta = std::make_unique<SendingData>(usr->addr, usr->GetSeq(), dat, PKT_FLAG_SYSTEM); // Send, NOW YOU A LEADER!
     dta->SetChannel(usr->__idx, 0);
-    Send_PushData(dta);
+    Send_PushData(std::move(dta));
 }
 
-
-
-RefData *ZNDServer::USRDataGenGamesList()
+RefDataPtr ZNDServer::USRDataGenGamesList()
 {
-    RefDataWStream *dat = RefDataWStream::create();
+    auto dat = std::make_shared<RefDataWStream>();
     dat->writeU8(USR_MSG_LIST_GAMES);
     dat->writeU32(sessions.size());
     uint32_t opened = 0;
@@ -497,11 +425,6 @@ RefData *ZNDServer::USRDataGenGamesList()
 
     return dat;
 }
-
-
-
-
-
 
 void ZNDServer::DisconnectUser(NetUser *usr)
 {
@@ -557,29 +480,20 @@ void ZNDServer::InterprocessUpdate()
         it++;
     }
 
-    for(NetSessionMap::iterator it = sessions.begin() ; it != sessions.end();)
+    for (auto it = sessions.begin(); it != sessions.end(); )
     {
-        NetSession *ses = it->second;
+        NetSession &ses = *it->second;
 
-        if (ses)
+        const bool expired = ses.closeTimer && curTime >= ses.closeTimer;
+        if (!ses.users.empty() && !expired)
         {
-            if (ses->users.size() == 0)
-            {
-                it = sessions.erase(it);
-                delete ses;
-                continue;
-            }
+            ++it;
+            continue;
+        }
 
-            if (ses->closeTimer && curTime >= ses->closeTimer)
-            {
-                it = sessions.erase(it);
-                SessionDisconnectAllUsers(ses, 2);
-                delete ses;
-                continue;
-            }
-        } // if (usr)
-
-        it++;
+        const NetSessionPtr closed = std::move(it->second);
+        it = sessions.erase(it);
+        SessionDisconnectAllUsers(closed.get(), 2); // Nobody to tell if it was empty
     }
 
     PendingCheck(); // Delete timeout packets
@@ -588,9 +502,9 @@ void ZNDServer::InterprocessUpdate()
 }
 
 
-RefData *ZNDServer::SYSDataGenSesLeave(int8_t type)
+RefDataPtr ZNDServer::SYSDataGenSesLeave(int8_t type)
 {
-    RefDataWStream *strm = RefDataWStream::create(4);
+    auto strm = std::make_shared<RefDataWStream>(4);
     strm->writeU8(SYS_MSG_SES_LEAVE);
     strm->writeU8(type);
     return strm;

@@ -12,40 +12,30 @@ NetSession *ZNDServer::SessionFind(uint64_t _ID)
     if (_ID == sLobby.ID)
         return &sLobby;
 
-    NetSessionMap::iterator fnd = sessions.find(_ID);
-    if (fnd != sessions.end())
-        return fnd->second;
-
-    return nullptr;
+    const auto fnd = sessions.find(_ID);
+    return fnd != sessions.end() ? fnd->second.get() : nullptr;
 }
 
 NetSession *ZNDServer::SessionFind(const std::string &name)
 {
-    for(NetSessionMap::iterator it = sessions.begin(); it != sessions.end(); it++)
+    for (const auto &[id, ses] : sessions)
     {
-        if (it->second->name == name)
-            return it->second;
+        if (ses->name == name)
+            return ses.get();
     }
     return nullptr;
 }
 
 void ZNDServer::SessionDelete(uint64_t ID)
 {
-    NetSessionMap::iterator fnd = sessions.find(ID);
-    if (fnd != sessions.end())
-    {
-        NetSession *ses = fnd->second;
-        sessions.erase(fnd);
+    const auto fnd = sessions.find(ID);
+    if (fnd == sessions.end())
+        return;
 
-        if (ses)
-        {
-            SessionDisconnectAllUsers(ses, 1);
-            delete ses;
-        }
-    }
+    const NetSessionPtr ses = std::move(fnd->second);
+    sessions.erase(fnd);
+    SessionDisconnectAllUsers(ses.get(), 1);
 }
-
-
 
 void ZNDServer::SessionListUsers(NetUser *usr)
 {
@@ -58,7 +48,7 @@ void ZNDServer::SessionListUsers(NetUser *usr)
     NetSession *ses = SessionFind(usr->sesID);
     if (ses)
     {
-        RefData *dat = SrvDataGenUserList(ses);
+        RefDataPtr dat = SrvDataGenUserList(ses);
         if (dat)
             Send_PushData( MkSendingData(usr, dat, 0, 0) ); //Send it in sync System channel
     }
@@ -67,31 +57,23 @@ void ZNDServer::SessionListUsers(NetUser *usr)
 
 void ZNDServer::SessionDisconnectAllUsers(NetSession *ses, uint8_t type)
 {
-    if (ses && !ses->lobby)
+    if (!ses || ses->lobby)
+        return;
+
+    const RefDataPtr dat = SYSDataGenSesLeave(type);
+
+    for (NetUser *usr : ses->users)
     {
-        SDL_LockMutex(sendPktListMutex);
-        {
-            RefData *dat = SYSDataGenSesLeave(type);
+        if (!usr)
+            continue;
 
-            for(NetUserList::iterator it = ses->users.begin(); it != ses->users.end(); it = ses->users.erase(it))
-            {
-                NetUser *usr = *it;
-                if (usr)
-                {
-                    if (usr->IsOnline())
-                    {
-                        SendingData *dta = new SendingData(usr->addr, usr->GetSeq(), dat, PKT_FLAG_SYSTEM);
-                        dta->SetChannel(usr->__idx, 0);
-                        sendPktList.push_back(dta);
-                    }
+        if (usr->IsOnline())
+            Send_PushData(MkSendingData(usr, dat, PKT_FLAG_SYSTEM, 0));
 
-                    usr->sesID = sLobby.ID;
-                    sLobby.users.push_back(usr);
-                }
-            }
-            SDL_UnlockMutex(sendPktListMutex);
-        }
+        usr->sesID = sLobby.ID;
+        sLobby.users.push_back(usr);
     }
+    ses->users.clear();
 }
 
 
@@ -101,45 +83,38 @@ void ZNDServer::SessionUserLeave(NetUser *usr, uint8_t type)
         return;
 
     NetSession *sold = SessionFind(usr->sesID);
+    if (!sold)
+        return;
 
-    if (sold)
+    if (sold->lobby)
     {
-        if (sold->lobby)
-            sold->users.remove(usr);
+        sold->users.remove(usr);
+        usr->sesID = 0;
+        return;
+    }
+
+    Send_PushData(MkSendingData(usr, SYSDataGenSesLeave(type), PKT_FLAG_SYSTEM, 0));
+
+    sold->users.remove(usr); // Remove this luser
+
+    if (!sold->users.empty()) // Tell the others about it, in sync System channel
+        SrvSessionBroadcast(sold, SrvDataGenUserLeave(usr, type), 0, 0, usr);
+
+    if (sold->lead == usr) // Oh my... this luser was a leader
+    {
+        if (!sold->users.empty())
+        {
+            sold->lead = sold->users.front();
+            SendLeaderStatus(sold->lead, true);
+        }
         else
         {
-            SendingData *dta = new SendingData(usr->addr, usr->GetSeq(), SYSDataGenSesLeave(type), PKT_FLAG_SYSTEM);
-            dta->SetChannel(usr->__idx, 0);
-            sendPktList.push_back(dta);
-
-            sold->users.remove(usr); // Remove this luser
-
-            if (!sold->users.empty()) // If anybody is alive
-            {
-                // Make packets for another users about usr is leave
-                RefData *datLeave = SrvDataGenUserLeave(usr, type);
-                SrvSessionBroadcast(sold, datLeave, 0, 0, usr); //Send it in sync System channel
-            }
-
-            if (sold->lead == usr) // Oh my... this luser was a leader
-            {
-                if (!sold->users.empty())
-                {
-                    sold->lead = sold->users.front();
-
-                    // Make packet for usr with leader flag
-                    SendLeaderStatus(sold->lead, true);
-                }
-                else
-                {
-                    sold->lead = nullptr;
-                    SessionDelete(sold->ID);
-                }
-            }
+            sold->lead = nullptr;
+            SessionDelete(sold->ID); // sold is not valid from here
         }
-
-        usr->sesID = 0;
     }
+
+    usr->sesID = 0;
 }
 
 void ZNDServer::DoSessionUserJoin(NetUser *usr, NetSession *ses)
@@ -147,13 +122,19 @@ void ZNDServer::DoSessionUserJoin(NetUser *usr, NetSession *ses)
     if (!usr || !ses)
         return;
 
+    const uint64_t sesID = ses->ID;
     SessionUserLeave(usr, 0);
+
+    // The last user that leaves deletes the session, even if it is joining the same one again
+    ses = SessionFind(sesID);
+    if (!ses)
+        return;
 
     if (ses->ID != sLobby.ID)
     {
         if (!ses->users.empty())
         {
-            RefData *dat = SrvDataGenUserJoin(usr);
+            RefDataPtr dat = SrvDataGenUserJoin(usr);
             SrvSessionBroadcast(ses, dat, 0, 0, usr); //Send it in sync System channel
         }
 
@@ -172,9 +153,9 @@ void ZNDServer::DoSessionUserJoin(NetUser *usr, NetSession *ses)
     SessionListUsers(usr);
 }
 
-RefData *ZNDServer::SessionErr(uint8_t code)
+RefDataPtr ZNDServer::SessionErr(uint8_t code)
 {
-    RefDataStatic *dt = RefDataStatic::create(2);
+    auto dt = std::make_shared<RefDataStatic>(2);
     uint8_t *data = dt->get();
     data[0] = SYS_MSG_SES_ERR;
     data[1] = code;
@@ -183,21 +164,13 @@ RefData *ZNDServer::SessionErr(uint8_t code)
 
 void ZNDServer::SessionErrSend(NetUser *usr, uint8_t code)
 {
-    if (!usr)
-        return;
-
-    RefData *msg = SessionErr(code);
-    SendingData *snd = new SendingData(usr->addr, usr->GetSeq(), msg, PKT_FLAG_SYSTEM);
-    snd->SetChannel(usr->__idx, 0);
-    Send_PushData(snd);
+    if (usr)
+        Send_PushData(MkSendingData(usr, SessionErr(code), PKT_FLAG_SYSTEM, 0));
 }
 
 
 void ZNDServer::SessionClear()
 {
-    for(NetSessionMap::iterator it = sessions.begin() ; it != sessions.end(); it++)
-        delete it->second;
-
     sessions.clear();
 }
 

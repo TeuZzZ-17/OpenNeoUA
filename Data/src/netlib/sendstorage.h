@@ -5,73 +5,66 @@
 #include <deque>
 #include <vector>
 #include <algorithm>
+#include <cstring>
 #include <list>
-#include <string.h>
+#include <memory>
+#include <string>
 
 #include "addrseq.h"
 
 namespace ZNDNet
 {
 
+// Read only once it is queued: a broadcast shares one copy between all its receivers, and those are
+// released by different threads, so the owner is always a RefDataPtr.
 class RefData
 {
 public:
-    inline size_t size() {return _datasz;};
-    inline int32_t unlink() {return --_refcnt;};
-    inline void link() {++_refcnt;};
-    inline int32_t refs() {return _refcnt;};
+    virtual ~RefData() = default;
 
-    void copy(void *dst) {copy(dst, 0, _datasz);};
-    void copy(void *dst, size_t nbytes) {copy(dst, 0, nbytes);};
+    RefData(const RefData &) = delete;
+    RefData &operator=(const RefData &) = delete;
 
-    virtual void copy(void *dst, size_t pos, size_t nbytes) = 0;
-    virtual ~RefData() {};
+    size_t size() const { return _data.size(); }
+
+    void copy(void *dst) const { copy(dst, 0, size()); }
+    void copy(void *dst, size_t nbytes) const { copy(dst, 0, nbytes); }
+
+    void copy(void *dst, size_t pos, size_t nbytes) const
+    {
+        if (dst && nbytes && pos <= size() && nbytes <= size() - pos)
+            memcpy(dst, _data.data() + pos, nbytes);
+    }
 
 protected:
-    RefData(): _datasz(0), _refcnt(0) {};
+    RefData() = default;
+    explicit RefData(size_t sz) : _data(sz) {}
 
-protected:
-    size_t    _datasz;
-    int32_t   _refcnt;
+    std::vector<uint8_t> _data;
 };
+
+using RefDataPtr = std::shared_ptr<const RefData>;
 
 
 class RefDataStatic: public RefData
 {
 public:
-    uint8_t *get() { return _data.data(); }
+    explicit RefDataStatic(size_t sz) : RefData(sz) {}
 
-    void copy(void *dst, size_t pos, size_t nbytes) override
-    {
-        if (dst && nbytes && pos <= _datasz && nbytes <= _datasz - pos)
-            memcpy(dst, _data.data() + pos, nbytes);
-    }
-
-    static RefDataStatic *create(size_t sz)
-    {
-        return new RefDataStatic(sz);
-    };
-    static RefDataStatic *create(uint8_t *data, size_t sz)
-    {
-        return new RefDataStatic(data, sz);
-    };
-protected:
-
-    RefDataStatic(uint8_t *data, size_t sz) : RefDataStatic(sz)
+    RefDataStatic(const void *data, size_t sz) : RefData(sz)
     {
         if (data && sz)
             memcpy(_data.data(), data, sz);
     }
 
-    explicit RefDataStatic(size_t sz) : _data(sz) { _datasz = sz; }
-
-private:
-    std::vector<uint8_t> _data;
+    uint8_t *get() { return _data.data(); }
 };
 
 class RefDataWStream: public RefData
 {
 public:
+    explicit RefDataWStream(size_t blocksize = 0x4000) : _initialCapacity(blocksize) {}
+
     void write(const void *src, size_t nbytes)
     {
         if (!src || !nbytes || nbytes > _data.max_size() - _pos)
@@ -83,29 +76,12 @@ public:
             _data.resize(end);
         memcpy(_data.data() + _pos, src, nbytes);
         _pos = end;
-        _datasz = _data.size();
     }
 
-    void writeU8(uint8_t bt)
-    {
-        write(&bt, sizeof(bt));
-    }
-
-    void writeU32(uint32_t dw)
-    {
-        write(&dw, 4);
-    }
-
-    void writeU64(uint64_t qw)
-    {
-        write(&qw, 8);
-    }
-
-    void writeStr(const std::string &str)
-    {
-        if (str.size())
-            write(str.c_str(), str.size());
-    }
+    void writeU8(uint8_t bt) { write(&bt, sizeof(bt)); }
+    void writeU32(uint32_t dw) { write(&dw, sizeof(dw)); }
+    void writeU64(uint64_t qw) { write(&qw, sizeof(qw)); }
+    void writeStr(const std::string &str) { write(str.data(), str.size()); }
 
     void writeSzStr(const std::string &str)
     {
@@ -118,9 +94,9 @@ public:
     {
         if (mode > 2)
             return false;
-        const size_t base = mode == 0 ? 0 : (mode == 1 ? _pos : _datasz);
+        const size_t base = mode == 0 ? 0 : (mode == 1 ? _pos : size());
         const auto next = static_cast<int64_t>(base) + pos;
-        if (next < 0 || static_cast<size_t>(next) > _datasz)
+        if (next < 0 || static_cast<size_t>(next) > size())
             return false;
         _pos = static_cast<size_t>(next);
         return true;
@@ -128,92 +104,32 @@ public:
 
     size_t tell() const { return _pos; }
 
-    void copy(void *dst, size_t pos, size_t nbytes) override
-    {
-        if (dst && nbytes && pos <= _datasz && nbytes <= _datasz - pos)
-            memcpy(dst, _data.data() + pos, nbytes);
-    }
-
-    static RefDataWStream *create(uint32_t blocksize = 0x4000)
-    {
-        return new RefDataWStream(blocksize);
-    };
-    static RefDataWStream *create(uint8_t *data, size_t sz, uint32_t blocksize = 0x4000)
-    {
-        return new RefDataWStream(data, sz, blocksize);
-    };
-protected:
-    explicit RefDataWStream(uint32_t blocksize) : _initialCapacity(blocksize) {}
-
-    RefDataWStream(uint8_t *data, size_t sz, uint32_t blocksize) : RefDataWStream(blocksize)
-    {
-        write(data, sz);
-    }
-
 private:
-    std::vector<uint8_t> _data;
     size_t _pos = 0;
     const size_t _initialCapacity;
 };
 
 struct SendingData
 {
-    AddrSeq  addr;
-    RefData *pdata;
-    size_t   sended;
-    size_t   retryUpTo;
-    uint8_t  flags;
+    AddrSeq    addr;
+    RefDataPtr pdata;
+    size_t     sended = 0;
+    size_t     retryUpTo = 0;
+    uint8_t    flags = 0;
 
-    uint16_t tr_cnt;
-    uint64_t timeout;
+    uint16_t   tr_cnt = RETRY_GARANT;
+    uint64_t   timeout = 0;
 
-    uint32_t  schnl;  //For sync sending
-    uint8_t   uchnl;
+    uint32_t   schnl = PKT_NO_CHANNEL;  //For sync sending
+    uint8_t    uchnl = PKT_CHNL_NOT_SET;
 
-    SendingData(const AddrSeq &_addr, RefData *_data, uint8_t _flags)
-    {
-        addr = _addr;
-        pdata = _data;
-        flags = _flags;
+    SendingData(const AddrSeq &_addr, RefDataPtr _data, uint8_t _flags)
+    : addr(_addr), pdata(std::move(_data)), flags(_flags)
+    {}
 
-        sended = 0;
-        retryUpTo = 0;
-        tr_cnt = RETRY_GARANT;
-        timeout = 0;
-
-        schnl = PKT_NO_CHANNEL;
-        uchnl = PKT_CHNL_NOT_SET;
-
-        if (pdata)
-            pdata->link();
-    }
-
-    SendingData(const IPaddress &_addr, uint32_t _seq, RefData *_data, uint8_t _flags)
-    {
-        addr.set(_addr, _seq);
-        pdata = _data;
-        flags = _flags;
-
-        sended = 0;
-        retryUpTo = 0;
-        tr_cnt = RETRY_GARANT;
-        timeout = 0;
-
-        schnl = PKT_NO_CHANNEL;
-        uchnl = PKT_CHNL_NOT_SET;
-
-        if (pdata)
-            pdata->link();
-    }
-
-    ~SendingData()
-    {
-        if (pdata)
-        {
-            if (pdata->unlink() == 0)
-                delete pdata;
-        }
-    }
+    SendingData(const IPaddress &_addr, uint32_t _seq, RefDataPtr _data, uint8_t _flags)
+    : SendingData(AddrSeq(_addr, _seq), std::move(_data), _flags)
+    {}
 
     void SetChannel(uint32_t userIDX, uint32_t userChnl = 0)
     {
@@ -230,7 +146,8 @@ struct SendingData
     }
 };
 
-typedef std::list<SendingData *> SendingList;
+using SendingDataPtr = std::unique_ptr<SendingData>;
+using SendingList = std::list<SendingDataPtr>;
 
 }
 

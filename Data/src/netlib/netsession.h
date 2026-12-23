@@ -13,23 +13,18 @@ namespace ZNDNet
 
 struct NetSession
 {
-    uint64_t    ID;
-    bool        lobby;
+    uint64_t    ID = 0;
+    bool        lobby = false;
     std::string name;
     NetUserList users;
-    NetUser    *lead;
+    NetUser    *lead = nullptr;
     std::string password;
-    bool        open;
+    bool        open = true;
 
-    uint32_t     max_players;
+    uint32_t     max_players = 0;
 
-    uint64_t  orphanedTimer;
-    uint64_t  closeTimer;
-
-    NetSession()
-    {
-        clear();
-    }
+    uint64_t  orphanedTimer = 0;
+    uint64_t  closeTimer = 0;
 
     void Init(uint64_t _ID, const std::string &_name, bool _lobby = false)
     {
@@ -44,51 +39,24 @@ struct NetSession
         open = true;
     }
 
-    void clear()
-    {
-        ID = 0;
-        name.clear();
-        users.clear();
-        password.clear();
-        lead = nullptr;
-        lobby = false;
-        max_players = 0;
-        orphanedTimer = 0;
-        closeTimer = 0;
-        open = true;
-    }
+    void clear() { *this = NetSession(); }
 
-    bool HasSlot()
-    {
-        if (!max_players || users.size() < max_players)
-            return true;
-
-        return false;
-    }
+    bool HasSlot() const { return !max_players || users.size() < max_players; }
 };
 
-typedef std::unordered_map<uint64_t, NetSession *> NetSessionMap;
+using NetSessionPtr = std::unique_ptr<NetSession>;
+using NetSessionMap = std::unordered_map<uint64_t, NetSessionPtr>;
 
 
 struct SessionInfo
 {
-    uint64_t    ID;
+    uint64_t    ID = 0;
     std::string name;
-    bool        pass;
-    uint32_t    players;
-    uint32_t    max_players;
-
-    SessionInfo& operator= (const SessionInfo& x)
-    {
-        ID = x.ID;
-        name = x.name;
-        pass = x.pass;
-        players = x.players;
-        max_players = x.max_players;
-        return *this;
-    };
+    bool        pass = false;
+    uint32_t    players = 0;
+    uint32_t    max_players = 0;
 };
-typedef std::vector<SessionInfo> SessionInfoVect;
+using SessionInfoVect = std::vector<SessionInfo>;
 
 }
 

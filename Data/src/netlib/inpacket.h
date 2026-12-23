@@ -2,7 +2,11 @@
 #ifndef ZNDNET_INPKT_H_INCLUDED
 #define ZNDNET_INPKT_H_INCLUDED
 
+#include <algorithm>
+#include <cstring>
 #include <list>
+#include <memory>
+#include <vector>
 
 #include "types.h"
 #include "addrseq.h"
@@ -13,22 +17,17 @@ namespace ZNDNet
 
 struct InRawPktHdr
 {
-    uint8_t   flags;
-    uint32_t  fsize;    //Full size
-    uint32_t  offset;   //Offset
-    uint32_t  seqid;
-    uint8_t  *data;
-    size_t    datasz;
-    uint8_t   uchnl;
-
-    InRawPktHdr()
-    : flags(0), fsize(0), offset(0), seqid(0)
-    , data(nullptr), datasz(0), uchnl(PKT_CHNL_NOT_SET)
-    {}
+    uint8_t   flags = 0;
+    uint32_t  fsize = 0;    //Full size
+    uint32_t  offset = 0;   //Offset
+    uint32_t  seqid = 0;
+    uint8_t  *data = nullptr;
+    size_t    datasz = 0;
+    uint8_t   uchnl = PKT_CHNL_NOT_SET;
 
     bool Parse(uint8_t *_data, size_t len)
     {
-        if (!_data)
+        if (!_data || !len)
             return false; // No data
 
         flags = _data[HDR_OFF_FLAGS];
@@ -80,7 +79,8 @@ struct InRawPktHdr
                 datasz = fsize;
             }
 
-            if ( offset + datasz > fsize )
+            // The size is what the sender claims: don't let it ask for any amount of memory
+            if (fsize > EVENTS_DATA_MAX || datasz > fsize || offset > fsize - datasz)
                 return false;
         }
 
@@ -88,243 +88,149 @@ struct InRawPktHdr
     }
 };
 
-
-
-
-
 // Raw input packets
 struct InRawPkt
 {
     IPaddress addr;
-    uint8_t  *data;
-    size_t    len;
+    std::vector<uint8_t> data;
 
-    // Fill by parser
+    // Fill by parser, points into data (moving the vector keeps it valid)
     InRawPktHdr hdr;
 
-    InRawPkt(const UDPpacket *pkt)
+    explicit InRawPkt(const UDPpacket &pkt)
     {
-        if (pkt->len && pkt->data)
+        if (pkt.len > 0 && pkt.data)
         {
-            len = pkt->len;
-            data = new uint8_t[len];
-            memcpy(data, pkt->data, len);
-            addr = pkt->address;
-        }
-        else
-        {
-            data = nullptr;
-            len = 0;
-            addr.host = 0;
-            addr.port = 0;
+            data.assign(pkt.data, pkt.data + pkt.len);
+            addr = pkt.address;
         }
     }
 
-    ~InRawPkt()
-    {
-        if (data)
-            delete[] data;
-    }
+    InRawPkt(const InRawPkt &) = delete;
+    InRawPkt &operator=(const InRawPkt &) = delete;
 
-    bool Parse()
-    {
-        if (!data)
-            return false; // No data
-
-        return hdr.Parse(data, len);
-    }
+    bool Parse() { return hdr.Parse(data.data(), data.size()); }
 };
 
-typedef std::list<InRawPkt *> InRawList;
-
-
-
+using InRawPktPtr = std::unique_ptr<InRawPkt>;
+using InRawList = std::list<InRawPktPtr>;
 
 
 // Used for packets assembly
 struct InPartedPkt
 {
     AddrSeq   ipseq;
-    uint64_t  timeout;
-    size_t    nextOff;
-    uint8_t  *data;
-    size_t    len;
+    uint64_t  timeout = 0;
+    size_t    nextOff = 0;
+    std::vector<uint8_t> data;
     uint8_t   flags;
     uint8_t   uchnl;
-    uint8_t   retry;
-    InRawList parts;
+    uint8_t   retry = RETRY_GARANT;
+    InRawList parts; // Arrived before the part at nextOff
 
     InPartedPkt(const AddrSeq& _ipseq, size_t _len, uint8_t _flags, uint8_t _channel)
+    : ipseq(_ipseq), data(_len), flags(_flags), uchnl(_channel)
+    {}
+
+    // True when the whole message is here
+    bool Feed(InRawPktPtr pkt, uint64_t timestamp)
     {
-        ipseq = _ipseq;
-        timeout = 0;
-        nextOff = 0;
-        data = nullptr;
-        len = 0;
-        flags = _flags;
-        uchnl = _channel;
-        retry = RETRY_GARANT;
-
-        if (_len)
-        {
-            data = new uint8_t[_len];
-            len = _len;
-        }
-    }
-
-    ~InPartedPkt()
-    {
-        if (data)
-            delete[] data;
-
-        InRawList::iterator it = parts.begin();
-        while(it != parts.end())
-        {
-            delete *it;
-            it = parts.erase(it);
-        }
-    }
-
-    bool Feed(InRawPkt *pkt, uint64_t timestamp)
-    {
-        if (!pkt || !pkt->hdr.data || pkt->hdr.datasz <= 0 ||
+        if (!pkt || !pkt->hdr.data || !pkt->hdr.datasz ||
             pkt->hdr.seqid != ipseq.seq ||
             pkt->hdr.offset < nextOff ||
-            len < pkt->hdr.offset + pkt->hdr.datasz)
-        {
-            delete pkt;
+            data.size() < pkt->hdr.offset + pkt->hdr.datasz)
             return false;
-        }
 
         if (pkt->hdr.offset == nextOff)
         {
-            if (pkt->hdr.flags & PKT_FLAG_GARANT)
-                timeout = timestamp + TIMEOUT_PENDING_GARANT; // For retry
-            else
-                timeout = timestamp + TIMEOUT_PENDING;
+            const bool garant = pkt->hdr.flags & PKT_FLAG_GARANT;
+            timeout = timestamp + (garant ? TIMEOUT_PENDING_GARANT : TIMEOUT_PENDING); // For retry
 
-            _Insert(pkt);
-            delete pkt;
+            Append(*pkt);
 
-            if (!parts.empty()) // Check applicability of other parts
+            // Check applicability of other parts
+            for (auto it = parts.begin(); it != parts.end(); )
             {
-                InRawList::iterator it = parts.begin();
-                while(it != parts.end())
+                const size_t offset = (*it)->hdr.offset;
+                if (offset > nextOff)
                 {
-                    if ( (*it)->hdr.offset < nextOff )
-                    {   //Wrong packet
-                        delete *it;
-                        it = parts.erase(it);
-                    }
-                    else if ( (*it)->hdr.offset == nextOff )
-                    {
-                        _Insert(*it);
-                        delete *it;
-                        parts.erase(it);
-                        it = parts.begin();
-                    }
-                    else
-                        it++;
-
+                    ++it;
+                    continue;
                 }
+
+                const bool next = offset == nextOff;
+                if (next)
+                    Append(**it);
+
+                it = parts.erase(it); // Used, or already covered by another part
+                if (next)
+                    it = parts.begin();
             }
         }
         else
         {
-            parts.push_back(pkt);
+            parts.push_back(std::move(pkt));
         }
 
-        return nextOff >= len;
+        return nextOff >= data.size();
     }
 
-    size_t RetryUpTo()
+    // End of the hole at nextOff, 0 if there is no hole
+    size_t RetryUpTo() const
     {
-        size_t tmp = len;
-        for(InRawList::iterator it = parts.begin(); it != parts.end(); it++)
-        {
-            InRawPkt *pkt = *it;
-            tmp = std::min((size_t)pkt->hdr.offset, tmp);
-        }
+        size_t upto = data.size();
+        for (const InRawPktPtr &pkt : parts)
+            upto = std::min<size_t>(pkt->hdr.offset, upto);
 
-        if (tmp > nextOff)
-            return tmp;
-
-        return 0;
+        return upto > nextOff ? upto : 0;
     }
 
-    void _Insert(InRawPkt *pkt)
+private:
+    void Append(const InRawPkt &pkt)
     {
-        memcpy(&data[nextOff], pkt->hdr.data, pkt->hdr.datasz);
-        nextOff += pkt->hdr.datasz;
+        memcpy(&data[nextOff], pkt.hdr.data, pkt.hdr.datasz);
+        nextOff += pkt.hdr.datasz;
     }
 };
 
-typedef std::list<InPartedPkt *> PartedList;
+using InPartedPktPtr = std::unique_ptr<InPartedPkt>;
+using PartedList = std::list<InPartedPktPtr>;
 
 
-
-
-
-
+// Complete message, ready to be processed
 struct Pkt
 {
     IPaddress addr;
-    uint8_t  *_raw_data;
-    size_t    _raw_len;
 
     uint8_t   flags;
     uint32_t  seqid;
-    uint8_t  *data;
+    uint8_t  *data; // Points into the bytes kept below
     size_t    datasz;
 
     uint8_t   uchnl;
 
     NetUser  *user;
 
-    Pkt(InRawPkt *pk, NetUser *usr)
-    {
-        addr = pk->addr;
-        _raw_data = pk->data;
-        _raw_len = pk->len;
-        flags = pk->hdr.flags;
-        seqid = pk->hdr.seqid;
-        data = pk->hdr.data;
-        datasz = pk->hdr.datasz;
-        user = usr;
-        uchnl = pk->hdr.uchnl;
+    Pkt(InRawPkt &&pk, NetUser *usr)
+    : addr(pk.addr), flags(pk.hdr.flags), seqid(pk.hdr.seqid)
+    , data(pk.hdr.data), datasz(pk.hdr.datasz), uchnl(pk.hdr.uchnl)
+    , user(usr), _bytes(std::move(pk.data))
+    {}
 
-        //Detach data and delete
-        pk->data = nullptr;
-        pk->len = 0;
+    Pkt(InPartedPkt &&pk, NetUser *usr)
+    : addr(pk.ipseq.addr), flags(pk.flags), seqid(pk.ipseq.seq)
+    , data(pk.data.data()), datasz(pk.data.size()), uchnl(pk.uchnl)
+    , user(usr), _bytes(std::move(pk.data))
+    {}
 
-        delete pk;
-    }
+    Pkt(const Pkt &) = delete;
+    Pkt &operator=(const Pkt &) = delete;
 
-    Pkt(InPartedPkt *pk, NetUser *usr)
-    {
-        addr = pk->ipseq.addr;
-        _raw_data = pk->data;
-        _raw_len = pk->len;
-        flags = pk->flags;
-        seqid = pk->ipseq.seq;
-        data = pk->data;
-        datasz = pk->len;
-        user = usr;
-        uchnl = pk->uchnl;
-
-        //Detach data and delete
-        pk->data = nullptr;
-        pk->len = 0;
-
-        delete pk;
-    }
-
-    ~Pkt()
-    {
-        if (_raw_data)
-            delete[] _raw_data;
-    }
+private:
+    std::vector<uint8_t> _bytes;
 };
+
+using PktPtr = std::unique_ptr<Pkt>;
 
 
 }

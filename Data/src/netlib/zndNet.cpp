@@ -7,54 +7,18 @@ namespace ZNDNet
 {
 
 ZNDNet::ZNDNet(const std::string &servstring)
-{
-    mode = MODE_UNKNOWN;
-    servString = servstring;
-
-    threadsEnd = true;
-
-    updateThread = nullptr;
-
-    recvThread = nullptr;
-    recvPktListMutex = SDL_CreateMutex();
-
-    sendThread = nullptr;
-    sendPktListMutex = SDL_CreateMutex();
-
-    confirmQueueMutex = SDL_CreateMutex();
-
-    eSyncMutex = SDL_CreateMutex();
-
-    eEventMutex = SDL_CreateMutex();
-    eEventDataSize = 0;
-    eEventNextID = 0;
-    eEventWaitLock = 0;
-
-    sendModifyMutex = SDL_CreateMutex();
-}
+: servString(servstring)
+{}
 
 ZNDNet::~ZNDNet()
 {
     Stop();
-
-    Events_Clear();
-
-    SDL_DestroyMutex(recvPktListMutex);
-    SDL_DestroyMutex(sendPktListMutex);
-    SDL_DestroyMutex(confirmQueueMutex);
-    SDL_DestroyMutex(eSyncMutex);
-    SDL_DestroyMutex(eEventMutex);
-    SDL_DestroyMutex(sendModifyMutex);
 }
-
-
 
 uint64_t ZNDNet::GenerateID()
 {
     return 1 + SDL_GetPerformanceCounter();
 }
-
-
 
 void ZNDNet::CorrectName(std::string &name)
 {
@@ -72,9 +36,9 @@ void ZNDNet::CorrectName(std::string &name)
 }
 
 
-SendingData *ZNDNet::MkSendingData(NetUser *usr, RefData *data, uint8_t flags, uint32_t chnl)
+SendingDataPtr ZNDNet::MkSendingData(NetUser *usr, RefDataPtr data, uint8_t flags, uint32_t chnl)
 {
-    SendingData *dta = new SendingData(usr->addr, usr->GetSeq(), data, flags);
+    auto dta = std::make_unique<SendingData>(usr->addr, usr->GetSeq(), std::move(data), flags);
     dta->SetChannel(usr->__idx, chnl);
     return dta;
 }
@@ -82,286 +46,176 @@ SendingData *ZNDNet::MkSendingData(NetUser *usr, RefData *data, uint8_t flags, u
 
 void ZNDNet::ConfirmQueueCheck()
 {
-    uint64_t tcur = ttime.GetTicks();
+    const uint64_t tcur = ttime.GetTicks();
 
-    for (SendingList::iterator it = confirmQueue.begin(); it != confirmQueue.end(); )
+    std::scoped_lock lock(confirmQueueMutex);
+    for (auto it = confirmQueue.begin(); it != confirmQueue.end(); )
     {
-        SendingData *dta = *it;
-
-        if (tcur >= dta->timeout)
+        if (tcur >= (*it)->timeout)
         {
-            SDL_LockMutex(confirmQueueMutex);
-            {
-                it = confirmQueue.erase(it);
-                SDL_UnlockMutex(confirmQueueMutex);
-
-                Send_RetryData(dta);
-            }
+            Send_RetryData(std::move(*it));
+            it = confirmQueue.erase(it);
         }
         else
-            it++;
+            ++it;
     }
 }
 
 void ZNDNet::PendingCheck()
 {
-    uint64_t tcur = ttime.GetTicks();
+    const uint64_t tcur = ttime.GetTicks();
 
-    for (PartedList::iterator it = pendingPkt.begin(); it != pendingPkt.end();)
+    std::erase_if(pendingPkt, [&](const InPartedPktPtr &pkt)
     {
-        if (tcur >= (*it)->timeout)
-        {
-            InPartedPkt *pkt = *it;
-            if ( (pkt->flags & PKT_FLAG_GARANT) && pkt->retry > 0 )
-            {
-                size_t upto = pkt->RetryUpTo();
-                if (!upto)
-                {
-                    it = pendingPkt.erase(it);
-                    delete pkt;
-                }
-                else
-                {
-                    pkt->retry--;
-                    pkt->timeout = tcur + TIMEOUT_PENDING_GARANT;
-                    SendRetry(pkt->ipseq.seq, pkt->ipseq.addr, pkt->nextOff, upto);
-                }
-            }
-            else
-            {
-                it = pendingPkt.erase(it);
-                delete pkt;
-            }
-        }
-        else
-            it++;
-    }
+        if (tcur < pkt->timeout)
+            return false;
+
+        if (!(pkt->flags & PKT_FLAG_GARANT) || pkt->retry == 0)
+            return true;
+
+        const size_t upto = pkt->RetryUpTo();
+        if (!upto)
+            return true;
+
+        pkt->retry--;
+        pkt->timeout = tcur + TIMEOUT_PENDING_GARANT;
+        SendRetry(pkt->ipseq.seq, pkt->ipseq.addr, pkt->nextOff, upto);
+        return false;
+    });
 }
 
-void ZNDNet::ConfirmReceive(AddrSeq _seq)
+void ZNDNet::ConfirmReceive(const AddrSeq &_seq)
 {
-    for (SendingList::iterator it = confirmQueue.begin(); it != confirmQueue.end(); )
-    {
-        SendingData *dta = *it;
-        if (dta->addr == _seq)
-        {
-            SDL_LockMutex(confirmQueueMutex);
-            {
-                it = confirmQueue.erase(it);
-                SDL_UnlockMutex(confirmQueueMutex);
+    std::scoped_lock lock(confirmQueueMutex);
+    auto it = std::find_if(confirmQueue.begin(), confirmQueue.end(),
+        [&_seq](const SendingDataPtr &dta) { return dta->addr == _seq; });
 
-                delete dta;
-            }
-            break;
-        }
-        else
-            it++;
-    }
+    if (it != confirmQueue.end())
+        confirmQueue.erase(it);
 }
 
-void ZNDNet::ConfirmRetry(AddrSeq _seq, uint32_t from, uint32_t to)
+void ZNDNet::ConfirmRetry(const AddrSeq &_seq, uint32_t from, uint32_t to)
 {
     if (to <= from)
         return;
 
-    for (SendingList::iterator it = confirmQueue.begin(); it != confirmQueue.end(); )
-    {
-        SendingData *dta = *it;
-        if (dta->addr == _seq)
-        {
-            if (dta->pdata->size() > from && dta->pdata->size() >= to )
-            {
-                SDL_LockMutex(confirmQueueMutex);
-                {
-                    it = confirmQueue.erase(it);
-                    SDL_UnlockMutex(confirmQueueMutex);
+    std::scoped_lock lock(confirmQueueMutex);
+    auto it = std::find_if(confirmQueue.begin(), confirmQueue.end(),
+        [&_seq](const SendingDataPtr &dta) { return dta->addr == _seq; });
 
-                    Send_RetryData(dta, from, to, false);
-                }
-            }
-            break;
-        }
-        else
-            it++;
+    if (it != confirmQueue.end() && (*it)->pdata->size() >= to)
+    {
+        Send_RetryData(std::move(*it), from, to, false);
+        confirmQueue.erase(it);
     }
 }
 
 void ZNDNet::SendDelivered(uint32_t _seqid, const IPaddress &addr)
 {
-    RefDataWStream *dat = RefDataWStream::create();
+    auto dat = std::make_shared<RefDataWStream>();
     dat->writeU8(SYS_MSG_DELIVERED);
     dat->writeU32(_seqid);
 
-    Send_PushData( new SendingData(addr, 0, dat, PKT_FLAG_SYSTEM) );
+    Send_PushData( std::make_unique<SendingData>(addr, 0, dat, PKT_FLAG_SYSTEM) );
 }
 
 void ZNDNet::SendRetry(uint32_t _seqid, const IPaddress &addr, uint32_t nextOff, uint32_t upto)
 {
-    RefDataWStream *dat = RefDataWStream::create();
+    auto dat = std::make_shared<RefDataWStream>();
     dat->writeU8(SYS_MSG_RETRY);
     dat->writeU32(_seqid);
     dat->writeU32(nextOff);
     dat->writeU32(upto);
 
-    Send_PushData( new SendingData(addr, 0, dat, PKT_FLAG_SYSTEM) );
+    Send_PushData( std::make_unique<SendingData>(addr, 0, dat, PKT_FLAG_SYSTEM) );
 }
 
-
-
-
-void ZNDNet::Events_Push(Event *evnt)
+void ZNDNet::Events_Push(EventPtr evnt)
 {
-    if (!evnt)
+    if (!evnt || evnt->size >= EVENTS_DATA_MAX)
         return;
 
-    if (evnt->size >= EVENTS_DATA_MAX)
+    std::scoped_lock lock(eEventMutex);
+
+    // Too many events and nobody reads them: forget the oldest ones
+    while (!eEventList.empty() &&
+           (eEventList.size() >= EVENTS_MAX || eEventDataSize + evnt->size >= EVENTS_DATA_MAX))
     {
-        delete evnt;
-        return;
+        eEventDataSize -= eEventList.front()->size;
+        eEventList.pop_front();
     }
 
-    SDL_LockMutex(eEventMutex);
-    {
-        while (eEventList.size() >= EVENTS_MAX || (eEventDataSize + evnt->size) >= EVENTS_DATA_MAX)
-        {
-            Event *tmp = eEventList.front();
-            eEventList.pop_front();
+    if (eEventList.empty())
+        eEventNextID = 0; //Clear ID for avoid overflow
 
-            eEventDataSize -= tmp->size;
-            delete tmp;
-        }
-
-        if (eEventWaitLock == 0 && eEventList.empty()) //Check for no more events in list and no wait functions
-            eEventNextID = 0; //Clear ID for avoid overflow
-
-        eEventDataSize += evnt->size;
-        evnt->__id = eEventNextID;
-        eEventList.push_back(evnt);
-
-        eEventNextID++;
-
-        SDL_UnlockMutex(eEventMutex);
-    }
+    eEventDataSize += evnt->size;
+    evnt->__id = eEventNextID++;
+    eEventList.push_back(std::move(evnt));
 }
 
-Event *ZNDNet::Events_Pop()
+EventPtr ZNDNet::Events_Pop()
 {
-    if ( eEventList.empty() )
+    std::scoped_lock lock(eEventMutex);
+    if (eEventList.empty())
         return nullptr;
 
-    SDL_LockMutex(eEventMutex);
-    {
-        Event *tmp = eEventList.front();
-        eEventList.pop_front();
-
-        eEventDataSize -= tmp->size;
-
-        SDL_UnlockMutex(eEventMutex);
-
-        return tmp;
-    }
-
-    return nullptr;
+    EventPtr evt = std::move(eEventList.front());
+    eEventList.pop_front();
+    eEventDataSize -= evt->size;
+    return evt;
 }
 
 void ZNDNet::Events_Clear()
 {
-    SDL_LockMutex(eEventMutex);
-    {
-        for(EventList::iterator it = eEventList.begin(); it != eEventList.end(); it = eEventList.erase(it))
-            delete (*it);
-
-        eEventDataSize = 0;
-
-        if (eEventWaitLock == 0) //Check No wait functions
-            eEventNextID = 0; //Clear ID for avoid overflow
-
-        SDL_UnlockMutex(eEventMutex);
-    }
+    std::scoped_lock lock(eEventMutex);
+    eEventList.clear();
+    eEventDataSize = 0;
+    eEventNextID = 0; //Clear ID for avoid overflow
 }
 
-Event *ZNDNet::Events_PopSystem()
+EventPtr ZNDNet::Events_PopSystem()
 {
-    if ( eEventList.empty() )
+    std::scoped_lock lock(eEventMutex);
+    auto it = std::find_if(eEventList.begin(), eEventList.end(),
+        [](const EventPtr &evt) { return evt->type != EVENT_DATA; });
+
+    if (it == eEventList.end())
         return nullptr;
 
-    SDL_LockMutex(eEventMutex);
-    {
-        for(EventList::iterator it = eEventList.begin(); it != eEventList.end(); it++)
-        {
-            Event *evt = *it;
-            if (evt->type != EVENT_DATA)
-            {
-                eEventDataSize -= evt->size;
-                eEventList.erase(it);
-                eEventWaitLock--;
-                SDL_UnlockMutex(eEventMutex);
-                return evt;
-            }
-        }
-
-        SDL_UnlockMutex(eEventMutex);
-    }
-
-    return nullptr;
+    EventPtr evt = std::move(*it);
+    eEventList.erase(it);
+    eEventDataSize -= evt->size;
+    return evt;
 }
 
 void ZNDNet::Confirm_Clear(const IPaddress &addr)
 {
-    for (SendingList::iterator it = confirmQueue.begin(); it != confirmQueue.end(); )
-    {
-        SendingData *dta = *it;
-        if ( IPCMP(dta->addr.addr, addr) )
-        {
-            SDL_LockMutex(confirmQueueMutex);
-            {
-                it = confirmQueue.erase(it);
-                SDL_UnlockMutex(confirmQueueMutex);
-
-                delete dta;
-            }
-        }
-        else
-            it++;
-    }
+    std::scoped_lock lock(confirmQueueMutex);
+    std::erase_if(confirmQueue, [&addr](const SendingDataPtr &dta) { return IPCMP(dta->addr.addr, addr); });
 }
 
 void ZNDNet::Confirm_Clear()
 {
-    for (SendingList::iterator it = confirmQueue.begin(); it != confirmQueue.end(); it = confirmQueue.erase(it))
-        delete *it;
+    std::scoped_lock lock(confirmQueueMutex);
+    confirmQueue.clear();
 }
 
 void ZNDNet::Pending_Clear(const IPaddress &addr)
 {
-    for (PartedList::iterator it = pendingPkt.begin(); it != pendingPkt.end();)
-    {
-        InPartedPkt *pkt = *it;
-        if ( IPCMP(pkt->ipseq.addr, addr) )
-        {
-            it = pendingPkt.erase(it);
-            delete pkt;
-        }
-        else
-            it++;
-    }
+    std::erase_if(pendingPkt, [&addr](const InPartedPktPtr &pkt) { return IPCMP(pkt->ipseq.addr, addr); });
 }
 
 void ZNDNet::Pending_Clear()
 {
-    for (PartedList::iterator it = pendingPkt.begin(); it != pendingPkt.end(); it = pendingPkt.erase(it))
-        delete *it;
+    pendingPkt.clear();
 }
 
-
-
-
-RefData *ZNDNet::USRDataGenData(uint64_t from, bool cast, uint64_t to, void *data, uint32_t sz)
+RefDataPtr ZNDNet::USRDataGenData(uint64_t from, bool cast, uint64_t to, const void *data, uint32_t sz)
 {
     if (!data || !sz)
         return nullptr;
 
-    RefDataWStream *rfdat = RefDataWStream::create(32 + sz);
+    auto rfdat = std::make_shared<RefDataWStream>(32 + sz);
     rfdat->writeU8(USR_MSG_DATA);
     rfdat->writeU64(from);
     rfdat->writeU8(cast ? 1 : 0);
@@ -370,17 +224,6 @@ RefData *ZNDNet::USRDataGenData(uint64_t from, bool cast, uint64_t to, void *dat
     rfdat->write(data, sz);
     return rfdat;
 }
-
-void ZNDNet::Stop()
-{
-    if (updateThread)
-    {
-        threadsEnd = true;
-        SDL_WaitThread(updateThread, nullptr);
-        updateThread = nullptr;
-    }
-}
-
 
 uint8_t ZNDNet::PrepareOutPacket(SendingData &data, UDPpacket &out )
 {
@@ -453,31 +296,31 @@ void ZNDNet::SrvSendConnected(NetUser *usr, bool multisession)
     if (!usr)
         return;
 
-    RefDataWStream *strm = RefDataWStream::create();
+    auto strm = std::make_shared<RefDataWStream>();
 
     strm->writeU8(SYS_MSG_CONNECTED);
     strm->writeU8( multisession ? 1 : 0 ); //has lobby
     strm->writeU64(usr->ID);
     strm->writeSzStr(usr->name);
 
-    Send_PushData( new SendingData(usr->addr, 0, strm, PKT_FLAG_SYSTEM) );
+    Send_PushData( std::make_unique<SendingData>(usr->addr, 0, strm, PKT_FLAG_SYSTEM) );
 }
 
 void ZNDNet::SrvSendConnErr(const IPaddress &addr, uint8_t type)
 {
-    RefDataWStream *strm = RefDataWStream::create(4);
+    auto strm = std::make_shared<RefDataWStream>(4);
     strm->writeU8(SYS_MSG_CONNERR);
     strm->writeU8(type);
 
-    Send_PushData( new SendingData(addr, 0, strm, PKT_FLAG_SYSTEM) );
+    Send_PushData( std::make_unique<SendingData>(addr, 0, strm, PKT_FLAG_SYSTEM) );
 }
 
-RefData *ZNDNet::SrvDataGenUserJoin(NetUser *usr)
+RefDataPtr ZNDNet::SrvDataGenUserJoin(NetUser *usr)
 {
     if (!usr)
         return nullptr;
 
-    RefDataWStream *dat = RefDataWStream::create();
+    auto dat = std::make_shared<RefDataWStream>();
     dat->writeU8(USR_MSG_SES_USERJOIN);
     dat->writeU64(usr->ID);
     dat->writeSzStr(usr->name);
@@ -489,23 +332,23 @@ void ZNDNet::SrvSendSessionJoin(NetUser *usr, NetSession *ses, bool leader)
     if (!usr || !ses)
         return;
 
-    RefDataWStream *dat = RefDataWStream::create();
+    auto dat = std::make_shared<RefDataWStream>();
     dat->writeU8(SYS_MSG_SES_JOIN);
     dat->writeU8(leader ? 1 : 0);
     dat->writeU64(ses->ID);
     dat->writeSzStr(ses->name);
 
-    SendingData *dta = new SendingData(usr->addr, usr->GetSeq(), dat, PKT_FLAG_SYSTEM); // Send, NOW YOU A LEADER!
+    auto dta = std::make_unique<SendingData>(usr->addr, usr->GetSeq(), dat, PKT_FLAG_SYSTEM); // Send, NOW YOU A LEADER!
     dta->SetChannel(usr->__idx, 0);
-    Send_PushData(dta);
+    Send_PushData(std::move(dta));
 }
 
-RefData *ZNDNet::SrvDataGenUserList(NetSession *ses)
+RefDataPtr ZNDNet::SrvDataGenUserList(NetSession *ses)
 {
     if (!ses || ses->lobby)
         return nullptr;
 
-    RefDataWStream *dat = RefDataWStream::create();
+    auto dat = std::make_shared<RefDataWStream>();
     dat->writeU8(USR_MSG_SES_USERLIST);
     dat->writeU32(ses->users.size());
 
@@ -523,12 +366,12 @@ void ZNDNet::SrvSendPing(NetUser *usr)
     if (!usr)
         return;
 
-    RefDataWStream *strm = RefDataWStream::create();
+    auto strm = std::make_shared<RefDataWStream>();
 
     strm->writeU8(SYS_MSG_PING);
     strm->writeU32(usr->pingSeq);
 
-    Send_PushData( new SendingData(usr->addr, 0, strm, PKT_FLAG_SYSTEM) );
+    Send_PushData( std::make_unique<SendingData>(usr->addr, 0, strm, PKT_FLAG_SYSTEM) );
 }
 
 void ZNDNet::SrvSendDisconnect(NetUser *usr)
@@ -536,43 +379,34 @@ void ZNDNet::SrvSendDisconnect(NetUser *usr)
     if (!usr)
         return;
 
-    RefDataWStream *strm = RefDataWStream::create(4);
+    auto strm = std::make_shared<RefDataWStream>(4);
 
     strm->writeU8(SYS_MSG_DISCONNECT);
 
-    Send_PushData( new SendingData(usr->addr, 0, strm, PKT_FLAG_SYSTEM) );
+    Send_PushData( std::make_unique<SendingData>(usr->addr, 0, strm, PKT_FLAG_SYSTEM) );
 }
 
-RefData *ZNDNet::SrvDataGenUserLeave(NetUser *usr, uint8_t type)
+RefDataPtr ZNDNet::SrvDataGenUserLeave(NetUser *usr, uint8_t type)
 {
     if (!usr)
         return nullptr;
 
-    RefDataWStream *dat = RefDataWStream::create(16);
+    auto dat = std::make_shared<RefDataWStream>(16);
     dat->writeU8(USR_MSG_SES_USERLEAVE);
     dat->writeU64(usr->ID);
     dat->writeU8(type);
     return dat;
 }
 
-void ZNDNet::SrvSessionBroadcast(NetSession *ses, RefData *dat, uint8_t flags, uint8_t chnl, NetUser *from)
+void ZNDNet::SrvSessionBroadcast(NetSession *ses, RefDataPtr dat, uint8_t flags, uint8_t chnl, NetUser *from)
 {
     if (!ses || !dat)
         return;
 
-    SDL_LockMutex(sendPktListMutex);
+    for (NetUser *usr : ses->users)
     {
-        for(NetUserList::iterator it = ses->users.begin(); it != ses->users.end(); it++)
-        {
-            NetUser *usr = *it;
-            if (usr && usr != from && usr->net && usr->IsOnline())
-            {
-                SendingData *dta = new SendingData(usr->addr, usr->GetSeq(), dat, flags);
-                dta->SetChannel(usr->__idx, chnl);
-                sendPktList.push_back(dta);
-            }
-        }
-        SDL_UnlockMutex(sendPktListMutex);
+        if (usr && usr != from && usr->net && usr->IsOnline())
+            Send_PushData(MkSendingData(usr, dat, flags, chnl));
     }
 }
 
@@ -599,119 +433,74 @@ bool ZNDNet::SessionCheckPswd(const std::string &pswd)
     return false;
 }
 
-
-
-
-void ZNDNet::Recv_PushInRaw(InRawPkt *inpkt)
+void ZNDNet::Recv_PushInRaw(InRawPktPtr inpkt)
 {
-    SDL_LockMutex(recvPktListMutex);
-    {
-        recvPktList.push_back(inpkt);
-        SDL_UnlockMutex(recvPktListMutex);
-    }
+    std::scoped_lock lock(recvPktListMutex);
+    recvPktList.push_back(std::move(inpkt));
 }
 
 
-InRawPkt *ZNDNet::Recv_PopInRaw()
+InRawPktPtr ZNDNet::Recv_PopInRaw()
 {
-    InRawPkt *ret = nullptr;
+    std::scoped_lock lock(recvPktListMutex);
+    if (recvPktList.empty())
+        return nullptr;
 
-    SDL_LockMutex(recvPktListMutex);
-    {
-        if (!recvPktList.empty())
-        {
-            ret = recvPktList.front();
-            recvPktList.pop_front();
-        }
-
-        SDL_UnlockMutex(recvPktListMutex);
-    }
-
+    InRawPktPtr ret = std::move(recvPktList.front());
+    recvPktList.pop_front();
     return ret;
 }
 
-void ZNDNet::Send_PushData(SendingData *data)
+void ZNDNet::Send_PushData(SendingDataPtr data)
 {
-    if (!data)
+    if (!data || !data->pdata)
         return;
 
-    SDL_LockMutex(sendPktListMutex);
-    {
-        sendPktList.push_back(data);
-        SDL_UnlockMutex(sendPktListMutex);
-    }
+    std::scoped_lock lock(sendPktListMutex);
+    sendPktList.push_back(std::move(data));
 }
 
-void ZNDNet::Send_RetryData(SendingData *data, size_t from, size_t to, bool decr)
+void ZNDNet::Send_TakePushed()
+{
+    std::scoped_lock lock(sendPktListMutex);
+    sendActive.splice(sendActive.end(), sendPktList);
+}
+
+void ZNDNet::Send_RetryData(SendingDataPtr data, size_t from, size_t to, bool decr)
 {
     if (!data)
         return;
 
-    if (decr)
-    {
-        if (data->tr_cnt > 0)
-            data->tr_cnt--;
-    }
+    if (decr && data->tr_cnt > 0)
+        data->tr_cnt--;
 
-
-    if (from >= data->pdata->size() || to > data->pdata->size() || (to != 0 && to < from) )
-    {
-        delete data;
+    const size_t size = data->pdata->size();
+    if (from >= size || to > size || (to != 0 && to < from))
         return;
-    }
 
     data->sended = from;
     data->retryUpTo = to;
-
-    Send_PushData(data);
+    Send_PushData(std::move(data));
 }
-
-
-
 
 void ZNDNet::Send_Clear(const IPaddress &addr)
 {
-    SDL_LockMutex(sendModifyMutex);
-    {
-        for (SendingList::iterator it = sendPktList.begin(); it != sendPktList.end(); )
-        {
-            SendingData* dta = (*it);
-            if ( IPCMP(dta->addr.addr, addr) )
-            {
-                delete dta;
-                it = sendPktList.erase(it);
-            }
-            else
-                it++;
-        }
-
-        SDL_UnlockMutex(sendModifyMutex);
-    }
+    std::scoped_lock modify(sendModifyMutex);
+    Send_TakePushed();
+    std::erase_if(sendActive, [&addr](const SendingDataPtr &dta) { return IPCMP(dta->addr.addr, addr); });
 }
 
 void ZNDNet::Send_Clear()
 {
-    SDL_LockMutex(sendModifyMutex);
-    {
-        for (SendingList::iterator it = sendPktList.begin(); it != sendPktList.end(); it = sendPktList.erase(it))
-            delete *it;
-
-        SDL_UnlockMutex(sendModifyMutex);
-    }
+    std::scoped_lock modify(sendModifyMutex);
+    Send_TakePushed();
+    sendActive.clear();
 }
 
 void ZNDNet::Recv_Clear()
 {
-    SDL_LockMutex(recvPktListMutex);
-    {
-        if (!recvPktList.empty())
-        {
-            delete recvPktList.front();
-            recvPktList.pop_front();
-        }
-
-        SDL_UnlockMutex(recvPktListMutex);
-    }
+    std::scoped_lock lock(recvPktListMutex);
+    recvPktList.clear();
 }
 
 

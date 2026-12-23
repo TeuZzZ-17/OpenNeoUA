@@ -21,77 +21,46 @@ struct NetUser
         STATUS_CONNECTED        = 2
     };
 
-    uint64_t ID;
+    uint64_t ID = 0;
     std::string name;
     IPaddress addr;
-    uint64_t sesID;
-    uint8_t status;
+    uint64_t sesID = 0;
+    uint8_t status = STATUS_DISCONNECTED;
 
-    uint64_t pingTime;
-    uint32_t pingSeq;
-    uint64_t pongTime;
-    uint32_t pongSeq;
+    uint64_t pingTime = 0;
+    uint32_t pingSeq = 0;
+    uint64_t pongTime = 0;
+    uint32_t pongSeq = 0;
 
-    int32_t latence;
-    uint32_t seqid;
+    int32_t latence = 0;
+    uint32_t seqid = 0;
 
-    int32_t __idx;
+    int32_t __idx = -1;
 
-    bool net;
-    void *__master;
+    bool net = false;
+    const void *__master = nullptr; // Pack that owns this user, null for the local one
 
-    NetUser()
-    {
-        ID = 0;
-        name = "";
-        addr.host = 0;
-        addr.port = 0;
-        sesID = 0;
-        status = STATUS_DISCONNECTED;
+    bool IsOnline() const { return status == STATUS_CONNECTED; }
 
-        pingTime = 0;
-        pingSeq = 0;
-        pongTime = 0;
-        pongSeq = 0;
-
-        latence = 0;
-        seqid = 0;
-
-        __idx = -1;
-        __master = nullptr;
-
-        net = false;
-    };
-
-    inline bool IsOnline()
-    {
-        return status == NetUser::STATUS_CONNECTED;
-    };
-
-    inline uint32_t GetSeq()
-    {
-        return seqid++;
-    }
+    uint32_t GetSeq() { return seqid++; }
 };
 
-typedef std::list<NetUser *> NetUserList;
-typedef std::deque<NetUser *> NetUserQueue;
+// Pointers into a NetUsersPack, never owned here
+using NetUserList = std::list<NetUser *>;
+using NetUserQueue = std::deque<NetUser *>;
 
 class NetUsersPack
 {
 public:
-    NetUsersPack(uint32_t allocUsers)
-    : maxUsers(allocUsers)
+    explicit NetUsersPack(uint32_t allocUsers)
+    : users(allocUsers)
     {
-        users = new NetUser[maxUsers];
-
         Init();
     }
 
-    ~NetUsersPack()
-    {
-        delete[] users;
-    }
+    // Everybody points into the pack
+    NetUsersPack(const NetUsersPack &) = delete;
+    NetUsersPack &operator=(const NetUsersPack &) = delete;
 
     NetUser *Alloc()
     {
@@ -119,38 +88,17 @@ public:
 
     NetUser *FindByIP(const IPaddress &addr)
     {
-        for(NetUserList::iterator it = activeUsers.begin() ; it != activeUsers.end(); it++)
-        {
-            if ( IPCMP((*it)->addr, addr) )
-                return (*it);
-        }
-
-        return nullptr;
+        return Find([&addr](const NetUser &usr) { return IPCMP(usr.addr, addr); });
     }
 
     NetUser *FindByID(uint64_t ID)
     {
-        for(NetUserList::iterator it = activeUsers.begin() ; it != activeUsers.end(); it++)
-        {
-            if ( (*it)->ID == ID )
-                return (*it);
-        }
-
-        return nullptr;
+        return Find([ID](const NetUser &usr) { return usr.ID == ID; });
     }
 
     NetUser *FindByName(const std::string &name)
     {
-        for(NetUserList::iterator it = activeUsers.begin() ; it != activeUsers.end(); it++)
-        {
-            if ( (*it)->name.size() == name.size() )
-            {
-                if ( strcmp((*it)->name.c_str(), name.c_str()) == 0 )
-                    return (*it);
-            }
-        }
-
-        return nullptr;
+        return Find([&name](const NetUser &usr) { return usr.name == name; });
     }
 
     void Init()
@@ -158,27 +106,20 @@ public:
         activeUsers.clear();
         freeUsers.clear();
 
-        for(uint32_t i = 0; i < maxUsers; i++)
+        int32_t idx = 0;
+        for (NetUser &usr : users)
         {
-            NetUser *usr = &users[i];
-            usr->__idx = i;
-            usr->__master = this;
+            usr.__idx = idx++;
+            usr.__master = this;
 
-            freeUsers.push_back(usr);
+            freeUsers.push_back(&usr);
         }
     }
 
-    inline NetUserList::iterator begin()
-    {
-        return activeUsers.begin();
-    }
+    NetUserList::iterator begin() { return activeUsers.begin(); }
+    NetUserList::iterator end() { return activeUsers.end(); }
 
-    inline NetUserList::iterator end()
-    {
-        return activeUsers.end();
-    }
-
-    inline NetUserList::iterator erase(NetUserList::iterator &it)
+    NetUserList::iterator erase(NetUserList::iterator it)
     {
         NetUser *usr = *it;
         if (usr->__master == this)
@@ -190,15 +131,22 @@ public:
         return ++it;
     }
 
-    inline uint32_t size()
-    {
-        return activeUsers.size();
-    }
+    uint32_t size() const { return activeUsers.size(); }
 
 protected:
-    const uint32_t maxUsers;
+    template <typename Predicate>
+    NetUser *Find(Predicate match)
+    {
+        for (NetUser *usr : activeUsers)
+        {
+            if (match(*usr))
+                return usr;
+        }
 
-    NetUser     *users;
+        return nullptr;
+    }
+
+    std::vector<NetUser> users; // Never resized
     NetUserList  activeUsers;
     NetUserQueue freeUsers;
 };
@@ -206,27 +154,14 @@ protected:
 
 struct UserInfo
 {
-    uint64_t    ID;
+    uint64_t    ID = 0;
     std::string name;
-    bool        lead;
+    bool        lead = false;
 
-    UserInfo& operator= (const UserInfo& x)
-    {
-        ID = x.ID;
-        name = x.name;
-        lead = x.lead;
-        return *this;
-    };
-
-    UserInfo& operator= (const NetUser& x)
-    {
-        ID = x.ID;
-        name = x.name;
-        lead = false;
-        return *this;
-    };
+    UserInfo() = default;
+    UserInfo(const NetUser &x) : ID(x.ID), name(x.name) {}
 };
-typedef std::vector<UserInfo> UserInfoVect;
+using UserInfoVect = std::vector<UserInfo>;
 
 }
 

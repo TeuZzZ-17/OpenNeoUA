@@ -2,6 +2,7 @@
 #ifndef WINDP_H_INCLUDED
 #define WINDP_H_INCLUDED
 
+#include <memory>
 #include <string>
 #include "nucleus/nucleas.h"
 #include "platform/network.h"
@@ -232,9 +233,9 @@ public:
 
     int connType;
 
-    ZNDNet::ZNDClient *zcli;
-    ZNDNet::ZNDSingle *zhost;
-    ZNDNet::ZNDNet    *zcon;
+    std::unique_ptr<ZNDNet::ZNDClient> zcli;
+    std::unique_ptr<ZNDNet::ZNDSingle> zhost;
+    ZNDNet::ZNDNet    *zcon = nullptr; // The one in use of the two above
     bool _hasLobby;
     uint64_t    _myID;
     std::string _myName;

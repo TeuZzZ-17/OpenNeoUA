@@ -12,6 +12,8 @@ ZNDSingle::ZNDSingle(const std::string &servstring)
 
 void ZNDSingle::Start(const std::string &name, uint16_t port, const std::string &sname, uint32_t max_players)
 {
+    Stop(); // Join the threads of the previous connection
+
     mode = MODE_SINGLE;
     sock = Net::UdpOpen(port);
 
@@ -31,73 +33,7 @@ void ZNDSingle::Start(const std::string &name, uint16_t port, const std::string 
 
     eStatus = 0;
 
-    threadsEnd = false;
-
-    recvThread = SDL_CreateThread(_RecvThread, "", this);
-    sendThread = SDL_CreateThread(_SendThread, "", this);
-    updateThread = SDL_CreateThread(_UpdateThread, "", this);
-}
-
-Pkt *ZNDSingle::Recv_PreparePacket(InRawPkt *pkt)
-{
-    if (!pkt->Parse())
-    {
-        // Incorrect packet
-        delete pkt;
-        return nullptr;
-    }
-
-    NetUser *from = users.FindByIP(pkt->addr);
-
-    if (pkt->hdr.flags & PKT_FLAG_SYSTEM) // System message
-    {
-        return new Pkt(pkt, from);
-    }
-    else if (from) // Not system msg and known user
-    {
-        if (pkt->hdr.flags & PKT_FLAG_PART) // incomplete data, do assembly
-        {
-            AddrSeq ipseq;
-            ipseq.set(pkt->addr, pkt->hdr.seqid);
-
-            InPartedPkt *parted = nullptr;
-
-            for (PartedList::iterator it = pendingPkt.begin(); it != pendingPkt.end(); it++)
-            {
-                if ((*it)->ipseq == ipseq)
-                {
-                    parted = *it;
-                    break;
-                }
-            }
-
-            if (!parted)
-            {
-                parted = new InPartedPkt(ipseq, pkt->hdr.fsize, pkt->hdr.flags, pkt->hdr.uchnl);
-                pendingPkt.push_back(parted);
-            }
-
-            if ( parted->Feed(pkt, ttime.GetTicks()) ) // Is complete?
-            {
-                /*if (parted->retry != RETRY_GARANT)
-                    printf("Recovered packet! %d\n", parted->ipseq.seq);*/
-                pendingPkt.remove(parted);
-                return new Pkt(parted, from);
-            }
-
-            // if not complete -> return NULL
-        }
-        else // not parted packet -> make it
-        {
-            return new Pkt(pkt, from);
-        }
-    }
-    else // Not system and unknown user -> delete packet
-    {
-        delete pkt;
-    }
-
-    return nullptr;
+    StartWorkers(ZNDNET_SES_USERS_MAX * ZNDNET_USER_SCHNLS);
 }
 
 void ZNDSingle::ProcessSystemPkt(Pkt* pkt)
@@ -136,7 +72,7 @@ void ZNDSingle::ProcessSystemPkt(Pkt* pkt)
 
             CorrectName(nm);
 
-            if (users.FindByName(nm) || strcmp(ME.name.c_str(), nm.c_str()) == 0)
+            if (users.FindByName(nm) || ME.name == nm)
             {
                 if (nm.size() > ZNDNET_USER_NAME_MAX - 5)
                     nm.resize( ZNDNET_USER_NAME_MAX - 5 );
@@ -159,7 +95,7 @@ void ZNDSingle::ProcessSystemPkt(Pkt* pkt)
                         return;
                     }
                 }
-                while(users.FindByName(nm) || strcmp(ME.name.c_str(), nm.c_str()) == 0);
+                while(users.FindByName(nm) || ME.name == nm);
             }
 
             NetUser *usr = users.Alloc();
@@ -185,7 +121,7 @@ void ZNDSingle::ProcessSystemPkt(Pkt* pkt)
             UserToSession(usr, &session);
 
             eStatus |= FLAGS_USERS_LIST_UPD;
-            Events_Push( new EventNameID(EVENT_USER_ADD, 0, usr->name, usr->ID) );
+            Events_Push( std::make_unique<EventNameID>(EVENT_USER_ADD, 0, usr->name, usr->ID) );
         }
     }
     else
@@ -276,7 +212,7 @@ void ZNDSingle::ProcessRegularPkt(Pkt* pkt)
                     {
                         if (ME.ID == to)
                         {
-                            Events_Push( new EventData(EVENT_DATA, pkt->flags & (PKT_FLAG_GARANT | PKT_FLAG_ASYNC),
+                            Events_Push( std::make_unique<EventData>(EVENT_DATA, pkt->flags & (PKT_FLAG_GARANT | PKT_FLAG_ASYNC),
                                                                    from, (cast == 1 ? true : false),  to,
                                                                    sz,
                                                                    pkt->data + 1 + rd.tell(),
@@ -287,22 +223,22 @@ void ZNDSingle::ProcessRegularPkt(Pkt* pkt)
                             NetUser *usr = users.FindByID(to);
                             if (usr)
                             {
-                                RefData *dat = USRDataGenData(from, false, to, pkt->data + 1 + rd.tell(), sz);
-                                SendingData *snd = new SendingData(usr->addr, usr->GetSeq(), dat, pkt->flags & (PKT_FLAG_GARANT | PKT_FLAG_ASYNC));
+                                RefDataPtr dat = USRDataGenData(from, false, to, pkt->data + 1 + rd.tell(), sz);
+                                auto snd = std::make_unique<SendingData>(usr->addr, usr->GetSeq(), dat, pkt->flags & (PKT_FLAG_GARANT | PKT_FLAG_ASYNC));
                                 snd->SetChannel(usr->__idx, pkt->uchnl);
-                                Send_PushData(snd);
+                                Send_PushData(std::move(snd));
                             }
                         }
                     }
                     else if ( cast == 1 )
                     {
-                        Events_Push( new EventData(EVENT_DATA, pkt->flags & (PKT_FLAG_GARANT | PKT_FLAG_ASYNC),
+                        Events_Push( std::make_unique<EventData>(EVENT_DATA, pkt->flags & (PKT_FLAG_GARANT | PKT_FLAG_ASYNC),
                                                                from, (cast == 1 ? true : false),  to,
                                                                sz,
                                                                pkt->data + 1 + rd.tell(),
                                                                pkt->uchnl ) );
 
-                        RefData *dat = USRDataGenData(from, true, to, pkt->data + 1 + rd.tell(), sz);
+                        RefDataPtr dat = USRDataGenData(from, true, to, pkt->data + 1 + rd.tell(), sz);
                         SrvSessionBroadcast(&session, dat,  pkt->flags & (PKT_FLAG_GARANT | PKT_FLAG_ASYNC),  pkt->uchnl, pkt->user);
                     }
 
@@ -366,7 +302,7 @@ void ZNDSingle::UserToSession(NetUser *usr, NetSession *ses)
     {
         if (!ses->users.empty())
         {
-            RefData *dat = SrvDataGenUserJoin(usr);
+            RefDataPtr dat = SrvDataGenUserJoin(usr);
             SrvSessionBroadcast(ses, dat, 0, 0, usr); //Send it in sync System channel
         }
 
@@ -377,7 +313,7 @@ void ZNDSingle::UserToSession(NetUser *usr, NetSession *ses)
 
     if (usr->net)
     {
-        RefData *dat = SrvDataGenUserList(ses);
+        RefDataPtr dat = SrvDataGenUserList(ses);
         if (dat)
             Send_PushData( MkSendingData(usr, dat, 0, 0) ); //Send it in sync System channel
     }
@@ -397,11 +333,11 @@ void ZNDSingle::DisconnectUser(NetUser *usr, uint8_t type)
     if (!session.users.empty()) // If anybody is alive
     {
         // Make packets for another users about usr is leave
-        RefData *datLeave = SrvDataGenUserLeave(usr, type);
+        RefDataPtr datLeave = SrvDataGenUserLeave(usr, type);
         SrvSessionBroadcast(&session, datLeave, 0, 0, usr); //Send it in sync System channel
     }
 
-    Events_Push( new EventNameID(EVENT_USER_LEAVE, type, usr->name, usr->ID) );
+    Events_Push( std::make_unique<EventNameID>(EVENT_USER_LEAVE, type, usr->name, usr->ID) );
     eStatus |= FLAGS_USERS_LIST_UPD;
 
     SrvSendDisconnect(usr); //Send to user disconnect msg
@@ -411,10 +347,9 @@ void ZNDSingle::DisconnectUser(NetUser *usr, uint8_t type)
 
 void ZNDSingle::ShowSession(bool show)
 {
-    SDL_LockMutex(eSyncMutex);
     {
+        std::scoped_lock sync(eSyncMutex);
         session.open = show;
-        SDL_UnlockMutex(eSyncMutex);
     }
 }
 
@@ -440,15 +375,15 @@ void ZNDSingle::CloseSession()
 
     eStatus = 0;
     ME.status = NetUser::STATUS_DISCONNECTED;
-    Events_Push( new Event(EVENT_DISCONNECT, ERR_DISCONNECT_SERVER) );
+    Events_Push( std::make_unique<Event>(EVENT_DISCONNECT, ERR_DISCONNECT_SERVER) );
 
     threadsEnd = true;
 }
 
 void ZNDSingle::CloseSession(uint32_t closeTime)
 {
-    SDL_LockMutex(eSyncMutex);
     {
+        std::scoped_lock sync(eSyncMutex);
         if (!session.closeTimer)
         {
             if (closeTime > 60000)
@@ -456,30 +391,27 @@ void ZNDSingle::CloseSession(uint32_t closeTime)
 
             session.closeTimer = ttime.GetTicks() + closeTime;
 
-            RefDataWStream *dat = RefDataWStream::create(8);
+            auto dat = std::make_shared<RefDataWStream>(8);
             dat->writeU8(SYS_MSG_SES_CLOSE);
             dat->writeU32(closeTime);
 
             SrvSessionBroadcast(&session, dat, PKT_FLAG_SYSTEM, 0, nullptr);
 
-            Events_Push( new Event(EVENT_SESSION_END, closeTime) );
+            Events_Push( std::make_unique<Event>(EVENT_SESSION_END, closeTime) );
         }
-        SDL_UnlockMutex(eSyncMutex);
     }
 }
 
 void ZNDSingle::KickUser(uint64_t _ID)
 {
-    SDL_LockMutex(eSyncMutex);
     {
+        std::scoped_lock sync(eSyncMutex);
         NetUser *usr = users.FindByID(_ID);
         if (usr && usr->net)
         {
             DisconnectUser(usr, 2);
             users.Free(usr);
         }
-
-        SDL_UnlockMutex(eSyncMutex);
     }
 }
 
@@ -488,8 +420,8 @@ bool ZNDSingle::GetUsers(UserInfoVect &dst)
     if (!ME.IsOnline())
         return false;
 
-    SDL_LockMutex(eSyncMutex);
     {
+        std::scoped_lock sync(eSyncMutex);
         dst.resize(session.users.size());
 
         uint32_t i = 0;
@@ -502,8 +434,6 @@ bool ZNDSingle::GetUsers(UserInfoVect &dst)
 
             i++;
         }
-
-        SDL_UnlockMutex(eSyncMutex);
     }
     return true;
 }
@@ -515,11 +445,11 @@ bool ZNDSingle::GetUser(UserInfo &dst, const char *name)
 
     bool res = false;
 
-    SDL_LockMutex(eSyncMutex);
     {
+        std::scoped_lock sync(eSyncMutex);
         for(NetUserList::iterator it = session.users.begin(); it != session.users.end(); it++)
         {
-            if ( strcmp( (*it)->name.c_str(), name ) == 0 )
+            if ((*it)->name == name)
             {
                 dst = **it;
                 if ((*it) == &ME)
@@ -529,8 +459,6 @@ bool ZNDSingle::GetUser(UserInfo &dst, const char *name)
                 break;
             }
         }
-
-        SDL_UnlockMutex(eSyncMutex);
     }
     return res;
 }
@@ -542,8 +470,8 @@ bool ZNDSingle::GetUser(UserInfo &dst, uint64_t _ID)
 
     bool res = false;
 
-    SDL_LockMutex(eSyncMutex);
     {
+        std::scoped_lock sync(eSyncMutex);
         for(NetUserList::iterator it = session.users.begin(); it != session.users.end(); it++)
         {
             if ( (*it)->ID == _ID )
@@ -556,13 +484,11 @@ bool ZNDSingle::GetUser(UserInfo &dst, uint64_t _ID)
                 break;
             }
         }
-
-        SDL_UnlockMutex(eSyncMutex);
     }
     return res;
 }
 
-void ZNDSingle::SendData(uint64_t to, void *data, uint32_t sz, uint8_t flags, uint8_t channel)
+void ZNDSingle::SendData(uint64_t to, const void *data, uint32_t sz, uint8_t flags, uint8_t channel)
 {
     if (!data || !sz)
         return;
@@ -572,22 +498,21 @@ void ZNDSingle::SendData(uint64_t to, void *data, uint32_t sz, uint8_t flags, ui
     if (channel >= ZNDNET_USER_SCHNLS)
         channel = ZNDNET_USER_SCHNLS - 1;
 
-    SDL_LockMutex(eSyncMutex);
     {
+        std::scoped_lock sync(eSyncMutex);
         NetUser *usr = users.FindByID(to);
         if (usr)
         {
-            RefData *rfdat = USRDataGenData(ME.ID, false, to, data, sz);
+            RefDataPtr rfdat = USRDataGenData(ME.ID, false, to, data, sz);
 
-            SendingData *snd = new SendingData(usr->addr, usr->GetSeq(), rfdat, flags);
+            auto snd = std::make_unique<SendingData>(usr->addr, usr->GetSeq(), rfdat, flags);
             snd->SetChannel(usr->__idx, channel);
-            Send_PushData(snd);
+            Send_PushData(std::move(snd));
         }
-        SDL_UnlockMutex(eSyncMutex);
     }
 }
 
-void ZNDSingle::BroadcastData(void *data, uint32_t sz, uint8_t flags, uint8_t channel)
+void ZNDSingle::BroadcastData(const void *data, uint32_t sz, uint8_t flags, uint8_t channel)
 {
     if (!data || !sz)
         return;
@@ -597,13 +522,11 @@ void ZNDSingle::BroadcastData(void *data, uint32_t sz, uint8_t flags, uint8_t ch
     if (channel >= ZNDNET_USER_SCHNLS)
         channel = ZNDNET_USER_SCHNLS - 1;
 
-    SDL_LockMutex(eSyncMutex);
     {
-        RefData *rfdat = USRDataGenData(ME.ID, true, session.ID, data, sz);
+        std::scoped_lock sync(eSyncMutex);
+        RefDataPtr rfdat = USRDataGenData(ME.ID, true, session.ID, data, sz);
 
         SrvSessionBroadcast(&session, rfdat,  flags,  channel, &ME);
-
-        SDL_UnlockMutex(eSyncMutex);
     }
 }
 
