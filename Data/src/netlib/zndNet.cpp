@@ -603,6 +603,26 @@ bool ZNDNet::SessionCheckPswd(const std::string &pswd)
 
 void ZNDNet::Recv_PushInRaw(InRawPkt *inpkt)
 {
+    // Limits what one address can send to the host; packets of the transport
+    // itself are exempt. Only this thread uses the buckets. A client has none: it
+    // takes packets only from its host (client_threads.cpp), and the host passes
+    // on what all the others send.
+    if (mode != MODE_CLIENT && inpkt && inpkt->data && inpkt->len > 0 && !(inpkt->data[0] & PKT_FLAG_SYSTEM))
+    {
+        const uint64_t key = ((uint64_t)inpkt->addr.host << 16) ^ (uint64_t)inpkt->addr.port;
+        auto it = rateBuckets.find(key);
+        if (it == rateBuckets.end())
+        {
+            if (rateBuckets.size() >= 4096)
+                rateBuckets.clear();
+            it = rateBuckets.emplace(key, TokenBucket()).first;
+        }
+        if (!it->second.Allow(ttime.GetTicks()))
+        {
+            delete inpkt;
+            return;
+        }
+    }
     SDL_LockMutex(recvPktListMutex);
     {
         recvPktList.push_back(inpkt);
