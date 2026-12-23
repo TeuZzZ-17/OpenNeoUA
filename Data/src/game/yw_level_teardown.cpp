@@ -238,6 +238,7 @@ void NC_STACK_ypaworld::BeginLevelTeardown()
     ClearProceduralEnergyFX();
     ClearGroundDecals();
     ClearTerrainCraters();
+    ArenaFreeModels();
     _damageHoverTargets.clear();
     _inBuildProcess.clear();
     _debugBlastRings.clear();
@@ -421,7 +422,8 @@ void NC_STACK_ypaworld::ypaworld_func177(yw_arg177 *arg)
         {
             cellArea &v9 = _cells(j, i);
 
-            if ( v9.owner == arg->bact->_owner )
+            // Capture the Flag: a flag's home stays with its faction to the end.
+            if ( v9.owner == arg->bact->_owner && !ArenaIsFlagHome(Common::Point(j, i)) )
                 CellSetOwner(&v9, arg->field_4);
         }
     }

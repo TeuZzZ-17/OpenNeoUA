@@ -359,6 +359,10 @@ size_t NC_STACK_ypaworld::ypaworld_func148(ypaworld_arg148 *arg)
     if (cell.IsBorder())
         return 0;
 
+    // Capture the Flag: nobody builds on a flag's home.
+    if ( !arg->field_C && ArenaIsFlagHome(arg->CellId) )
+        return 0;
+
     if ( cell.PurposeType == cellArea::PT_CONSTRUCTING )
         return 0;
     else if ( UserInSec  && !arg->field_C )

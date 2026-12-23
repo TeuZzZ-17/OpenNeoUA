@@ -298,6 +298,10 @@ protected:
     int yparobo_func70__sub6__sub7();
     int yparobo_func70__sub6__sub6(int *a2, Common::Point *pCellId);
     int yparobo_func70__sub6__sub5(int *a2, Common::Point *pCellId);
+    // Capture the Flag: what the thief of its own flag is worth to the planner. An intruder
+    // next to the Host Station is worth 500.
+    static constexpr int ARENA_THIEF_VALUE = 1000;
+    bool ArenaIsHunted(const NC_STACK_ypabact *prey);
     int yparobo_func70__sub6__sub13();
     int yparobo_func70__sub6__sub12();
     int yparobo_func70__sub6__sub3(const Common::Point &sc);

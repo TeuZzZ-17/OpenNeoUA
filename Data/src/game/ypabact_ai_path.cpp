@@ -368,9 +368,15 @@ void NC_STACK_ypabact::DoTargetWaypoint()
             {
                 NC_STACK_ypabact *v9 = _world->FindBactByCmdOwn(_m_cmdID, _m_owner);
 
+                // Capture the Flag: the thief himself and not his squad's leader, seen or not.
+                NC_STACK_ypabact *thief = _world->ArenaThiefOf(_owner);
+                const bool hunting = thief && thief->_commandID == _m_cmdID && thief->_owner == _m_owner;
+                if ( hunting )
+                    v9 = thief;
+
                 if ( v9 )
                 {
-                    if ( v9->_pSector->IsCanSee(_owner) )
+                    if ( hunting || v9->_pSector->IsCanSee(_owner) )
                     {
                         arg67.tgt.pbact = v9;
                         arg67.tgt_type = BACT_TGT_TYPE_UNIT;
@@ -485,7 +491,7 @@ size_t NC_STACK_ypabact::TargetAssess(bact_arg110 *arg)
 
             float enemyDistance = (enemy->_position.XZ() - _position.XZ()).length();
 
-            if ( !enemy->_pSector->IsCanSee(_owner) )
+            if ( !enemy->_pSector->IsCanSee(_owner) && !_world->ArenaIsThiefOf(enemy, _owner) )
                 return TA_CANCEL;
 
             if ( _aggr >= 100 )

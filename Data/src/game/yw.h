@@ -202,8 +202,10 @@ namespace UIWidgets {
     enum ARENA_WIDGET_IDS {
         ARENA_PAGE        = 2400,
         ARENA_INFO_0      = 2401,   // to 2404
+        ARENA_BTN_MODE    = 2405,
         ARENA_BTN_OWNER   = 2406,
         ARENA_BTN_SKILL   = 2407,
+        ARENA_BTN_LIMIT   = 2408,
         ARENA_BTN_PREV    = 2409,
         ARENA_BTN_NEXT    = 2410,
         ARENA_BTN_START   = 2411,
@@ -211,8 +213,10 @@ namespace UIWidgets {
         ARENA_LINE_0      = 2420,   // to 2435
     };
     enum ARENA_EVENT_IDS {
+        ARENA_UP_MODE     = 2501,
         ARENA_UP_OWNER    = 2502,
         ARENA_UP_SKILL    = 2503,
+        ARENA_UP_LIMIT    = 2504,
         ARENA_UP_PREV     = 2505,
         ARENA_UP_NEXT     = 2506,
         ARENA_UP_START    = 2507,
@@ -3116,17 +3120,40 @@ public:
     float TerrainCraterDepthAt(double x, double z) const;
 
     // Arenas: world/arena.h. Everything here does nothing outside of an arena match.
+    struct TArenaMark
+    {
+        vec2d pos;
+        int owner;
+        uint8_t opacity;
+    };
+
     bool ArenaPlayable(int level) const;                        // a multiplayer map for two or more
     bool ArenaCreateLevel();                                    // for _arena.Setup
     std::vector<MapRobo> ArenaRobos(std::vector<MapRobo> robos) const;
     void ArenaUpdate();                                         // once per simulated frame
+    bool ArenaGroundHit(const yw_arg129 *arg, const Common::Point &sector);
     void ArenaUnitKilled(const NC_STACK_ypabact *unit);
+    bool ArenaIsFlagHome(const Common::Point &sector, int notOwner = 0) const;
+    NC_STACK_ypabact *ArenaThiefOf(int owner);                  // who carries this faction's flag
+    bool ArenaIsThiefOf(const NC_STACK_ypabact *unit, int owner) const;
+    std::vector<TArenaMark> ArenaMarks();                       // for the map and the radar
+    void RenderArenaFlags(baseRender_msg *arg);
+    void RenderArenaHud(int top);
+    void ArenaFreeModels();
+
+    void ArenaMessage(const std::string &text);
     void ArenaDecide(int winner);
     void ArenaLogScores() const;
-    void RenderArenaHud(int top);
+    void ArenaFlagEvent(const World::FlagMatch::Event &event);
+    NC_STACK_ypabact *ArenaLeaderOf(NC_STACK_ypabact *unit);
+    void ArenaSendHome(NC_STACK_ypabact *carrier);
+    void ArenaCheckCarriers();
+    void ArenaRenderFlag(baseRender_msg *arg, const vec3d &pos, const vec2d &wind,
+                         float scale, int owner, bool cloth);
     bool CreateArenaControls();
 
     World::TArena _arena;
+    std::vector<GFX::TMesh> _arenaFlagMeshes;
     void RenderWeaponTracerSegment(baseRender_msg *arg, const vec3d &start,
                                    const vec3d &end,
                                    const World::TWeaponTracerConfig &config,

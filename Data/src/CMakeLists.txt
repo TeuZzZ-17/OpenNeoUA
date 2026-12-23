@@ -106,6 +106,7 @@ set(SOURCES
     world/analyzer.cpp
     world/blacksecttint.cpp
     world/energyfx.cpp
+    world/flagmatch.cpp
     world/grounddecal.cpp
     world/grounddecal_smoke.cpp
     world/terraincrater.cpp

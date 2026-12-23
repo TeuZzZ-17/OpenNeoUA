@@ -336,7 +336,7 @@ bool LeaveMenu()
     return userdata.SaveBuildProtoState();
 }
 
-// -arena LEVEL [easy|normal|hard] goes straight to an arena.
+// -arena LEVEL [ctf|dm] [easy|normal|hard] goes straight to an arena.
 // -simulate MINUTES then plays that much of it without drawing it, as fast as the
 // computer can, and quits. With game.spectator_mode the AI plays for everybody. The
 // log tells what happened.
@@ -359,7 +359,11 @@ void ReadArenaArguments()
 
     for (const std::string &arg : args)
     {
-        if ( arg == "easy" )
+        if ( arg == "ctf" )
+            setup.Mode = Setup::MODE_CTF;
+        else if ( arg == "dm" )
+            setup.Mode = Setup::MODE_DEATHMATCH;
+        else if ( arg == "easy" )
             setup.Skill = Setup::SKILL_EASY;
         else if ( arg == "normal" )
             setup.Skill = Setup::SKILL_NORMAL;

@@ -1,5 +1,5 @@
-// The arena screen of the main menu: choose a map, a faction and the strength of the
-// opponents. See world/arena.h.
+// The arena screen of the main menu: choose a map, a mode, a faction and the strength of
+// the opponents. See world/arena.h.
 
 #include <algorithm>
 #include <string>
@@ -10,6 +10,8 @@
 #include "gui/button.h"
 #include "locale/locale.h"
 #include "nucleus/loaders.h"
+
+std::string ArenaFactionWord(int owner);
 
 namespace
 {
@@ -22,6 +24,8 @@ const int PrototypeArenas[] =
 {
     101, 102, 106, 108, 100, 110, 113, 117, 123, 132, 140, 143, 145, 147, 87, 89
 };
+
+const int ScoreLimits[] = {3, 5, 10, 15, 20};
 
 bool IsPrototypeArena(int level)
 {
@@ -122,8 +126,10 @@ bool NC_STACK_ypaworld::CreateArenaControls()
     for (int i = 0; i < 4; i++)
         label(UIWidgets::ARENA_INFO_0 + i, sideLeft, top + i * line, sideWidth, " ");
 
-    button(UIWidgets::ARENA_BTN_OWNER, UIWidgets::ARENA_UP_OWNER, sideLeft, top + 6 * line, sideWidth, " ", true);
-    button(UIWidgets::ARENA_BTN_SKILL, UIWidgets::ARENA_UP_SKILL, sideLeft, top + 8 * line, sideWidth, " ", true);
+    button(UIWidgets::ARENA_BTN_MODE, UIWidgets::ARENA_UP_MODE, sideLeft, top + 6 * line, sideWidth, " ", true);
+    button(UIWidgets::ARENA_BTN_OWNER, UIWidgets::ARENA_UP_OWNER, sideLeft, top + 8 * line, sideWidth, " ", true);
+    button(UIWidgets::ARENA_BTN_SKILL, UIWidgets::ARENA_UP_SKILL, sideLeft, top + 10 * line, sideWidth, " ", true);
+    button(UIWidgets::ARENA_BTN_LIMIT, UIWidgets::ARENA_UP_LIMIT, sideLeft, top + 12 * line, sideWidth, " ", true);
 
     const int half = (listWidth - buttonsSpace) / 2;
     const int sideHalf = (sideWidth - buttonsSpace) / 2;
@@ -232,7 +238,7 @@ void UserData::PopulateArenaPage()
         for (int owner = 1; owner < World::TArena::OwnerCount; owner++)
         {
             if ( map.IsFraction(owner) )
-                info[2] += (info[2].empty() ? "" : ", ") + yw_OwnerFactionName(owner);
+                info[2] += (info[2].empty() ? "" : ", ") + ArenaFactionWord(owner);
         }
         if ( IsPrototypeArena(setup.LevelID) )
             info[3] = Text::OpenUA(Locale::OUA_ARENA_PROTOTYPE);
@@ -246,12 +252,18 @@ void UserData::PopulateArenaPage()
     for (int i = 0; i < 4; i++)
         arena_button->SetText(UIWidgets::ARENA_INFO_0 + i, info[i]);
 
+    static const uint32_t modes[] = {Locale::OUA_ARENA_CTF, Locale::OUA_ARENA_DEATHMATCH};
     static const uint32_t skills[] = {Locale::OUA_ARENA_EASY, Locale::OUA_ARENA_NORMAL, Locale::OUA_ARENA_HARD};
+    const bool ctf = setup.Mode == Setup::MODE_CTF;
 
+    arena_button->SetText(UIWidgets::ARENA_BTN_MODE, Text::OpenUA(modes[setup.Mode]));
     arena_button->SetText(UIWidgets::ARENA_BTN_OWNER, fmt::sprintf(Text::OpenUA(Locale::OUA_ARENA_OWNER_FORMAT),
                                                                    yw_OwnerFactionName(setup.Owner)));
     arena_button->SetText(UIWidgets::ARENA_BTN_SKILL, fmt::sprintf(Text::OpenUA(Locale::OUA_ARENA_SKILL_FORMAT),
                                                                    Text::OpenUA(skills[setup.Skill])));
+    arena_button->SetText(UIWidgets::ARENA_BTN_LIMIT,
+                          ctf ? fmt::sprintf(Text::OpenUA(Locale::OUA_ARENA_LIMIT_FORMAT), setup.ScoreLimit)
+                              : Text::OpenUA(Locale::OUA_ARENA_NO_LIMIT));
 }
 
 void UserData::StartArena()
@@ -278,6 +290,10 @@ void UserData::ArenaMenuInput()
 
     switch ( code )
     {
+    case UIWidgets::ARENA_UP_MODE:
+        setup.Mode = (setup.Mode + 1) % Setup::MODE_COUNT;
+        break;
+
     case UIWidgets::ARENA_UP_SKILL:
         setup.Skill = (setup.Skill + 1) % Setup::SKILL_COUNT;
         break;
@@ -289,6 +305,14 @@ void UserData::ArenaMenuInput()
             do
                 setup.Owner = setup.Owner % (World::TArena::OwnerCount - 1) + 1;
             while ( !map.IsFraction(setup.Owner) );
+        }
+        break;
+
+    case UIWidgets::ARENA_UP_LIMIT:
+        if ( setup.Mode == Setup::MODE_CTF )
+        {
+            const int *next = std::upper_bound(std::begin(ScoreLimits), std::end(ScoreLimits), setup.ScoreLimit);
+            setup.ScoreLimit = next == std::end(ScoreLimits) ? ScoreLimits[0] : *next;
         }
         break;
 

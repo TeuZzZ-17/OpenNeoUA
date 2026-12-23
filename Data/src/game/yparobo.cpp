@@ -299,7 +299,11 @@ void NC_STACK_yparobo::sub_4A9F24(NC_STACK_ypabact *unit)
 
             if ( yparobo_func132(&arg67) )
             {
-                if ( !arg67.tgt.pbact->_pSector->IsCanSee(_owner) )
+                // Capture the Flag: the thief himself and not his squad's leader, seen or not.
+                NC_STACK_ypabact *thief = _world->ArenaThiefOf(_owner);
+                if ( thief && thief->_commandID == _roboDockTargetCommandID )
+                    arg67.tgt.pbact = thief;
+                else if ( !arg67.tgt.pbact->_pSector->IsCanSee(_owner) )
                 {
                     arg67.tgt_type = BACT_TGT_TYPE_CELL;
                     arg67.tgt_pos.x = _roboDockTargetPos.x;

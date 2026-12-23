@@ -665,7 +665,9 @@ void NC_STACK_yparobo::buildConquer()
 
         loct.tgType = BACT_TGT_TYPE_CELL;
 
-        if ( _roboVehicleCell->PurposeType == cellArea::PT_POWERSTATION )
+        // Below 50 a squad does not let itself be drawn into fights on the way.
+        if ( _roboVehicleCell->PurposeType == cellArea::PT_POWERSTATION ||
+             _world->ArenaIsFlagHome(_roboVehicleCell->CellId, _owner) )
             loct.aggr = 49;
         else
             loct.aggr = 60;
@@ -712,6 +714,11 @@ void NC_STACK_yparobo::buildDefense()
 
     if ( yparobo_func132(&arg132) )
     {
+        // Not the leader of the squad but the one who has the flag.
+        NC_STACK_ypabact *thief = _world->ArenaThiefOf(_owner);
+        if ( thief && thief->_commandID == _roboVehicleCommandID )
+            arg132.tgt.pbact = thief;
+
         bact_arg81 arg81;
         arg81.enrg_sum = 0;
         arg81.enrg_type = 1;

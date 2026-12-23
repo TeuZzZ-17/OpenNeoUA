@@ -286,6 +286,7 @@ int yw_RoboMapMarkerSizePx();
 int yw_RoboMapMarkerOwner(NC_STACK_ypaworld *yw);
 YwLoadedUiBitmap yw_LoadRoboMapMarkerBitmap(NC_STACK_ypaworld *yw, int markerSize);
 void yw_RenderCustomMapMarkers(NC_STACK_ypaworld *yw);
+void yw_RenderArenaMarks(NC_STACK_ypaworld *yw, int size);
 void yw_RenderCustomHudRadarMarkers(NC_STACK_ypaworld *yw);
 void yw_RenderArtilleryShellCooldownRadarBar(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, int iconWidth, int iconHeight);
 void yw_RenderArtilleryShellCooldownRadarBars(NC_STACK_ypaworld *yw, int cellX0, int cellY0, int cellX1, int cellY1);

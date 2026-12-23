@@ -700,6 +700,7 @@ void NC_STACK_ypaworld::RenderGame(base_64arg *bs64, int a2)
     RenderGroundDecals(&rndrs);
 
     RenderGroundDecalSmoke(&rndrs);
+    RenderArenaFlags(&rndrs);
 
     yw_RenderTransientVPs(this, &_transientVPs, &rndrs);
 
