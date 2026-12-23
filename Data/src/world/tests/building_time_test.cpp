@@ -24,8 +24,8 @@ struct WorldProbe : NC_STACK_ypaworld {
 bool Parse(WorldProbe &w, const std::string &kind, const std::string &value) {
     std::printf("Parse %s = %s\n", kind.c_str(), value.c_str());
     ScriptParser::HandlersList handlers;
-    if (kind == "vehicle") handlers.push_back(new World::Parsers::VhclProtoParser(&w));
-    else handlers.push_back(new World::Parsers::BuildProtoParser(&w));
+    if (kind == "vehicle") handlers += new World::Parsers::VhclProtoParser(&w);
+    else handlers += new World::Parsers::BuildProtoParser(&w);
     return ScriptParser::ParseStringList({"new_" + kind + " 3", "model = " + (kind == "vehicle" ? std::string("tank") : std::string("building")), "building_time = " + value, "end"}, handlers, 0);
 }
 }

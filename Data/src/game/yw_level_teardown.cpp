@@ -224,7 +224,7 @@ void NC_STACK_ypaworld::BeginLevelTeardown()
     // every mission-owned reference before the first BACT is destroyed so UI,
     // debug and delayed runtime state cannot observe the outgoing hierarchy.
     _particles.Clear();
-    Common::DeleteAndNull(&_script);
+    _script.reset();
     _transientVPs.clear();
     _nextTransientVPId = 1;
     ClearProceduralEnergyFX();

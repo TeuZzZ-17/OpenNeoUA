@@ -20,7 +20,6 @@ extern int dword_5C8B88;
 extern squadMan squadron_manager;
 extern yw_infolog info_log;
 extern tehMap robo_map;
-extern NC_STACK_ypaworld *dword_5BAA60; // For sort func;
 extern bzd bzda;
 
 #endif // GAME_YW_GAME_UI_PARTS_INCLUDED

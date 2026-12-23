@@ -15,7 +15,7 @@ int main()
         world._weaponProtos.resize(2);
         std::map<int32_t, World::TSuperItemProfile> profiles;
         ScriptParser::HandlersList handlers;
-        handlers.push_back(context == 0 ? (ScriptParser::DataHandler*)new World::Parsers::VhclProtoParser(&world) :
+        handlers += (context == 0 ? (ScriptParser::DataHandler*)new World::Parsers::VhclProtoParser(&world) :
             context == 1 ? (ScriptParser::DataHandler*)new World::Parsers::WeaponProtoParser(&world) :
             (ScriptParser::DataHandler*)new World::Parsers::SuperItemProfileParser(&profiles));
         Engine::StringList lines{context == 0 ? "new_vehicle 1" : context == 1 ? "new_weapon 1" : "new_superitem 1",

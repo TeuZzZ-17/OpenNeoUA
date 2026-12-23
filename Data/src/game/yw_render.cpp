@@ -252,9 +252,9 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
                     bld->SetScale(scel, NC_STACK_base::UF_Y); //Scale only Y
                     bld->SetPosition(pos);
 
-                    NC_STACK_base::CheckOpts( &pcell->BldVPOpts.At(xx, zz), bld );
+                    NC_STACK_base::CheckOpts( pcell->BldVPOpts.At(xx, zz), bld );
 
-                    renderBuilding(bld, pcell->BldVPOpts.At(xx, zz), buildingTint,
+                    renderBuilding(bld, pcell->BldVPOpts.At(xx, zz).get(), buildingTint,
                                    constructionGenesis, constructionOwner);
 
                     bld->SetStatic(true);
@@ -312,17 +312,17 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
 
                     bld->SetPosition(pos);
 
-                    NC_STACK_base::CheckOpts( &pcell->BldVPOpts.At(xx, zz), bld );
+                    NC_STACK_base::CheckOpts( pcell->BldVPOpts.At(xx, zz), bld );
 
                     // OpenNeoUA custom: a piece reached by a terrain crater
                     // draws its own dug copy instead of the shared model.
-                    NC_STACK_base::Instance *pieceOpts = pcell->BldVPOpts.At(xx, zz);
+                    NC_STACK_base::Instance *pieceOpts = pcell->BldVPOpts.At(xx, zz).get();
                     if ( pieceOpts )
                         pieceOpts->meshOverride = transformBorderWall
                             ? nullptr
                             : TerrainCraterPieceMeshes(*pcell, xx, zz, legoId, pos);
 
-                    renderBuilding(bld, pcell->BldVPOpts.At(xx, zz),
+                    renderBuilding(bld, pcell->BldVPOpts.At(xx, zz).get(),
                                    hasBuildingVisual ? buildingTint : World::TVisualTint());
 
                     if ( pieceOpts )

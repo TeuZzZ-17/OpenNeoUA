@@ -1099,14 +1099,14 @@ void draw_tooltip(NC_STACK_ypaworld *yw, const SDL_Color *uiAccent)
         {
             FontUA::set_txtColor(&buf, yw->_iniColors[61].r, yw->_iniColors[61].g, yw->_iniColors[61].b);
 
-            FontUA::FormateCenteredSkipableItem(yw->_guiTiles[15], &buf, v2.c_str(), yw->_screenSize.x);
+            FontUA::FormateCenteredSkipableItem(yw->_guiTiles[15].get(), &buf, v2.c_str(), yw->_screenSize.x);
 
             FontUA::next_line(&buf);
         }
 
         FontUA::set_txtColor(&buf, yw->_iniColors[63].r, yw->_iniColors[63].g, yw->_iniColors[63].b);
 
-        FontUA::FormateCenteredSkipableItem(yw->_guiTiles[15], &buf,  yw->GetTooltipString() , yw->_screenSize.x);
+        FontUA::FormateCenteredSkipableItem(yw->_guiTiles[15].get(), &buf,  yw->GetTooltipString() , yw->_screenSize.x);
 
         FontUA::set_end(&buf);
 

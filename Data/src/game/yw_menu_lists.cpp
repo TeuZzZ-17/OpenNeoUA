@@ -26,7 +26,7 @@ void sub_4C4284(NC_STACK_ypaworld *yw, GuiList *lstvw, CmdStream *out, const std
 
     FontUA::set_txtColor(out, yw->_iniColors[62].r, yw->_iniColors[62].g, yw->_iniColors[62].b);
 
-    FontUA::FormateClippedText(yw->_guiTiles[9], out, txt, lstvw->entryWidth - 4 * yw->_fontBorderW, 99);
+    FontUA::FormateClippedText(yw->_guiTiles[9].get(), out, txt, lstvw->entryWidth - 4 * yw->_fontBorderW, 99);
 
     FontUA::store_u8(out, 100);
 
@@ -42,7 +42,7 @@ void sub_4C41DC(NC_STACK_ypaworld *yw, GuiList *lstvw, CmdStream *out, const std
 
     FontUA::set_txtColor(out, yw->_iniColors[61].r, yw->_iniColors[61].g, yw->_iniColors[61].b);
 
-    FontUA::FormateClippedText(yw->_guiTiles[0], out, txt, lstvw->entryWidth - 2 * yw->_fontBorderW, 32);
+    FontUA::FormateClippedText(yw->_guiTiles[0].get(), out, txt, lstvw->entryWidth - 2 * yw->_fontBorderW, 32);
 
     FontUA::store_u8(out, 125);
     FontUA::next_line(out);
@@ -789,10 +789,7 @@ void ypaworld_func158__sub3(NC_STACK_ypaworld *yw, UserData *usr)
 void yw_freeTileSets(NC_STACK_ypaworld *yw)
 {
     for ( auto &x : yw->_guiTiles )
-    {
-        delete x;
-        x = nullptr;
-    }
+        x.reset();
 }
 
 void NC_STACK_ypaworld::FreeGameDataCursors()

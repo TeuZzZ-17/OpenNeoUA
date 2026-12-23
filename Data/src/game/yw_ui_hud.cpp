@@ -35,7 +35,7 @@ bool yw_GetPlasmaCurrencyHudLayout(NC_STACK_ypaworld *yw,
          up_panel.field_1D8 <= 4 || up_panel.field_1CC <= 2 )
         return false;
 
-    TileMap *font = yw->_guiTiles[PLASMA_CURRENCY_HUD_FONT];
+    TileMap *font = yw->_guiTiles[PLASMA_CURRENCY_HUD_FONT].get();
     constexpr int itemGap = 2;
     const int gapWidth = up_panel.field_1D8;
     const int availableWidth = gapWidth - 4;
@@ -131,7 +131,7 @@ void NC_STACK_ypaworld::RenderPlasmaCurrencyBank()
     if ( !screen )
         return;
 
-    TileMap *font = _guiTiles[15];
+    TileMap *font = _guiTiles[15].get();
     std::string amount = std::to_string(_plasmaCurrencyBank);
     for ( int i = (int)amount.size() - 3; i > 0; i -= 3 )
         amount.insert((size_t)i, " ");

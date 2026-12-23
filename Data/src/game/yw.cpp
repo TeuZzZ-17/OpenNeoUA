@@ -80,6 +80,9 @@ void NC_STACK_ypaworld::ApplyNucleusViewDistanceOverrides()
     yw_ApplyNucleusViewDistanceOverrides(this);
 }
 
+// Here and not in the header: World::LuaEvents is complete only in this file.
+NC_STACK_ypaworld::~NC_STACK_ypaworld() = default;
+
 NC_STACK_ypaworld::NC_STACK_ypaworld()
 : _unitsList(this, NC_STACK_ypabact::GetKidRefNode, World::BLIST_UNITS)
 , _deadCacheList(this, NC_STACK_ypabact::GetKidRefNode, World::BLIST_CACHE)
@@ -120,8 +123,8 @@ bool ParseAssignFile(const std::string &file)
 
 int yw_InitSceneRecorder(NC_STACK_ypaworld *yw)
 {
-    yw->_replayRecorder = new TGameRecorder();
-    return yw->_replayRecorder != nullptr;
+    yw->_replayRecorder = std::make_unique<TGameRecorder>();
+    return 1;
 }
 
 void yw_setInitScriptLoc(NC_STACK_ypaworld *yw)

@@ -140,7 +140,7 @@ void UAMessageBox::Draw(SDL_Surface *surface, const Common::Rect &dirt)
 
             // Draw window box
             // Top
-            tiles   = _UATiles[_TSET_U];
+            tiles   = _UATiles[_TSET_U].get();
 
             tiles->Draw(surface, Common::Point(0, 0), _GLYPH_LU );
 
@@ -151,7 +151,7 @@ void UAMessageBox::Draw(SDL_Surface *surface, const Common::Rect &dirt)
 
 
             // Mid
-            tiles   = _UATiles[_TSET_M];
+            tiles   = _UATiles[_TSET_M].get();
 
             out = Common::Rect(0, tiles->h, tiles->GetWidth(_GLYPH_LM), GetHeight() - 1);
             tiles->Fill(surface, out, _GLYPH_LM);
@@ -163,7 +163,7 @@ void UAMessageBox::Draw(SDL_Surface *surface, const Common::Rect &dirt)
             tiles->Fill(surface, out, _GLYPH_RM);
 
             // Bot
-            tiles   = _UATiles[_TSET_D];
+            tiles   = _UATiles[_TSET_D].get();
 
             Common::PointRect src = tiles->map[_GLYPH_LD];
             src.y += src.h - 1;

@@ -52,7 +52,7 @@ void GuiBase::FormateTitle(NC_STACK_ypaworld *yw, int xpos, int ypos, int w,
         FontUA::set_txtColor(in, boxTextColor.r, boxTextColor.g, boxTextColor.b);
     }
 
-    FontUA::FormateClippedText(yw->_guiTiles[6], in, buf, w - v27 - v26 - v29 - yw->_fontBorderW, 99);
+    FontUA::FormateClippedText(yw->_guiTiles[6].get(), in, buf, w - v27 - v26 - v29 - yw->_fontBorderW, 99);
 
     if ( postf_char )
     {

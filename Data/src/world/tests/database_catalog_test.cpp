@@ -19,9 +19,9 @@ struct WorldProbe : NC_STACK_ypaworld {
 };
 bool Parse(WorldProbe &world, Engine::StringList lines, int category) {
     ScriptParser::HandlersList handlers;
-    if (category == World::Database::Vehicle) handlers.push_back(new World::Parsers::VhclProtoParser(&world));
-    else if (category == World::Database::Building) handlers.push_back(new World::Parsers::BuildProtoParser(&world));
-    else handlers.push_back(new World::Parsers::WeaponProtoParser(&world));
+    if (category == World::Database::Vehicle) handlers += new World::Parsers::VhclProtoParser(&world);
+    else if (category == World::Database::Building) handlers += new World::Parsers::BuildProtoParser(&world);
+    else handlers += new World::Parsers::WeaponProtoParser(&world);
     return ScriptParser::ParseStringList(lines, handlers, 0);
 }
 const World::Database::Rating *FindRating(const World::Database::Card &c, World::Database::Metric m) {

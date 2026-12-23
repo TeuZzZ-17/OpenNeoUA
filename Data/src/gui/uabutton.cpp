@@ -105,7 +105,7 @@ void UATextButton::Draw(SDL_Surface *surface, const Common::Rect &dirt)
     else if ( (_btnFlags & FLAG_PRESSED) && !(_btnFlags & FLAG_TOUCH) )
         setID = _tilesetDown;
 
-    TileMap *tiles = _UATiles[setID];
+    TileMap *tiles = _UATiles[setID].get();
     if (!tiles)
         return;
 
@@ -136,9 +136,9 @@ void UATextButton::Draw(SDL_Surface *surface, const Common::Rect &dirt)
 
 Common::Point UATextButton::FixSizes(Common::Point sz)
 {
-    if (_UATiles[_tilesetUp])
+    if (_UATiles[_tilesetUp].get())
     {
-        TileMap *tiles = _UATiles[_tilesetUp];
+        TileMap *tiles = _UATiles[_tilesetUp].get();
         sz.y = tiles->h;
 
         int minW = tiles->map[_mTile].w;
@@ -209,7 +209,7 @@ void UATileButton::Draw(SDL_Surface *surface, const Common::Rect &dirt)
     else if ( (_btnFlags & FLAG_PRESSED) && !(_btnFlags & FLAG_TOUCH) )
         setID = _tilesetDown;
 
-    TileMap *tiles = _UATiles[setID];
+    TileMap *tiles = _UATiles[setID].get();
     if (!tiles)
         return;
 
@@ -218,12 +218,12 @@ void UATileButton::Draw(SDL_Surface *surface, const Common::Rect &dirt)
     if ( (_btnFlags & FLAG_PRESSED) && !(_btnFlags & FLAG_TOUCH) )
     {
         tileStr = &_downTiles;
-        tilesStrSet = _UATiles[_downTilesSet];
+        tilesStrSet = _UATiles[_downTilesSet].get();
     }
     else
     {
         tileStr = &_upTiles;
-        tilesStrSet = _UATiles[_upTilesSet];
+        tilesStrSet = _UATiles[_upTilesSet].get();
     }
 
     int usedWidth = 0;
@@ -277,7 +277,7 @@ void UATileButton::Draw(SDL_Surface *surface, const Common::Rect &dirt)
 
 void UATileButton::Resize(Common::Point sz)
 {
-    if (_UATiles[_tilesetUp])
+    if (_UATiles[_tilesetUp].get())
         sz.y = _UATiles[_tilesetUp]->h;
 
     Widget::Resize(sz);
@@ -292,8 +292,8 @@ void UATileButton::SetTileSets(int up, int down, int lock)
 
 Common::Point UATileButton::FixSizes(Common::Point sz)
 {
-    TileMap *tiles = _UATiles[_tilesetUp];
-    TileMap *valtiles = _UATiles[_upTilesSet];
+    TileMap *tiles = _UATiles[_tilesetUp].get();
+    TileMap *valtiles = _UATiles[_upTilesSet].get();
     sz.y = tiles->h;
 
     int minW = 0;

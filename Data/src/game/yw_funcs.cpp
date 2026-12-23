@@ -511,7 +511,7 @@ void splashScreen_OutText(NC_STACK_ypaworld *yw, const std::string &txt, int x, 
         std::string line;
         while( parse.GetNext( &line ) )
         {
-            FontUA::FormateClippedText(yw->_guiTiles[15], &cmdbuf, line, yw->_screenSize.x - x, ' ');
+            FontUA::FormateClippedText(yw->_guiTiles[15].get(), &cmdbuf, line, yw->_screenSize.x - x, ' ');
 
             FontUA::next_line(&cmdbuf);
         }
@@ -581,7 +581,7 @@ void NC_STACK_ypaworld::DrawMapRegionsTutorial()
                     FontUA::set_ypos(&cmdBuff, -(_fontH + _iconOrderH + 4) );
                     FontUA::set_txtColor(&cmdBuff, _iniColors[63].r, _iniColors[63].g, _iniColors[63].b);
 
-                    FontUA::FormateCenteredSkipableItem(_guiTiles[15], &cmdBuff, v12, _screenSize.x);
+                    FontUA::FormateCenteredSkipableItem(_guiTiles[15].get(), &cmdBuff, v12, _screenSize.x);
                 }
             }
             FontUA::set_end(&cmdBuff);
@@ -659,7 +659,7 @@ void NC_STACK_ypaworld::DrawMapRegions()
                     FontUA::set_ypos(&cmdBuff, -(_fontH + _iconOrderH + 4) );
                     FontUA::set_txtColor(&cmdBuff, _iniColors[63].r, _iniColors[63].g, _iniColors[63].b);
 
-                    FontUA::FormateCenteredSkipableItem(_guiTiles[15], &cmdBuff, v12, _screenSize.x);
+                    FontUA::FormateCenteredSkipableItem(_guiTiles[15].get(), &cmdBuff, v12, _screenSize.x);
                 }
             }
             FontUA::set_end(&cmdBuff);
@@ -720,7 +720,16 @@ bool NC_STACK_ypaworld::InitBriefing(int lvlid)
 
     GFX::Engine.display_func271(nullptr);
 
-    TLevelInfo backup = _levelInfo;
+    const TLevelInfo backup = _levelInfo;
+    const auto fail = [this, &backup]
+    {
+        GuiWinClose( &stru_5C91D0 );
+        stru_5C91D0.Free();
+
+        _levelInfo = backup;
+
+        return false;
+    };
 
     _briefScreen.Stage = TBriefengScreen::STAGE_NONE;
     _briefScreen.TimerStatus = TBriefengScreen::TIMER_NORMAL;
@@ -739,10 +748,10 @@ bool NC_STACK_ypaworld::InitBriefing(int lvlid)
     TLevelDescription &mproto = _briefScreen.Desc;
 
     if ( !sub_4DA41C(&mproto, _globalMapRegions.MapRegions[ lvlid ].MapDirectory) )
-        goto ON_ERR;
+        return fail();
 
     if ( !_briefScreen.Desc.IsOk() )
-        goto ON_ERR;
+        return fail();
 
     BriefingInitPlayAsOwners();
 
@@ -751,7 +760,7 @@ bool NC_STACK_ypaworld::InitBriefing(int lvlid)
         : mproto.BriefingText;
 
     if ( mproto.Mbmaps.empty() )
-        goto ON_ERR;
+        return fail();
 
     if ( _levelInfo.MovieStr.empty() || _briefScreen.Stage != TBriefengScreen::STAGE_NONE )
     {
@@ -814,15 +823,16 @@ bool NC_STACK_ypaworld::InitBriefing(int lvlid)
         {NC_STACK_bitmap::BMD_ATT_CONVCOLOR, (int32_t)1}} );
 
     if ( !_briefScreen.MbmapImg )
-        goto ON_ERR;
+        return fail();
 
     if ( _lvlTypeMap.IsNull() )
         _lvlTypeMap = World::LoadMapDataFromImage(mproto.TypStr);
 
     if ( _lvlTypeMap.IsNull() )
     {
-        Common::DeleteAndNull( &_briefScreen.MbmapImg );
-        goto ON_ERR;
+        _briefScreen.MbmapImg->Delete(); // not `delete`: it also gives the shared resource back
+        _briefScreen.MbmapImg = nullptr;
+        return fail();
     }
 
     SetMapSize(_lvlTypeMap.Size());
@@ -835,14 +845,6 @@ bool NC_STACK_ypaworld::InitBriefing(int lvlid)
 
     FreeBriefDataSet();
     return true;
-
-ON_ERR:
-    GuiWinClose( &stru_5C91D0 );
-    stru_5C91D0.Free();
-
-    _levelInfo = backup;
-
-    return false;
 }
 
 int NC_STACK_ypaworld::ypaworld_func158__sub4__sub1__sub5__sub0(TLevelDescription *mapproto, const std::string &filename)
@@ -873,6 +875,12 @@ bool NC_STACK_ypaworld::InitDebrief()
         "wireless/db_death.sklt",
         "wireless/db_sec.sklt"
     };
+    const auto fail = [this]
+    {
+        FreeDebrief();
+        return false;
+    };
+
     TBkgPicInfo *mapImg = nullptr;
 
     _briefScreen.Clear();
@@ -880,7 +888,7 @@ bool NC_STACK_ypaworld::InitDebrief()
     _particles.Clear();
 
     if ( _lvlPrimevalOwnMap.IsNull() || _lvlPrimevalTypeMap.IsNull() )
-        goto ON_ERR;
+        return fail();
 
     _briefScreen.ZoomFromGate = _levelInfo.State == TLevelInfo::STATE_COMPLETED;
 
@@ -901,7 +909,7 @@ bool NC_STACK_ypaworld::InitDebrief()
     _briefScreen.TypMap = _lvlPrimevalTypeMap;
 
     if ( !ypaworld_func158__sub4__sub1__sub5__sub0(&_briefScreen.Desc, _globalMapRegions.MapRegions[_levelInfo.LevelID].MapDirectory) )
-        goto ON_ERR;
+        return fail();
 
     if (_briefScreen.Desc.Dbmaps.empty())
     {
@@ -915,7 +923,7 @@ bool NC_STACK_ypaworld::InitDebrief()
     }
 
     if ( !mapImg || mapImg->PicName.empty() )
-        goto ON_ERR;
+        return fail();
 
     Common::Env.SetPrefix("rsrc", "levels:");
 
@@ -930,17 +938,13 @@ bool NC_STACK_ypaworld::InitDebrief()
         {NC_STACK_rsrc::RSRC_ATT_NAME, mapImg->PicName},
         {NC_STACK_bitmap::BMD_ATT_CONVCOLOR, (int32_t)1}});
     if ( !_briefScreen.MbmapImg )
-        goto ON_ERR;
+        return fail();
 
     SetMapSize(_lvlTypeMap.Size());
 
     _briefScreen.Stage = TBriefengScreen::STAGE_LOADED;
 
     return true;
-
-ON_ERR:
-    FreeDebrief();
-    return false;
 }
 
 void yw_calcPlayerScore(NC_STACK_ypaworld *yw)

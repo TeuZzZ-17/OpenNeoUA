@@ -343,7 +343,7 @@ void NC_STACK_ypaworld::ypaworld_func163__sub1(TGameRecorder *rcrd, int dTime)
 
 void ypaworld_func163__sub2__sub1(NC_STACK_ypaworld *yw, float fperiod, TInputState *inpt)
 {
-    TGameRecorder *rcrd = yw->_replayPlayer;
+    TGameRecorder *rcrd = yw->_replayPlayer.get();
 
     float v20 = rcrd->rotation_matrix.m20;
     float v18 = rcrd->rotation_matrix.m22;

@@ -126,7 +126,7 @@ void buy_list_update_sub(NC_STACK_ypaworld *yw, int a2, GuiList *lstvw, CmdStrea
     if ( backgroundOpacity != 255 )
         FontUA::set_opacity(cur, 255);
     FontUA::select_tileset(cur, 28);
-    FontUA::glyph_cell(yw->_guiTiles[28], cur, a5, squadron_manager.field_2CC);
+    FontUA::glyph_cell(yw->_guiTiles[28].get(), cur, a5, squadron_manager.field_2CC);
 
     if ( backgroundOpacity != 255 )
         FontUA::set_opacity(cur, backgroundOpacity);

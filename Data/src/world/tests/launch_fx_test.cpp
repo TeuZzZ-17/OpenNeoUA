@@ -22,7 +22,7 @@ int main()
         NC_STACK_ypaworld world;
         world._weaponProtos.resize(2);
         ScriptParser::HandlersList handlers;
-        handlers.push_back(new World::Parsers::WeaponProtoParser(&world));
+        handlers += new World::Parsers::WeaponProtoParser(&world);
         check(ScriptParser::ParseStringList(fxLines("new_weapon 1"), handlers, ScriptParser::FLAG_NO_SCOPE_SKIP), "weapon parse");
         const auto &fx = world._weaponProtos[1].chain_fx;
         check(fx.size() == 1, "weapon block kept");
@@ -41,7 +41,7 @@ int main()
         NC_STACK_ypaworld world;
         world._vhclProtos.resize(2);
         ScriptParser::HandlersList handlers;
-        handlers.push_back(new World::Parsers::VhclProtoParser(&world));
+        handlers += new World::Parsers::VhclProtoParser(&world);
         ScriptParser::ParseStringList(fxLines("new_vehicle 1"), handlers, ScriptParser::FLAG_NO_SCOPE_SKIP);
         check(world._vhclProtos[1].chain_fx.empty(), "vehicle ignores launch");
     }

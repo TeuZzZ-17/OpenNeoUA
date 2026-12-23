@@ -52,11 +52,7 @@ void UAWindow::Init(const std::string &title, Common::PointRect posRect, uint32_
 
 UAWindow::~UAWindow()
 {
-    delete _helpBtn;
-    delete _closeBtn;
-    delete _maxmBtn;
-    delete _vScroll;
-    delete _hScroll;
+    // The buttons and the scroll bars are children: ~Widget deletes them.
 }
 
 
@@ -66,7 +62,7 @@ void UAWindow::Draw(SDL_Surface *surface, const Common::Rect &dirt)
 
     // Draw window box
     // Top
-    tiles   = _UATiles[_TSET_U];
+    tiles   = _UATiles[_TSET_U].get();
 
     tiles->Draw(surface, Common::Point(0, 0), _GLYPH_LU );
 
@@ -77,7 +73,7 @@ void UAWindow::Draw(SDL_Surface *surface, const Common::Rect &dirt)
 
 
     // Mid
-    tiles   = _UATiles[_TSET_M];
+    tiles   = _UATiles[_TSET_M].get();
 
     out = Common::Rect(0, tiles->h, tiles->GetWidth(_GLYPH_LM), GetHeight() - tiles->h);
     tiles->Fill(surface, out, _GLYPH_LM);
@@ -89,7 +85,7 @@ void UAWindow::Draw(SDL_Surface *surface, const Common::Rect &dirt)
     tiles->Fill(surface, out, _GLYPH_RM);
 
     // Bot
-    tiles   = _UATiles[_TSET_D];
+    tiles   = _UATiles[_TSET_D].get();
 
     tiles->Draw(surface, Common::Point(0, out.bottom), _GLYPH_LD);
 
@@ -141,7 +137,7 @@ void UAWindow::MouseMove(Common::Point pos, Common::Point scrPos, int button)
 
 void UAWindow::Resize(Common::Point sz)
 {
-    TileMap *def = _UATiles[_TSET_M];
+    TileMap *def = _UATiles[_TSET_M].get();
     sz.x = Common::MAX(sz.x, def->GetWidth(_GLYPH_LM) + def->GetWidth(_GLYPH_RM) + _closeBtn->GetWidth() * 3);
     sz.y = Common::MAX(sz.y, def->h * 2);
 

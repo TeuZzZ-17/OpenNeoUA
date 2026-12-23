@@ -513,7 +513,8 @@ TVhclProto::~TVhclProto()
         wpn_wireframe_2 = nullptr;
     }
 
-    Common::DeleteAndNull(&RoboProto);
+    delete RoboProto;
+    RoboProto = nullptr;
 }
 
 TWeapProto::~TWeapProto()

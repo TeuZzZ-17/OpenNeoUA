@@ -119,7 +119,7 @@ int main(int argc, char **argv)
     int count=sector.SectorType==1?1:3;
     for(int y=0;y<count;++y)for(int x=0;x<count;++x) {
         auto *base=world->_legoArray[sector.SubSectors.At(x,y)->HPModels[0]].Base;
-        auto *instance=base->GenRenderInstance();
+        auto owned=base->GenRenderInstance();auto *instance=owned.get();
         std::vector<std::pair<GPU::BufferId,GPU::BufferId>> originalBuffers;
         for(const auto &mesh:base->Meshes) originalBuffers.emplace_back(mesh.gpuVertexBuf,mesh.gpuIndexBuf);
         auto &variants=base->GetRenderMeshes(instance,reference,true);
@@ -146,7 +146,7 @@ int main(int argc, char **argv)
                 check(GPU::IsReady(),"real construction draw is presented by the GPU device");
             }
         }
-        delete instance;
+        owned.reset();
     }
     world->_inBuildProcess.clear();
     // Like mission_roof_test, this probe initializes loading/rendering rather than the full shell lifecycle.

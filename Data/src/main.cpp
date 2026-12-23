@@ -243,7 +243,7 @@ int ProcessGameplayFrame()
 // player leaves the replay (or the next demo cannot be loaded).
 bool UpdateReplayPlayback(base_64arg *arg)
 {
-    TGameRecorder *player = userdata.p_YW->_replayPlayer;
+    TGameRecorder *player = userdata.p_YW->_replayPlayer.get();
 
     if ( chainDemoReplays && player->field_74 - 3 <= player->frame_id )
     {

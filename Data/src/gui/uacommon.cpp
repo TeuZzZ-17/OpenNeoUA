@@ -7,7 +7,7 @@
 namespace Gui
 {
 
-std::array<TileMap *, UA::TILESET_MAX> UA::_UATiles;
+std::array<std::unique_ptr<TileMap>, UA::TILESET_MAX> UA::_UATiles;
 SDL_Color UA::_UATextColor;
 SDL_Color UA::_UAButtonTextColor;
 TTF_Font *UA::_UATTF = nullptr;
@@ -18,15 +18,18 @@ NC_STACK_ypaworld *UA::yw = nullptr;
 void UA::Init()
 {
     for (auto &x: _UATiles)
-        x = nullptr;
+        x.reset();
 }
 
 void UA::Deinit()
 {
-    for (auto x: _UATiles)
+    for (auto &x: _UATiles)
+        x.reset();
+
+    if (_UATTF)
     {
-        if (x)
-            delete x;
+        TTF_CloseFont(_UATTF);
+        _UATTF = nullptr;
     }
 }
 

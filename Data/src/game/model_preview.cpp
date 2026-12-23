@@ -72,7 +72,7 @@ void ModelPreview::Add(NC_STACK_base *base, const vec3d &offset,
     if (!base) return;
     Part part;
     part.base = base;
-    part.instance.reset(base->GenRenderInstance());
+    part.instance = base->GenRenderInstance();
     part.offset = offset;
     part.rotation = rotation;
     part.scale = scale;

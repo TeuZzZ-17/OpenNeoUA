@@ -38,7 +38,6 @@ size_t NC_STACK_bmpanim::Deinit()
 
 size_t NC_STACK_bmpanim::LoadingFromIFF(IFFile **file)
 {
-    char buf[250];
 
     IFFile *mfile = *file;
 
@@ -60,11 +59,15 @@ size_t NC_STACK_bmpanim::LoadingFromIFF(IFFile **file)
             version = mfile->readS16B();
             offset = mfile->readS16B();
             animType = mfile->readS16B();
-            mfile->read(buf, 250);
+            char buf[250] = {};
+            const size_t got = mfile->read(buf, sizeof(buf));
 
             if ( version >= 1 )
             {
-                anmName.assign( buf + offset - 6 );
+                // The offset counts from the chunk start: the three shorts come first.
+                const int nameStart = offset - 6;
+                if ( nameStart >= 0 && (size_t)nameStart < got && got <= sizeof(buf) )
+                    anmName.assign( buf + nameStart, strnlen(buf + nameStart, got - nameStart) );
             }
             mfile->parse();
         }

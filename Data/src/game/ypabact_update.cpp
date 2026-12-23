@@ -454,7 +454,7 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
                 if ( _bact_type == BACT_TYPES_ROBO )
                     cullRadius = std::max(cullRadius, 450.0f);
                 // The model itself can reach far beyond the collision radius.
-                auto *shown = (_spawn_visual.vp && HasSpawningChild()) ? _spawn_visual.vp : _current_vp;
+                auto *shown = (_spawn_visual.vp && HasSpawningChild()) ? _spawn_visual.vp.get() : _current_vp.get();
                 if ( shown && shown->Bas )
                     cullRadius = std::max(cullRadius, shown->Bas->GetVisualReach() * maxScale);
                 if ( !GFX::Engine.IsViewSphereVisible(viewPos, cullRadius) )
@@ -599,9 +599,9 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
         }
     };
 
-    auto *body = _current_vp;
+    auto *body = _current_vp.get();
     if ( _spawn_visual.vp && HasSpawningChild() )
-        body = _spawn_visual.vp;
+        body = _spawn_visual.vp.get();
 
     if ( body )
     {
@@ -655,7 +655,7 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
                     _vp_genesis == _vp_wait || _vp_genesis == _vp_dead || _vp_genesis == _vp_megadeth;
                 const bool genesisState = (_status == BACT_STATUS_CREATE && !DisableCreationGenesis()) ||
                     _status == BACT_STATUS_BEAM;
-                if ( body == _current_vp && body->Bas == _vp_genesis &&
+                if ( body == _current_vp.get() && body->Bas == _vp_genesis &&
                      (!genesisShared || genesisState) )
                 {
                     ypabact_ApplyGenesisPlasmaTint(this, &arg->tint, &arg->particleTint,
@@ -727,7 +727,7 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
                                                    &arg->colorizeTint, &arg->particleColorizeTint);
                 }
 
-                bd->vp->Bas->Render(arg, bd->vp);
+                bd->vp->Bas->Render(arg, bd->vp.get());
                 arg->tint = oldTint;
                 arg->particleTint = oldParticleTint;
                 arg->colorizeTint = oldColorizeTint;

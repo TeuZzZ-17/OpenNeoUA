@@ -70,12 +70,6 @@ size_t NC_STACK_button::Init(IDVList &stak)
 
 size_t NC_STACK_button::Deinit()
 {
-    for (WidgetArr::iterator it = field_d8.begin(); it != field_d8.end(); it++)
-    {
-        if (it->button_type == NC_STACK_button::TYPE_SLIDER)
-            delete it->field_41C;
-    }
-
     field_d8.clear();
     buttons.clear();
 
@@ -86,7 +80,7 @@ size_t NC_STACK_button::Deinit()
 // Update slider
 void NC_STACK_button::UpdateSlider(button_str2 *sbt)
 {
-    Slider *sbttt = sbt->field_41C;
+    Slider *sbttt = sbt->field_41C.get();
 
     if ( sbttt->value > sbttt->max )
         sbttt->value = sbttt->max;
@@ -231,21 +225,12 @@ size_t NC_STACK_button::Add(button_64_arg *arg)
         if ( !arg->field_34 )
             return 0;
 
-        Slider *sbtt = new Slider;
-        if ( sbtt )
-        {
-            *sbtt = *arg->field_34;
+        sbt.field_41C = std::make_unique<Slider>(*arg->field_34);
 
-            sbt.field_41C = sbtt;
-
-            UpdateSlider(&sbt);
-            return 1;
-        }
+        UpdateSlider(&sbt);
     }
-    else
-        return 1;
 
-    return 0;
+    return 1;
 }
 
 size_t NC_STACK_button::Remove(int butID)
@@ -254,9 +239,6 @@ size_t NC_STACK_button::Remove(int butID)
 
     if ( id >= 0 && id < idd )
     {
-        if (field_d8[id].field_41C)
-            delete field_d8[id].field_41C;
-
         field_d8.erase( field_d8.begin() + id );
         buttons.erase( buttons.begin() + id );
 
@@ -379,7 +361,7 @@ NC_STACK_button::ResCode NC_STACK_button::ProcessWidgetsEvents(TInputState *arg)
         {
             if (it->button_type == TYPE_SLIDER && it->flags & FLAG_DOWN)
             {
-                Slider *sbttt = it->field_41C;
+                Slider *sbttt = it->field_41C.get();
 
                 if (sbttt->pressPart == 2)
                 {
@@ -468,7 +450,7 @@ NC_STACK_button::ResCode NC_STACK_button::ProcessWidgetsEvents(TInputState *arg)
                 {
                     if ( arg->ClickInf.flag & TClickBoxInf::FLAG_BTN_DOWN )
                     {
-                        Slider *sbttt = sbt.field_41C;
+                        Slider *sbttt = sbt.field_41C.get();
                         if ( arg->ClickInf.ldw_pos.BtnPos.x < sbttt->field_6_ )
                         {
                             sbttt->pressPart = 1;
@@ -842,7 +824,7 @@ NC_STACK_button::Slider * NC_STACK_button::GetSliderData(int butid)
     int id = GetIndexByID(butid);
 
     if ( id != -1 && field_d8[id].button_type == TYPE_SLIDER)
-        return field_d8[id].field_41C;
+        return field_d8[id].field_41C.get();
 
     return nullptr;
 }

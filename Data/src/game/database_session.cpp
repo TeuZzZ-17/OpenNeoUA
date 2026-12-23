@@ -68,7 +68,7 @@ bool DatabaseSession::LoadResources()
     loaded = yw_MBLoadSet(resources.get(),1) != 0;
     // Gameplay loads type_ns.font from Data/Fonts, not the shell's Set46 fonts.
     Common::Env.SetPrefix("rsrc","data:fonts");
-    icons.reset(resources->yw_LoadFont("type_ns.font"));
+    icons = resources->yw_LoadFont("type_ns.font");
     Common::Env.SetPrefix("rsrc",previous);
     return loaded;
 }

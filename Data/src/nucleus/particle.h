@@ -96,7 +96,7 @@ public:
 
     int ReadIFFAtts(IFFile *mfile);
 
-    virtual InstanceOpts *GenRenderInstance() override;
+    virtual std::unique_ptr<InstanceOpts> GenRenderInstance() override;
     virtual bool IsParticle() const override { return true; };
 
 private:

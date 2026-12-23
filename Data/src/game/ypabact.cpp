@@ -639,10 +639,7 @@ NC_STACK_ypabact::NC_STACK_ypabact()
     _deinitInProgress = false;
 }
 
-NC_STACK_ypabact::~NC_STACK_ypabact()
-{
-    Common::DeleteAndNull(&_current_vp);
-}
+NC_STACK_ypabact::~NC_STACK_ypabact() = default;
 
 size_t NC_STACK_ypabact::Init(IDVList &stak)
 {

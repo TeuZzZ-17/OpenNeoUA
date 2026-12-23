@@ -29,7 +29,7 @@
 
 int recorder_startrec(NC_STACK_ypaworld *yw)
 {
-    TGameRecorder *rcrd = yw->_replayRecorder;
+    TGameRecorder *rcrd = yw->_replayRecorder.get();
 
     rcrd->do_record = 0;
     rcrd->field_40 = 0;
@@ -61,7 +61,7 @@ int recorder_startrec(NC_STACK_ypaworld *yw)
 
 void recorder_stoprec(NC_STACK_ypaworld *yw)
 {
-    TGameRecorder *rcrd = yw->_replayRecorder;
+    TGameRecorder *rcrd = yw->_replayRecorder.get();
     rcrd->do_record = 0;
 
     rcrd->mfile.popChunk();
@@ -279,7 +279,7 @@ void recorder_unpack_soundstates(TGameRecorder *rcrd)
 
 void NC_STACK_ypaworld::recorder_write_frame()
 {
-    TGameRecorder *rcrd = _replayRecorder;
+    TGameRecorder *rcrd = _replayRecorder.get();
 
     if ( rcrd->field_40 < 0 )
     {

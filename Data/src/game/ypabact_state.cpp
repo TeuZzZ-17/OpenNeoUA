@@ -573,7 +573,7 @@ void NC_STACK_ypabact::SyncActiveCollisionShape()
 
 void NC_STACK_ypabact::SetVP(NC_STACK_base *vp)
 {
-    Common::DeleteAndNull(&_current_vp);
+    _current_vp.reset();
     if (vp && (!_world || !_world->_workshopBenchmark))
         _current_vp = vp->GenRenderInstance();
     SyncActiveCollisionShape();

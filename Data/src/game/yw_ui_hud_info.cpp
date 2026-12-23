@@ -227,7 +227,7 @@ void yw_RenderInfoVehicleName(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *c
                              yw->_iniColors[65].g,
                              yw->_iniColors[65].b);
 
-        sub_451714_with_yoffset(yw->_guiTiles[15], cur, name, v31, 32, 0);
+        sub_451714_with_yoffset(yw->_guiTiles[15].get(), cur, name, v31, 32, 0);
     }
 
     if ( wis->sklts_intern[2] )
@@ -470,7 +470,7 @@ int yw_GetInfoHudTextWidth(NC_STACK_ypaworld *yw,
     if ( screenWidth > 0 )
         return screenWidth;
 
-    return yw->_guiTiles[15] ? yw->_guiTiles[15]->GetWidth(text) : 0;
+    return yw->_guiTiles[15].get() ? yw->_guiTiles[15]->GetWidth(text) : 0;
 }
 
 int yw_GetInfoWeaponEffectIcons(NC_STACK_ypaworld *yw,

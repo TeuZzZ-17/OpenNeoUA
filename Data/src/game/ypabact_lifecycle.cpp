@@ -465,7 +465,7 @@ void NC_STACK_ypabact::Renew()
     _debuffRetargetGid = 0;
     _suicide_handoff_wait_fire_release = false;
 
-    Common::DeleteAndNull(&_current_vp);
+    _current_vp.reset();
 
     _vp_active = 0;
     _volume = 0; //_soundcarrier.Sounds[0].Volume;
@@ -481,7 +481,7 @@ void NC_STACK_ypabact::Renew()
     _chainFX.clear();
     _craterConfig = World::TCraterConfig();
 
-    _spawn_visual.SetVP(static_cast<NC_STACK_base *>(nullptr));
+    _spawn_visual.SetVP(nullptr);
     for (extra_vproto &vp : _vp_extra)
         vp = extra_vproto();
 
@@ -776,7 +776,7 @@ void ypabact_NetUpdate_VPHACKS(NC_STACK_ypabact *bact, update_msg *upd)
         bact->_scale_time -= upd->frameTime;
 
         if ( bact->_scale_time < 0 )
-            bact->_vp_extra[0].SetVP((NC_STACK_base::Instance *)nullptr);
+            bact->_vp_extra[0].SetVP(nullptr);
     }
 
     if ( bact->_vp_extra_mode == 2 )

@@ -640,6 +640,12 @@ NC_STACK_ypabact * yw_netGetMissileByID(NC_STACK_ypabact *host, uint32_t id)
 
 NC_STACK_ypabact * yw_netGetMissileOfBact(NC_STACK_ypabact *host, uint32_t mslId, uint32_t bactId)
 {
+    const auto notFound = [host, mslId]() -> NC_STACK_ypabact *
+    {
+        yw_netReportError(host, mslId);
+        return nullptr;
+    };
+
     if ( bactId == host->_gid )
     {
         for (NC_STACK_ypamissile* &miss : host->_missiles_list)
@@ -660,7 +666,7 @@ NC_STACK_ypabact * yw_netGetMissileOfBact(NC_STACK_ypabact *host, uint32_t mslId
                         return miss;
                 }
 
-                goto yw_netGetMissileOfBact_NOTFOUND;
+                return notFound();
             }
 
             for (NC_STACK_ypabact* &unit : comm->_kidList )
@@ -673,17 +679,13 @@ NC_STACK_ypabact * yw_netGetMissileOfBact(NC_STACK_ypabact *host, uint32_t mslId
                             return miss;
                     }
 
-                    goto yw_netGetMissileOfBact_NOTFOUND;
+                    return notFound();
                 }
             }
         }
     }
 
-yw_netGetMissileOfBact_NOTFOUND:
-
-    yw_netReportError(host, mslId);
-
-    return nullptr;
+    return notFound();
 }
 
 void yw_netAddVhclUpdData(vhclUpdData *dat, uint8_t type, NC_STACK_ypabact *bact)

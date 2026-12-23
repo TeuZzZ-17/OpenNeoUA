@@ -109,12 +109,9 @@ size_t NC_STACK_ypaworld::ypaworld_func161(yw_arg161 *arg)
 
 size_t NC_STACK_ypaworld::ypaworld_func162(const std::string &fname)
 {
-    _replayPlayer = new TGameRecorder();
+    _replayPlayer = std::make_unique<TGameRecorder>();
 
-    if ( !_replayPlayer )
-        return 0;
-
-    TGameRecorder *repl = _replayPlayer;
+    TGameRecorder *repl = _replayPlayer.get();
 
     repl->filename = fname;
     _debugBlastRings.clear();
@@ -187,7 +184,7 @@ size_t NC_STACK_ypaworld::ypaworld_func162(const std::string &fname)
 
 void NC_STACK_ypaworld::ypaworld_func163(base_64arg *arg)
 {
-    TGameRecorder *repl = _replayPlayer;
+    TGameRecorder *repl = _replayPlayer.get();
     uint32_t v33 = profiler_begin();
 
     const int32_t unscaledFrameTime = arg->DTime;
@@ -299,14 +296,13 @@ void NC_STACK_ypaworld::ypaworld_func164()
 
         DeleteLevel();
 
-        delete _replayPlayer;
-        _replayPlayer = nullptr;
+        _replayPlayer.reset();
     }
 }
 
 void NC_STACK_ypaworld::ypaworld_func165(yw_arg165 *arg)
 {
-    TGameRecorder *repl = _replayPlayer;
+    TGameRecorder *repl = _replayPlayer.get();
 
     if ( (repl->field_80 == 18 || repl->field_80 == 19 || repl->field_80 == 20) && (arg->field_0 == 16 || arg->field_0 == 17) )
     {
@@ -729,7 +725,7 @@ int NC_STACK_ypaworld::LoadingParseSaveFile(const std::string &filename)
         new World::Parsers::SaveCraterParser(this),
     };
 
-    parsers.push_back( new World::Parsers::SaveLuaScriptParser(this) );
+    parsers += new World::Parsers::SaveLuaScriptParser(this);
 
     bool parsed = ScriptParser::ParseFile(filename, parsers, ScriptParser::FLAG_NO_SCOPE_SKIP);
     World::Parsers::SaveBact::ResetHierarchyState();

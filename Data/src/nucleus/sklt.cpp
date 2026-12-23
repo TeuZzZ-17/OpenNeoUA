@@ -20,7 +20,7 @@
 
 size_t NC_STACK_sklt::LoadingFromIFF(IFFile **file)
 {
-    char name[256];
+    char name[256] = {}; // read() stops one short: always NUL-terminated
 
     IFFile *mfile = *file;
     int getted = 0;

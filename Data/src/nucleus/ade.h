@@ -74,7 +74,7 @@ public:
     virtual void setADE_point(int);
     virtual void setADE_poly(int);
 
-    virtual InstanceOpts *GenRenderInstance();
+    virtual std::unique_ptr<InstanceOpts> GenRenderInstance();
     virtual bool IsParticle() const { return false; };
 
     virtual void GenMesh(std::list<GFX::TMesh> *meshList, NC_STACK_skeleton * skelet) {};

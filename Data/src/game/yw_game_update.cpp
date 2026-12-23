@@ -390,7 +390,7 @@ int ypaworld_func64__sub4(NC_STACK_ypaworld *yw, base_64arg *arg)
             const SDL_Color factionColor = yw_GetFactionUiTextColor(yw);
             FontUA::set_txtColor(&v10, factionColor.r, factionColor.g, factionColor.b);
 
-            FontUA::FormateCenteredSkipableItem(yw->_guiTiles[15], &v10, v6, yw->_screenSize.x);
+            FontUA::FormateCenteredSkipableItem(yw->_guiTiles[15].get(), &v10, v6, yw->_screenSize.x);
 
             FontUA::set_end(&v10);
 

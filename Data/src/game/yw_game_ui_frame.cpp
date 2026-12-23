@@ -33,7 +33,7 @@ void ypaworld_func64__sub7__sub0__sub0__sub0(NC_STACK_ypaworld *yw, CmdStream *c
 
     FontUA::store_u8(cur, 123);
 
-    FontUA::FormateClippedText(yw->_guiTiles[0], cur, info_log.msgs[v5].txt, info_log.entryWidth - 2 * yw->_fontBorderW, 32);
+    FontUA::FormateClippedText(yw->_guiTiles[0].get(), cur, info_log.msgs[v5].txt, info_log.entryWidth - 2 * yw->_fontBorderW, 32);
 
     FontUA::store_u8(cur, 125);
     FontUA::next_line(cur);
@@ -149,7 +149,7 @@ void sub_4DA8DC(NC_STACK_ypaworld *yw, CmdStream *cur, int a4, int a3, const std
         FontUA::set_flag(cur, 0x10);
     }
 
-    sub_451714(yw->_guiTiles[v11], cur, v5, dword_5C8B88 - 2 * yw->_fontBorderW, 32);
+    sub_451714(yw->_guiTiles[v11].get(), cur, v5, dword_5C8B88 - 2 * yw->_fontBorderW, 32);
 
     FontUA::unset_flag(cur, 0x10);
 
@@ -434,7 +434,7 @@ void sub_4C8534(NC_STACK_ypaworld *yw, CmdStream *cur, const std::string &a2)
     FontUA::store_u8(cur, 32);
     FontUA::store_u8(cur, 32);
 
-    sub_451714(yw->_guiTiles[0], cur, a2, lstvw2.entryWidth - 2 * dword_5BAFA8, 32);
+    sub_451714(yw->_guiTiles[0].get(), cur, a2, lstvw2.entryWidth - 2 * dword_5BAFA8, 32);
 
     FontUA::store_u8(cur, 32);
     FontUA::store_u8(cur, 32);
@@ -465,7 +465,7 @@ void ypaworld_func64__sub7__sub4__sub0__sub0(NC_STACK_ypaworld *yw, CmdStream *c
 
     FontUA::store_u8(cur, 98);
 
-    sub_451714(yw->_guiTiles[v8], cur, Locale::Text::Common(Locale::CMN_OK), dword_5BAFA0 - 2 * yw->_fontBorderW, 32);
+    sub_451714(yw->_guiTiles[v8].get(), cur, Locale::Text::Common(Locale::CMN_OK), dword_5BAFA0 - 2 * yw->_fontBorderW, 32);
 
     FontUA::unset_flag(cur, 0x10);
 
@@ -491,7 +491,7 @@ void ypaworld_func64__sub7__sub4__sub0__sub0(NC_STACK_ypaworld *yw, CmdStream *c
 
     FontUA::store_u8(cur, 98);
 
-    sub_451714(yw->_guiTiles[v8], cur, Locale::Text::Common(Locale::CMN_CANCEL), dword_5BAFA0 - 2 * yw->_fontBorderW, 32);
+    sub_451714(yw->_guiTiles[v8].get(), cur, Locale::Text::Common(Locale::CMN_CANCEL), dword_5BAFA0 - 2 * yw->_fontBorderW, 32);
 
     FontUA::unset_flag(cur, 0x10);
 
@@ -981,125 +981,55 @@ bool yw_IsGenesisEnergyOrder()
     return !StriCmp(System::IniConf::UiGenesisListOrder.Get<std::string>(), "energy");
 }
 
-int sub_4C3C88(const void *a1, const void *a2)
+// Group order of the vanilla Genesis vehicle list.
+static int yw_VhclListGroup(const World::TVhclProto &proto)
 {
-    uint8_t aa1 = *(const uint8_t *)a1;
-    uint8_t aa2 = *(const uint8_t *)a2;
+    switch ( proto.model_id )
+    {
+    case BACT_TYPES_BACT:
+        return 1;
 
-    const World::TVhclProto &v4 = dword_5BAA60->_vhclProtos[aa1];
-    const World::TVhclProto &v5 = dword_5BAA60->_vhclProtos[aa2];
+    case BACT_TYPES_FLYER:
+        return 2;
 
-    // OpenNeoUA: Genesis list order follows ui.genesis_list_order.
-    // Energy sorts by final production cost only; missing or unknown
-    // values keep the vanilla type-grouped order.
+    case BACT_TYPES_UFO:
+        return 3;
+
+    case BACT_TYPES_GUN:
+        return 4;
+
+    case BACT_TYPES_ROBO:
+        return 5;
+
+    case BACT_TYPES_MISSLE:
+    case BACT_TYPES_ZEPP:
+        return 10;
+
+    default: // tanks and cars too
+        return 0;
+    }
+}
+
+// OpenNeoUA: Genesis list order follows ui.genesis_list_order.
+// Energy sorts by final production cost only; missing or unknown
+// values keep the vanilla type-grouped order.
+static bool yw_VhclListLess(const World::TVhclProto &a, const World::TVhclProto &b)
+{
     if ( yw_IsGenesisEnergyOrder() )
     {
         // A Mimic re-rolls its cost after every build: sort it by the fixed
         // range minimum so the list (and the selected slot) never shifts.
-        // Ties fall back to the ID because qsort is not stable.
         auto sortCost = [](const World::TVhclProto &p)
         {
             return p.is_mimic && p.mimic_energy_cost_min > 0 ? p.mimic_energy_cost_min
                                                              : p.GetProductionCost();
         };
-        const int cost1 = sortCost(v4);
-        const int cost2 = sortCost(v5);
-
-        if ( cost1 != cost2 )
-            return cost1 < cost2 ? -1 : 1;
-
-        return aa1 < aa2 ? -1 : (aa1 > aa2 ? 1 : 0);
+        return sortCost(a) < sortCost(b);
     }
 
-    int v7, v8;
-
-    switch ( v4.model_id )
-    {
-    case BACT_TYPES_BACT:
-        v7 = 1;
-        break;
-
-    case BACT_TYPES_TANK:
-    case BACT_TYPES_CAR:
-        v7 = 0;
-        break;
-
-    case BACT_TYPES_ROBO:
-        v7 = 5;
-        break;
-
-    case BACT_TYPES_FLYER:
-        v7 = 2;
-        break;
-
-    case BACT_TYPES_UFO:
-        v7 = 3;
-        break;
-
-    case BACT_TYPES_GUN:
-        v7 = 4;
-        break;
-
-    case BACT_TYPES_MISSLE:
-    case BACT_TYPES_ZEPP:
-        v7 = 10;
-        break;
-
-    default:
-        v7 = 0;
-        break;
-    }
-
-    switch ( v5.model_id )
-    {
-    case BACT_TYPES_BACT:
-        v8 = 1;
-        break;
-
-    case BACT_TYPES_TANK:
-    case BACT_TYPES_CAR:
-        v8 = 0;
-        break;
-
-    case BACT_TYPES_ROBO:
-        v8 = 5;
-        break;
-
-    case BACT_TYPES_FLYER:
-        v8 = 2;
-        break;
-
-    case BACT_TYPES_UFO:
-        v8 = 3;
-        break;
-
-    case BACT_TYPES_GUN:
-        v8 = 4;
-        break;
-
-    case BACT_TYPES_MISSLE:
-    case BACT_TYPES_ZEPP:
-        v8 = 10;
-        break;
-
-    default:
-        v8 = 0;
-        break;
-    }
-
-    if ( v7 < v8 )
-        return -1;
-    else if ( v7 > v8)
-        return 1;
-    else if ( v7 == v8 )
-    {
-        if ( v4.energy > v5.energy )
-            return 1;
-        else if (v4.energy < v5.energy)
-            return -1;
-    }
-
-    return 0;
+    const int groupA = yw_VhclListGroup(a);
+    const int groupB = yw_VhclListGroup(b);
+    return groupA != groupB ? groupA < groupB : a.energy < b.energy;
 }
 
 void ypaworld_func64__sub16(NC_STACK_ypaworld *yw)
@@ -1123,9 +1053,11 @@ void ypaworld_func64__sub16(NC_STACK_ypaworld *yw)
 
     bzda.field_8E0 = v3;
 
-    dword_5BAA60 = yw;
-
-    qsort(bzda.field_2DC, v3, 1, sub_4C3C88);
+    // The IDs are already in order: a stable sort keeps it for equal entries.
+    std::stable_sort(bzda.field_2DC, bzda.field_2DC + v3, [yw](uint8_t a, uint8_t b)
+    {
+        return yw_VhclListLess(yw->_vhclProtos[a], yw->_vhclProtos[b]);
+    });
 
     if ( !v3 )
     {
@@ -1144,67 +1076,30 @@ void ypaworld_func64__sub16(NC_STACK_ypaworld *yw)
     }
 }
 
-int sub_4C3D6C(const void *a1, const void *a2)
+static int yw_BuildListGroup(const World::TBuildingProto &proto)
 {
+    switch ( proto.ModelID )
+    {
+    case 1:
+        return 0;
+    case 2:
+        return 2;
+    case 3:
+        return 1;
+    default:
+        return 10;
+    }
+}
 
-    uint8_t aa1 = *(const uint8_t *)a1;
-    uint8_t aa2 = *(const uint8_t *)a2;
-
-    World::TBuildingProto *v3 = &dword_5BAA60->_buildProtos[aa1];
-    World::TBuildingProto *v4 = &dword_5BAA60->_buildProtos[aa2];
-
-    // OpenNeoUA: same ui.genesis_list_order switch as the vehicle list.
+// OpenNeoUA: same ui.genesis_list_order switch as the vehicle list.
+static bool yw_BuildListLess(const World::TBuildingProto &a, const World::TBuildingProto &b)
+{
     if ( yw_IsGenesisEnergyOrder() )
-    {
-        const int cost1 = v3->GetProductionCost();
-        const int cost2 = v4->GetProductionCost();
+        return a.GetProductionCost() < b.GetProductionCost();
 
-        if ( cost1 != cost2 )
-            return cost1 < cost2 ? -1 : 1;
-
-        // qsort is not stable: equal costs keep the ID order.
-        return aa1 < aa2 ? -1 : (aa1 > aa2 ? 1 : 0);
-    }
-
-    int v6, v8;
-
-    if ( v3->ModelID == 1 )
-        v6 = 0;
-    else if ( v3->ModelID == 2 )
-        v6 = 2;
-    else if ( v3->ModelID == 3 )
-        v6 = 1;
-    else
-        v6 = 10;
-
-    if ( v4->ModelID == 1 )
-        v8 = 0;
-    else if ( v4->ModelID == 2 )
-        v8 = 2;
-    else if ( v4->ModelID == 3 )
-        v8 = 1;
-    else
-        v8 = 10;
-
-    if ( v6 >= v8 )
-    {
-        if ( v6 <= v8 )
-        {
-            if ( v3->Energy >= v4->Energy )
-                return v3->Energy > v4->Energy;
-            else
-                return -1;
-        }
-        else
-        {
-            return 1;
-        }
-    }
-    else
-    {
-        return -1;
-    }
-    return 0;
+    const int groupA = yw_BuildListGroup(a);
+    const int groupB = yw_BuildListGroup(b);
+    return groupA != groupB ? groupA < groupB : a.Energy < b.Energy;
 }
 
 void ypaworld_func64__sub17(NC_STACK_ypaworld *yw)
@@ -1229,9 +1124,11 @@ void ypaworld_func64__sub17(NC_STACK_ypaworld *yw)
 
     bzda.field_8E4 = v3;
 
-    dword_5BAA60 = yw;
-
-    qsort(bzda.field_3DC, v3, 1, sub_4C3D6C);
+    // The IDs are already in order: a stable sort keeps it for equal entries.
+    std::stable_sort(bzda.field_3DC, bzda.field_3DC + v3, [yw](uint8_t a, uint8_t b)
+    {
+        return yw_BuildListLess(yw->_buildProtos[a], yw->_buildProtos[b]);
+    });
 
     if ( !v3 )
     {

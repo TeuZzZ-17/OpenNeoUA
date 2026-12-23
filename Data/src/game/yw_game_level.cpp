@@ -198,17 +198,17 @@ int NC_STACK_ypaworld::LevelCommonLoader(TLevelDescription *mapp, int levelID, i
 
     if ( sub_4DA41C(mapp, _globalMapRegions.MapRegions[_levelInfo.LevelID].MapDirectory) && mapp->IsOk() )
     {
-        Common::DeleteAndNull(&_script);
+        _script.reset();
 
         if (mapp->EventLoopID >= 1 && mapp->EventLoopID <= 3)
         {
-            _script = new World::LuaEvents(this);
+            _script = std::make_unique<World::LuaEvents>(this);
             _script->LoadFile(fmt::sprintf("lesson%d.lua", mapp->EventLoopID));
             _script->CallInit(_timeStamp);
         }
         else if (!_luaScriptName.empty())
         {
-            _script = new World::LuaEvents(this);
+            _script = std::make_unique<World::LuaEvents>(this);
             _script->LoadFile(_luaScriptName);
             _script->CallInit(_timeStamp);
         }

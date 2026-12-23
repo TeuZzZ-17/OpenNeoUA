@@ -23,7 +23,7 @@ void caption(NC_STACK_ypaworld *w,const std::string &s,int x,int y,int width)
     CmdStream out;FontUA::select_tileset(&out,15);
     FontUA::set_xpos(&out,x);FontUA::set_ypos(&out,y);
     FontUA::set_txtColor(&out,217,241,245);
-    FontUA::FormateClippedText(w->_guiTiles[15],&out,s,width,' ');
+    FontUA::FormateClippedText(w->_guiTiles[15].get(),&out,s,width,' ');
     FontUA::set_end(&out);GFX::Engine.ProcessDrawSeq(out);
 }
 SDL_Surface *captionSurface(DatabaseSession &session,const std::string &value,bool dim=false)

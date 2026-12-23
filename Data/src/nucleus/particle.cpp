@@ -793,9 +793,9 @@ std::vector<NC_STACK_ade *> &NC_STACK_particle::GetParticlesStages()
 }
 
 
-NC_STACK_ade::InstanceOpts *NC_STACK_particle::GenRenderInstance()
+std::unique_ptr<NC_STACK_ade::InstanceOpts> NC_STACK_particle::GenRenderInstance()
 {
-    return new SpawnOpts(this);
+    return std::make_unique<SpawnOpts>(this);
 }
 
 void NC_STACK_particle::MakeMeshCache()

@@ -115,7 +115,7 @@ int main()
     CHECK(GlyphKey::IsPathKey(missingKey) && missingKey != pathKey);
     CHECK(GlyphKey::IconPath('A').empty() && GlyphKey::IconPath(0x10fffd).empty());
 
-    auto *legacyFont = NC_STACK_ypaworld::yw_LoadFont("__ONUA_ICON_PROBE.FON");
+    const auto legacyFont = NC_STACK_ypaworld::yw_LoadFont("__ONUA_ICON_PROBE.FON");
     std::remove(probePath);
     CHECK(legacyFont != nullptr);
     if (legacyFont)
@@ -123,9 +123,9 @@ int main()
         for (int byte = 0; byte < 256; ++byte)
             CHECK(legacyFont->map[byte].x == 1 && legacyFont->map[byte].w == 20);
         CHECK(legacyFont->Glyph(0x2605).w == 20 && legacyFont->Glyph(0x1f5f2).w == 20);
-        delete legacyFont;
     }
-    TileMap *font = NC_STACK_ypaworld::yw_LoadFont("TYPE_NS.FON");
+    auto ownedFont = NC_STACK_ypaworld::yw_LoadFont("TYPE_NS.FON");
+    TileMap *font = ownedFont.get();
     CHECK(font != nullptr);
     if (font)
     {
@@ -163,7 +163,7 @@ int main()
         const std::string missingPixels = render(missingKey);
         CHECK(missingPixels == std::string(missingPixels.size(), 0));
         renderer.SetTileset(nullptr, 28);
-        delete font;
+        ownedFont.reset();
     }
 
     System::IniConf::GamePlasmaCurrencyEnable.Value = true;

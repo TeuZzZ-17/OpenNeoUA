@@ -497,7 +497,7 @@ void UserData::sb_0x46cdf8()
 
     sb_0x47f810(p_YW);
 
-    Common::DeleteAndNull(&p_YW->_script);
+    p_YW->_script.reset();
 
     if ( p_YW->ProtosInit() )
     {

@@ -58,28 +58,14 @@ struct extra_vproto
     vec3d pos;
     mat3x3 rotate;
     int flags = 0;
-    NC_STACK_base::Instance *vp = nullptr;
+    std::unique_ptr<NC_STACK_base::Instance> vp;
 
-    ~extra_vproto()
-    {
-        if (vp)
-            delete vp;
-    }
-
-    void SetVP(NC_STACK_base::Instance *newVP)
-    {
-        Common::DeleteAndNull(&vp);
-        vp = newVP;
-    }
-
+    // nullptr drops the shown model.
     void SetVP(NC_STACK_base *bas)
     {
-        Common::DeleteAndNull(&vp);
-
+        vp.reset();
         if (bas)
             vp = bas->GenRenderInstance();
-        else
-            vp = nullptr;
     }
 };
 
@@ -1582,7 +1568,7 @@ public:
 
     int _oflags;
     NC_STACK_ypaworld *_yw;
-    NC_STACK_base::Instance *_current_vp = nullptr;
+    std::unique_ptr<NC_STACK_base::Instance> _current_vp;
     std::list<TBactAttacker> _attackersList;
     int _yls_time;
 

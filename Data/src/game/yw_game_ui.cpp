@@ -65,7 +65,6 @@ float flt_51652C;
 float flt_516528;
 float flt_516530;
 tehMap robo_map;
-NC_STACK_ypaworld *dword_5BAA60; // For sort func
 energPanel up_panel;
 GuiList gui_lstvw;
 bzd bzda;
@@ -147,7 +146,7 @@ void sb_0x451034__sub8(NC_STACK_ypaworld *yw)
 {
     up_panel = energPanel();
 
-    TileMap *f30 = yw->_guiTiles[30];
+    TileMap *f30 = yw->_guiTiles[30].get();
 
     up_panel.field_1CC = f30->h;
     up_panel.field_1DC = f30->map[65].w;

@@ -23,9 +23,6 @@ Widget::~Widget()
     if (_hwSurface)
         SDL_DestroySurface(_hwSurface);
 
-    if (_hwTex)
-        delete _hwTex;
-
     for ( auto x : _childs )
     {
         x->_parent = nullptr;

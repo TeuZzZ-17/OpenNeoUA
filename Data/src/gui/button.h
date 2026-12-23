@@ -52,25 +52,25 @@ public:
 
     struct button_str2
     {
-        int16_t xpos;
-        int16_t ypos;
-        int16_t width;
-        int16_t height;
+        int16_t xpos = 0;
+        int16_t ypos = 0;
+        int16_t width = 0;
+        int16_t height = 0;
         std::string caption;
         std::string caption2;
-        int16_t flags;
-        int down_id;
-        int up_id;
-        int pressed_id;
-        int16_t button_type;
-        int16_t button_id;
-        Slider *field_41C;
-        int txt_r;
-        int txt_g;
-        int txt_b;
-        uint8_t tileset_down;
-        uint8_t tileset_up;
-        uint8_t field_42E;
+        int16_t flags = 0;
+        int down_id = 0;
+        int up_id = 0;
+        int pressed_id = 0;
+        int16_t button_type = 0;
+        int16_t button_id = 0;
+        std::unique_ptr<Slider> field_41C; // only for TYPE_SLIDER
+        int txt_r = 0;
+        int txt_g = 0;
+        int txt_b = 0;
+        uint8_t tileset_down = 0;
+        uint8_t tileset_up = 0;
+        uint8_t field_42E = 0;
     };
 
     typedef std::vector<button_str2> WidgetArr;

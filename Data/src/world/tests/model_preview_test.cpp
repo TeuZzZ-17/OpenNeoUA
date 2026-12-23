@@ -158,10 +158,10 @@ int main()
     check(isolated._particles.size()==1&&world.ParticleSystem()._particles.empty(),
           "real emitters route menu particles to the provided system without a global world");
     auto *previousWorld=ypaworld;ypaworld=&world;
-    emission.particleSystem=nullptr;options.reset(emitter.GenRenderInstance());emitter.Emit(&emission,options.get());
+    emission.particleSystem=nullptr;options=emitter.GenRenderInstance();emitter.Emit(&emission,options.get());
     check(world.ParticleSystem()._particles.size()==1,"missing particle context retains the vanilla mission destination");
     ypaworld=previousWorld;world.ParticleSystem().Clear();
-    emission.particleSystem=menuParticles;options.reset(emitter.GenRenderInstance());emitter.Emit(&emission,options.get());
+    emission.particleSystem=menuParticles;options=emitter.GenRenderInstance();emitter.Emit(&emission,options.get());
     preview.Clear();
     check(menuParticles->_particles.empty(),"selection cleanup releases all preview particles");
     NC_STACK_ypaworld parsed;parsed._vhclProtos.resize(2);parsed._roboProtos.resize(1);

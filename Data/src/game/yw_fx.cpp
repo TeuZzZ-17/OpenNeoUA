@@ -845,7 +845,7 @@ void yw_RenderTransientVPs(NC_STACK_ypaworld *world, std::list<NC_STACK_ypaworld
 
                 if ( index != it->chainIndex && it->chainBases[index] )
                 {
-                    it->vp.reset(it->chainBases[index]->GenRenderInstance());
+                    it->vp = it->chainBases[index]->GenRenderInstance();
                     it->chainIndex = index;
                     if ( index < (int32_t)it->chainTints.size() )
                         it->tint = it->chainTints[index];

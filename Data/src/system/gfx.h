@@ -26,13 +26,13 @@
 
 class NC_STACK_bitmap;
 
-typedef std::array<SDL_Color, 256> UA_PALETTE;
+using UA_PALETTE = std::array<SDL_Color, 256>;
 
 struct ResBitmap
 {
     int16_t width = 0;
     int16_t height = 0;
-    UA_PALETTE *palette = nullptr;
+    std::unique_ptr<UA_PALETTE> palette;
     SDL_Surface *swTex = nullptr;
     GPU::TextureId hwTex = 0;
 };

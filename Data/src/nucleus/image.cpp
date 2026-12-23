@@ -166,13 +166,7 @@ rsrc * NC_STACK_image::rsrc_func64(IDVList &stak)
         return nullptr;
     }
 
-    ResBitmap *bitm = new ResBitmap;
-    if ( !bitm )
-    {
-        SDL_DestroySurface(loaded);
-        rsrc_func65(res);
-        return nullptr;
-    }
+    ResBitmap *bitm = new ResBitmap; // owned by res, freed in NC_STACK_bitmap::rsrc_func65
 
     res->data = bitm;
 
@@ -192,13 +186,11 @@ rsrc * NC_STACK_image::rsrc_func64(IDVList &stak)
     else if (SDL_GetSurfacePalette(loaded))
     {
         if ( !bitm->palette )
-            bitm->palette = new UA_PALETTE;
+            bitm->palette = std::make_unique<UA_PALETTE>();
 
-        if ( bitm->palette )
-        {
-            for (int i = 0; i < SDL_GetSurfacePalette(loaded)->ncolors; i++)
-                (*bitm->palette)[i] = SDL_GetSurfacePalette(loaded)->colors[i];
-        }
+        const SDL_Palette *src = SDL_GetSurfacePalette(loaded);
+        const int count = std::min<int>(src->ncolors, bitm->palette->size());
+        std::copy_n(src->colors, count, bitm->palette->begin());
     }
 
     return res;

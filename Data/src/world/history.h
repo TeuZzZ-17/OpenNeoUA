@@ -471,35 +471,23 @@ class Instance
 public:
     Instance()
     {
-        instances[TYPE_UNK] = nullptr;
-        instances[TYPE_FRAME] = new Frame;
-        instances[TYPE_CONQ] = new Conq;
-        instances[TYPE_VHCLKILL] = new VhclKill;
-        instances[TYPE_VHCLCREATE] = new VhclCreate;
-        instances[TYPE_PLASMA] = new Plasma;
-        instances[TYPE_POWERST] = new PowerST;
-        instances[TYPE_UPGRADE] = new Upgrade;
-    }
-
-    ~Instance()
-    {
-        for(Record * r : instances)
-        {
-            if (r)
-                delete r;
-        }
+        instances[TYPE_FRAME] = std::make_unique<Frame>();
+        instances[TYPE_CONQ] = std::make_unique<Conq>();
+        instances[TYPE_VHCLKILL] = std::make_unique<VhclKill>();
+        instances[TYPE_VHCLCREATE] = std::make_unique<VhclCreate>();
+        instances[TYPE_PLASMA] = std::make_unique<Plasma>();
+        instances[TYPE_POWERST] = std::make_unique<PowerST>();
+        instances[TYPE_UPGRADE] = std::make_unique<Upgrade>();
     }
 
     Record *operator[](size_t i)
     {
-        if (i < 0 || i >= instances.size())
-            return nullptr;
-        return instances[i];
+        return i < instances.size() ? instances[i].get() : nullptr;
     }
 
 
 protected:
-    std::array<Record *, TYPES_COUNT> instances;
+    std::array<std::unique_ptr<Record>, TYPES_COUNT> instances;
 };
 
 

@@ -3,6 +3,7 @@
 #define GUI_WIDGET_H_INCLUDED
 
 #include <list>
+#include <memory>
 #include <inttypes.h>
 #include <SDL3/SDL.h>
 #include "common/common.h"
@@ -198,7 +199,7 @@ protected:
 
     // Used only with HW compositing and if it's "paranted" to root
     SDL_Surface    *_hwSurface = nullptr;
-    StreamTex      *_hwTex = nullptr;
+    std::unique_ptr<StreamTex> _hwTex;
 private:
     int    _rooted = Root::LAYER_UNK;
 };

@@ -1,4 +1,5 @@
 // Debriefing screen: conquered sectors, kills, scores, time and tech upgrades.
+#include <algorithm>
 #include <inttypes.h>
 #include <limits>
 #include <string.h>
@@ -377,7 +378,7 @@ void ypaworld_func158__sub4__sub1__sub6__sub3__sub6(NC_STACK_ypaworld *yw, TBrie
 
     FontUA::set_txtColor(&cmdBuff, yw->_iniColors[66].r, yw->_iniColors[66].g, yw->_iniColors[66].b);
 
-    FontUA::FormateCenteredSkipableItem(yw->_guiTiles[16], &cmdBuff, v7, v13 - v14);
+    FontUA::FormateCenteredSkipableItem(yw->_guiTiles[16].get(), &cmdBuff, v7, v13 - v14);
 
     FontUA::set_end(&cmdBuff);
 
@@ -416,9 +417,10 @@ void yw_DebriefKillsTitleLine(NC_STACK_ypaworld *yw, TBriefengScreen *brf, CmdSt
     FormateColumnItem(yw, in, 3, elms);
 }
 
-int sub_4EF2A8(const void *a1, const void *a2)
+// Highest status first; equal ones keep the owner order.
+static void yw_SortByStatus(debrif_t1 *first, int count)
 {
-    return ((debrif_t1 *)a2)->status - ((debrif_t1 *)a1)->status;
+    std::stable_sort(first, first + count, [](const debrif_t1 &a, const debrif_t1 &b) { return a.status > b.status; });
 }
 
 void yw_DebriefKillsScore(NC_STACK_ypaworld *yw, TBriefengScreen *brf, CmdStream *in, int a4)
@@ -437,7 +439,7 @@ void yw_DebriefKillsScore(NC_STACK_ypaworld *yw, TBriefengScreen *brf, CmdStream
         }
     }
 
-    qsort(v28, a2, sizeof(debrif_t1), sub_4EF2A8);
+    yw_SortByStatus(v28, a2);
 
 
     for (int i = 0; i < a2; i++)
@@ -558,7 +560,7 @@ void yw_DebriefMPlayScore(NC_STACK_ypaworld *yw, TBriefengScreen *brf, CmdStream
             }
         }
 
-        qsort(v32, a2, sizeof(debrif_t1), sub_4EF2A8);
+        yw_SortByStatus(v32, a2);
 
         for (int i = 0; i < a2; i++)
         {

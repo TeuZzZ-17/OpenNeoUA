@@ -790,7 +790,7 @@ bool NC_STACK_ypabact::CollectPlasmaFrom(NC_STACK_ypabact *source)
         if ( source->_owner != _owner )
         {
             source->_vp_extra[0].flags = 0;
-            source->_vp_extra[0].SetVP((NC_STACK_base::Instance *)nullptr);
+            source->_vp_extra[0].SetVP(nullptr);
         }
     }
 

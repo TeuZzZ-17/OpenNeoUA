@@ -516,9 +516,7 @@ bool sub_4C3E34(NC_STACK_ypabact* const &a1, NC_STACK_ypabact* const &a2);
 void ypaworld_func64__sub14(NC_STACK_ypaworld *yw);
 void ypaworld_func64__sub8(NC_STACK_ypaworld *yw);
 bool yw_IsGenesisEnergyOrder();
-int sub_4C3C88(const void *a1, const void *a2);
 void ypaworld_func64__sub16(NC_STACK_ypaworld *yw);
-int sub_4C3D6C(const void *a1, const void *a2);
 void ypaworld_func64__sub17(NC_STACK_ypaworld *yw);
 void ypaworld_func64__sub15(NC_STACK_ypaworld *yw);
 void sb_0x4d7c08__sub0__sub0(NC_STACK_ypaworld *yw);
@@ -578,7 +576,6 @@ void yw_RenderCursorOverUnitWithOpacity(NC_STACK_ypaworld *yw, NC_STACK_ypabact 
 void yw_RenderCursorOverUnit(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact);
 void sb_0x4d7c08__sub0__sub4__sub2__sub0(NC_STACK_ypaworld *yw);
 void yw_RenderHUDRadare(NC_STACK_ypaworld *yw);
-int sub_47F360(const void *a1, const void *a2);
 void sb_0x4d7c08__sub0__sub2__sub1(NC_STACK_ypaworld *yw, CmdStream *cur, const std::array<World::TPlayerStatus, World::CVFractionsCount> &statuses, int a3);
 void sb_0x4d7c08__sub0__sub2__sub0(NC_STACK_ypaworld *yw, CmdStream *cur, int a3);
 void sb_0x4d7c08__sub0__sub2(NC_STACK_ypaworld *yw);

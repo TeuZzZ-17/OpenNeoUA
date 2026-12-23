@@ -203,8 +203,8 @@ void NC_STACK_ade::setADE_poly(int arg)
     _polyID = arg;
 }
 
-NC_STACK_ade::InstanceOpts *NC_STACK_ade::GenRenderInstance()
+std::unique_ptr<NC_STACK_ade::InstanceOpts> NC_STACK_ade::GenRenderInstance()
 {
-    return new InstanceOpts(this);
+    return std::make_unique<InstanceOpts>(this);
 }
 

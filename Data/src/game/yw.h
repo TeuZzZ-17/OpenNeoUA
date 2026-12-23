@@ -1300,7 +1300,7 @@ struct cellArea
     uint8_t SectorType = 0; // Complex (3x3) or simple
     int32_t energy_power = 0; // Cell electric power
     Common::PlaneArray<int16_t, 3, 3> buildings_health = Common::PlaneArray<int16_t, 3, 3>::ArrayInit(0);
-    Common::PlaneArray<NC_STACK_base::Instance *, 3, 3> BldVPOpts = Common::PlaneArray<NC_STACK_base::Instance *, 3, 3>::ArrayInit(nullptr);
+    Common::PlaneArray<std::unique_ptr<NC_STACK_base::Instance>, 3, 3> BldVPOpts;
     // Runtime copy of the building prototype tint. This survives purpose remaps
     // used by gates, tech upgrades and super-items while remaining neutral for
     // ordinary sectors.
@@ -1337,16 +1337,7 @@ struct cellArea
     float averg_height = 0.0;
 
     cellArea() : unitsList(this, NC_STACK_ypabact::GetCellRefNode)
-    { BldVPOpts.fill(nullptr); };
-
-    ~cellArea()
-    {
-        for (NC_STACK_base::Instance* opts : BldVPOpts)
-        {
-            if (opts)
-                delete opts;
-        }
-    }
+    {}
 
     bool IsCanSee(int owant) const
     {
@@ -2487,7 +2478,7 @@ public:
     virtual void ypaworld_func185(const void *arg);
 
     NC_STACK_ypaworld();
-    virtual ~NC_STACK_ypaworld() {};
+    virtual ~NC_STACK_ypaworld();
 
     virtual const std::string ClassName() const override {
         return __ClassName;
@@ -2740,8 +2731,8 @@ public:
     void BriefingSetObject(const TBriefObject &obj, bool doAdd);
 
 
-    static TileMap * yw_LoadFont(const std::string &fontname);
-    static TileMap * yw_LoadTileSet(const std::string &bitmap, Common::Point chrSz, Common::Point delta, Common::Point cr, Common::Point offset);
+    static std::unique_ptr<TileMap> yw_LoadFont(const std::string &fontname);
+    static std::unique_ptr<TileMap> yw_LoadTileSet(const std::string &bitmap, Common::Point chrSz, Common::Point delta, Common::Point cr, Common::Point offset);
     NC_STACK_ypabact * FindBactByCmdOwn(uint32_t commandID, char owner);
     NC_STACK_ypabact * FindLiveBactByGid(int32_t gid);
 
@@ -3616,7 +3607,7 @@ public:
     bool _hideVehicleBindingIsDown = false; // edge latch for the remappable Hide Vehicle binding
     bool _guiLoaded = false;
 
-    std::array<TileMap *, 92> _guiTiles = Common::ArrayInit<TileMap *, 92>(nullptr);
+    std::array<std::unique_ptr<TileMap>, 92> _guiTiles;
 
     GuiBaseList _guiActive;
 
@@ -3781,8 +3772,8 @@ public:
     int32_t _screenShotSeqId = 0; //Screenshoting sequence id
     int32_t _screenShotSeqFrame = 0; //Screenshoting frame
 
-    TGameRecorder *_replayPlayer = nullptr; // For play replay
-    TGameRecorder *_replayRecorder = nullptr; // For record replay
+    std::unique_ptr<TGameRecorder> _replayPlayer; // For play replay
+    std::unique_ptr<TGameRecorder> _replayRecorder; // For record replay
 
     bact_hudi _guiVisor;
     std::vector<NC_STACK_ypabact *> _hudMissileMultiLockTargets;
@@ -3999,7 +3990,7 @@ protected:
 
     World::ParticleSystem _particles;
 
-    World::LuaEvents *_script = nullptr;
+    std::unique_ptr<World::LuaEvents> _script;
 };
 
 #endif

@@ -52,21 +52,28 @@ public:
 };
 
 
-class HandlersList: public std::vector<DataHandler *>
+// Owns the handlers it is given: `HandlersList h{new A(..), new B(..)}; h += new C(..);`
+class HandlersList
 {
-using std::vector<DataHandler *>::vector;
-//using std::vector<DataHandler *>::push_back;
 public:
-    virtual ~HandlersList()
+    HandlersList() = default;
+    HandlersList(std::initializer_list<DataHandler *> handlers)
     {
-        for (uint32_t i = 0; i < size(); i++)
-            delete at(i);
-    };
-
-    void operator+=(DataHandler *b)
-    {
-        push_back(b);
+        _handlers.reserve(handlers.size());
+        for (DataHandler *handler : handlers)
+            _handlers.emplace_back(handler);
     }
+
+    HandlersList(HandlersList &&) = default;
+    HandlersList &operator=(HandlersList &&) = default;
+
+    void operator+=(DataHandler *handler) { _handlers.emplace_back(handler); }
+
+    DataHandler *operator[](size_t index) const { return _handlers[index].get(); }
+    size_t size() const { return _handlers.size(); }
+
+private:
+    std::vector<std::unique_ptr<DataHandler>> _handlers;
 };
 
 

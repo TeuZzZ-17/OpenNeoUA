@@ -694,7 +694,7 @@ void sub_4ED434(NC_STACK_ypaworld *yw, TBriefengScreen *brf)
             {
                 FontUA::set_txtColor(&stru_5C91D0.itemBlock, yw->_iniColors[63].r, yw->_iniColors[63].g, yw->_iniColors[63].b);
 
-                FontUA::TextRelWidthItem(yw->_guiTiles[16], &stru_5C91D0.itemBlock, line.c_str(), v12, 4);
+                FontUA::TextRelWidthItem(yw->_guiTiles[16].get(), &stru_5C91D0.itemBlock, line.c_str(), v12, 4);
 
                 FontUA::next_line(&stru_5C91D0.itemBlock);
             }
@@ -734,7 +734,7 @@ void sub_4ED434(NC_STACK_ypaworld *yw, TBriefengScreen *brf)
 
             FontUA::set_txtColor(&stru_5C91D0.itemBlock, yw->_iniColors[63].r, yw->_iniColors[63].g, yw->_iniColors[63].b);
 
-            FontUA::TextRelWidthItem(yw->_guiTiles[16], &stru_5C91D0.itemBlock, v21, v24, 4);
+            FontUA::TextRelWidthItem(yw->_guiTiles[16].get(), &stru_5C91D0.itemBlock, v21, v24, 4);
 
             stru_5C91D0.ItemsPostLayout(yw, &stru_5C91D0.itemBlock, 16, "   ");
         }
@@ -806,7 +806,7 @@ void ypaworld_func158__sub4__sub1__sub4__sub0(NC_STACK_ypaworld *yw)
 
     const std::string v7 = yw->GetLevelName(yw->_levelInfo);
 
-    FontUA::FormateCenteredSkipableItem(yw->_guiTiles[16], &buf, v7, v34 - v35);
+    FontUA::FormateCenteredSkipableItem(yw->_guiTiles[16].get(), &buf, v7, v34 - v35);
     FontUA::set_end(&buf);
 
     GFX::Engine.ProcessDrawSeq(buf);
@@ -893,7 +893,7 @@ void ypaworld_func158__sub4__sub1__sub4__sub2(NC_STACK_ypaworld *yw, TBriefengSc
                 FontUA::set_center_xpos(&cmdbuf, xpos + 1);
                 FontUA::set_center_ypos(&cmdbuf, ypos + 1);
                 FontUA::set_txtColor(&cmdbuf, 20, 20, 20);
-                FontUA::TextRelWidthItem(yw->_guiTiles[fontID], &cmdbuf,
+                FontUA::TextRelWidthItem(yw->_guiTiles[fontID].get(), &cmdbuf,
                                          brf->ViewingObject.Title.c_str(), v13, 16);
 
                 FontUA::select_tileset(&cmdbuf, fontID);
@@ -901,7 +901,7 @@ void ypaworld_func158__sub4__sub1__sub4__sub2(NC_STACK_ypaworld *yw, TBriefengSc
                 FontUA::set_center_ypos(&cmdbuf, ypos);
                 FontUA::set_txtColor(&cmdbuf, titleColor.r,
                                      titleColor.g, titleColor.b);
-                FontUA::TextRelWidthItem(yw->_guiTiles[fontID], &cmdbuf,
+                FontUA::TextRelWidthItem(yw->_guiTiles[fontID].get(), &cmdbuf,
                                          brf->ViewingObject.Title.c_str(), v13, 16);
 
                 FontUA::set_end(&cmdbuf);

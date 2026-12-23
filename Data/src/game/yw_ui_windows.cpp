@@ -338,9 +338,9 @@ int yw_GetGenesisScreenTextWidth(NC_STACK_ypaworld *yw, const std::string &text)
         return screenWidth;
 
     int fallbackWidth = 0;
-    if ( yw->_guiTiles[0] )
+    if ( yw->_guiTiles[0].get() )
         fallbackWidth = yw->_guiTiles[0]->GetWidth(text);
-    if ( yw->_guiTiles[9] )
+    if ( yw->_guiTiles[9].get() )
         fallbackWidth = std::max(fallbackWidth, yw->_guiTiles[9]->GetWidth(text));
 
     return fallbackWidth;

@@ -572,7 +572,7 @@ SDL_Color yw_GetMapProjectileOwnerColor(NC_STACK_ypaworld *yw, int owner, int ti
     if ( !yw || owner < 0 || tilesetId < 0 || tilesetId >= (int)yw->_guiTiles.size() )
         return fallback;
 
-    TileMap *tiles = yw->_guiTiles[tilesetId];
+    TileMap *tiles = yw->_guiTiles[tilesetId].get();
     if ( !tiles || !tiles->img )
         return fallback;
 

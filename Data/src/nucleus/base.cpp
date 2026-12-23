@@ -604,10 +604,10 @@ size_t NC_STACK_base::Render(baseRender_msg *arg, Instance * inst, bool doCopy /
 
         if (inst && !arg->genesisReference && !(arg->flags & GFX::RFLAGS_SHADOW_ONLY))
         {
-            for (NC_STACK_ade::InstanceOpts *ade : inst->Particles)
+            for (const auto &ade : inst->Particles)
             {
                 if (ade)
-                    (static_cast<NC_STACK_particle*>(ade->Ade))->Emit(&_renderMsg, ade);
+                    (static_cast<NC_STACK_particle*>(ade->Ade))->Emit(&_renderMsg, ade.get());
             }
         }
     }
@@ -628,9 +628,9 @@ size_t NC_STACK_base::Render(baseRender_msg *arg, Instance * inst, bool doCopy /
     }
     else
     {
-        for (NC_STACK_base::Instance *kd : inst->KidsOpts)
+        for (const auto &kd : inst->KidsOpts)
         {
-            if ( kd->Bas->Render(arg, kd) )
+            if ( kd->Bas->Render(arg, kd.get()) )
                 isVisible = 1;
         }
     }
@@ -727,10 +727,10 @@ size_t NC_STACK_base::RenderImmediately(baseRender_msg *arg, Instance * inst)
 
         if (inst && !arg->genesisReference && !(arg->flags & GFX::RFLAGS_SHADOW_ONLY))
         {
-            for (NC_STACK_ade::InstanceOpts *ade : inst->Particles)
+            for (const auto &ade : inst->Particles)
             {
                 if (ade)
-                    (static_cast<NC_STACK_particle*>(ade->Ade))->Emit(&_renderMsg, ade);
+                    (static_cast<NC_STACK_particle*>(ade->Ade))->Emit(&_renderMsg, ade.get());
             }
         }
     }
@@ -751,9 +751,9 @@ size_t NC_STACK_base::RenderImmediately(baseRender_msg *arg, Instance * inst)
     }
     else
     {
-        for (NC_STACK_base::Instance *kd : inst->KidsOpts)
+        for (const auto &kd : inst->KidsOpts)
         {
-            if ( kd->Bas->RenderImmediately(arg, kd) )
+            if ( kd->Bas->RenderImmediately(arg, kd.get()) )
                 v12 = 1;
         }
     }
@@ -994,9 +994,9 @@ NC_STACK_base *NC_STACK_base::LoadBaseFromFile(const std::string &fname)
 }
 
 
-NC_STACK_base::Instance *NC_STACK_base::GenRenderInstance()
+std::unique_ptr<NC_STACK_base::Instance> NC_STACK_base::GenRenderInstance()
 {
-    Instance *tmp = new Instance(this);
+    auto tmp = std::make_unique<Instance>(this);
 
     tmp->Particles.reserve(_ADES.size());
     tmp->KidsOpts.reserve(_KIDS.size());
@@ -1013,22 +1013,10 @@ NC_STACK_base::Instance *NC_STACK_base::GenRenderInstance()
     return tmp;
 }
 
-void NC_STACK_base::CheckOpts(Instance **vpOpts, NC_STACK_base *bas)
+void NC_STACK_base::CheckOpts(std::unique_ptr<Instance> &vpOpts, NC_STACK_base *bas)
 {
-    if (vpOpts && bas)
-    {
-        if (!(*vpOpts))
-        {
-            *vpOpts = bas->GenRenderInstance();
-            return;
-        }
-
-        if ((*vpOpts)->Bas != bas)
-        {
-            Common::DeleteAndNull(vpOpts);
-            *vpOpts = bas->GenRenderInstance();
-        }
-    }
+    if (bas && (!vpOpts || vpOpts->Bas != bas))
+        vpOpts = bas->GenRenderInstance();
 }
 
 void NC_STACK_base::RecalcInternal(bool kids)
@@ -1083,15 +1071,6 @@ void NC_STACK_base::ComputeStaticFog()
 }
 
 
-NC_STACK_base::Instance::~Instance()
-{
-    for(Instance *kd : KidsOpts)
-        delete kd;
-
-    for(NC_STACK_ade::InstanceOpts *opt : Particles)
-        delete opt;
-}
-
 // OpenNeoUA: particle generation timing is absolute (NC_STACK_particle::Emit,
 // Age = currentTime - TimeStamp, wrapped modulo max(genLifeTime, genEnd)) and
 // TimeStamp is stamped once, on this Instance's first Emit() call, then kept
@@ -1105,16 +1084,16 @@ NC_STACK_base::Instance::~Instance()
 // behaved the first time.
 void NC_STACK_base::Instance::RearmParticles()
 {
-    for (NC_STACK_ade::InstanceOpts *opt : Particles)
+    for (const auto &opt : Particles)
     {
         if (!opt)
             continue;
-        auto *spawn = static_cast<NC_STACK_particle::SpawnOpts *>(opt);
+        auto *spawn = static_cast<NC_STACK_particle::SpawnOpts *>(opt.get());
         spawn->TimeStamp = -1;
         spawn->Time = 0;
         spawn->Age = 0;
     }
-    for (Instance *kd : KidsOpts)
+    for (const auto &kd : KidsOpts)
     {
         if (kd)
             kd->RearmParticles();

@@ -881,7 +881,7 @@ void yw_RenderSquadronManagerSquadContent(NC_STACK_ypaworld *yw,
             ? displayUnits[slot]
             : nullptr;
 
-        FontUA::glyph_cell(yw->_guiTiles[28], cur,
+        FontUA::glyph_cell(yw->_guiTiles[28].get(), cur,
             unit ? yw_GetSquadronManagerUnitIcon(yw, unit, blink) : 0, cellWidth);
 
         if ( unit )
@@ -934,7 +934,7 @@ void yw_RenderSquadronManagerWholeSquadDragGhost(
         if ( !unit )
             continue;
 
-        FontUA::glyph_cell(yw->_guiTiles[28], cur,
+        FontUA::glyph_cell(yw->_guiTiles[28].get(), cur,
             yw_GetSquadronManagerUnitIcon(yw, unit, blink), iconCellWidth);
     }
 

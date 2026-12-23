@@ -150,7 +150,7 @@ public:
     {
     public:
         Instance(NC_STACK_base *bas) : Bas(bas) {};
-        virtual ~Instance();
+        virtual ~Instance() = default;
 
         // Restart every particle emitter's generation clock (this Instance's
         // own Particles, recursively into KidsOpts) so the next Emit() call
@@ -159,8 +159,8 @@ public:
 
     public:
         NC_STACK_base *Bas = nullptr;
-        std::vector<Instance *> KidsOpts;
-        std::vector<NC_STACK_ade::InstanceOpts *> Particles;
+        std::vector<std::unique_ptr<Instance>> KidsOpts;
+        std::vector<std::unique_ptr<NC_STACK_ade::InstanceOpts>> Particles;
         bool skipGeometry = false; // Per-instance root mesh suppression; particles and child instances still render.
         // OpenNeoUA custom: meshes drawn in place of the shared root meshes for
         // this instance only (terrain craters); nullptr = the shared ones.
@@ -242,8 +242,8 @@ public:
     // Used by frustum culling: a long barrel must not vanish with its base.
     float GetVisualReach();
 
-    virtual Instance *GenRenderInstance();
-    static void CheckOpts(Instance **vpOpts, NC_STACK_base *bas);
+    virtual std::unique_ptr<Instance> GenRenderInstance();
+    static void CheckOpts(std::unique_ptr<Instance> &vpOpts, NC_STACK_base *bas);
     // Sector ground surface of a LEGO/building BASE (BODEN1..BODEN5 textures).
     static bool IsSectorTerrainMesh(const GFX::TMesh &mesh);
     std::list<GFX::TMesh> &GetRenderMeshes(Instance *instance,

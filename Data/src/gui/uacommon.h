@@ -3,6 +3,7 @@
 #define GUI_UACOMMON_H_INCLUDED
 
 #include <array>
+#include <memory>
 #include <inttypes.h>
 #include <SDL3/SDL.h>
 
@@ -47,7 +48,7 @@ public:
 
         TILESET_MAX
     };
-    static std::array<TileMap *, TILESET_MAX> _UATiles;
+    static std::array<std::unique_ptr<TileMap>, TILESET_MAX> _UATiles;
     static SDL_Color _UATextColor;
     static SDL_Color _UAButtonTextColor;
     static TTF_Font *_UATTF;

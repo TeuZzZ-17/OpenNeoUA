@@ -387,8 +387,11 @@ NC_STACK_bitmap *NC_STACK_ypaworld::LoadEffectTexture(const std::string &path)
 
     if ( texture && texture->GetBitmap() )
         texture->PrepareTexture(false);
-    else
-        Common::DeleteAndNull(&texture);
+    else if ( texture )
+    {
+        texture->Delete(); // not `delete`: it also gives the shared resource back
+        texture = nullptr;
+    }
 
     _effectTextures[path] = texture;
     return texture;

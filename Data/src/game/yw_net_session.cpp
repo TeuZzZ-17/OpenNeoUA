@@ -678,7 +678,7 @@ void yw_NetDrawStats(NC_STACK_ypaworld *yw)
 
     UserData *usr = yw->_GameShell;
 
-    TileMap *font29 = yw->_guiTiles[29];
+    TileMap *font29 = yw->_guiTiles[29].get();
     CmdStream drawbuf;
     drawbuf.reserve(2000);
 
@@ -796,7 +796,7 @@ void yw_NetDrawStats(NC_STACK_ypaworld *yw)
 
     if ( toDraw )
     {
-        TileMap *font0 = yw->_guiTiles[0];
+        TileMap *font0 = yw->_guiTiles[0].get();
         drawbuf.clear();
 
         FontUA::select_tileset(&drawbuf, 0);

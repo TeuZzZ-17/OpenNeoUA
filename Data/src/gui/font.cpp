@@ -286,7 +286,7 @@ void FontUA::TextRelWidthItem(TileMap *, CmdStream *pos, const std::string &txt,
 
 void FontUA::FormateTextAlignedClippedString(NC_STACK_ypaworld *yw, CmdStream *cmdbuf, ColumnItem *arg)
 {
-    TileMap *v3 = yw->_guiTiles[ arg->fontID ];
+    TileMap *v3 = yw->_guiTiles[ arg->fontID ].get();
 
     int v4 = arg->width;
 
@@ -349,7 +349,7 @@ void FontUA::FormateTextAlignedClippedString(NC_STACK_ypaworld *yw, CmdStream *c
 
 void FontUA::FormateAlignedClippedString(NC_STACK_ypaworld *yw, CmdStream *cmdbuf, ColumnItem *arg)
 {
-    TileMap *tset = yw->_guiTiles[ arg->fontID ];
+    TileMap *tset = yw->_guiTiles[ arg->fontID ].get();
 
     int v28 = 0;
     int v29 = 0;

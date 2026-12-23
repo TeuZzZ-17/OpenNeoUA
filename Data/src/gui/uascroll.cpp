@@ -36,8 +36,8 @@ void UAScroll::Draw(SDL_Surface *surface, const Common::Rect &dirt)
 {
     if (_vertical)
     {
-        TileMap *commonGfx  = _UATiles[TILESET_MAPVERT];
-        TileMap *borders = _UATiles[TILESET_MAPVERT1]; // Borders 1px
+        TileMap *commonGfx  = _UATiles[TILESET_MAPVERT].get();
+        TileMap *borders = _UATiles[TILESET_MAPVERT1].get(); // Borders 1px
 
         if ( !_areaMinus.IsEmpty() )
         {
@@ -82,7 +82,7 @@ void UAScroll::Draw(SDL_Surface *surface, const Common::Rect &dirt)
     }
     else
     {
-        TileMap *gfx  = _UATiles[TILESET_MAPHORZ];
+        TileMap *gfx  = _UATiles[TILESET_MAPHORZ].get();
 
         if ( !_areaMinus.IsEmpty() )
         {

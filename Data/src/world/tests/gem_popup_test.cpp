@@ -59,7 +59,7 @@ int main()
         NC_STACK_ypaworld w2;
         w2._vhclProtos.resize(3);
         ScriptParser::HandlersList handlers;
-        handlers.push_back(new World::Parsers::VhclProtoParser(&w2));
+        handlers += new World::Parsers::VhclProtoParser(&w2);
         const bool parsed = ScriptParser::ParseStringList(
             Engine::StringList{"new_vehicle 1", "max_active_at_once = 5", "end",
                                "modify_vehicle 1", "add_energy = 100", "end"},

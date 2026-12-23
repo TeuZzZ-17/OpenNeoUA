@@ -29,7 +29,7 @@ size_t NC_STACK_ilbm::ilbm_func5__sub0(NC_STACK_ilbm *obj, IFFile **pmfile)
     int has_nam2 = 0;
     int has_opl = 0;
 
-    char name[256];
+    char name[256] = {}; // read() stops one short: always NUL-terminated
     std::vector<tUtV> opls;
 
     while ( 1 )
@@ -46,7 +46,7 @@ size_t NC_STACK_ilbm::ilbm_func5__sub0(NC_STACK_ilbm *obj, IFFile **pmfile)
 
         if ( iff_chunk.Is(TAG_NAM2) )
         {
-            mfile->read(name, 256);
+            mfile->read(name, sizeof(name) - 1);
             mfile->parse();
 
             has_nam2 = 1;
@@ -330,17 +330,14 @@ rsrc * NC_STACK_ilbm::READ_ILBM(IDVList &stak, IFFile *mfil, int transp)
             if ( bitm )
             {
                 if ( !bitm->palette )
-                    bitm->palette = new UA_PALETTE;
+                    bitm->palette = std::make_unique<UA_PALETTE>();
 
-                if ( bitm->palette )
+                for (SDL_Color &clr : *bitm->palette)
                 {
-                    for (int i = 0; i < 256; i++)
-                    {
-                        bitm->palette->at(i).r = mfil->readU8();
-                        bitm->palette->at(i).g = mfil->readU8();
-                        bitm->palette->at(i).b = mfil->readU8();
-                        bitm->palette->at(i).a = 255;
-                    }
+                    clr.r = mfil->readU8();
+                    clr.g = mfil->readU8();
+                    clr.b = mfil->readU8();
+                    clr.a = 255;
                 }
             }
             mfil->parse();
@@ -387,7 +384,7 @@ rsrc * NC_STACK_ilbm::READ_ILBM(IDVList &stak, IFFile *mfil, int transp)
     {
         if (SDL_GetSurfacePalette(bitm->swTex))
         {
-            UA_PALETTE *pal = bitm->palette;
+            UA_PALETTE *pal = bitm->palette.get();
             if (!pal)
                 pal = GFX::Engine.GetPalette();
 
@@ -409,11 +406,7 @@ rsrc * NC_STACK_ilbm::READ_ILBM(IDVList &stak, IFFile *mfil, int transp)
                 SDL_DestroySurface(bitm->swTex);
                 bitm->swTex = screenFmt;
 
-                if (bitm->palette)
-                {
-                    delete bitm->palette;
-                    bitm->palette = nullptr;
-                }
+                bitm->palette.reset();
             }
         }
     }
@@ -449,12 +442,9 @@ static rsrc *ILBM_ReadOpenedOrVanilla(NC_STACK_ilbm *obj, IDVList &stak, const s
 
 static void ILBM_SkipEmbeddedChunk(IFFile *mfile);
 
-static UA_PALETTE *ILBM_CopyPngPalette(SDL_Surface *loaded)
+static std::unique_ptr<UA_PALETTE> ILBM_CopyPngPalette(SDL_Surface *loaded)
 {
-    UA_PALETTE *pal = new UA_PALETTE;
-    if ( !pal )
-        return nullptr;
-
+    auto pal = std::make_unique<UA_PALETTE>();
     UA_PALETTE *fallback = GFX::Engine.GetPalette();
     if ( fallback )
         *pal = *fallback;
@@ -683,14 +673,7 @@ static rsrc *ILBM_ReadPngOverride(NC_STACK_ilbm *obj, IDVList &stak, const std::
         return nullptr;
     }
 
-    ResBitmap *bitm = new ResBitmap;
-    if ( !bitm )
-    {
-        SDL_DestroySurface(loaded);
-        obj->NC_STACK_rsrc::rsrc_func65(res);
-        return nullptr;
-    }
-
+    ResBitmap *bitm = new ResBitmap; // owned by res, freed in NC_STACK_bitmap::rsrc_func65
     bitm->width = loaded->w;
     bitm->height = loaded->h;
     res->data = bitm;
@@ -699,7 +682,7 @@ static rsrc *ILBM_ReadPngOverride(NC_STACK_ilbm *obj, IDVList &stak, const std::
     {
         bitm->palette = ILBM_CopyPngPalette(loaded);
         int alphaPalette = stak.Get<int32_t>(NC_STACK_ilbm::ATT_ALPHAPALETTE, 1);
-        bitm->swTex = ILBM_NormalizeIndexedPngSurface(loaded, bitm->palette, alphaPalette, transp);
+        bitm->swTex = ILBM_NormalizeIndexedPngSurface(loaded, bitm->palette.get(), alphaPalette, transp);
         if ( !bitm->swTex )
         {
             obj->NC_STACK_rsrc::rsrc_func65(res);
@@ -717,11 +700,7 @@ static rsrc *ILBM_ReadPngOverride(NC_STACK_ilbm *obj, IDVList &stak, const std::
         {
             SDL_DestroySurface(bitm->swTex);
             bitm->swTex = screenFmt;
-            if ( bitm->palette )
-            {
-                delete bitm->palette;
-                bitm->palette = nullptr;
-            }
+            bitm->palette.reset();
         }
     }
 
@@ -1022,7 +1001,7 @@ int ILBM__WRITE_TO_FILE_BODY(IFFile *mfile, ResBitmap *bitm)
             mfile->write((const void *)buf.data(), planeSz);
         }
 
-        bfline += bitm->width;
+        bfline += bitm->swTex->pitch;
     }
     SDL_UnlockSurface(bitm->swTex);
 
@@ -1041,7 +1020,12 @@ int ILBM__WRITE_TO_FILE(IFFile *mfile, ResBitmap *bitm)
     if ( bitm->palette )
     {
         mfile->pushChunk(0, TAG_CMAP, 256 * 3);
-        mfile->write(bitm->palette, 256 * 3);
+        for (const SDL_Color &clr : *bitm->palette)
+        {
+            mfile->writeU8(clr.r);
+            mfile->writeU8(clr.g);
+            mfile->writeU8(clr.b);
+        }
         mfile->popChunk();
     }
 
@@ -1068,14 +1052,21 @@ int VBMP__WRITE_TO_FILE(IFFile *mfile, ResBitmap *bitm)
     if ( bitm->palette )
     {
         mfile->pushChunk(0, TAG_CMAP, 256 * 3);
-        mfile->write(bitm->palette, 256 * 3);
+        for (const SDL_Color &clr : *bitm->palette)
+        {
+            mfile->writeU8(clr.r);
+            mfile->writeU8(clr.g);
+            mfile->writeU8(clr.b);
+        }
         mfile->popChunk();
     }
 
     mfile->pushChunk(0, TAG_BODY, pixelCount);
 
     SDL_LockSurface(bitm->swTex);
-    mfile->write(bitm->swTex->pixels, pixelCount);
+    // Row by row: the surface pitch can be wider than the image.
+    for (int y = 0; y < bitm->height; y++)
+        mfile->write((const uint8_t *)bitm->swTex->pixels + y * bitm->swTex->pitch, bitm->width);
     SDL_UnlockSurface(bitm->swTex);
 
     mfile->popChunk();

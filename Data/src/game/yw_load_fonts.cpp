@@ -162,23 +162,18 @@ static void FontLoadOpenUASheet(TileMap *tileset)
 
 }
 
-TileMap * NC_STACK_ypaworld::yw_LoadFont(const std::string &fontname)
+std::unique_ptr<TileMap> NC_STACK_ypaworld::yw_LoadFont(const std::string &fontname)
 {
     auto fil = uaOpenFile("rsrc:hfonts/" + fontname, "r");
     if (!fil.OK())
         return nullptr;
 
-    TileMap *tileset = new TileMap;
-    if ( !tileset )
-    {
-        return nullptr;
-    }
+    auto tileset = std::make_unique<TileMap>();
 
     std::string buf;
     if ( !fil.ReadLine(&buf) )
     {
         ypa_log_out("yw_LoadFont(): font %s, font definition file corrupt.\n", fontname.c_str());
-        delete tileset;
         return nullptr;
     }
 
@@ -191,7 +186,6 @@ TileMap * NC_STACK_ypaworld::yw_LoadFont(const std::string &fontname)
 
     if ( !tk.GetNext(&bitmap_name) || !tk.GetNext(&fntHeight) )
     {
-        delete tileset;
         ypa_log_out("yw_LoadFont(): font %s, font definition file corrupt.\n", fontname.c_str());
         return nullptr;
     }
@@ -199,7 +193,6 @@ TileMap * NC_STACK_ypaworld::yw_LoadFont(const std::string &fontname)
     tileset->img = FontPageLoadImage(bitmap_name, true);
     if ( !tileset->img )
     {
-        delete tileset;
         ypa_log_out("yw_LoadFont(): font %s, couldn't load fontpage %s.\n", fontname.c_str(), bitmap_name.c_str());
         return nullptr;
     }
@@ -222,7 +215,7 @@ TileMap * NC_STACK_ypaworld::yw_LoadFont(const std::string &fontname)
     std::string stem = fontname;
     for (char &c : stem) c = (char)std::tolower((unsigned char)c);
     if ( stem == "type_ns.font" || stem == "type_ns.fon" )
-        FontLoadOpenUASheet(tileset);
+        FontLoadOpenUASheet(tileset.get());
 
     // All empty to first non-empty
     for ( auto &i : tileset->map)
@@ -240,19 +233,13 @@ TileMap * NC_STACK_ypaworld::yw_LoadFont(const std::string &fontname)
     return tileset;
 }
 
-TileMap * NC_STACK_ypaworld::yw_LoadTileSet(const std::string &bitmap, Common::Point chrSz, Common::Point delta, Common::Point cr, Common::Point offset)
+std::unique_ptr<TileMap> NC_STACK_ypaworld::yw_LoadTileSet(const std::string &bitmap, Common::Point chrSz, Common::Point delta, Common::Point cr, Common::Point offset)
 {
-    TileMap *tileset = new TileMap;
-
-    if ( !tileset )
-        return nullptr;
+    auto tileset = std::make_unique<TileMap>();
 
     tileset->img = FontPageLoadImage(bitmap, false);
     if ( !tileset->img )
-    {
-        delete tileset;
         return nullptr;
-    }
 
     ILBM_NormalizeLegacyColorKeyPngSurface(tileset->img->GetSwTex());
     SDL_SetSurfaceColorKey(tileset->img->GetSwTex(), true, SDL_MapSurfaceRGB(tileset->img->GetSwTex(), 255, 255, 0));
@@ -335,62 +322,62 @@ int NC_STACK_ypaworld::load_fonts_and_icons()
             return 0;
         }
 
-        GFX::Engine.SetTileset(_guiTiles[i], i);
+        GFX::Engine.SetTileset(_guiTiles[i].get(), i);
     }
 
     _guiTiles[40] = yw_LoadTileSet("lego16.ilbm", Common::Point(16, 16), Common::Point(16, 16), Common::Point(16, 16), Common::Point());
     if ( !_guiTiles[40] )
         return 0;
-    GFX::Engine.SetTileset(_guiTiles[40], 40);
+    GFX::Engine.SetTileset(_guiTiles[40].get(), 40);
 
     _guiTiles[41] = yw_LoadTileSet("lego8.ilbm", Common::Point(8, 8), Common::Point(8, 8), Common::Point(16, 16), Common::Point());
     if ( !_guiTiles[41] )
         return 0;
-    GFX::Engine.SetTileset(_guiTiles[41], 41);
+    GFX::Engine.SetTileset(_guiTiles[41].get(), 41);
 
     _guiTiles[42] = yw_LoadTileSet("lego4.ilbm", Common::Point(4, 4), Common::Point(4, 4), Common::Point(16, 16), Common::Point());
     if ( !_guiTiles[42] )
         return 0;
-    GFX::Engine.SetTileset(_guiTiles[42], 42);
+    GFX::Engine.SetTileset(_guiTiles[42].get(), 42);
 
     _guiTiles[43] = yw_LoadTileSet("sec4.ilbm", Common::Point(4, 4), Common::Point(4, 4), Common::Point(16, 16), Common::Point());
     if ( !_guiTiles[43] )
         return 0;
-    GFX::Engine.SetTileset(_guiTiles[43], 43);
+    GFX::Engine.SetTileset(_guiTiles[43].get(), 43);
 
     _guiTiles[44] = yw_LoadTileSet("sec8.ilbm", Common::Point(8, 8), Common::Point(8, 8), Common::Point(16, 16), Common::Point());
     if ( !_guiTiles[44] )
         return 0;
-    GFX::Engine.SetTileset(_guiTiles[44], 44);
+    GFX::Engine.SetTileset(_guiTiles[44].get(), 44);
 
     _guiTiles[50] = yw_LoadTileSet("mapmisc.ilbm", Common::Point(4, 4), Common::Point(4, 0), Common::Point(9, 1), Common::Point(504, 64));
     if ( !_guiTiles[50] )
         return 0;
-    GFX::Engine.SetTileset(_guiTiles[50], 50);
+    GFX::Engine.SetTileset(_guiTiles[50].get(), 50);
 
     _guiTiles[51] = yw_LoadTileSet("mapmisc.ilbm", Common::Point(8, 8), Common::Point(8, 0), Common::Point(9, 1), Common::Point(432, 64));
     if ( !_guiTiles[51] )
         return 0;
-    GFX::Engine.SetTileset(_guiTiles[51], 51);
+    GFX::Engine.SetTileset(_guiTiles[51].get(), 51);
 
     _guiTiles[52] = yw_LoadTileSet("mapmisc.ilbm", Common::Point(16, 16), Common::Point(16, 0), Common::Point(9, 1), Common::Point(288, 64));
     if ( !_guiTiles[52] )
         return 0;
-    GFX::Engine.SetTileset(_guiTiles[52], 52);
+    GFX::Engine.SetTileset(_guiTiles[52].get(), 52);
 
     _guiTiles[53] = yw_LoadTileSet("mapmisc.ilbm", Common::Point(32, 32), Common::Point(32, 0), Common::Point(9, 1), Common::Point(0, 64));
     if ( !_guiTiles[53] )
         return 0;
-    GFX::Engine.SetTileset(_guiTiles[53], 53);
+    GFX::Engine.SetTileset(_guiTiles[53].get(), 53);
 
     _guiTiles[54] = yw_LoadTileSet("mapmisc.ilbm", Common::Point(64, 64), Common::Point(64, 0), Common::Point(9, 1), Common::Point(0, 0));
     if ( !_guiTiles[54] )
         return 0;
-    GFX::Engine.SetTileset(_guiTiles[54], 54);
+    GFX::Engine.SetTileset(_guiTiles[54].get(), 54);
 
     for (int i = 50; i < 55; i++)
     {
-        TileMap *t = _guiTiles[i];
+        TileMap *t = _guiTiles[i].get();
 
         // Keep glyph 8 empty for neutral ownership. The old map glyph 9 was
         // the diagonal peripheral mask; the strategic map no longer emits it.
@@ -400,22 +387,22 @@ int NC_STACK_ypaworld::load_fonts_and_icons()
     _guiTiles[59] = yw_LoadFont("mapvhcl3.font");
     if ( !_guiTiles[59] )
         return 0;
-    GFX::Engine.SetTileset(_guiTiles[59], 59);
+    GFX::Engine.SetTileset(_guiTiles[59].get(), 59);
 
     _guiTiles[60] = yw_LoadFont("mapvhcl5.font");
     if ( !_guiTiles[60] )
         return 0;
-    GFX::Engine.SetTileset(_guiTiles[60], 60);
+    GFX::Engine.SetTileset(_guiTiles[60].get(), 60);
 
     _guiTiles[61] = yw_LoadFont("mapvhcl7.font");
     if ( !_guiTiles[61] )
         return 0;
-    GFX::Engine.SetTileset(_guiTiles[61], 61);
+    GFX::Engine.SetTileset(_guiTiles[61].get(), 61);
 
     _guiTiles[62] = yw_LoadFont("mapvhcl9.font");
     if ( !_guiTiles[62] )
         return 0;
-    GFX::Engine.SetTileset(_guiTiles[62], 62);
+    GFX::Engine.SetTileset(_guiTiles[62].get(), 62);
 
     _fontH = _guiTiles[0]->h;
     _fontDefCloseW = _guiTiles[0]->map[97].w; // a

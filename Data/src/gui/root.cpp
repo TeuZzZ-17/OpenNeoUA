@@ -679,7 +679,7 @@ void Root::HwRenderWidget(Widget *w)
     if (w && w->IsEnabled() && w->_alpha != 0 /*&& Common::Rect(_screenSize).IsIntersects(w->_rect)*/ && w->_hwSurface)
     {
         if (!w->_hwTex)
-            w->_hwTex = new StreamTex();
+            w->_hwTex = std::make_unique<StreamTex>();
 
         w->_hwTex->Stream(w->_hwSurface);
 

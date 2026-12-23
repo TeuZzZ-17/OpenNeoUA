@@ -134,7 +134,7 @@ void sb_0x4d7c08__sub0__sub0(NC_STACK_ypaworld *yw)
 
                     FontUA::set_txtColor(&buf, 255, 255, 255);
 
-                    FontUA::FormateCenteredSkipableItem(yw->_guiTiles[15], &buf, str, yw->_screenSize.x);
+                    FontUA::FormateCenteredSkipableItem(yw->_guiTiles[15].get(), &buf, str, yw->_screenSize.x);
                 }
             }
             else
@@ -224,7 +224,7 @@ void sb_0x4d7c08__sub0__sub0(NC_STACK_ypaworld *yw)
                 FontUA::set_xpos(&buf, 16);
                 FontUA::set_txtColor(&buf, yw->_iniColors[64].r, yw->_iniColors[64].g, yw->_iniColors[64].b);
                 // Output ingame messages. From analyzer and other.
-                FontUA::TextRelWidthItem(yw->_guiTiles[15], &buf, v14->txt, v19, 4);
+                FontUA::TextRelWidthItem(yw->_guiTiles[15].get(), &buf, v14->txt, v19, 4);
 
                 FontUA::next_line(&buf);
             }
@@ -286,7 +286,7 @@ void sub_4E4F80(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, float x, f
             FontUA::set_center_xpos(cur, v51);
             FontUA::set_center_ypos(cur, v50 - (yw->_fontH / 2));
 
-            FontUA::TextRelWidthItem(yw->_guiTiles[15], cur, txt1, 100, 4);
+            FontUA::TextRelWidthItem(yw->_guiTiles[15].get(), cur, txt1, 100, 4);
         }
     }
 
@@ -353,7 +353,7 @@ void sub_4E4F80(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, float x, f
             FontUA::set_center_xpos(cur, v51);
             FontUA::set_center_ypos(cur, v50 - (yw->_fontH / 2));
 
-            FontUA::TextRelWidthItem(yw->_guiTiles[15], cur, txt2, 100, 8);
+            FontUA::TextRelWidthItem(yw->_guiTiles[15].get(), cur, txt2, 100, 8);
         }
     }
 }
@@ -506,7 +506,7 @@ void sb_0x4d7c08__sub0__sub4__sub0__sub0(NC_STACK_ypaworld *yw, CmdStream *cur, 
                                     FontUA::set_txtColor(cur, yw->_iniColors[ bact->_owner ].r, yw->_iniColors[ bact->_owner ].g, yw->_iniColors[ bact->_owner ].b);
                                     FontUA::set_opacity(cur, worldUiOpacity);
 
-                                    FontUA::FormateClippedText(yw->_guiTiles[15], cur,  yw->_GameShell->netPlayers[bact->_owner].Name, v28, 32);
+                                    FontUA::FormateClippedText(yw->_guiTiles[15].get(), cur,  yw->_GameShell->netPlayers[bact->_owner].Name, v28, 32);
                                     FontUA::set_opacity(cur, 255);
                                 }
                             }
@@ -543,7 +543,7 @@ void sb_0x4d7c08__sub0__sub4(NC_STACK_ypaworld *yw)
 
             FontUA::set_txtColor(&buf, 255, 255, 255);
 
-            FontUA::FormateCenteredSkipableItem(yw->_guiTiles[15], &buf, msg, yw->_screenSize.x);
+            FontUA::FormateCenteredSkipableItem(yw->_guiTiles[15].get(), &buf, msg, yw->_screenSize.x);
         }
     }
     else if ( yw->_userUnit != yw->_userRobo && yw->_hud.field_0 && !yw->IsSpectatorControlled() )
@@ -805,11 +805,6 @@ void sb_0x4d7c08__sub0__sub4__sub2__sub0(NC_STACK_ypaworld *yw)
     yw_RenderCustomHudRadarMarkers(yw);
 }
 
-int sub_47F360(const void *a1, const void *a2)
-{
-    return (((const aab *)a2)->b) - (((const aab *)a1)->b);
-}
-
 void sb_0x4d7c08__sub0__sub2__sub1(NC_STACK_ypaworld *yw, CmdStream *cur, const std::array<World::TPlayerStatus, World::CVFractionsCount> &statuses, int a3)
 {
     if ( yw->_isNetGame )
@@ -828,7 +823,7 @@ void sb_0x4d7c08__sub0__sub2__sub1(NC_STACK_ypaworld *yw, CmdStream *cur, const 
             }
         }
 
-        qsort(v25, nums, sizeof(aab), sub_47F360);
+        std::stable_sort(v25, v25 + nums, [](const aab &x, const aab &y) { return x.b > y.b; });
 
         for (int i = 0; i < nums; i++)
         {
@@ -1017,7 +1012,7 @@ void sb_0x4d7c08__sub0__sub2(NC_STACK_ypaworld *yw)
                                      yw->_iniColors[owner].g,
                                      yw->_iniColors[owner].b);
 
-                FontUA::FormateClippedText(yw->_guiTiles[15], &superItemBuf, timeStr.c_str(),
+                FontUA::FormateClippedText(yw->_guiTiles[15].get(), &superItemBuf, timeStr.c_str(),
                                            yw->_screenSize.x - v25, 32);
 
                 FontUA::next_line(&superItemBuf);
@@ -1034,7 +1029,7 @@ void sb_0x4d7c08__sub0__sub2(NC_STACK_ypaworld *yw)
         FontUA::set_xpos(&superItemBuf, v25);
         FontUA::set_txtColor(&superItemBuf, yw->_iniColors[owner].r,
                              yw->_iniColors[owner].g, yw->_iniColors[owner].b);
-        FontUA::FormateClippedText(yw->_guiTiles[15], &superItemBuf, line.first.c_str(),
+        FontUA::FormateClippedText(yw->_guiTiles[15].get(), &superItemBuf, line.first.c_str(),
                                    yw->_screenSize.x - v25, 32);
         FontUA::next_line(&superItemBuf);
     }

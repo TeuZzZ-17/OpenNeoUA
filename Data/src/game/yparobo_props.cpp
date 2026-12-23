@@ -76,7 +76,7 @@ void NC_STACK_yparobo::DeadTimeUpdate(update_msg *arg)
 
         if ( _scale_time <= 0 )
         {
-            _vp_extra[0].SetVP((NC_STACK_base::Instance *)nullptr);
+            _vp_extra[0].SetVP(nullptr);
 
             if ( a4 > 0 )
                 return;

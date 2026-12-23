@@ -21,7 +21,7 @@ int main()
         NC_STACK_ypaworld world;
         world._weaponProtos.resize(2);
         ScriptParser::HandlersList handlers;
-        handlers.push_back(new World::Parsers::WeaponProtoParser(&world));
+        handlers += new World::Parsers::WeaponProtoParser(&world);
         ScriptParser::ParseStringList(fxLines("new_weapon 1", trigger), handlers, ScriptParser::FLAG_NO_SCOPE_SKIP);
         return world._weaponProtos[1].chain_fx;
     };
@@ -31,7 +31,7 @@ int main()
         NC_STACK_ypaworld world;
         world._vhclProtos.resize(2);
         ScriptParser::HandlersList handlers;
-        handlers.push_back(new World::Parsers::VhclProtoParser(&world));
+        handlers += new World::Parsers::VhclProtoParser(&world);
         ScriptParser::ParseStringList(fxLines("new_vehicle 1", trigger), handlers, ScriptParser::FLAG_NO_SCOPE_SKIP);
         return world._vhclProtos[1].chain_fx;
     };

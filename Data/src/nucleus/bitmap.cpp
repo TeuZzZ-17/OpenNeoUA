@@ -40,40 +40,21 @@ rsrc * NC_STACK_bitmap::rsrc_func64(IDVList &stak)
 
         if ( width && height )
         {
-            ResBitmap *intern = new ResBitmap();
+            auto intern = std::make_unique<ResBitmap>();
 
-            if ( intern )
-            {
-                if (colormap)
-                    intern->palette = new UA_PALETTE;
+            if (colormap)
+                intern->palette = std::make_unique<UA_PALETTE>();
 
-                intern->width = width;
-                intern->height = height;
+            intern->width = width;
+            intern->height = height;
 
-                if ( !colormap )
-                {
-                    intern->width = width;
-                    intern->height = height;
+            // allocate surface; the texture is made later
+            intern->swTex = colormap ? Common::CreateIndexedSurface(width, height)
+                                     : GFX::Engine.CreateSurfaceScreenFormat(width, height);
+            if ( !intern->swTex )
+                return res;
 
-                    // allocate buffer, create palette, surface and texture
-                    intern->swTex = GFX::Engine.CreateSurfaceScreenFormat(width, height);
-                    if (!intern->swTex)
-                    {
-                        delete intern;
-                        return res;
-                    }
-                }
-                else
-                {
-                    intern->swTex = Common::CreateIndexedSurface(width, height);
-                    if ( !intern->swTex )
-                    {
-                        delete intern;
-                        return res;
-                    }
-                }
-                res->data = intern;
-            }
+            res->data = intern.release();
         }
     }
     return res;
@@ -90,9 +71,6 @@ size_t NC_STACK_bitmap::rsrc_func65(rsrc *res)
 
         if ( intern->swTex )
             SDL_DestroySurface(intern->swTex);
-
-        if ( intern->palette )
-            delete intern->palette;
 
         delete intern;
         res->data = nullptr;
@@ -146,7 +124,7 @@ int NC_STACK_bitmap::getBMD_hasPalette()
 UA_PALETTE *NC_STACK_bitmap::getBMD_palette()
 {
     if (bitm_intern)
-        return bitm_intern->palette;
+        return bitm_intern->palette.get();
 
     return nullptr;
 }

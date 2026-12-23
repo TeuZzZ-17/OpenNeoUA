@@ -274,7 +274,10 @@ void yw_RenderSpecialAbilityToolbarButton(NC_STACK_ypaworld *yw)
         if ( themed )
         {
             SDL_SetSurfaceBlendMode(themed, SDL_BLENDMODE_BLEND);
-            ResBitmap tmp = *pbitm;
+            ResBitmap tmp; // borrows the surfaces, owns nothing
+            tmp.width = pbitm->width;
+            tmp.height = pbitm->height;
+            tmp.hwTex = pbitm->hwTex;
             tmp.swTex = themed;
             GFX::Engine.BlitPixelRect(&tmp,
                                       Common::Rect(0, 0, tmp.width, tmp.height),
