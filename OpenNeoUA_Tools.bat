@@ -156,16 +156,11 @@ if not exist "%BUILT_ENGINE%" (
 )
 
 :wait_engine_closed
-tasklist /FI "IMAGENAME eq OpenNeoUA.exe" 2>nul | find /I "OpenNeoUA.exe" >nul
-if not errorlevel 1 (
-    echo [WAIT] Close OpenNeoUA.exe to update the executable...
-    if defined NOPAUSE exit /b 1
-    pause >nul
-    goto :wait_engine_closed
-)
-tasklist /FI "IMAGENAME eq OpenNeoUA_Engine.exe" 2>nul | find /I "OpenNeoUA_Engine.exe" >nul
-if not errorlevel 1 (
-    echo [WAIT] Close OpenNeoUA_Engine.exe to update the executable...
+set "BUSY_FILE="
+call :is_file_in_use "%BIN_DIR%\OpenNeoUA_Engine.exe" && set "BUSY_FILE=OpenNeoUA_Engine.exe"
+call :is_file_in_use "%ROOT_DIR%\OpenNeoUA.exe" && set "BUSY_FILE=OpenNeoUA.exe"
+if defined BUSY_FILE (
+    echo [WAIT] Close !BUSY_FILE! to update the executable...
     if defined NOPAUSE exit /b 1
     pause >nul
     goto :wait_engine_closed
@@ -262,7 +257,7 @@ if not exist "dist\OpenNeoUAStudio.exe" (
 )
 
 :wait_studio_closed
-tasklist /FI "IMAGENAME eq OpenNeoUAStudio.exe" 2>nul | find /I "OpenNeoUAStudio.exe" >nul
+call :is_file_in_use "%STUDIO_DIR%\OpenNeoUAStudio.exe"
 if not errorlevel 1 (
     echo [WAIT] Close OpenNeoUAStudio.exe to update the executable...
     if defined NOPAUSE (popd & exit /b 1)
@@ -280,6 +275,12 @@ if errorlevel 1 (
 
 echo [DEPLOY] %STUDIO_DIR%\OpenNeoUAStudio.exe
 popd >nul 2>&1
+exit /b 0
+
+:is_file_in_use
+rem Returns 0 when this copy's file is running. Copies started from other folders do not count.
+if not exist "%~1" exit /b 1
+2>nul (>>"%~1" (call )) && exit /b 1
 exit /b 0
 
 :try_studio_python
