@@ -90,14 +90,14 @@
 !/Data/Sounds/Ambient/
 !/Data/Sounds/Speech/
 /Data/Sounds/Speech/*
-!/Data/Sounds/Speech/Voicepacks/
-/Data/Sounds/Speech/Voicepacks/*
-!/Data/Sounds/Speech/Voicepacks/taer-*/
-!/Data/Sounds/Speech/Voicepacks/ghork-*/
-!/Data/Sounds/Speech/Voicepacks/UserCreated/
 !/Data/Sounds/Speech/Voicesets/
 /Data/Sounds/Speech/Voicesets/*
+# resistance-* and scout are original game recordings: they stay out.
 !/Data/Sounds/Speech/Voicesets/blacksect-*/
+!/Data/Sounds/Speech/Voicesets/ghork-*/
+!/Data/Sounds/Speech/Voicesets/myko-*/
+!/Data/Sounds/Speech/Voicesets/sulg-*/
+!/Data/Sounds/Speech/Voicesets/taer-*/
 
 # ============================================================
 # SCRIPTS
@@ -168,6 +168,15 @@
 !/Data/Models/Base/
 /Data/Models/Base/*
 !/Data/Models/Base/New/
+!/Data/Models/Base/Experimental/
+# Previews, working notes and models that reuse an original hull.
+/Data/Models/Base/Experimental/**/*_preview*.png
+/Data/Models/Base/Experimental/**/_*.md
+/Data/Models/Base/Experimental/_*.md
+/Data/Models/Base/Experimental/Taerkasten/Taer_Storm_Wagon/
+/Data/Models/Base/Experimental/Ghorkov/Kyt_Harvester_Tank/
+/Data/Models/Base/Experimental/Ghorkov/Kyt_Pod_Crawler/
+/Data/Models/Base/Experimental/Ghorkov/Kyt_Rocket_Track/
 !/Data/Models/3ds/
 !/Data/Models/Sectors/
 # REMAP folders hold copies of original game remaps.
@@ -187,9 +196,6 @@
 [Ss][Gg][Aa][Ss][Hh]1.*
 [Ss][Gg][Mm][Ii][Xx].*
 [Ss][Gg][Tt][0-9][0-9][HhVv].*
-
-# Unverified provenance.
-/Data/Models/Base/New/Sulgogar/Sulg_Spore_Mortar/Textures/**/[Ss][Mm][Gg][Ll][Oo][Ww].*
 
 # ============================================================
 # DATA CONFIG
@@ -217,6 +223,7 @@
 !/Data/Levels/Bg/
 /Data/Levels/Bg/*
 !/Data/Levels/Bg/Workshop.png
+!/Data/Levels/Bg/database.png
 
 # Generated loading screen (original game assets in Mc2Res remain ignored).
 !/Data/Mc2Res/
