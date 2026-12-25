@@ -470,6 +470,11 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     {
         _wpn->energy = parser.stol(p2, nullptr, 0);
     }
+    else if ( !StriCmp(p1, "energy_per_second") )
+    {
+        _wpn->energy_per_second = ParseBoundedNonNegativeFiniteOrFallback(
+            parser, p2, 100000000.0f, 0.0f);
+    }
     else if ( !StriCmp(p1, "blast_energy") )
     {
         ParseBoundedIntegerParam("blast_energy", p1, p2, 0, 100000000, 0, _wpn->blast_energy);

@@ -205,7 +205,7 @@ SDL_Surface *GFXEngine::GetUiAccentSurface(SDL_Surface *source, const SDL_Color 
                     // Keep the dark frame/track ramp neutral for every faction.
                     // The normal accent remap still colours the authored scrollbar
                     // highlights, arrows and knob. In particular, do not tint the
-                    // whole 11..13 map-control atlases for Ghorkov: that special
+                    // whole 11..13 map-control atlases for Ghor: that special
                     // case also coloured the outer map frame red.
                     const bool tintAllMapControls = tilesetId == 10;
                     const bool includeNeutralHighlights =

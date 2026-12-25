@@ -327,32 +327,38 @@ def generate_wireframe(viewport, preset: str = "Current View", *,
         camera = viewport._camera_state()
     finally:
         viewport._set_camera_state(original_camera)
-    pieces = viewport.capture_wireframe_geometry(SOURCE_SIZE, camera)
-    if not include_effects:
-        pieces = [piece for piece in pieces if not _is_effect(viewport, piece.payload.face)]
-    if not pieces:
-        raise ValueError("The current view contains no visible faces.")
-    faces = {id(piece.payload.face): piece.payload.face for piece in pieces}
-    face_ids = {key: i for i, key in enumerate(faces)}
     target = QRectF(0, 0, SOURCE_SIZE.width(), SOURCE_SIZE.height())
-    transparent = set()
-    if respect_transparency:
-        if viewport._indexed_adapter is None:
-            raise ValueError("Texture transparency requires resolved SET textures and palette. "
-                             "Turn off Respect texture transparency to use geometry.")
-        indexed = viewport._indexed_pieces(target, pieces, camera)
-        for piece in indexed:
-            if piece.surface.tracy_mode != "none":
-                transparent.add(face_ids[piece.source_face_id])
-        indexed = [replace(p, polygon_id=face_ids[p.source_face_id]) for p in indexed]
-        result = IndexedRasterizer.render(
-            SOURCE_SIZE.width(), SOURCE_SIZE.height(), indexed,
-            viewport._indexed_adapter.tables, collect_diagnostics=False)
-        owner = np.asarray(result.polygon_owner, dtype=np.int32)
-        coverage = np.asarray(result.coverage, dtype=bool)
-    else:
-        owner = _geometry_ownership(viewport, pieces, camera, face_ids)
-        coverage = owner >= 0
+
+    def capture_ownership(pieces):
+        if not include_effects:
+            pieces = [piece for piece in pieces if not _is_effect(viewport, piece.payload.face)]
+        if not pieces:
+            raise ValueError("The current view contains no visible faces.")
+        faces = {id(piece.payload.face): piece.payload.face for piece in pieces}
+        face_ids = {key: i for i, key in enumerate(faces)}
+        transparent = set()
+        if respect_transparency:
+            if viewport._indexed_adapter is None:
+                raise ValueError("Texture transparency requires resolved SET textures and palette. "
+                                 "Turn off Respect texture transparency to use geometry.")
+            indexed = viewport._indexed_pieces(target, pieces, camera)
+            for piece in indexed:
+                if piece.surface.tracy_mode != "none":
+                    transparent.add(face_ids[piece.source_face_id])
+            indexed = [replace(piece, polygon_id=face_ids[piece.source_face_id])
+                       for piece in indexed]
+            result = IndexedRasterizer.render(
+                SOURCE_SIZE.width(), SOURCE_SIZE.height(), indexed,
+                viewport._indexed_adapter.tables, collect_diagnostics=False)
+            owner = np.asarray(result.polygon_owner, dtype=np.int32)
+            coverage = np.asarray(result.coverage, dtype=bool)
+        else:
+            owner = _geometry_ownership(viewport, pieces, camera, face_ids)
+            coverage = owner >= 0
+        return faces, face_ids, transparent, owner, coverage
+
+    faces, face_ids, transparent, owner, coverage = viewport.capture_wireframe_geometry(
+        SOURCE_SIZE, camera, capture_ownership)
 
     edges = {}
     normals = {}

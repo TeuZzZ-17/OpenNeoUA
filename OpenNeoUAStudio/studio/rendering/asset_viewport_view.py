@@ -345,26 +345,24 @@ class _ViewControlsMixin:
                 "Retail indexed export failed closed: " + (reason or "unknown reason"))
         return image
 
-    def capture_wireframe_geometry(self, target_size, camera: dict):
-        """Capture the current pose through the shared Retail geometry pass."""
+    def capture_wireframe_geometry(self, target_size, camera: dict, consume):
+        """Process captured polygons while the assembled scene materials are active."""
 
         image = QImage(target_size, QImage.Format.Format_ARGB32_Premultiplied)
         image.fill(Qt.GlobalColor.transparent)
         painter = QPainter(image)
-        pieces = []
         previous = (self._last_effective_renderer, self._last_render_error,
                     dict(self._last_indexed_stats))
         try:
-            self._render_scene(
+            return self._render_scene(
                 painter, QRectF(0, 0, target_size.width(), target_size.height()),
                 None, clean=True, camera=camera,
                 allow_transparent_background=True, force_textured=True,
-                geometry_capture=pieces)
+                geometry_capture=consume)
         finally:
             painter.end()
             (self._last_effective_renderer, self._last_render_error,
              self._last_indexed_stats) = previous
-        return pieces
 
     def reset_view(self) -> None:
         if self._home_camera_state is not None:

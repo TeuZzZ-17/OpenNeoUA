@@ -27,7 +27,7 @@ try:
 except core.McpToolError:
     HAVE_DATA = False
 
-OWN_MODEL = "Models/Base/New/Ghorkov/Kyt_Flak"
+OWN_MODEL = "Models/Base/New/Ghor/Ghor_Flak"
 
 SAMPLE = """; sample
 begin_sector
@@ -46,8 +46,8 @@ begin_model ground
     visual = ST_EMPTY.base
 end
 begin_model core
-    visual = Kyt_Flak_Normal.BASE
-    collision = KYTFLKN1_9a5d20.sklt
+    visual = Ghor_Flak_Normal.BASE
+    collision = GHORFLKN1_9a5d20.sklt
     shield = 40
     explosion = 49|0|0|100
 end
@@ -163,7 +163,7 @@ def test_sector_visual_choices_follow_cell_states_and_exact_paths(tmp_path, monk
         path.touch()
     sector_file = folder / "post.sector"
     sector_file.write_text(SAMPLE.replace("ST_EMPTY.base", "GROUND/post.base")
-                           .replace("Kyt_Flak_Normal.BASE", "data/models/shared/POST.base")
+                           .replace("Ghor_Flak_Normal.BASE", "data/models/shared/POST.base")
                            .replace("core|core|core|ground", "core|vp|named|ground")
                            + "begin_model vp\nvisual = 0\nend\n"
                              "begin_model named\nvisual = elsewhere/ARCHIVE.BASE\nend\n",
@@ -222,7 +222,7 @@ class SectorEditorTests(unittest.TestCase):
     def own_sector(self, name):
         folder = self.data / "Models" / "Sectors" / name
         folder.mkdir()
-        for file in ("Kyt_Flak_Normal.BASE", "KYTFLKN1_9a5d20.sklt"):
+        for file in ("Ghor_Flak_Normal.BASE", "GHORFLKN1_9a5d20.sklt"):
             shutil.copy2(REAL_DATA / OWN_MODEL / file, folder / file)
         (folder / f"{name}.sector").write_text(SAMPLE, encoding="utf-8")
         return folder
@@ -278,9 +278,9 @@ class SectorEditorTests(unittest.TestCase):
         copy = self.data / "Models" / "Sectors" / "Flak_Post_Copy"
         doc.export_external_sector(slot, copy)
         names = {p.name.casefold() for p in copy.iterdir()}
-        self.assertTrue({"flak_post_copy.sector", "kyt_flak_normal.base", "kytflkn1_9a5d20.sklt"} <= names)
+        self.assertTrue({"flak_post_copy.sector", "ghor_flak_normal.base", "ghorflkn1_9a5d20.sklt"} <= names)
         exported = read_sector(copy / "Flak_Post_Copy.sector")
-        core_model = next(m for m in exported.models if m.visual.casefold() == "kyt_flak_normal.base")
+        core_model = next(m for m in exported.models if m.visual.casefold() == "ghor_flak_normal.base")
         self.assertEqual((core_model.shield, core_model.explosions), (40, ((49, 0, 0, 100),)))
         ground = next(m for m in exported.models if m is not core_model)
         self.assertEqual(ground.visual.casefold(), "st_empty.base")   # SET model: name only

@@ -145,6 +145,12 @@ void AddEffect(SR::Weapon &weapon, const TWeaponDebuffConfig &effect, double hit
     // The game applies percentage DOT to target max HP, not carrier HP.
     if (effect.energy.defined)
         e.damage = Positive(effect.energy.value) * (effect.energy.percent ? 400.0 : 1.0);
+    if (effect.energy_per_second.defined && Positive(effect.energy_per_second.value) > 0)
+    {
+        const double perSecond = Positive(effect.energy_per_second.value) *
+                                 (effect.energy_per_second.percent ? 400.0 : 1.0);
+        e.damage = perSecond * e.tick;
+    }
     const double firing = std::max({Fraction(effect.damage_malus), Fraction(effect.shot_time_malus),
                                    Fraction(effect.mgun_shot_time_malus), effect.stun && effect.stun_unit_fire ? 1.0 : 0.0});
     const double movement = std::max({Fraction(effect.force_malus), Fraction(effect.maxrot_malus),
@@ -181,12 +187,14 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
         out.laser = w.IsLaser();
         out.orbiter = w.IsOrbiter();
         out.artillery = w.IsArtilleryShell();
-        out.baseDamage = Positive(w.energy);
+        const int laserTickMs = w.laser_energy_tick_time > 0 ? w.laser_energy_tick_time : 250;
+        const auto laserTick = w.GetLaserTickEnergy();
+        out.baseDamage = out.laser ? laserTick.base : Positive(w.energy);
         out.energyScale = Positive(w.energy_all);
         const bool blast = !out.laser && w.blast_radius > 0 && w.blast_energy > 0;
         // Catalog power is intrinsic: per-class energy modifiers belong to combat only.
         // Direct victim is excluded from the blast pass; splash counts nearby units.
-        out.direct = w.energy > 0 ? w.energy : blast ? w.blast_energy : 0;
+        out.direct = out.laser ? laserTick.base : (w.energy > 0 ? w.energy : blast ? w.blast_energy : 0);
         out.splash = blast ? .35 * Fraction(w.blast_radius / 300.0) * w.blast_energy : 0;
         if (!out.laser)
         {
@@ -207,11 +215,11 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
         out.rampTime = Seconds(w.ramp_up_time);
         if (out.laser)
         {
-            out.interval = Seconds(w.laser_energy_tick_time > 0 ? w.laser_energy_tick_time : 250);
+            out.interval = Seconds(laserTickMs);
             out.burstShots = 0;
             out.rampTime = 0;
-            out.laserIncrement = w.laser_energy_increment_rate;
-            out.laserCap = Positive(w.laser_max_energy);
+            out.laserIncrement = laserTick.increment;
+            out.laserCap = laserTick.cap;
         }
         if (out.artillery)
         {

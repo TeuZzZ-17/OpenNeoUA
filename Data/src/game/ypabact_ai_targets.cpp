@@ -395,7 +395,8 @@ int ypabact_GetDebuffTargetLoad(const NC_STACK_ypabact *unit, const NC_STACK_ypa
 
     // A reserved or full status slot does not consume direct hit damage.
     // Keep a positive load so a fresh, equally ranked enemy still wins.
-    if ( bestLoad < 0 && saturatedLoad > 0 && weapon->energy > 0 &&
+    // Suicide attackers never do this: their single debuff would be wasted.
+    if ( bestLoad < 0 && saturatedLoad > 0 && weapon->GetDirectHitEnergy() > 0.0f &&
          (weapon->_weaponFlags & World::TWeapProto::WEAPON_FLAG_PROJECTILE) &&
          !weapon->IsKamikaze() && !ypabact_IsSuicideAttacker(unit) )
     {

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import shutil
+from types import SimpleNamespace
 
 import pytest
 
@@ -33,18 +34,18 @@ from studio_mcp.state_sync import (
 @pytest.fixture
 def flak(tmp_path):
     data = Path(os.environ.get("NME_GAME_DATA", ""))
-    original = data / "Models/Base/New/Ghorkov/Kyt_Flak"
+    original = data / "Models/Base/New/Ghor/Ghor_Flak"
     if not original.is_dir():
         pytest.skip("Flak reference assets are not installed")
-    shutil.copytree(original, tmp_path / "Kyt_Flak")
-    for extra in (tmp_path / "Kyt_Flak").glob("Kyt_Flak_Genesis*"):
+    shutil.copytree(original, tmp_path / "Ghor_Flak")
+    for extra in (tmp_path / "Ghor_Flak").glob("Ghor_Flak_Genesis*"):
         extra.unlink()
-    return tmp_path / "Kyt_Flak"
+    return tmp_path / "Ghor_Flak"
 
 
 def load(folder, state):
     DirectoryIndex.clear_cache()
-    family = load_asset_family(folder / f"Kyt_Flak_{state}.BASE")
+    family = load_asset_family(folder / f"Ghor_Flak_{state}.BASE")
     return family, family.root_object
 
 
@@ -57,16 +58,53 @@ def uv_at_positions(obj, poly_id):
 
 
 def test_state_names_are_recognised():
-    assert state_word("Kyt_Flak_Fire") == "Fire"
+    assert state_word("Ghor_Flak_Fire") == "Fire"
     assert state_word("ALPHA_VP_NOCTU_GENESIS") == "Genesis"
     assert state_word("Firewall_Normal") == "Normal"
-    assert state_word("Kyt_Flak") == ""
-    assert family_key("Kyt_Flak_Fire") == family_key("kyt_flak_NORMAL")
-    assert family_key("Kyt_Bunker_Fire") != family_key("Kyt_Flak_Fire")
+    assert state_word("Ghor_Flak") == ""
+    assert family_key("Ghor_Flak_Fire") == family_key("ghor_flak_NORMAL")
+    assert family_key("Ghor_Bunker_Fire") != family_key("Ghor_Flak_Fire")
+
+
+def test_shared_animated_faces_copy_points_without_copying_the_animation():
+    polygons = [[0, 1, 2], [3, 4, 5], [6, 7, 8]]
+    points = [(x, y, 0) for x in (0, 10, 20) for y in range(3)]
+    points[2] = (1, 0, 0)
+    points[5] = (11, 0, 0)
+    points[8] = (21, 0, 0)
+
+    def model(vertices, last_animation):
+        blocks = []
+        for poly_id, name in enumerate(("HULL.ILBM", "REACTOR.ANM", last_animation)):
+            animated = poly_id != 0
+            blocks.append(SimpleNamespace(
+                class_id="area.class" if animated else "amesh.class",
+                uses_atts_only_mapping=animated, ade_flags=0, polflags=0,
+                texture=SimpleNamespace(name=name, kind="bmpanim" if animated else "ilbm",
+                                        anim_type=None),
+                tracy_texture=None,
+                atts=[SimpleNamespace(poly_id=poly_id, color_val=0, shade_val=0,
+                                      tracy_val=0, pad=0)],
+                olpl=[] if animated else [[(0, 0), (0, 1), (1, 0)]],
+            ))
+        return SimpleNamespace(
+            skeleton=SimpleNamespace(points=vertices, polygons=polygons, parsed_polygon_count=3),
+            base_object=SimpleNamespace(ades=blocks),
+        )
+
+    moved = list(points)
+    moved[5] = (11, 0, 7)
+    moved[8] = (21, 0, 7)
+    destination = model(points, "FIRE.ANM")
+    plan = build_plan(model(moved, "NORMAL.ANM"), destination)
+    assert plan.moved_points == {5: moved[5]}
+    assert plan.counts(SyncOptions(state_faces=True, state_textures=True)) == {
+        "textures": 0, "points": 1, "added": 0, "removed": 0,
+    }
 
 
 def test_the_folder_finds_the_other_state_without_any_script(flak):
-    found = states_by_name(flak / "Kyt_Flak_Fire.BASE")
+    found = states_by_name(flak / "Ghor_Flak_Fire.BASE")
     assert [candidate.label for candidate in found] == ["Normal"]
     assert found[0].writable
 
@@ -89,8 +127,8 @@ def test_archive_objects_match_the_script_names_with_or_without_the_base_suffix(
 
 
 def test_a_model_without_state_names_still_finds_its_neighbours(flak):
-    found = nearby_models(flak / "Kyt_Flak_Fire.BASE", set())
-    assert [path.name for path in found] == ["Kyt_Flak_Normal.BASE"]
+    found = nearby_models(flak / "Ghor_Flak_Fire.BASE", set())
+    assert [path.name for path in found] == ["Ghor_Flak_Normal.BASE"]
 
 
 def test_most_of_the_real_states_pair_up_and_nothing_changes_on_identical_files(flak):
@@ -230,7 +268,7 @@ def test_the_dialog_previews_in_memory_and_writes_only_ticked_states(flak):
     face = static_faces(fire)[link.source]
     block = fire.base_object.ades[face.block_index]
     block.olpl[face.atts_index] = [(9 + k, 9 + 2 * k) for k in range(len(face.corners))]
-    normal_path = flak / "Kyt_Flak_Normal.BASE"
+    normal_path = flak / "Ghor_Flak_Normal.BASE"
     disk_before = normal_path.read_bytes()
 
     window = QMainWindow()
@@ -247,7 +285,7 @@ def test_the_dialog_previews_in_memory_and_writes_only_ticked_states(flak):
     window._pending_origin_deltas = {fire.owner_path: offset}
     normal_before = list(load(flak, "Normal")[1].skeleton.points)
     with patch("model_editor.state_sync_dialog.discover_states",
-               lambda *a: states_by_name(flak / "Kyt_Flak_Fire.BASE")):
+               lambda *a: states_by_name(flak / "Ghor_Flak_Fire.BASE")):
         dialog = StateSyncDialog(window)
     assert dialog.states.topLevelItemCount() == 1
     item = dialog.states.topLevelItem(0)
@@ -263,7 +301,7 @@ def test_the_dialog_previews_in_memory_and_writes_only_ticked_states(flak):
     dialog.result_button.click()
     assert "After" in dialog.preview_status.text()
 
-    wait_path = flak / "Kyt_Flak_Wait.BASE"
+    wait_path = flak / "Ghor_Flak_Wait.BASE"
     wait_path.write_bytes(disk_before)
     other = dialog._add_slot(StateCandidate("Wait", wait_path))
     dialog.textures_check.setChecked(False)
@@ -297,10 +335,10 @@ def test_overwrite_keeps_saved_origins_independent(flak, monkeypatch, selection_
     from studio.formats.sklt import parse_sklt_file
 
     app = QApplication.instance() or QApplication([])
-    source = flak / "Kyt_Flak_Fire.BASE"
+    source = flak / "Ghor_Flak_Fire.BASE"
     nested = flak / "Variants" / "Level" / "Normal"
     nested.mkdir(parents=True)
-    target = nested / "Kyt_Flak_Normal.BASE"
+    target = nested / "Ghor_Flak_Normal.BASE"
     source_sklt = load(flak, "Normal")[1].skeleton_ref.path
     (flak / target.name).rename(target)
     sklt = nested / source_sklt.name
@@ -353,8 +391,8 @@ def test_the_mcp_copies_from_another_state(flak, monkeypatch):
     monkeypatch.setenv("ONUA_MCP_WRITE_ROOTS", str(flak))
     from studio_mcp import edit
 
-    fire = flak / "Kyt_Flak_Fire.BASE"
-    normal = flak / "Kyt_Flak_Normal.BASE"
+    fire = flak / "Ghor_Flak_Fire.BASE"
+    normal = flak / "Ghor_Flak_Normal.BASE"
     # Guarantee a real UV/texture diff between Fire and Normal regardless of live Data state.
     edit.run(str(fire), [{"op": "set_uvs", "select": "all", "mode": "adjust", "offset": [10, 0]}], "seed uv diff")
     before = normal.read_bytes()
@@ -372,15 +410,15 @@ def test_a_genesis_takes_the_whole_shape_of_the_source_and_stays_a_genesis(tmp_p
 
     app = QApplication.instance() or QApplication([])
     data = Path(os.environ.get("NME_GAME_DATA", ""))
-    original = data / "Models/Base/New/Ghorkov/Ghorkov_Radar"
+    original = data / "Models/Base/New/Ghor/Ghor_Radar"
     if not original.is_dir():
         pytest.skip("Radar reference assets are not installed")
     folder = shutil.copytree(original, tmp_path / "Radar")
     DirectoryIndex.clear_cache()
-    normal = load_asset_family(folder / "Ghorkov_Radar_Normal.BASE")
+    normal = load_asset_family(folder / "Ghor_Radar_Normal.BASE")
     source = normal.root_object
     source.skeleton.points[0] = (500.0, 0.0, 0.0)   # the person reshaped the model
-    path = folder / "Ghorkov_Radar_Genesis.BASE"
+    path = folder / "Ghor_Radar_Genesis.BASE"
     window = QMainWindow()
     window._family = normal
     window._owner_to_obj = {source.owner_path: source}

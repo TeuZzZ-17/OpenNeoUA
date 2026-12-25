@@ -376,13 +376,14 @@ struct OffenseSimulation
         if (weapon->IsLaser())
         {
             const int tick = std::max(1, weapon->laser_energy_tick_time > 0 ? weapon->laser_energy_tick_time : 250);
+            const auto laser = weapon->GetLaserTickEnergy();
             double damage = 0;
             int connected = 0;
             for (int time = tick; time <= durationMs; time += tick, ++connected)
             {
-                double energy = std::max(0.0, weapon->energy + connected * static_cast<double>(weapon->laser_energy_increment_rate));
-                if (weapon->laser_max_energy > 0)
-                    energy = std::min(energy, static_cast<double>(weapon->laser_max_energy));
+                double energy = laser.base + connected * laser.increment;
+                if (laser.cap > 0)
+                    energy = std::min(energy, laser.cap);
                 damage += energy * Lethality(*weapon) * projectiles;
             }
             return damage;

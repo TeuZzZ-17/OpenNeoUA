@@ -472,9 +472,9 @@ class _ScriptFilesMixin:
 
     def _sync_mounted_flak(self, positions, directions):
         mounts = ()
-        # Gun Points edits them; Cockpit View shows them like the game does.
         if positions and self.properties_tabs.currentIndex() in (
-                self.gun_points_tab_index, self.cockpit_tab_index):
+                self.gun_points_tab_index, self.cockpit_tab_index,
+                self.wireframe_tab_index):
             mounts = tuple((point.gun_type, position, direction)
                            for point, position, direction in zip(
                                self.project.gun_points, positions, directions))

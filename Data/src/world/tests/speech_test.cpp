@@ -39,7 +39,7 @@ int main()
     Common::Env.SetPrefix("rsrc", "data:");
     Common::Env.SetPrefix("scripts", "data:scripts");
     const int messages[] = {14,1,15,16,17,22,10,7,6,18,9,8,19,5,11,45};
-    const char *factions[] = {"resistance", "taer", "myko", "sulg", "ghork", "blacksect"};
+    const char *factions[] = {"resistance", "taer", "myko", "sulg", "ghor", "blacksect"};
     std::set<int> events;
     for (int message : messages)
     {

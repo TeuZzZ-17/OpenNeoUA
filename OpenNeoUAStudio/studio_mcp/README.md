@@ -17,7 +17,7 @@ Ground-decal effects need an explicit `effect_mode` (`ground_pulse` or `rise`) a
 | Tool | What it does |
 |---|---|
 | `studio_help` | Built-in manual: start, design, conventions, selectors, uv, recipes, wireframe, ops, sets, set_ops, textures, game |
-| `studio_swatches` | Named faction texture patches (`ghorkov.hull`, `taerkasten.plate`, ...) with a picture of each (`swatches.json`; the picture is cut from your own Set1 into the temp folder) |
+| `studio_swatches` | Named faction texture patches (`ghor.hull`, `taerkasten.plate`, ...) with a picture of each (`swatches.json`; the picture is cut from your own Set1 into the temp folder) |
 | `studio_status` / `studio_list_vp` / `studio_list_models` | Data folder and sets, VP numbers of a set, loose models under `Data/Models` |
 | `studio_describe_model` / `studio_materials` | Objects, counts, size; material blocks with texture, shading, UV box and a sample polygon to copy |
 | `studio_get_geometry` | Points and polygons, optionally filtered by selectors and with UVs |

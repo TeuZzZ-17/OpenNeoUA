@@ -93,10 +93,7 @@ void buy_list_update_sub(NC_STACK_ypaworld *yw, int a2, GuiList *lstvw, CmdStrea
     v24[1].width = v33 - squadron_manager.field_2CC - effectivePriceColumnWidth;
     v24[1].postfixChar = 0;
 
-    const int normalNameTextWidth = v24[1].width - yw->_guiTiles[0]->map[102].w;
-    const int selectedNameTextWidth = v24[1].width - yw->_guiTiles[9]->map[98].w;
-    v24[1].txt = yw_FormatGenesisVehicleName(yw, normalNameTextWidth,
-                                             selectedNameTextWidth, a6, remaining);
+    v24[1].txt = remaining < 0 ? a6 : fmt::sprintf("%s [%d]", a6, remaining);
 
     v24[2].txt = priceText;
     v24[2].fontID = v14;

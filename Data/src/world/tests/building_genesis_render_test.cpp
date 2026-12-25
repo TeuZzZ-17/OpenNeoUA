@@ -1,5 +1,6 @@
 // Real-map regression: authored roof placement, idle stability and roof descent.
 // Run from the game root with the installed Test_Map-TeuZzZ assets.
+#include <cstdlib>
 #include <bits/stdc++.h>
 #define protected public
 #define private public
@@ -152,5 +153,6 @@ int main(int argc, char **argv)
     // Like mission_roof_test, this probe initializes loading/rendering rather than the full shell lifecycle.
     world.release();
     std::printf("%d checks, %d failures\n",checks,failures);
-    return failures?1:0;
+    // The audio and driver threads are still running: skip the static destructors, which can deadlock with them.
+    std::_Exit(failures != 0);
 }

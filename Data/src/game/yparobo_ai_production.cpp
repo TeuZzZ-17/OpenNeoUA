@@ -87,20 +87,24 @@ int NC_STACK_ypaworld::GetVehicleProductionLimitRemaining(int owner, int vehicle
          (size_t)vehicleId >= _vhclProtos.size() )
         return -1;
 
-    // max_active_at_once is a player campaign/GEM progression limit. AI owners
-    // must remain free to produce units regardless of the selected player faction.
-    if ( !_userRobo || owner != _userRobo->_owner )
-        return -1;
+    int effectiveMax = 0;
+    if ( _userRobo && owner == _userRobo->_owner )
+    {
+        // Shift+F11 also removes the player's production cap during stress tests.
+        // Keep the authored/GEM limit intact so disabling the cheat restores it.
+        if (IsDebugHostStationCheatEnabled())
+            return -1;
 
-    // Shift+F11 also removes the player's production cap during stress tests.
-    // Keep the authored/GEM limit intact so disabling the cheat restores it.
-    if (IsDebugHostStationCheatEnabled())
-        return -1;
-
-    // Workshop Max Deployable Units: +10 per level, level 9 = unlimited (0).
-    int effectiveMax = _vhclProtos[vehicleId].max_active_at_once;
-    if ( IsPlasmaCurrencyEnabled() )
-        effectiveMax = Workshop::DeployLimit(effectiveMax, GetVehicleLevels(vehicleId).Get(Workshop::Stat::Deploy));
+        // Workshop Max Deployable Units: +10 per level, level 9 = unlimited (0).
+        effectiveMax = _vhclProtos[vehicleId].max_active_at_once;
+        if ( IsPlasmaCurrencyEnabled() )
+            effectiveMax = Workshop::DeployLimit(effectiveMax, GetVehicleLevels(vehicleId).Get(Workshop::Stat::Deploy));
+    }
+    else
+    {
+        // AI owners have their own authored limit: no GEM, Workshop or cheat changes.
+        effectiveMax = _vhclProtos[vehicleId].max_active_at_once_ai;
+    }
     if ( effectiveMax <= 0 )
         return -1;
 

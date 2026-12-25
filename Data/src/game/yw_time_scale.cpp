@@ -319,6 +319,13 @@ void yw_UpdateKamikazeFireTimeScaleHpDrain(NC_STACK_ypaworld *yw,
     unit->_energy -= energyDrain;
 }
 
+// A vehicle of its own: not an empty slot, a Host Station, a gun or a Mimic shell.
+bool yw_IsRealVehicle(const World::TVhclProto &proto)
+{
+    return !proto.is_mimic && proto.model_id != BACT_TYPES_NOPE &&
+           proto.model_id != BACT_TYPES_ROBO && proto.model_id != BACT_TYPES_GUN;
+}
+
 int yw_SelectMimicVehicleID(const std::vector<World::TVhclProto> &protos, int shellVehicleId)
 {
     if ( shellVehicleId <= 0 || (size_t)shellVehicleId >= protos.size() )
@@ -342,14 +349,8 @@ int yw_SelectMimicVehicleID(const std::vector<World::TVhclProto> &protos, int sh
             continue;
 
         const World::TVhclProto &candidate = protos[vehicleId];
-        if ( candidate.disable_enable_bitmask == 0 ||
-             candidate.is_mimic ||
-             candidate.model_id == BACT_TYPES_NOPE ||
-             candidate.model_id == BACT_TYPES_ROBO ||
-             candidate.model_id == BACT_TYPES_GUN )
-        {
+        if ( candidate.disable_enable_bitmask == 0 || !yw_IsRealVehicle(candidate) )
             continue;
-        }
 
         validIds.push_back((int16_t)vehicleId);
     }

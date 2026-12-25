@@ -234,6 +234,36 @@ int main()
         Check(debuffs[10].meshBase.empty(), "debuff base defaults empty");
     }
 
+    // Continuous energy drain rates on abilities and Debuffs.
+    {
+        std::map<int32_t, World::TSpecialAbilityProfile> profiles;
+        Check(Parse(profiles, {
+            "new_ability 30", "mode = laser_storm", "energy = 1000", "energy_per_second = 5000", "end",
+            "new_ability 31", "mode = laser_storm", "energy_per_second = -2", "end",
+            "new_ability 32", "mode = laser_storm", "end"
+        }), "ability energy_per_second blocks parse");
+        Check(Near(profiles[30].energy_per_second, 5000.0f),
+              "ability energy_per_second parsed");
+        Check(profiles[31].energy_per_second == 0.0f && profiles[32].energy_per_second == 0.0f,
+              "invalid or missing ability energy_per_second disables continuous drain");
+    }
+    {
+        std::map<int32_t, World::TWeaponDebuffConfig> debuffs;
+        Check(ParseDebuffs(debuffs, {
+            "new_debuff 30", "energy = 2500", "energy_per_second = 5000", "end",
+            "new_debuff 31", "energy = 1%", "energy_per_second = 2%", "end",
+            "new_debuff 32", "end"
+        }), "debuff energy_per_second blocks parse");
+        Check(debuffs[30].energy_per_second.defined && !debuffs[30].energy_per_second.percent &&
+              Near(debuffs[30].energy_per_second.value, 5000.0f),
+              "debuff fixed energy_per_second parsed");
+        Check(debuffs[31].energy_per_second.defined && debuffs[31].energy_per_second.percent &&
+              Near(debuffs[31].energy_per_second.value, 2.0f),
+              "debuff percentage energy_per_second parsed");
+        Check(!debuffs[32].energy_per_second.defined,
+              "missing debuff energy_per_second stays disabled");
+    }
+
     // Shipped scripts load together and link Burning to both ray abilities.
     {
         FSMgr::iDir::setBaseDir(".");
@@ -262,29 +292,38 @@ int main()
               "shipped SpecialAbilities.cfg parses");
         Check(abilities[2].debuff_name == "Burning" && abilities[3].debuff_name == "Burning",
               "shipped Laser Storm and Sancta Crux link Burning");
+        // Balance numbers belong to the script: check that they load, not their value.
         Check(abilities[1].mode == World::SpecialAbilityMode::SporeVortex &&
-              abilities[1].count_min == 7 && abilities[1].count_max == 10 &&
-              abilities[1].spawn_total == 48 && abilities[1].spawn_max_active == 22,
+              abilities[1].count_min > 0 && abilities[1].count_max >= abilities[1].count_min &&
+              abilities[1].spawn_max_active > 0 && abilities[1].spawn_total >= abilities[1].spawn_max_active,
               "shipped Spore Portal limits parsed");
         Check(abilities[2].mode == World::SpecialAbilityMode::LaserStorm &&
-              abilities[2].count_min == 2 && abilities[2].count_max == 4 &&
-              abilities[2].ground_decal_id == 3 && abilities[2].energy_building == 2800,
+              abilities[2].count_min > 0 && abilities[2].count_max >= abilities[2].count_min &&
+              abilities[2].ground_decal_id == 3 && abilities[2].energy_building > 0,
               "shipped Laser Storm count, decal and building damage parsed");
         Check(abilities[3].mode == World::SpecialAbilityMode::SanctaCrux &&
-              abilities[3].count_min == 2 && abilities[3].count_max == 2 &&
-              abilities[3].ground_decal_id == 8 && abilities[3].energy_building == 12500,
-              "shipped Sancta Crux count, decal and building damage parsed");
+              abilities[3].interval > 0 && abilities[3].energy > 0 &&
+              abilities[3].ground_decal_id == 8 && abilities[3].energy_building > 0,
+              "shipped Sancta Crux burn rate, decal and damage parsed");
         Check(Near(abilities[1].EmitterHeight(), 320.0f) &&
               Near(abilities[1].EmitterPosition(vec3d(20, 50, 30)).y, -270.0f),
               "shipped portal uses shared height above the selected point");
         Check(abilities[4].mode == World::SpecialAbilityMode::ElectricStorm &&
-              abilities[4].energy_building == 15000 && Near(abilities[4].BlastRadius(), 215.0f) &&
+              abilities[4].energy_building > 0 && abilities[4].BlastRadius() > 0.0f &&
               abilities[4].debuff_id == 4 && abilities[4].ground_decal_id == 2 &&
               abilities[4].buff_id == 5,
               "shipped Electric Storm shares strike parameters");
         Check(abilities[5].mode == World::SpecialAbilityMode::SignalHijack &&
               abilities[5].ai_cast && abilities[5].debuff_name == "Signal_Hijack",
               "shipped Signal Hijack links the conversion profile and enables AI");
+        Check(abilities[6].mode == World::SpecialAbilityMode::AirRaid && abilities[6].ai_cast &&
+              abilities[6].spawn_vehicles == std::vector<int16_t>{4} && abilities[6].spawn_total > 0 &&
+              abilities[6].count_min > 0 && abilities[6].energy > 0 && abilities[6].energy_building > 0,
+              "shipped Falcon Strike craft, volley and damage parsed");
+        Check(abilities[7].mode == World::SpecialAbilityMode::ScrapRain && abilities[7].ai_cast &&
+              abilities[7].spawn_vehicles.empty() && abilities[7].count_min > 0 && abilities[7].energy > 0 &&
+              abilities[7].energy_building > 0,
+              "shipped Scrap Rain draws from every vehicle and deals damage");
     }
     {
         std::map<int32_t, World::TSpecialAbilityProfile> profiles;
@@ -295,7 +334,7 @@ int main()
             "interval = 999999",
             "end"}), "large/zero block parses");
         const auto &a = profiles[6];
-        Check(a.count_max == 0, "zero count_max accepted (no visual bursts)");
+        Check(a.count_max == 0, "zero count_max accepted");
         Check(a.interval == 999999, "large interval accepted");
     }
     // Effect modes are exclusive: the last mode value wins, so runtime and

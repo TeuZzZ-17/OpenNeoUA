@@ -214,7 +214,7 @@ def op_loft(ctx, sections=None, axis: str = "z", half: bool = False, caps: str =
     'x': [z, y] for wings; 'y': [x, z] for towers). Same corner count in every section, listed round the outline;
     a section with ONE point makes a nose/tail tip. half=true: give only the x >= 0 side from the top centre
     (x = 0) round to the bottom centre (x = 0); the other side is mirrored. Non-flat quads become two triangles,
-    caps close the ends. swatch='ghorkov.hull' paints it at once (see studio_swatches), else material/uv as in
+    caps close the ends. swatch='ghor.hull' paints it at once (see studio_swatches), else material/uv as in
     create_primitive."""
     lm = ctx.lm
     lm.require_topology_edit()

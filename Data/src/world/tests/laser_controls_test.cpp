@@ -91,7 +91,11 @@ bool ParseBuildings(WorldProbe &w, Engine::StringList lines) {
 }
 struct Unit : NC_STACK_ypabact {
     bool Debuffed() const { return _active_debuff.active; }
-    void ModifyEnergy(bact_arg84 *arg) override { _energy += arg->energy; }
+    void ModifyEnergy(bact_arg84 *arg) override {
+        if (arg->energy < 0 && !arg->bypassAttackerDamageModifiers && arg->unit)
+            arg->energy = arg->unit->GetEffectiveOutgoingEnergy(arg->energy);
+        _energy += arg->energy;
+    }
     void Bind(WorldProbe &w, int owner, int gid, const vec3d &pos) {
         _world = &w; _owner = owner; _gid = gid; _vehicleID = 0;
         _wrldSize = vec2d(9600, -9600);
@@ -331,6 +335,91 @@ int main() {
     Check(!wallShooter._laser_beams.empty() && wallShooter._laser_beams[0].has_contact &&
           Near(wallShooter._laser_beams[0].end, vec3d(0, 0, 210)),
           "compound laser with small coll_radius hits thin wall via axis raycast");
+    // energy_per_second replaces tick damage with a smooth per-frame drain.
+    {
+        WorldProbe rateWorld;
+        Check(ParseWeapons(rateWorld, {
+            "new_weapon 5", "model = laser", "energy = 100",
+            "energy_per_second = 1000", "laser_energy_tick_time = 1000",
+            "laser_energy_tick_time_user = 1000",
+            "ai_fire_trigger_cone_forward_xyz = 90|90|1200", "end"}),
+            "energy_per_second laser fixture parses");
+        Unit rateShooter, rateTarget;
+        rateShooter.Bind(rateWorld, 1, 301, vec3d(2400, -300, -2400));
+        rateTarget.Bind(rateWorld, 2, 302, rateShooter._position + vec3d(0, 0, 300));
+        rateShooter._weapon = 5;
+        rateShooter._num_weapons = 1;
+        rateShooter._weapon_projectile_counts[0] = rateShooter._weapon_projectile_count_maxs[0] = 1;
+        rateShooter._num_targets = 1;
+        rateShooter._fire_pos = vec3d(0, 0, 0);
+        rateShooter._shield = rateTarget._shield = 0;
+        bact_arg79 rateShot{};
+        rateShot.start_point = rateShooter._fire_pos;
+        rateShot.tgType = BACT_TGT_TYPE_UNIT;
+        rateShot.target.pbact = &rateTarget;
+        rateShot.direction = vec3d(0, 0, 1);
+        update_msg frame{};
+        frame.frameTime = 100;
+        for (int i = 1; i <= 5; ++i) {
+            rateShooter._clock = i * 100;
+            rateShooter.RequestLaserFire(5, &rateShot);
+            rateShooter.UpdateLaser(&frame);
+        }
+        Check(rateTarget._energy == 500,
+              "energy_per_second laser drains every frame instead of one tick burst");
+
+        // The ramp is a per-second growth: it follows contact time, not ticks.
+        Check(ParseWeapons(rateWorld, {
+            "new_weapon 7", "model = laser", "energy = 100",
+            "energy_per_second = 1000", "laser_energy_tick_time = 1000",
+            "laser_energy_tick_time_user = 1000",
+            "laser_energy_increment_rate = 1000", "laser_max_energy = 1500",
+            "ai_fire_trigger_cone_forward_xyz = 90|90|1200", "end"}),
+            "ramping energy_per_second laser fixture parses");
+        rateTarget._energy = 10000;
+        rateShooter._laser_beams.clear();
+        rateShooter._laser_active = false;
+        rateShooter._weapon = 7;
+        for (int i = 1; i <= 10; ++i) {
+            rateShooter._clock = 1000 + i * 100;
+            rateShooter.RequestLaserFire(7, &rateShot);
+            rateShooter.UpdateLaser(&frame);
+        }
+        // 100+110+120+130+140 while growing, then 5 frames at the 150 cap.
+        Check(rateTarget._energy == 8650,
+              "energy_per_second laser ramps smoothly up to laser_max_energy per second");
+
+        WorldProbe fractionWorld;
+        Check(ParseWeapons(fractionWorld, {
+            "new_weapon 6", "model = laser", "energy = 100",
+            "energy_per_second = 50", "laser_energy_tick_time = 1000",
+            "laser_energy_tick_time_user = 1000",
+            "ai_fire_trigger_cone_forward_xyz = 90|90|1200", "end"}),
+            "fractional energy_per_second laser fixture parses");
+        Unit fractionShooter, fractionTarget;
+        fractionShooter.Bind(fractionWorld, 1, 303, vec3d(2400, -300, -2400));
+        fractionTarget.Bind(fractionWorld, 2, 304, fractionShooter._position + vec3d(0, 0, 300));
+        fractionShooter._weapon = 6;
+        fractionShooter._num_weapons = 1;
+        fractionShooter._weapon_projectile_counts[0] = fractionShooter._weapon_projectile_count_maxs[0] = 1;
+        fractionShooter._num_targets = 1;
+        fractionShooter._fire_pos = vec3d(0, 0, 0);
+        fractionShooter._upgradeAttack = 0.5f;
+        fractionShooter._shield = fractionTarget._shield = 0;
+        bact_arg79 fractionShot{};
+        fractionShot.start_point = fractionShooter._fire_pos;
+        fractionShot.tgType = BACT_TGT_TYPE_UNIT;
+        fractionShot.target.pbact = &fractionTarget;
+        fractionShot.direction = vec3d(0, 0, 1);
+        frame.frameTime = 16;
+        for (int i = 1; i <= 10; ++i) {
+            fractionShooter._clock = i * 16;
+            fractionShooter.RequestLaserFire(6, &fractionShot);
+            fractionShooter.UpdateLaser(&frame);
+        }
+        Check(fractionTarget._energy == 996,
+              "fractional energy_per_second applies attacker modifiers before sub-unit accumulation");
+    }
     std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
     return failures ? 1 : 0;
 }

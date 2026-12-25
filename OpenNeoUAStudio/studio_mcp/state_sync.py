@@ -13,7 +13,7 @@ they really are in space, in three steps that go from certain to careful.
 
 Whatever stays unpaired belongs to one state only. That is normal (the muzzle flash of
 Fire, the closed panel of Normal), so a destination face is never touched unless it
-was paired, and animated faces are never carried over. Only the faces that the person
+was paired. Matching animated faces share point edits and keep their own animation. Only the faces that the person
 really added or deleted since the file was saved are copied or removed by default.
 
 Nothing here needs Qt: the Model Editor dialog and the MCP share these functions.
@@ -115,8 +115,7 @@ def _position(point) -> tuple:
 def static_faces(fam_obj) -> dict[int, _Face]:
     """Faces with one plain texture and fixed UVs: the only ones safe to pair.
 
-    Animated faces (AREA blocks, BMPANIM textures, emitters) stay out: they are what
-    makes one state different from another.
+    Animated materials and emitters are excluded from material and topology edits.
     """
     blocks = fam_obj.base_object.ades
     mapping = MappingIndex(fam_obj)
@@ -132,6 +131,20 @@ def static_faces(fam_obj) -> dict[int, _Face]:
                 or index >= len(block.olpl) or len(block.olpl[index]) != len(corners)):
             continue
         faces[poly_id] = _Face(poly_id, list(corners), refs[0].block_index, index)
+    return faces
+
+
+def _animated_faces(fam_obj) -> dict[int, _Face]:
+    faces = {}
+    for poly_id, refs in MappingIndex(fam_obj).refs.items():
+        if len(refs) != 1 or not 0 <= poly_id < len(fam_obj.skeleton.polygons):
+            continue
+        ref = refs[0]
+        block = fam_obj.base_object.ades[ref.block_index]
+        corners = fam_obj.skeleton.polygons[poly_id]
+        if (len(corners) >= 3 and (block.class_id or "").casefold() == "area.class"
+                and block.texture is not None and block.texture.kind == "bmpanim"):
+            faces[poly_id] = _Face(poly_id, list(corners), ref.block_index, ref.atts_index)
     return faces
 
 
@@ -185,14 +198,16 @@ def _pair_identical(source, target, source_faces, target_faces) -> list[FaceLink
     return links
 
 
-def _pair_shared_numbering(source, target, source_faces, target_faces, links) -> list[FaceLink]:
+def _shared_numbering(source, target, minimum_faces: int) -> int:
     shared = 0
     for mine, theirs in zip(source.polygons, target.polygons):
         if list(mine) != list(theirs):
             break
         shared += 1
-    if shared < SHARED_NUMBERING_SHARE * min(len(source_faces), len(target_faces)):
-        return []
+    return shared if shared >= SHARED_NUMBERING_SHARE * minimum_faces else 0
+
+
+def _pair_shared_numbering(source, source_faces, target_faces, links, shared) -> list[FaceLink]:
     taken_source = {link.source for link in links}
     taken_target = {link.target for link in links}
     return [FaceLink(poly_id, poly_id, list(range(len(source.polygons[poly_id]))))
@@ -318,7 +333,8 @@ def build_plan(source_obj, target_obj, saved_source_obj=None) -> SyncPlan:
     source_faces, target_faces = static_faces(source_obj), static_faces(target_obj)
     plan = SyncPlan(source_faces, target_faces)
     plan.links = _pair_identical(source, target, source_faces, target_faces)
-    plan.links += _pair_shared_numbering(source, target, source_faces, target_faces, plan.links)
+    shared = _shared_numbering(source, target, min(len(source_faces), len(target_faces)))
+    plan.links += _pair_shared_numbering(source, source_faces, target_faces, plan.links, shared)
     _pair_moved(source_obj, target_obj, source_faces, target_faces, plan.links)
 
     for link in plan.links:
@@ -330,6 +346,23 @@ def build_plan(source_obj, target_obj, saved_source_obj=None) -> SyncPlan:
                 plan.moved_points.setdefault(point, tuple(position))
         if _material_differs(source_obj, target_obj, source_face, target_face, link.order):
             plan.material_changes.append(link)
+
+    # Disconnected effects have no shared corners with the hull. A matching
+    # skeleton prefix and the same animation identify the same card safely.
+    if shared and shared >= SHARED_NUMBERING_SHARE * min(len(source.polygons), len(target.polygons)):
+        animated_source, animated_target = _animated_faces(source_obj), _animated_faces(target_obj)
+        for poly_id in animated_source.keys() & animated_target.keys():
+            if poly_id >= shared:
+                continue
+            source_face, target_face = animated_source[poly_id], animated_target[poly_id]
+            source_texture = source_obj.base_object.ades[source_face.block_index].texture
+            target_texture = target_obj.base_object.ades[target_face.block_index].texture
+            if source_texture.name.casefold() != target_texture.name.casefold():
+                continue
+            for point in source_face.corners:
+                position = source.points[point]
+                if _position(position) != _position(target.points[point]):
+                    plan.moved_points.setdefault(point, tuple(position))
 
     saved_shapes = None
     if saved_source_obj is not None:

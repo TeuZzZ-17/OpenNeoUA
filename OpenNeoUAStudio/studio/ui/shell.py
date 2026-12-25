@@ -353,6 +353,10 @@ def compatibility_entries(window, key):
                 rows.append((title, OPENNEOUA, 'Optional begin_location polygons, entry titles and sounds require OpenNeoUA. Levels without locations contain no new blocks.'))
             elif title == "Level Info":
                 rows.append((title, MIXED, "Standard level properties use vanilla LDF data. Optional begin_briefing_text requires OpenNeoUA and overrides the language-file briefing. Empty text writes no extension and keeps the language fallback. Optional field_id (Fields) and ambient_sound (Ambient sound) require OpenNeoUA; None and an empty path write nothing. Remove the text, set Fields to None and clear Ambient sound for vanilla export."))
+            elif title == "Tech" and window.tech_panel.abilities:
+                rows.append((title, MIXED, "Vehicle and building permissions use vanilla LDF data. Faction abilities require OpenNeoUA and are listed only when the game scripts define them; levels without abilities contain no new lines."))
+            elif title == "Gems" and window.tech_panel.abilities:
+                rows.append((title, MIXED, "Gem positions, buildings and vehicle, building or weapon upgrades use vanilla LDF data. The optional Ability effect requires OpenNeoUA and is offered only when the game scripts define abilities; gems without it contain no new lines."))
             elif title == "Script":
                 rows.append((title, MIXED, "Vanilla level script sections remain compatible. Custom script text can contain OpenNeoUA-only parameters; this reference does not validate those lines."))
             else:
@@ -699,6 +703,10 @@ def install_workspace_shell(window, key):
     if key in SET_MENU_TOOLS:
         install_set_menu(window, menu_bar)
     install_compatibility_markers(window, key)
+    tech = getattr(window, "tech_panel", None)
+    if tech is not None:
+        # Tech and Gems are plain vanilla tabs until the game scripts define abilities.
+        tech.abilitiesOffered.connect(lambda: install_compatibility_markers(window, key))
 
 
 def _edit_resources(window):

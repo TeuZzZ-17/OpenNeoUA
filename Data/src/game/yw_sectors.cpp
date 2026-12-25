@@ -13,6 +13,7 @@
 #include "common/includes.h"
 #include "game/yw.h"
 #include "game/yw_internal.h"
+#include "game/ypabact_internal.h"
 #include "nucleus/loaders.h"
 #include "gui/button.h"
 #include "nucleus/amesh.h"
@@ -81,6 +82,7 @@ void sub_47C29C(NC_STACK_ypaworld *yw, cellArea *cell, int a3)
     yw->_upgradeWeaponId = 0;
     yw->_upgradeBuildId = a4;
     yw->_upgradeMaxActiveVehicleId = 0;
+    yw->_upgradeAbilityId = 0;
 
     if ( a3a )
     {
@@ -167,7 +169,13 @@ void NC_STACK_ypaworld::yw_ActivateWunderstein(cellArea *cell, int gemid)
     _upgradeVehicleId = 0;
     _upgradeBuildId = 0;
     _upgradeMaxActiveVehicleId = 0;
+    _upgradeAbilityId = 0;
     _upgradeWeaponId = 0;
+
+    // Compared after the actions, to name in the popup the ability this GEM unlocked.
+    std::set<int32_t> knownAbilities;
+    for (const World::TSpecialAbilityProfile *ability : GetSpecialAbilitiesFor(cell->owner))
+        knownAbilities.insert(ability->id);
 
     _upgradeId = gemid;
     _upgradeTimeStamp = _timeStamp;
@@ -188,6 +196,7 @@ void NC_STACK_ypaworld::yw_ActivateWunderstein(cellArea *cell, int gemid)
         ScriptParser::HandlersList parsers {
             new World::Parsers::BuffProfileParser(&_buffProfiles),
             new World::Parsers::DebuffProfileParser(&_debuffProfiles),
+            new World::Parsers::SpecialAbilityProfileParser(&_specialAbilityDefs),
             new World::Parsers::VhclProtoParser(this),
             new World::Parsers::WeaponProtoParser(this),
             new World::Parsers::BuildProtoParser(this)
@@ -197,6 +206,15 @@ void NC_STACK_ypaworld::yw_ActivateWunderstein(cellArea *cell, int gemid)
         Common::Env.SetPrefix("rsrc", tmp);
         if ( parseSuccessful )
             ResolveStatusProfileLinks();
+    }
+
+    for (const World::TSpecialAbilityProfile *ability : GetSpecialAbilitiesFor(cell->owner))
+    {
+        if ( !knownAbilities.count(ability->id) )
+        {
+            _upgradeAbilityId = ability->id;
+            break;
+        }
     }
 
     yw_arg159 arg159;
@@ -366,7 +384,7 @@ void NC_STACK_ypaworld::ApplyBuildingHealthChange(cellArea *cell, int bldX, int 
             HistoryEventAdd(World::History::Upgrade(cell->CellId.x, cell->CellId.y,
                                                     cell->owner, _techUpgrades[_upgradeId].Type,
                                                     _upgradeVehicleId, _upgradeWeaponId,
-                                                    _upgradeBuildId));
+                                                    _upgradeBuildId, _upgradeAbilityId));
         }
     }
     else if ( cell->PurposeType == cellArea::PT_TECHDEACTIVE && _isNetGame )
@@ -399,6 +417,40 @@ void NC_STACK_ypaworld::ApplyBuildingEnergyDamage(cellArea &cell, int bldX, int 
     const int64_t health = cell.buildings_health.At(bldX, bldY);
     const int targetHealth = std::clamp<int64_t>(health - damage, 0, 255);
     ApplyBuildingHealthChange(&cell, bldX, bldY, targetHealth, arg);
+}
+
+void NC_STACK_ypaworld::ApplyBuildingContinuousEnergyDamage(cellArea &cell, int bldX, int bldY,
+                                                            double rawDamage, double *remainder,
+                                                            yw_arg129 *arg)
+{
+    if ( !remainder || !arg || !std::isfinite(rawDamage) || rawDamage <= 0.0 )
+        return;
+    const int health = cell.buildings_health.At(bldX, bldY);
+    if ( health <= 0 )
+        return;
+
+    const int shield = std::clamp((int)_legoArray[GetLegoBld(&cell, bldX, bldY)].Shield, 0, 100);
+    const int damage = ypabact_AccumulateContinuousDamage(
+        remainder, rawDamage * (100 - shield) / 40000.0);
+    if ( damage <= 0 )
+        return;
+
+    arg->OwnerID = World::OWNER_RECALC;
+    const int targetHealth = std::clamp<int64_t>((int64_t)health - damage, 0, 255);
+    ApplyBuildingHealthChange(&cell, bldX, bldY, targetHealth, arg);
+
+    if ( _isNetGame && arg->unit )
+    {
+        uamessage_sectorEnergy seMsg{};
+        seMsg.msgID = UAMSG_SECTORENERGY;
+        seMsg.owner = arg->unit->_owner;
+        seMsg.pos = arg->pos;
+        const int divisor = std::max(1, 100 - shield);
+        seMsg.energy = (int)(((int64_t)damage * 40000 + divisor - 1) / divisor);
+        seMsg.sectOwner = cell.owner;
+        seMsg.whoHit = arg->unit->_gid;
+        NetBroadcastMessage(&seMsg, sizeof(seMsg), true);
+    }
 }
 
 void NC_STACK_ypaworld::ypaworld_func129(yw_arg129 *arg)

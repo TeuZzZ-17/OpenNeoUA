@@ -960,6 +960,10 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     {
         _vhcl->max_active_at_once = ParsePositiveIntOrZero(p2);
     }
+    else if ( !StriCmp(p1, "max_active_at_once_ai") )
+    {
+        _vhcl->max_active_at_once_ai = ParsePositiveIntOrZero(p2);
+    }
     else if ( ParseVPScaleParam(parser, "", p1, p2, _vhcl->visual_scale) )
     {
     }
@@ -1776,6 +1780,27 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         if (TRoboGun *gun = getUnitGun())
             gun->showUi = StrGetBool(p2) ? 1 : 0;
     }
+    else if ( !StriCmp(p1, "unit_gun_side_angle") ||
+              !StriCmp(p1, "unit_gun_up_angle") ||
+              !StriCmp(p1, "unit_gun_down_angle") )
+    {
+        if (TRoboGun *gun = getUnitGun())
+        {
+            const bool side = !StriCmp(p1, "unit_gun_side_angle");
+            int &limit = side ? gun->sideAngle :
+                         !StriCmp(p1, "unit_gun_up_angle") ? gun->upAngle : gun->downAngle;
+            const char *start = p2.c_str();
+            char *end = nullptr;
+            errno = 0;
+            const long angle = std::strtol(start, &end, 10);
+            const bool parsed = end != start;
+            while (std::isspace(static_cast<unsigned char>(*end)))
+                ++end;
+            limit = parsed && *end == '\0' && errno != ERANGE && angle >= 0 &&
+                    angle <= std::numeric_limits<int32_t>::max()
+                ? static_cast<int>(std::min(angle, side ? 3200L : 1600L)) : -1;
+        }
+    }
     else if ( !StriCmp(p1, "robo_dock_x") )
     {
         robo->dock.x = parser.stof(p2, nullptr);
@@ -2019,6 +2044,7 @@ bool VhclProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &w
         _vhcl->radial_shot_vertical_angle_min = -10.0;
         _vhcl->radial_shot_vertical_angle_max = 45.0;
         _vhcl->max_active_at_once = 0;
+        _vhcl->max_active_at_once_ai = 0;
         _vhcl->shield = 50;
         _vhcl->buff_ids.clear();
         _vhcl->ground_decal_id = -1;

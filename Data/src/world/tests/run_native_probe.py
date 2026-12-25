@@ -5,6 +5,8 @@ All of them: python Data/src/world/tests/run_native_probe.py --all [part of the 
 --all runs them in parallel, prints only the failures and keeps one log per
 probe in Data/Build/probes/logs. --build BuildCheck uses the memory-checking
 build instead (ONUA_MEMORY_CHECKS in CMakeLists.txt).
+Windows frees the memory of the checked probes slowly when many run together: if
+one prints its results and then does not finish in time, run it again alone.
 Every probe gets what it needs from here (arguments, throw-away folders, build
 variant), so the same command works for all of them.
 """

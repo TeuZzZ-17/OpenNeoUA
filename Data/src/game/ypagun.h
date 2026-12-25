@@ -20,6 +20,7 @@ public:
     void EnergyInteract(update_msg *arg) override;
     void Renew() override;
     bool TestTargetSector(const NC_STACK_ypabact *) const override;
+    void ApplyMountAngles(const World::TRoboGun &mount);
     virtual void ypagun_func128(const vec3d &basis, bool directDown);
     virtual vec3d ypagun_func129(const vec3d &axis, float angle);
 

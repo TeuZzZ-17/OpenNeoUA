@@ -297,6 +297,10 @@ enum OPENUA_STRING
     OUA_PRESET_WRITE_FAILED,
     OUA_PRESET_OVERWRITE,
 
+    // GEM popup and debriefing: kind of upgrade when a special ability is unlocked.
+    // Appended so existing IDs stay stable: Data/Locale/OpenNeoUA.lng names them by number.
+    OUA_GEM_NEW_ABILITY,
+
     // Database and workshop share these player-facing labels.
     OUA_WORKSHOP = 3300,
     OUA_DB_TYPE,

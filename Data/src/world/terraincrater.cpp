@@ -4,8 +4,11 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <set>
 
 #include "terraincrater.h"
+#include "terraincrater_detail.h"
+#include "grounddecal_contact.h"
 #include "common/common.h"
 #include "game/yw.h"
 #include "game/yw_internal.h"
@@ -31,15 +34,32 @@ constexpr double MIN_UP = 0.64;
 // instead of freezing one; the others show their old shape a little longer.
 constexpr int REBUILD_MIN_PER_FRAME = 1;
 constexpr double REBUILD_BUDGET_MS = 2.0;
+// A laser digs the same copy again every frame. Between two rebuilds a copy
+// rests this many times what the last one took, so it never eats more than 4%
+// of the time; cheap copies follow at once.
+constexpr double REBUILD_REST = 25.0;
+constexpr double REBUILD_REST_FROM_MS = 0.5;
 
-bool RebuildAllowed(const World::Crater::State &state)
+double NowMs()
 {
-    return state.rebuiltThisFrame < REBUILD_MIN_PER_FRAME || state.rebuildMs < REBUILD_BUDGET_MS;
+    return std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-double MsSince(const std::chrono::steady_clock::time_point &start)
+bool RebuildAllowed(const World::Crater::State::Budget &budget, double notBefore)
 {
-    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    if ( budget.rebuilt >= REBUILD_MIN_PER_FRAME && budget.ms >= REBUILD_BUDGET_MS )
+        return false;
+    return notBefore <= 0.0 || NowMs() >= notBefore;
+}
+
+// Books a rebuild begun at `start`; returns when the copy may be made again.
+double BookRebuild(World::Crater::State::Budget *budget, double start)
+{
+    const double now = NowMs(), took = now - start;
+    budget->rebuilt++;
+    budget->ms += took;
+    return took < REBUILD_REST_FROM_MS ? 0.0 : now + took * REBUILD_REST;
 }
 
 int CraterLimit()
@@ -200,32 +220,71 @@ Cr::Point PointOf(const GFX::TVertex &v, const vec3d &origin)
     return p;
 }
 
+// Gather across materials, including animated overlays on static walls.
+static Cr::Polygon SurfaceCorners(const std::list<GFX::TMesh> &meshes, const vec3d &origin)
+{
+    Cr::Polygon result;
+    std::set<std::tuple<float,float,float>> seen;
+    for (const auto &mesh : meshes)
+        for (const auto &v : mesh.Vertexes)
+            if (seen.emplace(v.Pos.x,v.Pos.y,v.Pos.z).second)
+                result.push_back(PointOf(v, origin));
+    return result;
+}
+
 // One mesh of a surface, cut and dug where craters reach it, dented where dents
 // reach it. Triangles nothing reaches are copied untouched. Returns whether
 // anything was reached.
 bool DigMesh(const GFX::TMesh &source, const vec3d &origin,
-             const std::vector<Cr::Shape> &craters, const Cr::DeformationLimits &limits, GFX::TMesh *out)
+             const std::vector<Cr::Shape> &craters, const Cr::DeformationLimits &limits,
+             const Cr::Polygon &corners, GFX::TMesh *out)
 {
     bool changed = false;
     out->Mat = source.Mat;
     out->Vertexes.clear();
     out->Indixes.clear();
     out->Rest.clear();
+    const bool animated = (source.Mat.Flags & GFX::RFLAGS_DYNAMIC_TEXTURE) && !source.CoordsCache.empty();
+    size_t tri = 0;
+    if (animated)
+    {
+        out->CoordsCache.resize(source.CoordsCache.size());
+        for (size_t f=0; f<source.CoordsCache.size(); ++f)
+            out->CoordsCache[f].Tex = source.CoordsCache[f].Tex;
+    }
 
     Cr::PointIndex index;
     uint32_t texCoordId = 0;
     // Only the shapes reaching the triangle being added move its points: a
     // shape that moves a point reaches every triangle holding it.
     std::vector<Cr::Shape> local;
+    Cr::ShapeSquares reaching;
 
     const auto add = [&](const Cr::Point &p) -> uint32_t
     {
         GFX::TVertex vertex;
-        const Cr::Sample sample = limits.Apply(Cr::SampleAt(local, p.x, p.z, p.y), p.x, p.z);
+        const Cr::Sample sample = limits.Apply(Cr::SampleAt(reaching.Near(p.x, p.z), p.x, p.z, p.y), p.x, p.z);
         const double shade = Cr::ShadeOf(sample);
         vertex.Pos = vec3f(p.x + sample.OffsetX() - origin.x, p.y + sample.OffsetY() - origin.y,
                            p.z + sample.OffsetZ() - origin.z);
         vertex.TexCoord = tUtV(p.u, p.v);
+        if (animated)
+        {
+            // For an animated triangle u,v carry the weights of B and C.
+            const auto ia = source.Indixes[tri], ib = source.Indixes[tri+1], ic = source.Indixes[tri+2];
+            const auto blend = [&](tUtV a, tUtV b, tUtV c) {
+                return tUtV(a.tu + p.u*(b.tu-a.tu) + p.v*(c.tu-a.tu),
+                            a.tv + p.u*(b.tv-a.tv) + p.v*(c.tv-a.tv));
+            };
+            vertex.TexCoord = blend(source.Vertexes[ia].TexCoord, source.Vertexes[ib].TexCoord,
+                                    source.Vertexes[ic].TexCoord);
+            for (size_t f=0; f<source.CoordsCache.size(); ++f)
+            {
+                const auto &uv = source.CoordsCache[f].Coords;
+                out->CoordsCache[f].Coords.push_back(std::max({ia,ib,ic}) < uv.size()
+                    ? blend(uv[ia],uv[ib],uv[ic]) : vertex.TexCoord);
+            }
+        }
         vertex.Color = GFX::TColorF(Unit(p.color[0] * shade), Unit(p.color[1] * shade),
                                      Unit(p.color[2] * shade), p.color[3]);
         vertex.ComputedColor = GFX::TColorF(Unit(p.computed[0] * shade), Unit(p.computed[1] * shade),
@@ -246,11 +305,19 @@ bool DigMesh(const GFX::TMesh &source, const vec3d &origin,
         const GFX::TVertex &c = source.Vertexes[source.Indixes[i + 2]];
         texCoordId = a.TexCoordId;
 
-        const Cr::Polygon triangle = {PointOf(a, origin), PointOf(b, origin), PointOf(c, origin)};
-        if ( Cr::Touching(craters, triangle, &local) )
+        Cr::Polygon triangle = {PointOf(a, origin), PointOf(b, origin), PointOf(c, origin)};
+        if (animated)
         {
-            Cr::WallHeights(local, triangle, &heights);
-            Cr::CutOnLattice(triangle, Cr::VISUAL_STEP, &pieces, heights);
+            tri = i;
+            index = Cr::PointIndex{};
+            triangle[0].u = triangle[0].v = triangle[1].v = triangle[2].u = 0;
+            triangle[1].u = triangle[2].v = 1;
+        }
+        const bool touched = Cr::Touching(craters, triangle, &local);
+        reaching.Use(local);
+        if ( touched )
+        {
+            Cr::CutSurface(triangle, Cr::VISUAL_STEP, local, &pieces, &heights, corners, Cr::VISUAL_FINEST);
             changed = true;
         }
         else
@@ -277,19 +344,16 @@ bool DigMesh(const GFX::TMesh &source, const vec3d &origin,
     return changed;
 }
 
-// Is the visible surface at a point sector ground (BODEN textures)? A crater
-// is dug only there; a roof or a wall takes a dent instead. The point is where
-// the hit was before any crater or dent (TerrainCraterRestHit), so the model
-// is looked at as it was made.
-bool VisibleGroundAt(const std::list<GFX::TMesh> &meshes, const vec3d &origin, const vec3d &point,
-                     const vec3d &normal)
+// Walk the visible triangles under a vertical line in the original piece.
+template<class AcceptMesh, class Visit>
+bool VisitSurfaces(const std::list<GFX::TMesh> &meshes, const vec3d &origin, const vec3d &point,
+                   AcceptMesh accept, Visit visit)
 {
     const double x = point.x - origin.x;
     const double z = point.z - origin.z;
     for (const GFX::TMesh &mesh : meshes)
     {
-        if ( !NC_STACK_base::IsSectorTerrainMesh(mesh) )
-            continue;
+        if (!accept(mesh)) continue;
         for (size_t i = 0; i + 2 < mesh.Indixes.size(); i += 3)
         {
             const vec3f &a = mesh.Vertexes[mesh.Indixes[i]].Pos;
@@ -304,16 +368,25 @@ bool VisibleGroundAt(const std::list<GFX::TMesh> &meshes, const vec3d &origin, c
             if ( w1 < -1e-4 || w2 < -1e-4 || w3 < -1e-4 )
                 continue;
             const double height = origin.y + a.y * w1 + b.y * w2 + c.y * w3;
-            if ( std::fabs(height - point.y) <= 12.0 )
-            {
-                // A wall can meet the ground at this point. Match the plane too.
-                vec3d groundNormal = vec3d(b - a) * vec3d(c - a);
-                if ( groundNormal.normalise() > 0.0 && std::fabs(groundNormal.dot(normal)) >= 0.7 )
-                    return true;
-            }
+            vec3d n = vec3d(b - a) * vec3d(c - a);
+            if (n.normalise() > 0.0 && visit(height, n)) return true;
         }
     }
     return false;
+}
+
+// Is the visible surface at a point sector ground (BODEN textures)? A crater
+// is dug only there; a roof or a wall takes a dent instead. The point is where
+// the hit was before any crater or dent (TerrainCraterRestHit), so the model
+// is looked at as it was made.
+bool VisibleGroundAt(const std::list<GFX::TMesh> &meshes, const vec3d &origin, const vec3d &point,
+                     const vec3d &normal)
+{
+    return VisitSurfaces(meshes, origin, point,
+        [](const GFX::TMesh &m) { return NC_STACK_base::IsSectorTerrainMesh(m); },
+        [&](double y, const vec3d &n) {
+            return std::fabs(y - point.y) <= 12.0 && std::fabs(n.dot(normal)) >= 0.7;
+        });
 }
 
 }
@@ -388,19 +461,27 @@ World::Crater::DeformationLimits NC_STACK_ypaworld::TerrainCraterLimits(const ve
         if (id < 0 || (size_t)id >= _legoArray.size() || !_legoArray[id].Base) return box;
         const bool single = cell.SectorType == 1;
         const vec3d origin = cell.CenterPos + (single ? vec3d() : vec3d((xx - 1) * 300.0, 0, (zz - 1) * 300.0));
-        for (const auto &mesh : _legoArray[id].Base->Meshes)
+        auto &model = _terrainCraters.modelBoxes[id];
+        if (model.base != _legoArray[id].Base)
         {
-            if (!withTerrain && NC_STACK_base::IsSectorTerrainMesh(mesh)) continue;
-            for (const auto index : mesh.Indixes)
-            {
-                const auto &p = mesh.Vertexes[index].Pos;
-                box.minX = std::min(box.minX, origin.x + p.x);
-                box.maxX = std::max(box.maxX, origin.x + p.x);
-                box.minZ = std::min(box.minZ, origin.z + p.z);
-                box.maxZ = std::max(box.maxZ, origin.z + p.z);
-            }
+            model.base = _legoArray[id].Base;
+            model.box[0] = model.box[1] = box;
+            for (const auto &mesh : _legoArray[id].Base->Meshes)
+                for (int all = NC_STACK_base::IsSectorTerrainMesh(mesh) ? 1 : 0; all < 2; ++all)
+                    for (const auto index : mesh.Indixes)
+                    {
+                        const auto &p = mesh.Vertexes[index].Pos;
+                        Cr::BuildingFootprint &own = model.box[all];
+                        own.minX = std::min(own.minX, (double)p.x);
+                        own.maxX = std::max(own.maxX, (double)p.x);
+                        own.minZ = std::min(own.minZ, (double)p.z);
+                        own.maxZ = std::max(own.maxZ, (double)p.z);
+                    }
         }
-        return box;
+        const Cr::BuildingFootprint &own = model.box[withTerrain ? 1 : 0];
+        if (own.minX > own.maxX) return box;
+        return Cr::BuildingFootprint{origin.x + own.minX, origin.z + own.minZ,
+                                     origin.x + own.maxX, origin.z + own.maxZ};
     };
 
     const Common::Point centre = World::PositionToSectorID(position);
@@ -464,6 +545,64 @@ World::BuildingPiece NC_STACK_ypaworld::ImpactBuildingPiece(const ypaworld_arg13
     return {};
 }
 
+bool World::VisibleRoofContact(NC_STACK_ypaworld &world, const ypaworld_arg136 &hit,
+                               const BuildingPiece &building, vec3d &point, vec3d &normal)
+{
+    // A collision ramp can span several steps. A strike from above must
+    // paint and bend the first visible roof along the same vertical ray.
+    if (building.slot < 0 || hit.vect.y <= 0 || hit.vect.x != 0 || hit.vect.z != 0)
+        return false;
+    // The world ray query leaves stPos in skeleton coordinates. Reconstruct
+    // its world height from the hit fraction. Sphere contacts have no fraction.
+    const double startY = hit.tVal > 0 && hit.tVal <= 1
+        ? hit.isectPos.y - hit.tVal * hit.vect.y : hit.stPos.y;
+    if (startY >= hit.isectPos.y) return false;
+    const int id = world.GetLegoBld(&world._cells(hit.hitCell), building.slot%3, building.slot/3);
+    if (id < 0 || (size_t)id >= world._legoArray.size() || !world._legoArray[id].Base)
+        return false;
+    bool found = false;
+    // A previous dent can fold the collision side across the ray. Its
+    // original XZ and normal then belong to the wall, not the roof.
+    VisitSurfaces(world._legoArray[id].Base->Meshes, hit.hitSkelPos, hit.isectPos,
+        [](const GFX::TMesh &m) {
+            return !(m.Mat.Flags & (GFX::RFLAGS_LUMTRACY | GFX::RFLAGS_ALPHABLEND)) &&
+                   !NC_STACK_base::IsSectorTerrainMesh(m);
+        },
+        [&](double y, const vec3d &n) {
+            if (y >= startY && y <= startY + hit.vect.y && (!found || y < point.y))
+            {
+                point = vec3d(hit.isectPos.x, y, hit.isectPos.z);
+                normal = n.y > 0 ? n * -1.0 : n;
+                found = true;
+            }
+            return false;
+        });
+    return found;
+}
+
+bool NC_STACK_ypaworld::TerrainCraterDugAt(const vec3d &place, double radius, double distance) const
+{
+    const World::Crater::State &state = _terrainCraters;
+    const auto bucket = state.spatialGrid.find(CraterCellKey(CraterCellCoord(place.x), CraterCellCoord(place.z)));
+    if ( bucket == state.spatialGrid.end() )
+        return false;
+    for (const uint32_t idx : bucket->second.indices)
+    {
+        const Cr::Shape &shape = state.craters[idx];
+        if ( shape.radius < radius * 0.5 || shape.radius > radius * 2.0 )
+            continue;
+        // Along the surface it was dug in; across it the pit has moved the surface.
+        const vec3d away = place - vec3d(shape.x, shape.y, shape.z);
+        const vec3d inward = shape.kind == Cr::Shape::DENT ? vec3d(shape.nx, shape.ny, shape.nz)
+                                                          : vec3d(0.0, 1.0, 0.0);
+        const double across = away.dot(inward);
+        const double along2 = away.dot(away) - across * across;
+        if ( along2 < distance * distance && std::fabs(across) <= shape.radius + shape.depth * 1.75 )
+            return true;
+    }
+    return false;
+}
+
 bool NC_STACK_ypaworld::SpawnTerrainCrater(const World::TCraterConfig &config,
                                            const ypaworld_arg136 &hit)
 {
@@ -504,10 +643,16 @@ bool NC_STACK_ypaworld::SpawnTerrainCrater(const World::TCraterConfig &config,
     bool onGround;
     const World::BuildingPiece building = ImpactBuildingPiece(hit, restPos, restNormal, &onGround);
     const bool ground = onGround && restNormal.y >= MIN_UP;
+    vec3d centre = hit.isectPos;
+    if (!ground && World::VisibleRoofContact(*this, hit, building, restPos, restNormal))
+    {
+        centre = restPos;
+        normal = restNormal * -1.0; // Dent pushes inward, decal looks outward.
+    }
 
     World::Crater::Shape shape = ground
         ? World::Crater::Make(hit.isectPos.x, hit.isectPos.y, hit.isectPos.z, radius, depth, rim)
-        : World::Crater::MakeDent(hit.isectPos.x, hit.isectPos.y, hit.isectPos.z, radius, depth,
+        : World::Crater::MakeDent(centre.x, centre.y, centre.z, radius, depth,
                                   normal.x, normal.y, normal.z);
     if ( !World::Crater::Valid(shape) )
         return false;
@@ -590,24 +735,27 @@ void NC_STACK_ypaworld::ClearTerrainCraters()
     _terrainCraters.spatialEpoch++;
     _terrainCraters.pieces.clear();
     _terrainCraters.collision.clear();
+    _terrainCraters.modelBoxes.clear();
+    _terrainCraters.drawing = {};
+    _terrainCraters.colliding = {};
     _terrainCraters.retiredPieces.clear();
     _terrainCraters.retiredCollision.clear();
 }
 
-bool NC_STACK_ypaworld::TerrainCraterRebuildAllowed() const
+bool NC_STACK_ypaworld::TerrainCraterRebuildAllowed(double notBefore) const
 {
-    return RebuildAllowed(_terrainCraters);
+    return RebuildAllowed(_terrainCraters.drawing, notBefore);
 }
 
 void NC_STACK_ypaworld::ReleaseRetiredTerrainCraters()
 {
     _terrainCraters.retiredPieces.clear();
     _terrainCraters.retiredCollision.clear();
-    _terrainCraters.rebuiltThisFrame = 0;
-    _terrainCraters.rebuildMs = 0.0;
+    _terrainCraters.drawing = {};
+    _terrainCraters.colliding = {};
 }
 
-// Throws away every copy a crater can change, so the next use rebuilds it.
+// Marks every copy a crater can change, so that it is made again.
 void NC_STACK_ypaworld::RetireTerrainCraterCopies(const World::Crater::Shape &shape)
 {
     _terrainCraters.version++;
@@ -667,7 +815,7 @@ void NC_STACK_ypaworld::RefreshTerrainCraterFootprints()
         }
 }
 
-// Throws away every copy within reach of a place.
+// Marks every copy within reach of a place, so that it is made again.
 void NC_STACK_ypaworld::RetireTerrainCraterCopiesNear(double placeX, double placeZ, double reach)
 {
     World::Crater::State &state = _terrainCraters;
@@ -691,18 +839,10 @@ void NC_STACK_ypaworld::RetireTerrainCraterCopiesNear(double placeX, double plac
         ++it;
     }
 
-    for (auto it = state.collision.begin(); it != state.collision.end(); )
-    {
-        const double x = (double)std::get<0>(it->first);
-        const double z = (double)std::get<1>(it->first);
-        if ( Reaches(placeX, placeZ, reach, x, z, SINGLE_HALF, SINGLE_HALF) )
-        {
-            state.retiredCollision.push_back(std::move(it->second));
-            it = state.collision.erase(it);
-        }
-        else
-            ++it;
-    }
+    for (auto &[key, copy] : state.collision)
+        if ( copy && Reaches(placeX, placeZ, reach, (double)std::get<0>(key), (double)std::get<1>(key),
+                             copy->halfX, copy->halfZ) )
+            copy->stale = true;
 
     // Seams are rebuilt from scratch by PrepareFiller when their cache is reset.
     const int minX = std::max(0, (int)std::floor((placeX - reach) / 1200.0) - 1);
@@ -713,7 +853,31 @@ void NC_STACK_ypaworld::RetireTerrainCraterCopiesNear(double placeX, double plac
     {
         for (int y = minY; y <= maxY && y < (int)caches->Height(); ++y)
             for (int x = minX; x <= maxX && x < (int)caches->Width(); ++x)
-                (*caches)(x, y).craterStale = true;
+            {
+                TCellFillerCh &filler = (*caches)(x, y);
+                if (filler.craterStale || !filler.Model)
+                    continue;
+
+                // The shared transition model has the original XZ bounds.
+                // Use them so a strike inside a sector does not rebuild every
+                // nearby seam, and so an expiring dent also reaches its rest pose.
+                for (const GFX::TMesh &mesh : filler.Model->Meshes)
+                {
+                    if (mesh.Indixes.empty())
+                        continue;
+                    const GFX::TBoundBox &box = mesh.BoundBox;
+                    if (!box.Inited ||
+                        Reaches(placeX, placeZ, reach,
+                                filler.Transform.Pos.x + (box.Min.x + box.Max.x) * 0.5,
+                                filler.Transform.Pos.z + (box.Min.z + box.Max.z) * 0.5,
+                                (box.Max.x - box.Min.x) * 0.5,
+                                (box.Max.z - box.Min.z) * 0.5))
+                    {
+                        filler.craterStale = true;
+                        break;
+                    }
+                }
+            }
     }
 }
 
@@ -785,7 +949,7 @@ float NC_STACK_ypaworld::TerrainCraterMoveNear(const vec3d &centre, float reach)
     if ( _terrainCraters.craters.empty() || _terrainCraters.spatialGrid.empty() )
         return 0.0f;
 
-    double largest = 0.0;
+    double ground = 0.0, dent = 0.0;
     const int cx0 = CraterCellCoord(centre.x - reach);
     const int cx1 = CraterCellCoord(centre.x + reach);
     const int cz0 = CraterCellCoord(centre.z - reach);
@@ -802,12 +966,15 @@ float NC_STACK_ypaworld::TerrainCraterMoveNear(const vec3d &centre, float reach)
                 const Cr::Shape &shape = _terrainCraters.craters[idx];
                 if ( Cr::ShapeReachesBox(shape, centre.x - reach, centre.y - reach, centre.z - reach,
                                          centre.x + reach, centre.y + reach, centre.z + reach) )
-                    // Overlap limit of SampleAt, with the dent folds.
-                    largest = std::max(largest, shape.depth * 1.75 * (1.0 + Cr::CRUMPLE));
+                {
+                    // SampleAt caps ground and dent independently, then adds them.
+                    double &largest = shape.kind == Cr::Shape::DENT ? dent : ground;
+                    largest = std::max(largest, shape.depth);
+                }
             }
         }
     }
-    return (float)largest;
+    return (float)(1.75 * (ground + dent * (1.0 + Cr::CRUMPLE)));
 }
 
 uint32_t NC_STACK_ypaworld::TerrainCraterRegionVersion(const vec3d &centre, float reach) const
@@ -834,8 +1001,18 @@ uint32_t NC_STACK_ypaworld::TerrainCraterRegionVersion(const vec3d &centre, floa
     return hash;
 }
 
-float NC_STACK_ypaworld::TerrainCraterDepthAt(double x, double z) const
+vec3d NC_STACK_ypaworld::TerrainCraterSurfacePoint(const vec3d &rest)
 {
+    const auto local = Nearby(_terrainCraters, rest.x, rest.z, 0, 0);
+    if (local.empty()) return rest;
+    const auto sample = TerrainCraterLimits(rest).Apply(
+        Cr::SampleAt(local, rest.x, rest.z, rest.y), rest.x, rest.z);
+    return rest + vec3d(sample.OffsetX(), sample.OffsetY(), sample.OffsetZ());
+}
+
+float NC_STACK_ypaworld::TerrainCraterDepthAt(const vec3d &support) const
+{
+    const double x = support.x, z = support.z;
     if ( _terrainCraters.craters.empty() || _terrainCraters.spatialGrid.empty() )
         return 0.0f;
 
@@ -853,7 +1030,9 @@ float NC_STACK_ypaworld::TerrainCraterDepthAt(double x, double z) const
     if ( local.empty() )
         return 0.0f;
 
-    return std::max(0.0f, (float)Cr::SampleAt(local, x, z, 0.0).OffsetY());
+    const double depth = Cr::SampleAt(local, x, z, support.y).OffsetY();
+    const double cap = AuthoredLimit(System::IniConf::GameDeformationGroundLimit);
+    return (float)std::max(0.0, cap >= 0.0 ? std::min(cap, depth) : depth);
 }
 
 std::list<GFX::TMesh> *NC_STACK_ypaworld::TerrainCraterPieceMeshes(const cellArea &cell, int bldX,
@@ -883,28 +1062,26 @@ std::list<GFX::TMesh> *NC_STACK_ypaworld::TerrainCraterPieceMeshes(const cellAre
         return current->empty ? nullptr : &current->meshes;
 
     // Over this frame's budget: the old copy (or the flat model) one frame more.
-    if ( !RebuildAllowed(state) )
+    if ( !RebuildAllowed(state.drawing, current ? current->notBefore : 0.0) )
         return current && !current->empty ? &current->meshes : nullptr;
 
-    const auto start = std::chrono::steady_clock::now();
+    const double start = NowMs();
     std::unique_ptr<World::Crater::PieceMeshes> fresh(new World::Crater::PieceMeshes());
     fresh->legoId = legoId;
 
-    const Cr::DeformationLimits limits = TerrainCraterLimits(position);
     const double half = single ? SINGLE_HALF : PIECE_HALF;
     const std::vector<Cr::Shape> nearby = Nearby(state, position.x, position.z, half, half);
     if ( !nearby.empty() )
     {
+        Cr::DeformationLimits limits = TerrainCraterLimits(position);
+        limits.KeepNear(nearby);
         bool changed = false;
+        const auto corners = SurfaceCorners(_legoArray[legoId].Base->Meshes, position);
         for (const GFX::TMesh &source : _legoArray[legoId].Base->Meshes)
         {
             fresh->meshes.emplace_back();
             GFX::TMesh &mesh = fresh->meshes.back();
-            // Animated surfaces keep their frames as they are.
-            if ( source.Mat.Flags & GFX::RFLAGS_DYNAMIC_TEXTURE )
-                mesh = source;
-            else
-                changed = DigMesh(source, position, nearby, limits, &mesh) || changed;
+            changed = DigMesh(source, position, nearby, limits, corners, &mesh) || changed;
         }
         // Nothing reached after all: the shared model is drawn, no copy kept.
         if ( changed )
@@ -917,8 +1094,7 @@ std::list<GFX::TMesh> *NC_STACK_ypaworld::TerrainCraterPieceMeshes(const cellAre
             fresh->meshes.clear();
     }
 
-    state.rebuiltThisFrame++;
-    state.rebuildMs += MsSince(start);
+    fresh->notBefore = BookRebuild(&state.drawing, start);
 
     std::unique_ptr<World::Crater::PieceMeshes> &slot = state.pieces[key];
     if ( slot )
@@ -933,26 +1109,27 @@ void NC_STACK_ypaworld::ApplyTerrainCratersToFiller(TCellFillerCh *filler)
         return;
 
     const vec3d origin = filler->Transform.Pos;
-    const Cr::DeformationLimits limits = TerrainCraterLimits(origin);
     const std::vector<Cr::Shape> nearby =
         Nearby(_terrainCraters, origin.x, origin.z, SEAM_HALF, SEAM_HALF);
     if ( nearby.empty() )
         return;
 
-    const auto start = std::chrono::steady_clock::now();
+    const double start = NowMs();
+    Cr::DeformationLimits limits = TerrainCraterLimits(origin);
+    limits.KeepNear(nearby);
+    const auto corners = SurfaceCorners(filler->Meshes, origin);
     for (GFX::TMesh &mesh : filler->Meshes)
     {
-        if ( mesh.Mat.Flags & GFX::RFLAGS_DYNAMIC_TEXTURE )
-            continue;
         GFX::TMesh dug;
-        DigMesh(mesh, origin, nearby, limits, &dug);
+        if (!DigMesh(mesh, origin, nearby, limits, corners, &dug))
+            continue;
+        mesh.CoordsCache = std::move(dug.CoordsCache);
         mesh.Vertexes = std::move(dug.Vertexes);
         mesh.Indixes = std::move(dug.Indixes);
         mesh.Rest = std::move(dug.Rest);
         mesh.RecalcBoundBox();
     }
-    _terrainCraters.rebuiltThisFrame++;
-    _terrainCraters.rebuildMs += MsSince(start);
+    filler->craterNotBefore = BookRebuild(&_terrainCraters.drawing, start);
 }
 
 // ------------------------------------------------------------- collision ---
@@ -1017,17 +1194,35 @@ void NC_STACK_ypaworld::ApplyTerrainCraterCollision(TSectorCollision &location)
                                           location.sklt, location.CollisionType);
     std::unique_ptr<World::Crater::CollisionCopy> &entry = _terrainCraters.collision[key];
 
-    if ( !entry )
+    // Over this frame's budget, or made a moment ago: the old copy (or the flat
+    // surface) a little longer. The ground is asked for by every unit and ray.
+    World::Crater::State::Budget &budget = _terrainCraters.colliding;
+    if ( (!entry || entry->stale) && RebuildAllowed(budget, entry ? entry->notBefore : 0.0) )
     {
-        const Cr::DeformationLimits limits = TerrainCraterLimits(location.pos);
+        // The old copy may still be the one a hit of this frame points to.
+        if ( entry )
+            _terrainCraters.retiredCollision.push_back(std::move(entry));
         entry.reset(new World::Crater::CollisionCopy());
+        for (const auto &v : source->POO)
+        {
+            entry->halfX = std::max(entry->halfX, std::fabs((double)v.x) + 1.0);
+            entry->halfZ = std::max(entry->halfZ, std::fabs((double)v.z) + 1.0);
+        }
         const std::vector<Cr::Shape> nearby =
-            Nearby(_terrainCraters, location.pos.x, location.pos.z, SINGLE_HALF, SINGLE_HALF);
+            Nearby(_terrainCraters, location.pos.x, location.pos.z, entry->halfX, entry->halfZ);
 
         if ( !nearby.empty() )
         {
+            const double start = NowMs();
+            Cr::DeformationLimits limits = TerrainCraterLimits(location.pos);
+            limits.KeepNear(nearby);
+            Cr::ShapeSquares reaching;
             UAskeleton::Data &out = entry->data;
             out.SEN = source->SEN;
+            Cr::Polygon corners;
+            corners.reserve(source->POO.size());
+            for (const auto &v : source->POO)
+                corners.push_back({location.pos.x + v.x, location.pos.y + v.y, location.pos.z + v.z});
             Cr::PointIndex index;
             bool changed = false;
             std::vector<Cr::Shape> local;   // Shapes reaching the polygon being added.
@@ -1035,7 +1230,7 @@ void NC_STACK_ypaworld::ApplyTerrainCraterCollision(TSectorCollision &location)
             const auto add = [&](const Cr::Point &p) -> uint32_t
             {
                 UAskeleton::Vertex vertex;
-                const Cr::Sample sample = limits.Apply(Cr::SampleAt(local, p.x, p.z, p.y), p.x, p.z);
+                const Cr::Sample sample = limits.Apply(Cr::SampleAt(reaching.Near(p.x, p.z), p.x, p.z, p.y), p.x, p.z);
                 vertex.x = p.x + sample.OffsetX() - location.pos.x;
                 vertex.y = p.y + sample.OffsetY() - location.pos.y;
                 vertex.z = p.z + sample.OffsetZ() - location.pos.z;
@@ -1051,15 +1246,12 @@ void NC_STACK_ypaworld::ApplyTerrainCraterCollision(TSectorCollision &location)
                 Cr::Polygon points;
                 for (int i = 0; i < polygon.num_vertices; ++i)
                 {
-                    const UAskeleton::Vertex &v = source->POO[polygon.v[i]];
-                    Cr::Point p;
-                    p.x = location.pos.x + v.x;
-                    p.y = location.pos.y + v.y;
-                    p.z = location.pos.z + v.z;
-                    points.push_back(p);
+                    points.push_back(corners[polygon.v[i]]);
                 }
 
-                if ( !Cr::Touching(nearby, points, &local) )
+                const bool touched = Cr::Touching(nearby, points, &local);
+                reaching.Use(local);
+                if ( !touched )
                 {
                     // Untouched: same polygon and plane, new point numbers.
                     UAskeleton::Polygon copy = polygon;
@@ -1071,8 +1263,7 @@ void NC_STACK_ypaworld::ApplyTerrainCraterCollision(TSectorCollision &location)
                 }
 
                 changed = true;
-                Cr::WallHeights(local, points, &heights);
-                Cr::CutOnLattice(points, Cr::COLLISION_STEP, &pieces, heights);
+                Cr::CutSurface(points, Cr::COLLISION_STEP, local, &pieces, &heights, corners, Cr::COLLISION_FINEST);
                 for (const Cr::Polygon &piece : pieces)
                 {
                     const uint32_t first = index.Find(piece[0], add);
@@ -1121,10 +1312,11 @@ void NC_STACK_ypaworld::ApplyTerrainCraterCollision(TSectorCollision &location)
                 }
                 entry->grid.Build(boxes, Cr::COLLISION_STEP * 2.0);
             }
+            entry->notBefore = BookRebuild(&budget, start);
         }
     }
 
-    if ( !entry->empty )
+    if ( entry && !entry->empty )
     {
         location.sklt = &entry->skeleton;
         location.craterGrid = &entry->grid;

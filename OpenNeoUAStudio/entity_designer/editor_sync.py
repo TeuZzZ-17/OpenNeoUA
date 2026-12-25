@@ -880,9 +880,16 @@ class _EditorSyncMixin:
             self.gun_name_edit.setToolTip("Name of the vehicle referenced by sbact_vehicle.")
 
         limits = referenced_vehicle
+        mount_angles = gun.angle_overrides if gun is not None else {}
+        if limits is not None and mount_angles:
+            limits = limits.clone()
+            for axis, value in mount_angles.items():
+                setattr(limits, axis, value)
+            limits.enabled = True
         limits_available = gun_mode and limits is not None and (gun is not None or self_gun)
         self.turret_limits_group.setTitle(
             "Turret Limits (this Gun Vehicle)" if self_gun
+            else "Turret Limits (this mount)" if mount_angles
             else "Turret Limits (referenced Vehicle)")
         if gun is None and not self_gun:
             self.turret_limits_source.setText("Select a Gun Point")

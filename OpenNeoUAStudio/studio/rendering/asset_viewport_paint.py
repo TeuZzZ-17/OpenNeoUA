@@ -5,6 +5,7 @@ from __future__ import annotations
 import bisect
 import math
 from collections import Counter
+from collections.abc import Callable
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import (
@@ -221,9 +222,9 @@ class _PaintingMixin:
                       camera: dict,
                       allow_transparent_background: bool = False,
                       force_textured: bool = False,
-                      geometry_capture: list | None = None,
+                      geometry_capture: list | Callable | None = None,
                       additive_capture: list | None = None,
-                      allow_buff_glow: bool = True) -> None:
+                      allow_buff_glow: bool = True):
         """Shared QWidget/QImage renderer; ``clean`` draws model pixels only.
 
         ``additive_capture`` collects the flat-TRACY pieces instead of drawing
@@ -255,6 +256,8 @@ class _PaintingMixin:
             self._anim_step_material_id = None
 
         if not self._faces:
+            if callable(geometry_capture):
+                return geometry_capture([])
             if self._particle_emitters:
                 # A frame after the last particle dies is a valid empty frame.
                 self._last_effective_renderer = "retail_indexed_reconstructed"
@@ -499,6 +502,8 @@ class _PaintingMixin:
             additive_capture.extend(additive_items)
             additive_items = []
         if geometry_capture is not None:
+            if callable(geometry_capture):
+                return geometry_capture(indexed_ordered)
             geometry_capture.extend(indexed_ordered)
             return
         if mode == "textured":
@@ -884,7 +889,7 @@ class _PaintingMixin:
             return _glow_image(image, glow)
         return image.copy()
 
-    def _indexed_pieces(self, target, ordered, camera):
+    def _indexed_pieces(self, target, ordered, camera, pixel_ratio=1.0):
         """Keep CPU and GPU backends on identical Retail material/UV semantics."""
         adapter = self._indexed_adapter
         if adapter is None:
@@ -907,7 +912,8 @@ class _PaintingMixin:
                 raise UnsupportedIndexedMaterialError(
                     f"polygon {face.poly_id} has incomplete source UV mapping")
             screen = tuple(
-                (point.x() - target.left(), point.y() - target.top())
+                ((point.x() - target.left()) * pixel_ratio,
+                 (point.y() - target.top()) * pixel_ratio)
                 for point in (
                     self._project(vertex, target, camera)
                     for vertex in piece.vertices
@@ -956,7 +962,8 @@ class _PaintingMixin:
         # Cockpit subrect rendering keeps its existing clip and exact raster path.
         if target != QRectF(canvas.rect()):
             return False
-        pieces = self._indexed_pieces(target, ordered, camera)
+        ratio = canvas.devicePixelRatioF()
+        pieces = self._indexed_pieces(target, ordered, camera, pixel_ratio=ratio)
         from studio.rendering.indexed import StudioGpuRenderer
         from OpenGL import GL as gl
         painter.beginNativePainting()
@@ -965,14 +972,9 @@ class _PaintingMixin:
         try:
             if getattr(owner, '_gpu_indexed', None) is None:
                 owner._gpu_indexed = StudioGpuRenderer()
-            ratio = canvas.devicePixelRatioF()
-            if ratio != 1:
-                from dataclasses import replace
-                pieces = [replace(p, screen=tuple((x*ratio,y*ratio) for x,y in p.screen))
-                          for p in pieces]
-                if backdrop is not None:
-                    backdrop = backdrop.scaled(round(target.width()*ratio),
-                                               round(target.height()*ratio))
+            if ratio != 1 and backdrop is not None:
+                backdrop = backdrop.scaled(round(target.width()*ratio),
+                                           round(target.height()*ratio))
             self._last_indexed_stats = owner._gpu_indexed.render_pieces(
                 pieces, self._indexed_adapter.tables,
                 round(target.width()*ratio), round(target.height()*ratio),

@@ -1,7 +1,31 @@
 // Progressive fire rate, energy changes and stun phases.
 #include "game/ypabact_internal.h"
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include "game/ypabact_damage_parts.h"
+
+int ypabact_AccumulateContinuousDamage(double *remainder, double amount)
+{
+    if ( !remainder || !std::isfinite(amount) || amount <= 0.0 )
+        return 0;
+
+    *remainder += amount;
+    if ( !std::isfinite(*remainder) )
+    {
+        *remainder = 0.0;
+        return 0;
+    }
+    if ( *remainder < 1.0 )
+        return 0;
+
+    const double capped = std::min(*remainder, (double)std::numeric_limits<int>::max());
+    const int whole = (int)std::floor(capped);
+    *remainder -= whole;
+    if ( !std::isfinite(*remainder) || *remainder < 0.0 )
+        *remainder = 0.0;
+    return whole;
+}
 
 float ypabact_GetPlasmaDeathDurationMultiplier()
 {
@@ -205,11 +229,8 @@ int NC_STACK_ypabact::GetEffectiveShotTime(int baseShotTime, bool minigun) const
     return std::max(1, (int)floor(scaled + 0.5));
 }
 
-int NC_STACK_ypabact::GetEffectiveOutgoingEnergy(int baseDamage) const
+float NC_STACK_ypabact::GetEffectiveOutgoingDamageMultiplier() const
 {
-    if ( baseDamage == 0 )
-        return 0;
-
     float multiplier = _upgradeAttack; // Workshop Combat Power (1.0 = vanilla)
 
     // A Debuff with damage_malus lowers everything this unit deals, through the same single
@@ -217,6 +238,15 @@ int NC_STACK_ypabact::GetEffectiveOutgoingEnergy(int baseDamage) const
     if ( _active_debuff.active )
         multiplier *= ypabact_DebuffMalusToMult(_active_debuff.damage_malus);
 
+    return multiplier;
+}
+
+int NC_STACK_ypabact::GetEffectiveOutgoingEnergy(int baseDamage) const
+{
+    if ( baseDamage == 0 )
+        return 0;
+
+    const float multiplier = GetEffectiveOutgoingDamageMultiplier();
     if ( multiplier == 1.0f )
         return baseDamage;
 

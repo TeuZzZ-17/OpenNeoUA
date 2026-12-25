@@ -1081,6 +1081,16 @@ vec3d NC_STACK_ypagun::ypagun_func129(const vec3d &axis, float angle)
 }
 
 
+void NC_STACK_ypagun::ApplyMountAngles(const World::TRoboGun &mount)
+{
+    if (mount.sideAngle >= 0)
+        setGUN_sideAngle(mount.sideAngle);
+    if (mount.upAngle >= 0)
+        setGUN_upAngle(mount.upAngle);
+    if (mount.downAngle >= 0)
+        setGUN_downAngle(mount.downAngle);
+}
+
 void NC_STACK_ypagun::setGUN_sideAngle(int angl)
 {
     _gunMaxSide = angl / 1000.0;

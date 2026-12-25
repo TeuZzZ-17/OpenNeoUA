@@ -104,7 +104,7 @@ const std::string &StatusIconHandbrakePath()
 const char *yw_OwnerAssetName(int owner)
 {
     static const char *const names[8] = {
-        "neutral", "resistance", "sulgogar", "mykonian", "taerkasten", "blacksect", "ghorkov", "drones"
+        "neutral", "resistance", "sulgogar", "mykonian", "taerkasten", "blacksect", "ghor", "drones"
     };
     return owner >= 0 && owner <= 7 ? names[owner] : names[0];
 }

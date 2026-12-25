@@ -3,9 +3,11 @@
 #include <cinttypes>
 #include <limits>
 #include <cstring>
+#include <cmath>
 #include "common/includes.h"
 #include "game/yw.h"
 #include "game/yw_internal.h"
+#include "game/yw_game_ui_internal.h"
 #include "gui/lstvw.h"
 #include "gui/font.h"
 #include "common/env.h"
@@ -298,7 +300,8 @@ void yw_DebriefAddTechUpgrade(NC_STACK_ypaworld *yw, TBriefengScreen *brf, World
     {
         for (auto &u : brf->Upgrades)
         {
-            if ( u.upgradeType == arg->upgradeType && u.lastVhcl == arg->lastVhcl && u.lastWeapon == arg->lastWeapon && u.lastBuild == arg->lastBuild)
+            if ( u.upgradeType == arg->upgradeType && u.lastVhcl == arg->lastVhcl && u.lastWeapon == arg->lastWeapon && u.lastBuild == arg->lastBuild &&
+                 u.lastAbility == arg->lastAbility )
                 return;
         }
 
@@ -822,7 +825,7 @@ void yw_DebriefTechUpgradeLine(NC_STACK_ypaworld *yw, TBriefengScreen *brf, cons
             i++;
         }
 
-        if ( !lastVhcl )
+        if ( !lastVhcl && !upg.lastAbility )
             return;
     }
 
@@ -894,8 +897,18 @@ void yw_DebriefTechUpgradeLine(NC_STACK_ypaworld *yw, TBriefengScreen *brf, cons
                                                    maxDisplayCount);
                 }
 
-                v14 = fmt::sprintf("(%d%s)", wpn->GetDisplayEnergy(&yw->_weaponProtos) / 100,
-                                   countSuffix.c_str());
+                const float weaponRate = wpn->GetDisplayEnergyPerSecond(&yw->_weaponProtos);
+                if ( weaponRate > 0.0f )
+                {
+                    v14 = fmt::sprintf("(%s%s)",
+                                       yw_FormatInfoDamageRate((int)std::lround(weaponRate)).c_str(),
+                                       countSuffix.c_str());
+                }
+                else
+                {
+                    v14 = fmt::sprintf("(%d%s)", wpn->GetDisplayEnergy(&yw->_weaponProtos) / 100,
+                                       countSuffix.c_str());
+                }
             }
         }
         break;
@@ -951,6 +964,14 @@ void yw_DebriefTechUpgradeLine(NC_STACK_ypaworld *yw, TBriefengScreen *brf, cons
 
     default:
         break;
+    }
+
+    // A GEM that unlocked only a special ability names it instead of the empty generic row.
+    const World::TSpecialAbilityProfile *ability = vhcl || bld ? nullptr : yw->FindSpecialAbility(upg.lastAbility);
+    if ( ability )
+    {
+        v13 = Locale::Text::OpenUA(Locale::OUA_GEM_NEW_ABILITY);
+        v33 = ability->DisplayName();
     }
 
     FontUA::ColumnItem elm[3];

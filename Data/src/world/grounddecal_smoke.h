@@ -36,6 +36,8 @@ struct Emitter
 {
     TGroundDecalSmoke params;   // Copy of the block's smoke settings.
     vec3d pos;
+    vec3d restPos; // Decal anchor before craters and dents.
+    uint32_t surfaceVersion = 0;
     BuildingPiece building;
     float radius = 0.0f;
     int32_t startTime = 0;

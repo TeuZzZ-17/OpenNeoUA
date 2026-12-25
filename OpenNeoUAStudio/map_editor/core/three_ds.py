@@ -10,6 +10,7 @@ class Material3DS:
     name: str = ''
     diffuse: tuple = (255, 255, 255)
     texture: str = ''
+    additive: bool = False
 
 
 @dataclass
@@ -96,6 +97,8 @@ def read_3ds(path: Path):
                         if not all(math.isfinite(v) for v in values):
                             raise ValueError('Invalid 3DS color')
                         result.diffuse = tuple(round(max(0, min(1, v)) * 255) for v in values)
+            elif tag == 0xA083:
+                result.additive = True
             elif tag == 0xA200:
                 for subtag, substart, subend in chunks(begin, stop):
                     if subtag == 0xA300:

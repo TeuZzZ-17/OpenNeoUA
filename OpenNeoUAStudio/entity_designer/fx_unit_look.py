@@ -385,6 +385,11 @@ def _gun_turn(values: dict[str, str], *, weapon: bool) -> float:
     return speed if math.isfinite(speed) and speed > 0.0 else 0.0
 
 
+def _energy_per_second(values: dict[str, str]) -> float:
+    value = _stof(values.get("energy_per_second", "0"))
+    return min(100000000.0, value) if math.isfinite(value) and value > 0.0 else 0.0
+
+
 def unit_look(values: dict[str, str], *, weapon: bool) -> dict:
     """UnitPhases keyword values read from the top-level keys of a definition."""
 
@@ -439,6 +444,7 @@ def unit_look(values: dict[str, str], *, weapon: bool) -> dict:
             mesh3ds=values.get("3ds_genesis", ""),
             base_path=values.get("base_genesis", "")),
         "energy": max(0.0, _stof(values.get("energy", "0"))),
+        "energy_per_second": _energy_per_second(values) if weapon else 0.0,
         "blast_energy": (max(0, min(100000000, script_int(values.get("blast_energy"), 0)))
                          if weapon else 0),
         "blast_radius": (_blast_radius(values.get("blast_radius")) if weapon else 0.0),
@@ -939,6 +945,8 @@ class UnitPhases:
     main_visuals: tuple[VisualRef, ...] = ()
     # Vehicles: energy of the unit. Weapons: damage of a direct hit.
     energy: float = 0.0
+    # Weapons: continuous energy drained per second (0 = disabled).
+    energy_per_second: float = 0.0
     # Weapons: area damage (blast_*), shown as a sphere with its value.
     blast_energy: int = 0
     blast_radius: float = 0.0

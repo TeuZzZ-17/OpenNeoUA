@@ -406,6 +406,18 @@ size_t NC_STACK_3ds::readChunkMaterial(FSMgr::FileHandle *fil, size_t sz)
             readed += readChunkTexMap(mat.texture1_map, fil, tagsz);
             break;
 
+        case 0xA081: //Two sided
+            mat.two_sided = 1;
+            fil->seek(tagsz, SEEK_CUR);
+            readed += tagsz;
+            break;
+
+        case 0xA083: //Additive
+            mat.is_additive = 1;
+            fil->seek(tagsz, SEEK_CUR);
+            readed += tagsz;
+            break;
+
         default:
             fil->seek(tagsz, SEEK_CUR);
             readed += tagsz;
@@ -723,6 +735,13 @@ GFX::TRenderParams NC_STACK_3ds::GenRenderParams(d3dsMaterial *mat)
         return tmp;
 
     tmp.Flags |= GFX::RFLAGS_SHADED;
+
+    if (mat->two_sided)
+        tmp.Flags |= GFX::RFLAGS_TWO_SIDED;
+
+    // Same light layer as the glowing VP polygons: adds to the scene, never hides it.
+    if (mat->is_additive)
+        tmp.Flags |= GFX::RFLAGS_LUMTRACY | GFX::RFLAGS_DISABLE_ZWRITE;
 
     if (mat->texture1_map.tex)
     {

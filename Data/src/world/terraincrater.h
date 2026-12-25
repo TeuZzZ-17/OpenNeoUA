@@ -34,6 +34,7 @@ struct PieceMeshes
     int legoId = -1;
     bool empty = true;
     bool stale = false;
+    double notBefore = 0.0;     // See RebuildAllowed.
     std::list<GFX::TMesh> meshes;
 
     PieceMeshes() = default;
@@ -43,9 +44,13 @@ struct PieceMeshes
 };
 
 // A collision surface with its craters, used in place of the shared one.
+// `stale` as above: units keep walking on the old copy until the new one is made.
 struct CollisionCopy
 {
     bool empty = true;
+    bool stale = false;
+    double notBefore = 0.0;             // See RebuildAllowed.
+    double halfX = 0.0, halfZ = 0.0;    // Size of the surface around its position.
     UAskeleton::Data data;
     // Where each point of data.POO was before the craters and dents moved it.
     std::vector<vec3d> rest;
@@ -71,9 +76,23 @@ struct State
     std::vector<std::unique_ptr<PieceMeshes>> retiredPieces;
     std::vector<std::unique_ptr<CollisionCopy>> retiredCollision;
 
-    // Pieces rebuilt in the current frame and the time spent on them.
-    int rebuiltThisFrame = 0;
-    double rebuildMs = 0.0;
+    // Copies rebuilt in the current frame and the time spent on them. Drawing
+    // and collision each have their own, so neither waits for the other.
+    struct Budget
+    {
+        int rebuilt = 0;
+        double ms = 0.0;
+    };
+    Budget drawing, colliding;
+
+    // XZ box of each LEGO model around its own origin: [0] its buildings only,
+    // [1] everything on it (TerrainCraterLimits). Read once from the meshes.
+    struct ModelBox
+    {
+        const void *base = nullptr;
+        BuildingFootprint box[2];
+    };
+    std::unordered_map<int, ModelBox> modelBoxes;
 
     // Goes up whenever a crater or dent comes or goes.
     uint32_t version = 0;

@@ -19,7 +19,7 @@ class OriginMarkerTests(unittest.TestCase):
     def test_marker_color_follows_the_active_theme_accent(self):
         window, _obj, _model = _prepare_window()
         try:
-            apply_studio_style("ghorkov")
+            apply_studio_style("ghor")
             self.assertEqual(theme_accent_color().name(), "#ef5a6e")
             apply_studio_style("sulgogar")
             self.assertEqual(theme_accent_color().name(), "#4cf0eb")

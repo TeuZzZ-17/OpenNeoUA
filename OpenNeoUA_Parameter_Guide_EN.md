@@ -145,6 +145,7 @@ This guide is a reference catalog, not a configuration to copy: add only the par
 
 - Use `/` in paths. Data-relative paths start from the game's Data folder; many model and sound paths already begin with `Data/`, so never add a second prefix. Example: `Data/Models/3ds/Tracer.3ds`. Old backslashes and older relative paths are still accepted as a fallback.
 - Visual priority is `3ds_*` first, then `base_*`, then `vp_*`. A `3ds_*` asset replaces the matching `base_*` and `vp_*` when it loads; a `base_*` asset falls back to its VP.
+- 3DS materials keep two standard flags: *additive* (glow that brightens what is behind it, ideal for flashes and splashes) and *two-sided* (visible from both sides).
 - A `base_*` path points to one `.BASE` file, the entry point of a model family. The loader resolves KIDS/SKLT, ILBM textures, ANM/VANM animations and embedded assets from the file's folder and its subfolders.
 
 ### Sound pitch and fades
@@ -163,7 +164,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 - 🔵 `new_vehicle = 21` — Opens a new Vehicle definition with numeric ID 0-255. Invalid IDs are rejected in strict script loading. If the ID already exists, the prototype is rebuilt from scratch, so every value must be written again.
 - 🔵 `modify_vehicle = 21` — Reopens an existing Vehicle so that only the listed values change. Typical use is inside level files and tech-upgrade (begin_gem / begin_action) blocks. Values not mentioned stay untouched. ID must be in 0-255.
 - 🔵 `end` — Closes the current new_vehicle / modify_vehicle block.
-- 🔵 `enable = 1` — Makes the Vehicle available to a faction (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghorkov, 7 neutral/tutorial). One line per faction; a level uses `begin_enable` instead.
+- 🔵 `enable = 1` — Makes the Vehicle available to a faction (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghor, 7 neutral/tutorial). One line per faction; a level uses `begin_enable` instead.
 - 🔵 `disable = 1` — Removes the Vehicle from the given faction (same numbers as enable).
 - 🔵 `model = tank` — Vehicle class: tank and car (ground), heli, plane, glider and zeppelin (aircraft), ufo (hovering craft), gun (fixed turret), robo (Host Station). Decides the movement model. An unknown value invalidates the whole block.
 - 🔵 `name = Tiger_Tank` — Display name of the Vehicle. Underscores are shown as spaces.
@@ -197,6 +198,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 
 - 🟢 `max_active_at_once = 15` — Maximum number of active units of this type, not counting units placed by the level. GEM unlocks can raise it. 0 or absent = no limit (vanilla). The classic GEM popup shows a MAX row only when a limit is set (not in network games). With Plasma enabled, the first two Workshop Deployable Units purchases each add 10; the third removes the limit.
 - 🟢 `add_max_active_at_once = 3` — GEM upgrade value used inside modify_vehicle to increase and persist max_active_at_once.
+- 🟢 `max_active_at_once_ai = 3` — Same limit for AI factions: maximum active units of this type per AI owner, not counting units placed by the level. 0 or absent = no limit. GEMs, Workshop upgrades and the F11 cheat do not change it. Not applied in network games.
 - 🟢 `production_cost = 150` — Displayed Genesis price for this vehicle. Overrides the vanilla energy-derived price (energy x 2 / 100) without changing hit points. The Genesis list is sorted by this final price. 0 or absent = vanilla behavior.
 - 🟢 `building_time = 4.4` — Construction time in real seconds, 0-100, dot decimals; 0 = done on the first update; absent, negative, above 100 or invalid = vanilla timing. Vehicles: Genesis and production wait; the Genesis sound pitch follows it (4.4 = pitch of cost 440, 10 = cost 1000, above 10 only the duration grows). A vehicle's Genesis always grows from 10% to full size over the whole Genesis time. Buildings: time to emerge and become operational, no pitch. `disable_genesis = 1` and preplaced scripted buildings stay instant. Cost, hit points and death plasma unchanged.
 - 🟢 `vehicle_description = Heavy assault unit` — Optional vehicle description shown in the Database. If absent, the Description row is not shown.
@@ -433,6 +435,9 @@ Universal Unit Guns extend the Host Station gun system so guns and functional mo
 - 🟢 `unit_gun_name = FLAK` — Display/internal name assigned to this mounted gun.
 - 🟢 `unit_gun_protect = 1` — 1 lets a gun/module with active collisions absorb direct damage for the parent vehicle. Use `unit_gun_show_ui` to show the module.
 - 🟢 `unit_gun_show_ui = 1` — 1 makes this gun/module a target of its own, on a vehicle or a Host Station: mouse cursor and life bar, weapon lock, Cycle Target and squad attack orders. It stays off the map, radar and squad lists. 0, absent or invalid = hidden, counted as the parent unit.
+- 🟢 `unit_gun_side_angle = 725` — Overrides the horizontal turn limit for the current gun mount, in thousandths of a radian. Values above 3200 are capped at 3200. Above 3100 allows full rotation. Zero locks horizontal aiming. Missing or invalid values use the gun type's side limit.
+- 🟢 `unit_gun_up_angle = 1200` — Overrides the upward aiming limit for the current gun mount, in thousandths of a radian. Values above 1600 are capped at 1600. Zero allows no upward aim. Missing or invalid values use the gun type's up limit.
+- 🟢 `unit_gun_down_angle = 100` — Overrides the downward aiming limit for the current gun mount, in thousandths of a radian. Values above 1600 are capped at 1600. Zero allows no downward aim. Missing or invalid values use the gun type's down limit.
 - 🟢 `unit_gun_no_switch = 1` — 1 skips this mounted gun with F6 or the next-unit button. Clicking it to take control enters its parent vehicle. Hover shows the carrier's HUD unless `unit_gun_show_ui = 1` exposes the gun as its own target. 0, absent or invalid = normal control switching. Weapons fired by a mounted gun never hit the parent unit or its other mounted guns.
 
 ### Appearance (models, VP, 3DS)
@@ -609,7 +614,7 @@ Radial Shot is an autonomous secondary Weapon system that fires projectiles in a
 - 🔵 `new_weapon = 64` — Opens a new Weapon definition with numeric ID 0-127. Invalid IDs are rejected in strict script loading. If the ID already exists, the prototype is rebuilt from scratch.
 - 🔵 `modify_weapon = 64` — Reopens an existing Weapon (ID 0-127) so that only the listed values change. Typical use is level files and tech-upgrade blocks.
 - 🔵 `end` — Closes the current new_weapon / modify_weapon block.
-- 🔵 `enable = 1` — Makes the Weapon available to the given faction (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghorkov, 7 neutral). One line per faction.
+- 🔵 `enable = 1` — Makes the Weapon available to the given faction (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghor, 7 neutral). One line per faction.
 - 🔵 `disable = 1` — Removes the Weapon from the given faction.
 - 🔵 `model = rocket` — Projectile class: rocket (powered rocket), missile (steers toward its target; homing_time limits how long), grenade, and bomb or special (an alias of bomb that drops under gravity). OpenNeoUA adds more classes, described below. A bomb that authors `homing_time` or `homing_force` becomes a guided bomb: it chases targets like a missile (see `homing_time`, `homing_force`, `drive_time`, `force`).
 - 🔵 `name = Example_Missile` — Name of the Weapon. Underscores are shown as spaces.
@@ -658,9 +663,9 @@ Continuous beam instead of a physical projectile. Damage is tick-based, can ramp
 - 🟢 `model = laser` — Continuous laser Weapon instead of a physical projectile.
 - 🟢 `laser_energy_tick_time = 150` — Damage-tick and impact-FX (`vp_dead`, `vp_megadeth`, throttled impact effects) interval in milliseconds when the Laser is used by AI (default 250 if missing or `<= 0`).
 - 🟢 `laser_energy_tick_time_user = 150` — Damage-tick and impact-FX (`vp_dead`, `vp_megadeth`, throttled impact effects) interval in milliseconds when the Laser is used by the player (falls back to `laser_energy_tick_time`, default 250 if `<= 0`).
-- 🟢 `laser_energy_increment_rate = 500` — Amount by which Laser damage increases on each successive tick against the same target.
+- 🟢 `laser_energy_increment_rate = 500` — Damage growth while the beam stays on the same target; a new target or lost contact restarts it. With `energy_per_second`: energy per second gained every second of contact (`5000` = `+50/s` each second, smooth). Without it: energy added on each successive tick.
 - 🟢 `laser_spacing = 20` — Spacing between normal-state VP/BASE/3DS beam visuals. Lower values produce a denser beam. When `coll_*` spheres are configured, their repeated positions follow the same spacing.
-- 🟢 `laser_max_energy = 50000` — Maximum damage the Laser can reach through the progressive increase.
+- 🟢 `laser_max_energy = 50000` — Maximum damage reached through the progressive increase: energy per second with `energy_per_second`, energy per tick without it. 0 or absent = no limit.
 - 🟢 `laser_chain_max_jumps = 6` — Maximum number of additional unit-to-unit jumps after the first target.
 - 🟢 `laser_chain_radius = 1200` — Radius around the last hit unit used to search for the next chain target.
 - 🟢 `laser_chain_energy_mult = 0.8` — Damage multiplier applied at each chain jump. 1.0 = no loss; 0.8 = each jump retains 80% of the previous damage.
@@ -668,6 +673,7 @@ Continuous beam instead of a physical projectile. Damage is tick-based, can ramp
 
 Laser rules:
 
+- With `energy_per_second` above 0 the beam drains target energy every frame instead of tick bursts; the tick interval only sets debuff contact and impact FX. Example: `energy_per_second = 2000`, `laser_energy_increment_rate = 6000`, `laser_max_energy = 16000` starts at 20/s, gains 60/s every second and stops at 160/s. HUD and Database show a `+` after the rate.
 - Weapon `coll_*` spheres repeat at direct-beam visual positions and hit units, terrain and buildings. The legacy `radius` does not add a central sphere. Zero-radius spheres do not collide. With no `coll_*` spheres, the original continuous collision trace is unchanged. Chain jumps keep their target-based behavior.
 - `pal_normal_*` and `shk_normal_*` stay active until the beam stops (their `*_normal_time` is ignored, so only the fade-in applies); launch and hit effects keep their timing.
 - In `begin_fx`, `impact_world` runs on world contact and `detonate` on unit or world contact, both at the real hit point.
@@ -700,6 +706,7 @@ Laser rules:
 ### Damage and targets
 
 - 🔵 `energy = 10000` — Base damage of the projectile. Final damage is energy multiplied by the multiplier of the target class (energy_tank, energy_heli, energy_flyer, energy_robo).
+- 🟢 `energy_per_second = 5000` — Energy removed from the target per second, same scale as `energy` (`5000` shows `50/s` in HUD and Database). On `model = laser` it replaces tick damage with a smooth per-frame drain; tick intervals still set FX/debuff cadence; `laser_energy_increment_rate` and `laser_max_energy` then work per second. Accepted by every Weapon and shown when set; instant-impact Weapons still deal `energy` damage. Absent/0/invalid = legacy.
 - 🔵 `energy_tank = 1.0` — Damage multiplier against ground vehicles (tank and car). 1 is normal, 0.5 half, 2 double.
 - 🔵 `energy_heli = 1.0` — Damage multiplier against helicopters.
 - 🔵 `energy_flyer = 1.0` — Damage multiplier against aircraft (plane, glider, zeppelin and ufo).
@@ -805,7 +812,7 @@ Spiral and Chaos are alternative projectile-motion modifiers. If both are config
 - 🟢 `ai_fire_trigger_forward_max_inclination = 25` — Per Weapon with a forward cone: maximum downward tilt toward ground targets, degrees, 0 to below 90. Helicopters, fixed-wing aircraft and UFOs only: against a ground target ahead of the nose the volume tilts down (never up) toward the aim point up to this angle, so a plane over its target does not fire straight down. Tanks, cars, guns and the vertical cone do not tilt. 0 or absent = vanilla (volume on the hull axes).
 - 🟢 `ai_fire_trigger_dead_zone = 150` — Per Weapon with any cone: minimum axial distance from the muzzle. Targets inside this near dead zone do not trigger fire; Z remains the far limit. A large unit can trigger when its collision sphere touches the near limit. Zero or absent disables the dead zone.
 - 🟢 `ai_debuff_retarget_chance = 80%` — Single-player AI chance to switch from a target with active stacks that it can still attack to a valid enemy with no stacks or reservations for that debuff. Requires a percent sign. Values above `100%` clamp. Missing, invalid or `0%` disables the early switch.
-- In single-player, the AI counts active stacks and assigned attacks for the same Debuff. When slots fill, reusable projectile weapons that still deal direct damage to that target can keep firing. They prefer less affected enemies of equal priority. Debuff-only attacks, kamikazes and `kill_after_shot` units still switch or wait. Kamikaze and `kill_after_shot` units favor less targeted enemies of equal priority. Damage-only weapons keep attacking a lone enemy. A direct attack order takes precedence over autonomous target selection and stack limits.
+- In single-player, the AI counts active stacks and assigned attacks for the same Debuff. When slots fill, reusable projectile weapons and lasers that still deal direct damage to that target can keep firing. They prefer less affected enemies of equal priority. Debuff-only attacks, kamikazes and `kill_after_shot` units still switch or wait. Kamikaze and `kill_after_shot` units favor less targeted enemies of equal priority. Damage-only weapons keep attacking a lone enemy. A direct attack order takes precedence over autonomous target selection and stack limits.
 
 ### Energy cost and progressive fire rate
 
@@ -855,15 +862,15 @@ Weapon Ground Decal profiles paint a persistent or timed footprint on the world 
 **Craters and dents (Weapons only).** A real impact on the world deforms what it hits, visually and in collision.
 
 - **Ground:** on sector ground and on the seams between sectors (slopes up to about 50 degrees) it digs a crater: ground vehicles follow its height and treat steep crater facets on drivable surfaces as ground. Stalled ground vehicles try to back out of deep craters. The lower parts of nearby buildings bend with the ground.
-- **Buildings:** on roofs, walls and steeper slopes it makes a dent of the same radius and depth, pushed into the surface. This works on every building type.
+- **Buildings:** roofs, walls and steeper slopes dent inward. Animated surfaces bend with adjacent static faces and keep playing their texture frames. Small hits add detail locally to the visible surface and collision geometry.
 - **Never deformed:** Host Stations and units. A direct hit on a ground unit marks nothing on it: the crater and the decal go on the ground under the hit point. AOE does not count.
 - **Stacking:** overlapping hits add up to at most 1.75 times the strongest.
 - **Lifetime:** deformations are saved with the game. Destroying a building removes the dents from hits on that piece; terrain craters last for the mission, subject to the limit or to new construction in that sector. Disabled in multiplayer.
-- **Decal:** the weapon decal follows the crater or dent and stays whole on the pit floor and steep walls. If its shader cannot be built (see `Data/Env/d3dlog.txt`), the decal is simply projected on the dug surface.
+- **Decal:** the weapon decal follows the crater or dent. Smoke and new pulses start from the displaced impact point, including after overlapping hits. If its shader cannot be built (see `Data/Env/d3dlog.txt`), the decal is simply projected on the dug surface.
 - **Map border:** the crater fades out near the border so the border stays whole. `game.deformation_max_craters` sets how many craters are kept.
 
 - 🟢 `crater_radius = 260~320` — Radius of the crater (and of the dent on buildings) in world units; fixed value or `min~max` (0..12000). Needs `crater_depth`: if either is absent, zero or invalid there is no crater (vanilla).
-- 🟢 `crater_depth = 60~80` — Depth of the crater centre (or how far the dent goes in) in world units, fixed value or `min~max` (0..12000). Never more than half the radius: walls stay below about 37 degrees, so tanks can drive in and out. The dug ground is also darkened by baked light; craters shallower than 20 darken proportionally less, so a small crater leaves no dark patch.
+- 🟢 `crater_depth = 60~80` — Depth at the centre or inward push on a building, in world units. Fixed value or `min~max` (0..12000), capped at half the radius. Missing, zero or invalid disables deformation. Overlapping hits and sloping terrain can produce steeper sides. Craters shallower than 20 darken proportionally less.
 - 🟢 `crater_rim = 20` — Raised rim around the crater (ground only), in % of the depth, fixed value or `min~max` (0..100). Absent = 20; 0 = no rim; invalid = no crater.
 
 Weapons use the same state visuals as Vehicles: 3DS has priority over BASE, and BASE falls back to the corresponding VP.
@@ -992,7 +999,7 @@ Cluster Weapons split into child Weapons after a timer or on impact. Child count
 - 🔵🟢 `new_building = 10` — Opens the definition of a new Building with the given numeric ID, 0-255 (vanilla stops at 127; 0 cannot be placed on a map). IDs 128-255 work only in OpenNeoUA; invalid IDs are rejected in strict script loading. If the ID already exists, the prototype is rebuilt from scratch.
 - 🔵 `modify_building = 10` — Reopens an existing Building (ID 0-255) so that only the listed values change. Typical use is level files and tech-upgrade blocks.
 - 🔵 `end` — Closes the current new_building / modify_building block.
-- 🔵 `enable = 1` — Makes the Building available to the given faction (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghorkov, 7 neutral/tutorial). One line per faction.
+- 🔵 `enable = 1` — Makes the Building available to the given faction (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghor, 7 neutral/tutorial). One line per faction.
 - 🔵 `disable = 1` — Removes the Building from the given faction.
 - 🔵 `model = kraftwerk` — Building class: building (generic), kraftwerk (power station), radar and defcenter (defense center). Unknown values make the block invalid.
 - 🔵 `name = Power_Station` — Name of the Building. Underscores are shown as spaces.
@@ -1093,8 +1100,8 @@ begin_model ground
     visual = ST_EMPTY.base
 end
 begin_model core
-    visual = Kyt_Post.BASE
-    collision = KYTPOST.sklt
+    visual = Ghor_Post.BASE
+    collision = GHORPOST.sklt
     shield = 40
     begin_effects
         explosion = 49|0|0|100
@@ -1199,6 +1206,7 @@ A unit can carry any number of different Debuffs at once and they never cancel o
 - 🟢 `stun_motion_level = 50%` — Strength of altered movement during stun: 0% = disabled, 100% = maximum.
 - 🟢 `stun_unit_fire = 1` — 1 = AI and player fire continuously while stunned; 0 = they cannot fire while stunned.
 - 🟢 `energy = 2%` — Energy removed at each tick. With %, uses a percentage of target maximum HP; without %, uses a fixed amount.
+- 🟢 `energy_per_second = 2%` — Energy removed continuously every second while the Debuff is active. With `%`, uses target maximum HP; without, a fixed amount. Replaces tick `energy` damage; `tick_time` still drives FX and sound. Absent, 0 or invalid = legacy tick damage.
 - 🟢 `tick_time = 2000` — Time in milliseconds between damage ticks.
 - 🟢 `duration = 12000` — Total debuff duration in milliseconds.
 - 🟢 `force_malus = -50%` — Force modifier during debuff. Example: -50% reduces force by 50%.
@@ -1232,7 +1240,7 @@ A unit can carry any number of different Debuffs at once and they never cancel o
 - 🟢 `pal_mag1 = 0` — Final debuff palette intensity.
 - 🟢 `pal_time = 1500` — Debuff palette-effect duration in milliseconds.
 - 🟢 `pal_fade_inout = 150|300` — Fade-in and fade-out of the debuff palette effect in milliseconds (format `in|out`). The fade-out ends together with `pal_time`; a looping effect only fades in. 0 or absent = no fade.
-- 🟢 `shk_mag0 = 2` — Initial debuff-shake intensity. A non-zero `mag0` or `mag1` enables the shake.
+- 🟢 `shk_mag0 = 2` — Initial debuff-shake intensity. Both intensities default to zero. A non-zero `mag0` or `mag1` enables the shake. A positive legacy `shk_slot` supplies an intensity of 1 if neither intensity is set.
 - 🟢 `shk_mag1 = 0` — Final debuff-shake intensity.
 - 🟢 `shk_time = 1500` — Debuff-shake duration in milliseconds.
 - 🟢 `shk_fade_inout = 150|300` — Fade-in and fade-out of the debuff shake in milliseconds (format `in|out`). The fade-out ends together with `shk_time`; a looping effect only fades in. 0 or absent = no fade.
@@ -1333,6 +1341,8 @@ Special Abilities are Host Station powers. With `game.special_abilities = yes`, 
 After a cast every side gets a message, the countdown appears under the SuperItem timers and the area stays on the map; then the effect opens, releases its waves, strikes or light and closes. A level gives an ability to a faction with `ability = <id>` in `begin_enable`. Profiles live in `new_ability <id>` blocks of scripts loaded by Startup.cfg. Each profile selects one effect with `mode`. Cooldowns and running effects are not saved in savegames. Times are in milliseconds.
 
 - 🟢 `new_ability 1` — Starts Special Ability ID 1 (1-255). Other IDs are ignored with a warning; a repeated ID replaces the earlier one.
+- 🟢 `modify_ability 1` — Reopens an existing Special Ability so that only the listed values change. Typical use is the `begin_action` block of a tech upgrade gem. An unknown ID is skipped with a warning.
+- 🟢 `enable = 1` / `disable = 1` — Gives the ability to a faction, or takes it away (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghor, 7 neutral). One line per faction. Inside a gem the unlock shows the icon and name on screen, is listed in the debriefing and stays in savegames.
 - 🟢 `name = Spore_Portal` — Name shown in the list, messages and countdown; `_` is shown as a space. Absent = `#<id>`.
 - 🟢 `icon = Graphics/Abilities/spore_portal.svg` — SVG or PNG list icon. Absent or missing = no icon.
 - 🟢 `marker_path = Data/Graphics/Map/Markers/ability_vortex.svg` — SVG or PNG area marker (grey = aiming, not placed yet; red = cannot cast there; green = cast in progress; `ui.faction_marker_border` adds the owner-colour frame): under the cursor on the map or 3D world while aiming, then on the map after the cast. Same path rules and 3D look as the weapon key `artillery_shell_marker_path`. Absent or invalid = no marker.
@@ -1344,22 +1354,26 @@ After a cast every side gets a message, the countdown appears under the SuperIte
 - 🟢 `ai_cast = 1` — 1 lets AI Host Stations use it; they keep about a third of their maximum energy in reserve. 0 or absent = player only.
 - 🟢 `debuff_id = Burning` — ID or name of the new_debuff profile applied to live enemies hit by ability strikes, including Host Stations when the profile allows it. Works with 0 damage. Neutral units and missiles are excluded. Numeric ID 0 is valid; -1, absent or unknown = no Debuff. Names ignore case; the lowest matching ID wins.
 - 🟢 `buff_id = 5` — Numeric ID of the new_buff profile applied to live units of the caster's faction hit by ability strikes, even with 0 damage. Lasts until the unit dies and shares normal Buff refresh rules. Spawn-only modes have no strike. ID 0 is valid; absent, negative, invalid or unknown = no Buff.
-- 🟢 `mode = spore_vortex` — `spawn` uses standard spawning and FX. `spore_vortex` adds an animated portal with a 1.25 s opening. `laser_storm` fires simultaneous strikes. `sancta_crux` starts with a golden strike at the center. `electric_storm` releases branching bolts. `signal_hijack` sweeps the target area once. Missing or unknown values use `spawn`.
+- 🟢 `mode = spore_vortex` — `spawn` (default) uses standard spawning and FX. `spore_vortex` adds a portal that opens in 1.25 s. `laser_storm` fires simultaneous strikes. `sancta_crux` burns the whole `radius` at every `interval`. `electric_storm` releases branching bolts. `signal_hijack` sweeps the area once. `air_raid` fires missiles from craft. `scrap_rain` drops burning wrecks.
   - `signal_hijack` starts its rings at `height` and lowers them to the terrain as the sweep completes. It applies a `mindcontrol = 1` Debuff to eligible enemies within the horizontal `radius` at or below the emitter. Use a `duration` greater than 650 ms so the sweep can complete. The AI scores visible locations by eligible units in range and casts from four targets.
   - Each Signal Hijack pulse forms a fresh squad from the units it converts. The captured unit closest to the target in the horizontal plane leads the squad.
-- 🟢 `count = 2~4` — Fixed count or range picked once per wave. Counts units for spawn modes, or simultaneous damaging strikes in storm modes. Zero = no units or strikes.
-- 🟢 `interval = 600` — Milliseconds between waves, volleys or pulses. Minimum 50 for Laser Storm and 100 for the other modes. Missing or zero = one wave for spawning, 120 for Laser Storm and 500 for Sancta Crux.
-- 🟢 `energy = 4000` — Raw enemy unit damage per storm strike. Damage falls off within `blast_radius`. Missing or zero = no unit damage. Debuffs can still apply.
-- 🟢 `energy_building = 12500` — Raw structure damage per ground strike, reduced with distance and structure shield. Friendly sectors and buildings under construction are skipped. Zero or absent disables building damage.
-- 🟢 `blast_radius = 165` — Spherical splash around an individual Laser Storm, Sancta Crux or Electric Storm strike. Falls from full damage at the impact point to 45% at the edge. Zero or absent = 135.
-- 🟢 `height = 1250` — Height above the target of the ability emitter or spawn origin. Missing or zero = 1350 for Laser Storm, 1250 for Sancta Crux, Electric Storm and Signal Hijack, 0 for spawn modes.
+  - `air_raid` draws its craft and missiles from the models, sounds and weapon of `spawn_vehicle`; they are visual only, never units. They dive from the portal in about 2.4 s, circle at 80% of `radius` above the highest terrain, fire in turn and fly home before the portal shuts. Damage lands with each missile.
+  - `scrap_rain` picks every wreck at random among all loaded vehicles, mods included. Empty slots, Host Stations, guns, missiles, hidden vehicles, Mimics and vehicles without a model never fall. The optional `spawn_vehicle` list narrows the choice.
+  - `scrap_rain` wrecks are visual only, never units; each hits when it lands with the `megadeth` visual of its vehicle.
+- 🟢 `count = 2~4` — Fixed count or range picked once per wave. Counts units for spawn modes, or simultaneous damaging strikes in storm modes, missiles in `air_raid` and wrecks in `scrap_rain`. Zero = no units or strikes. Not used by `sancta_crux` and `signal_hijack`.
+- 🟢 `interval = 600` — Milliseconds between waves, volleys or pulses. Minimum 50 for Laser Storm and 100 for the other modes. Missing or zero = one wave for spawning, 120 for Laser Storm, 300 for `air_raid` and `scrap_rain`, 500 for Sancta Crux.
+- 🟢 `energy = 4000` — Raw enemy unit damage per storm strike or beam pulse. Falls to 45% at the edge of `blast_radius` for strikes, of `radius` for `sancta_crux`. Missing or zero = no unit damage. Debuffs can still apply.
+- 🟢 `energy_per_second = 5000` — Continuous energy removed from every live enemy unit inside `radius` every second while the ability is open, in the same scale as `energy` (`5000` = `50/s`). Replaces `energy` strike or pulse damage; strikes and beam pulses keep debuffs, buffs and `energy_building`. Absent, 0 or invalid = legacy strike damage.
+- 🟢 `energy_building = 12500` — Raw structure damage per ground strike or beam pulse, reduced with distance and structure shield. Friendly sectors and buildings under construction are skipped. Zero or absent disables building damage.
+- 🟢 `blast_radius = 165` — Spherical splash around an individual Laser Storm or Electric Storm strike, `air_raid` missile or `scrap_rain` wreck. Falls from full damage at the impact point to 45% at the edge. Zero or absent = 135.
+- 🟢 `height = 1250` — Height above the target of the ability emitter or spawn origin. Missing or zero = 1350 for Laser Storm, 1250 for Sancta Crux, Electric Storm, Signal Hijack, `air_raid` and `scrap_rain`, 0 for spawn modes.
 - 🟢 `host_damage_mult = 0.15` — Direct damage multiplier for enemy Host Stations. Zero = no direct damage. Missing = 0.25.
-- 🟢 `ground_decal_id = 3` — Optional `new_decal` ID stamped on terrain/buildings by Laser Storm strikes or Sancta Crux impact bursts. Absent or invalid = none.
-- 🟢 `ground_decal_size = 100~155` — Diameter (or `min~max`) override for Laser Storm and Sancta Crux impact decals.
-- 🟢 `crater_radius = 55~78` / `crater_depth = 18~27` / `crater_rim = 8~14` — Terrain crater geometry carved by Laser Storm strikes and Sancta Crux impact bursts. Absent or invalid = no craters.
-- 🟢 `spawn_vehicle = 92|51|97` — Vehicles released by the effect; each unit picks one at random, repeat an ID to raise its odds. Invalid IDs are skipped; none valid = no units.
-- 🟢 `spawn_total = 48` — Total units for the whole effect; when reached the waves stop. 0 or absent = no limit.
-- 🟢 `spawn_max_active = 22` — Maximum units of this cast alive at once; waves wait while it is reached. 0 or absent = no limit.
+- 🟢 `ground_decal_id = 3` — Optional `new_decal` ID. Laser Storm, `air_raid` and `scrap_rain` mark every world hit. Electric Storm has a 40% chance per world hit, Sancta Crux leaves one mark at the centre with its first pulse. Direct air hits leave no mark. Missing or invalid ID disables the decal.
+- 🟢 `ground_decal_size = 100~155` — Diameter or `min~max` override for impact decals. Vertical strikes on buildings use the visible roof when the collision surface spans multiple steps.
+- 🟢 `crater_radius = 55~78` / `crater_depth = 18~27` / `crater_rim = 8~14` — Laser Storm, `air_raid` and `scrap_rain` dig at every world hit. Sancta Crux digs one central crater with its first pulse; its beam and light follow the dug surface. Electric Storm rolls 30% per world hit. Air hits never dig. Requires valid radius and depth. Limits and defaults match weapon craters.
+- 🟢 `spawn_vehicle = 92|51|97` — Vehicles released by the effect; each unit picks one at random, repeat an ID to raise its odds. Invalid IDs are skipped; none valid = no units. In `air_raid` the craft take the IDs in order. In `scrap_rain` absent = every vehicle can fall.
+- 🟢 `spawn_total = 150` — Total units for the whole effect; when reached the waves stop. 0 or absent = no limit. In `air_raid` = number of craft, up to 16, default 6. In `scrap_rain` = number of wrecks.
+- 🟢 `spawn_max_active = 30` — Maximum units of this cast alive at once; waves wait while it is reached. 0 or absent = no limit.
 - 🟢 `spawn_random_pos = 115` — Horizontal scatter radius around the spawn point. 0 or absent = exact horizontal point.
 - 🟢 `spawn_instant = 0` — 1 = units appear without the Genesis build-up. 0 or absent = normal Genesis appearance.
 - 🟢 `voice_cast = 21111` / `voice_open` / `voice_close` — Speech clips played at the cast, opening and closing, one after the other when the Host Station voice is free; join several with `|`. A plain name uses the installed speech language. Relative paths load from Data, and absolute paths load external files. Missing clips are skipped.
@@ -1376,11 +1390,11 @@ new_ability 1
     duration = 32000
     radius = 700
 
-    count = 7~10
-    interval = 2500
+    count = 8~12
+    interval = 2200
     spawn_vehicle = 92|51|97
-    spawn_total = 48
-    spawn_max_active = 22
+    spawn_total = 64
+    spawn_max_active = 30
     spawn_random_pos = 115
     height = 320
     spawn_instant = 1
@@ -1389,7 +1403,7 @@ end
 new_ability 2
     name = Laser_Storm
     mode = laser_storm
-    energy_cost = 1200
+    energy_cost = 1400
     cooldown = 240000
     countdown = 7000
     duration = 12000
@@ -1397,10 +1411,10 @@ new_ability 2
 
     count = 2~4
     interval = 200
-    energy = 6500
-    energy_building = 2800
+    energy = 9500
+    energy_building = 6000
     blast_radius = 165
-    host_damage_mult = 0.15
+    host_damage_mult = 0.35
     debuff_id = Burning
     ground_decal_id = 3
     ground_decal_size = 100~155
@@ -1412,24 +1426,22 @@ end
 new_ability 3
     name = Sancta_Crux
     mode = sancta_crux
-    energy_cost = 1400
+    energy_cost = 1500
     cooldown = 240000
     countdown = 8000
     duration = 12500
     radius = 625
 
-    count = 2
-    interval = 600
-    energy = 4000
-    energy_building = 12500
-    blast_radius = 165
-    host_damage_mult = 0.15
+    interval = 500
+    energy = 6500
+    energy_building = 9000
+    host_damage_mult = 0.7
     debuff_id = Burning
     ground_decal_id = 8
-    ground_decal_size = 135~190
-    crater_radius = 65~92
-    crater_depth = 22~32
-    crater_rim = 10~16
+    ground_decal_size = 1700~1900
+    crater_radius = 450~560
+    crater_depth = 110~160
+    crater_rim = 15~20
 end
 ```
 
@@ -1696,11 +1708,11 @@ Regen and Drain feedback can use external VP/BASE/3DS visuals; without one, Open
 
 ### User interface
 
-- 🟢 `ui.menu_font = Xolonium_Regular` — Selects the in-game UI font.
+- 🟢 `ui.menu_font = Xolonium_Regular` — Selects the in-game UI font. Long names and labels in fixed-width cells, including the HUD and Genesis list, use smaller glyphs to fit. Exceptionally narrow cells can also downscale the rendered text.
 - 🟢 `ui.retro_interface = yes` — Enables the rougher retro-style interface presentation.
 - 🟢 `ui.retro_cursors = yes` — yes = the alpha/beta cursor set, no = the release set (default, vanilla). The Windows executable uses embedded cursors when built with local cursor sources; loose Data/Res/Retro or Data/Res files remain valid fallbacks. Also the Retro Cursors checkbox of the Options menu, which saves this key.
 - 🟢 `ui.status_icon_blink_count = 3` — Number of complete on/off blink cycles used when dynamic Status Icons appear/disappear. 0 = immediate appearance; runtime range 0..10. Plasma popup behavior is handled separately.
-- 🟢 Faction graphics — The map toolbar (`Graphics/Map/Buttons`), the Squad compact button (`Graphics/Squad/Buttons`), Special Ability buttons (`Graphics/Abilities`) and the plasma popup (`Graphics/Plasma`) load `<faction>_<name>` files, with `<faction>` = `neutral`, `resistance`, `sulgogar`, `mykonian`, `taerkasten`, `blacksect`, `ghorkov` or `drones` (owner 0-7), e.g. `ghorkov_zoom_in_active.svg`. Missing file = that element keeps its default look.
+- 🟢 Faction graphics — The map toolbar (`Graphics/Map/Buttons`), the Squad compact button (`Graphics/Squad/Buttons`), Special Ability buttons (`Graphics/Abilities`) and the plasma popup (`Graphics/Plasma`) load `<faction>_<name>` files, with `<faction>` = `neutral`, `resistance`, `sulgogar`, `mykonian`, `taerkasten`, `blacksect`, `ghor` or `drones` (owner 0-7), e.g. `ghor_zoom_in_active.svg`. Missing file = that element keeps its default look.
 - 🟢 `ui.wireframe_tints_owner_<0..7> = 50|150|255|255` — RGBA tint of the in-game wireframe silhouettes (vehicle, projectile, MGUN) in the info panel, per owner 0-7. 0 or absent = original colors. Reticles, lock markers, visor overlays, text and notifications are not tinted. `ui.wireframe_tints_owner_01` equals `ui.wireframe_tints_owner_1`.
 - 🟢 `ui.status_icon_regen = Graphics/StatusIcons/OpenNeoUA/regen.svg` — Data-relative Regen icon path. Empty/invalid = disables only this icon.
 - 🟢 `ui.status_icon_drain = Graphics/StatusIcons/OpenNeoUA/drain.svg` — Data-relative Drain icon path. Empty/invalid = disables only this icon.
@@ -1722,7 +1734,7 @@ Regen and Drain feedback can use external VP/BASE/3DS visuals; without one, Open
 - 🟢 `ui.genesis_list_order = energy` — Genesis/Creation list order: classic = vanilla type groups then final cost; energy = final Genesis Energy cost only (a Mimic uses the minimum of its `mimic_energy_cost` range; equal costs keep ID order, so the list never shifts after a build). Options menu Classic/Energy saves it in OpenNeoUA.ini. price is not supported; missing/unknown = classic.
 - 🟢 `ui.map_opacity = 70` — Map background opacity. 0 = fully transparent, 255 = fully opaque. The top bar, icons, grid and markers are unaffected. Absent/invalid = 70.
 - 🟢 `ui.squadron_manager_opacity = 180` — Squadron Manager background opacity. 0 = fully transparent, 255 = fully opaque. The top bar, icons, text and numbers are unaffected. Absent/invalid = 180.
-- 🟢 `ui.weapon_name = no` — Shows the Weapon name in the vehicle Wireless interface. yes/1 = visible; no/0 or absent = hidden, preserving the vanilla HUD.
+- 🟢 `ui.weapon_name = no` — Shows the full Weapon name in the vehicle Wireless interface, scaling long names to fit. `yes`/`1` = visible. `no`/`0` or absent = hidden.
 
 ## Nucleus.ini
 
@@ -1790,7 +1802,7 @@ Custom slots:
 Palette balance rules for the events explode, airexplode, goingdown, launch, hit and normal of Vehicles and Weapons (applied to every script entry that defines them; cluster, beam, build, genesis, detonate and wave events are not covered). The screen is the scene times the sum of (magnitude x slot colour) plus the normal image weighted by 1 minus the total magnitude, so effects active together add up (up to `audio.num_palfx`, 8 at most) and a total above 1 hides the normal image.
 
 - Range: `mag0` and `mag1` are 0 (effect off) or go from 0.5 to 5.0 in steps of 0.5 (0.2 or 0.75 are not allowed). Most effects fade to 0, so the battlefield does not light up like a Christmas tree. `time` goes from 250 to 700 ms; only host station explosions (1500) and the 20 Tons Taerbomb (1000) are longer.
-- One colour per faction, for vehicle and weapon events alike: Resistance slot 11 (light blue), Ghorkov slot 1 (red), Taerkasten slot 8 (yellow), Mykonians slot 2 (blue), Sulgogar slot 16 (green), Black Sect flak vehicles slot 5. Classic inverse slots (4, 5, 6, 7) are not used for faction units, except the Black Sect one.
+- One colour per faction, for vehicle and weapon events alike: Resistance slot 11 (light blue), Ghor slot 1 (red), Taerkasten slot 8 (yellow), Mykonians slot 2 (blue), Sulgogar slot 16 (green), Black Sect flak vehicles slot 5. Classic inverse slots (4, 5, 6, 7) are not used for faction units, except the Black Sect one.
 - Vehicle explode / airexplode peak (`mag0`) grows with the vehicle's `energy`: up to 6500 = 1.0, 10000 = 1.5, 15000 = 2.0, 22000 = 2.5, 30000 = 3.0, 45000 = 3.5, more = 4.0. A `vwr_radius` of 60 or more adds 0.5 (maximum 4.5). Host stations explode at 5.0. `mag1` is 0. `time` = 300 + (peak - 1) x 100 ms; airexplode lasts 50 ms more (maximum 700).
 - Vehicle goingdown: 0 (off) for explosion peaks up to 2.0, 0.5 up to 3.5, 1.0 above; it ends at 0 and lasts as long as the explode event.
 - Weapon hit peak: score s = sqrt(energy / 2000) x min(1, shot_time / 600)^0.7, then `mag0` = 0.55 x s rounded down to 0.5 (maximum 5.0; under 0.5 it becomes 0). Weapons with `shot_time` of 300 ms or less have no hit flash (0). `mag1` is 0. `time` = 250 + (peak - 0.5) x 100 ms (250 when the peak is 0). Weapons 17, 36, 38 and 39 (kamikaze and very large weapons) use the maximum 5.0.
@@ -1823,7 +1835,7 @@ Palette balance rules for the events explode, airexplode, goingdown, launch, hit
 - 🔵 `owner_3 = 232_232_232_207` — Color of faction 3 (Mykonian).
 - 🔵 `owner_4 = 255_171_028_11` — Color of faction 4 (Taerkasten).
 - 🔵 `owner_5 = 073_073_073_5` — Color of faction 5 (Black Sect).
-- 🔵 `owner_6 = 255_000_000_10` — Color of faction 6 (Ghorkov).
+- 🔵 `owner_6 = 255_000_000_10` — Color of faction 6 (Ghor).
 - 🔵 `owner_7 = 000_000_000_0` — Color of faction 7 (undefined).
 - 🔵 `map_direction = 255_255_255_1` — Map: color of the direction arrow.
 - 🔵 `map_primtarget = 255_171_0_11` — Map: color of the primary target.
@@ -1891,7 +1903,7 @@ Palette balance rules for the events explode, airexplode, goingdown, launch, hit
 - 🔵 `win_extro = mov:win.mpg` — Ending movie when the game is won.
 - 🔵 `lose_extro = mov:lose.mpg` — Movie shown when the game is lost.
 - 🔵 `user_intro = mov:user.mpg` — Intro movie of the Resistance campaign.
-- 🔵 `kyt_intro = mov:kyt.mpg` — Intro movie of the Ghorkov campaign.
+- 🔵🟢 `ghor_intro = mov:kyt.mpg` — Intro movie of the Ghor campaign. The legacy `kyt_intro` key is also accepted.
 - 🔵 `taer_intro = mov:taer.mpg` — Intro movie of the Taerkasten campaign.
 - 🔵 `myk_intro = mov:myk.mpg` — Intro movie of the Mykonian campaign.
 - 🔵 `sulg_intro = mov:sulg.mpg` — Intro movie of the Sulgogar campaign.
@@ -2116,7 +2128,7 @@ Level-side settings override broader defaults where explicitly documented. This 
 ### Host Stations (begin_robo)
 
 - 🔵 `begin_robo` — Opens a Host Station of the level (7 at most). Closed by end.
-- 🔵 `owner = 1` — Owning faction (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghorkov). The first Host Station of the file is the player's.
+- 🔵 `owner = 1` — Owning faction (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghor). The first Host Station of the file is the player's.
 - 🔵 `vehicle = 56` — ID of the Vehicle (model = robo) used as the Host Station.
 - 🔵 `sec_x = 8` — Sector column. Places the Host Station at the center of that sector.
 - 🔵 `sec_y = 5` — Sector row.
@@ -2182,7 +2194,7 @@ In single player, all living Host Stations of the same faction share their squad
 - 🔵 `msg_default = New_technology` — Message displayed. A language line `msg_<language>` wins when that language is active.
 - 🔵 `nw_vproto_num = 11_12` — Vehicle numbers (up to 4) listed as newly available in the briefing.
 - 🔵 `nw_bproto_num = 5` — Building numbers (up to 4) listed as newly available.
-- 🔵 `begin_action` — Opens the list of changes applied when the gem is collected (modify_vehicle, modify_weapon, modify_building). Closed by end_action.
+- 🔵 `begin_action` — Opens the list of changes applied when the gem is collected (modify_vehicle, modify_weapon, modify_building, 🟢 modify_ability). Closed by end_action.
 - 🔵 `mb_status = known` — Briefing visibility (known, unknown, hidden).
 
 ### Enables (begin_enable)
@@ -2222,7 +2234,7 @@ In single player, all living Host Stations of the same faction share their squad
 - 🔵 `size_y = 480` — Image height.
 - 🔵 `begin_maps` — Opens the four maps of the level. Closed by end.
 - 🔵 `typ_map` — Sector type map (hexadecimal): the visual type of every sector. It is followed by the width and height line and then the grid.
-- 🔵 `own_map` — Owner map: 0 nobody, 1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghorkov, 7 neutral (power stations, radars, beam gates).
+- 🔵 `own_map` — Owner map: 0 nobody, 1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghor, 7 neutral (power stations, radars, beam gates).
 - 🔵 `hgt_map` — Height map, from 0 to 255.
 - 🔵 `blg_map` — Map of functional buildings (power, radar, flak and others), in hexadecimal.
 - 🟢 `begin_briefing_text` — Optional LDF block after `begin_mbmap` / `begin_dbmap`, closed by `end`: level-local mission briefing. Non-blank text overrides the language-file briefing; missing or blank = locale briefing. Line breaks kept, semicolons literal; escape a line that is only `end` with a leading backslash. Remove the block when targeting the original engine.
@@ -2340,6 +2352,7 @@ OpenNeoUA Studio resolves Bruch IDs for entity and sector effect previews using 
 ### Sectors
 
 - **External sectors (Sector Editor, File menu):** Export Sector writes the current sector as a folder (`Data/Models/Sectors/<Name>/<Name>.sector`) or as a `.onua` archive of that folder. Models, skeletons and textures that exist in `Set.BAS` are written by name; your own loose files are copied beside the `.sector`. A folder export also copies the set resources the sector uses into `Original/` (BASE, skeletons, animations, and textures from every installed set under `Original/Textures/SetN/`), so the sector loads in every set; a texture only one set has (also your own `Textures/SetN/` copy) is recoloured for the other sets in their colours. The set's own transitions of the sector's ground (`slurp` lines of its `override.lst`) are written as `slurp` lines, with their BASE, skeletons and recoloured textures in `Original/`. git ignores `Original/` and `.onua` archives never include it. Import Sector opens a `.sector` file or a `.onua` archive (unpacked into `Data/Models/Sectors/<Name>` first) in a free slot for editing. Its own models are never saved into the set: export it again, then clear or wipe the slot before Overwrite Set (the save is refused while a sector still uses them).
+- **Map Editor faction abilities:** when the game scripts define special abilities, the Tech tab adds an Abilities category (written as `ability` in `begin_enable`) and the Gems tab adds an Ability effect (`modify_ability`). The compatibility dot of both tabs is then yellow. Without such scripts neither appears, the dots stay green and levels stay unchanged.
 - **Map Editor Host AI** presets set eight independent budgets and initial delays. Levels store the values. Editing a preset does not change existing levels. Flak uses `saf_budget` and relocation uses `cpl_budget`.
 - **Map Editor and Entity Designer:** building previews and the 3D map show the external sector of a building's `sec_type`, with or without an owner (sector 0 if it cannot load); sector icons and typ_map use sector 0, which the game replaces with the external sector when the level loads. Map > Map Issues lists missing resources and ownership problems; click a row to find its sector.
 - **Map icons tab:** the current sector at the five map zooms (own icons where set, vanilla symbols elsewhere). Generate icons draws them from the geometry of the sector's own models (every zoom and damage state); set models keep their vanilla symbol. Load cell icon / Load sector icon take your PNG or SVG; Generate missing icons on export is on by default. Icons go into the `map/` folder of the exported sector.

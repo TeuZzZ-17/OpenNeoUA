@@ -602,6 +602,8 @@ void NC_STACK_yparobo::setROBO_proto(World::TRoboProto *proto)
 
             gun_obj->_owner = _owner;
             _world->ApplyWorkshopMountedUpgrades(gun_obj, *this);
+            if (gungun)
+                gungun->ApplyMountAngles(gun);
             gun_obj->_commandID = dword_5B1128;
             gun_obj->_host_station = this;
             gun_obj->InheritActiveStatusFromParent(this);

@@ -223,6 +223,7 @@ _PARAM_RE = re.compile(
     r"unit_num_guns|unit_act_gun|unit_gun_pos_xyz|unit_gun_dir_xyz|"
     r"unit_gun_type|unit_gun_name|"
     r"unit_gun_protect|unit_gun_no_switch|unit_gun_show_ui|"
+    r"unit_gun_side_angle|unit_gun_up_angle|unit_gun_down_angle|"
     r"coll_num|coll_act|"
     r"coll_xyz|coll_radius)\s*=\s*(?P<value>[^;#\r\n]+)",
     re.IGNORECASE,
@@ -507,6 +508,7 @@ class GunPoint:
     protect: bool = False
     no_switch: bool = False
     show_ui: bool = False
+    angle_overrides: dict[str, int] = field(default_factory=dict)
 
     @property
     def position(self) -> tuple[float, float, float]:
@@ -521,19 +523,13 @@ class GunPoint:
             self.scheme, self.x, self.y, self.z,
             self.dir_x, self.dir_y, self.dir_z,
             self.gun_type, self.name, self.loaded_position,
-            self.protect, self.no_switch, self.show_ui,
+            self.protect, self.no_switch, self.show_ui, self.angle_overrides.copy(),
         )
 
 
 @dataclass
 class TurretLimits:
-    """Runtime gun envelope owned by one referenced vehicle prototype.
-
-    Gun Points store only mount position/direction and the referenced vehicle
-    ID. ``gun_side_angle``/``gun_up_angle``/``gun_down_angle`` belong to that
-    referenced vehicle definition, so all mounts using the same ID deliberately
-    share one instance in :class:`CollisionProject`.
-    """
+    """Default runtime gun envelope authored on the referenced prototype."""
 
     vehicle_id: int
     enabled: bool = False
@@ -671,6 +667,7 @@ class CollisionProject:
                 point.dir_x, point.dir_y, point.dir_z, point.gun_type,
                 point.name, point.loaded_position,
                 point.protect, point.no_switch, point.show_ui,
+                tuple(sorted(point.angle_overrides.items())),
             ) for point in self.gun_points),
             tuple((
                 vehicle_id, limits.enabled, limits.side, limits.up,
@@ -736,7 +733,9 @@ class CollisionProject:
          self.sphere_isolation_active, self.fire_area,
          self.type_icon, self.type_icon_cell, self.wireframe,
          self.genesis_base, self.genesis_3ds) = state
-        self.gun_points = [GunPoint(*values) for values in gun_points]
+        self.gun_points = [
+            GunPoint(*values[:-1], dict(values[-1])) for values in gun_points
+        ]
         self.turret_limits = {
             values[0]: TurretLimits(*values) for values in turret_limits
         }
@@ -1564,6 +1563,7 @@ _GUN_POINT_KEYS = {
     "unit_gun_pos_xyz", "unit_gun_dir_xyz",
     "unit_gun_type", "unit_gun_name",
     "unit_gun_protect", "unit_gun_no_switch", "unit_gun_show_ui",
+    "unit_gun_side_angle", "unit_gun_up_angle", "unit_gun_down_angle",
 }
 
 
@@ -1829,6 +1829,15 @@ def _import_vehicle_gun_points_block(
             # Engine StrGetBool: invalid text = off.
             setattr(point, _GUN_FLAG_ATTRS[leaf],
                     bool(_parse_bool(raw.split(";")[0].strip() or "0")))
+        elif leaf in _TURRET_LIMIT_KEYS and scheme == "unit":
+            axis = _TURRET_LIMIT_KEYS[leaf]
+            token = raw.strip()
+            if re.fullmatch(r"[+-]?[0-9]{1,19}", token):
+                angle = int(token)
+                if 0 <= angle <= 2**31 - 1:
+                    point.angle_overrides[axis] = _clamp_gun_angle(axis, angle)
+                    continue
+            point.angle_overrides.pop(axis, None)
 
     return enabled, families["robo"] + families["unit"]
 
@@ -1984,6 +1993,10 @@ def _vehicle_gun_data_lines(project: CollisionProject) -> list[str]:
                     f"unit_{leaf} = 1"
                     for leaf, attr in _GUN_FLAG_ATTRS.items()
                     if getattr(point, attr))
+                lines.extend(
+                    f"unit_{key} = {_clamp_gun_angle(axis, point.angle_overrides[axis])}"
+                    for key, axis in _TURRET_LIMIT_KEYS.items()
+                    if axis in point.angle_overrides)
     return lines
 
 

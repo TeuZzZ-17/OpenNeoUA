@@ -426,7 +426,7 @@ void NC_STACK_ypatank::AI_layer3(update_msg *arg)
         // Let the normal XZ progress check decide whether to back out.
         const bool deepCrater = !activeCombatHold && !nearDestination &&
             _world->TerrainCraterCount() > 0 &&
-            _world->TerrainCraterDepthAt(_position.x, _position.z) >= 25.0f;
+            _world->TerrainCraterDepthAt(_position + vec3d(0, _overeof, 0)) >= 25.0f;
         const bool blockedOnObstacle =
             deepCrater || _tankCollisionFlag != 0 ||
             _waitCol_time > 0 ||

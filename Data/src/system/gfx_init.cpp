@@ -342,6 +342,7 @@ void GFXEngine::Deinit()
     ClearUiAccentCache();
     ClearLocationTitle();
 
+    _font.smallerFonts.clear();
     if ( _font.ttfFont )
     {
         TTF_CloseFont(_font.ttfFont);

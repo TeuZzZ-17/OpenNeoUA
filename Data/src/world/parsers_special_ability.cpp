@@ -59,7 +59,8 @@ bool SpecialAbilityProfileParser::IsScope(ScriptParser::Parser &parser,
                                           const std::string &word,
                                           const std::string &opt)
 {
-    if ( StriCmp(word, "new_ability") )
+    const bool modify = !StriCmp(word, "modify_ability");
+    if ( !modify && StriCmp(word, "new_ability") )
         return false;
 
     _profile = nullptr;
@@ -69,9 +70,19 @@ bool SpecialAbilityProfileParser::IsScope(ScriptParser::Parser &parser,
     const long value = opt.empty() ? -1 : parser.stol(opt, &used, 0);
     if ( opt.empty() || used != opt.size() || value <= 0 || value > SPECIAL_ABILITY_ID_MAX )
     {
-        ypa_log_out("WARNING: new_ability needs an id from 1 to %d ('%s'); block ignored.\n",
-                    SPECIAL_ABILITY_ID_MAX, opt.c_str());
+        ypa_log_out("WARNING: %s needs an id from 1 to %d ('%s'); block ignored.\n",
+                    word.c_str(), SPECIAL_ABILITY_ID_MAX, opt.c_str());
         _profile = &_discard;
+        return true;
+    }
+
+    if ( modify )
+    {
+        // GEM actions and saved games: change an ability that already exists.
+        auto found = _profiles.find((int32_t)value);
+        if ( found == _profiles.end() )
+            ypa_log_out("WARNING: modify_ability %d is not defined; block ignored.\n", (int)value);
+        _profile = found == _profiles.end() ? &_discard : &found->second;
         return true;
     }
 
@@ -103,7 +114,18 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
     if ( !StriCmp(p1, "begin_fx") )
         return ParseSpecialAbilityChainFXBlock(parser, _profile);
 
-    if ( !StriCmp(p1, "name") )
+    if ( !StriCmp(p1, "enable") || !StriCmp(p1, "disable") )
+    {
+        const int faction = ParseFactionIndex(p1, p2);
+        if ( faction > 0 )
+        {
+            if ( !StriCmp(p1, "enable") )
+                a.enable_mask |= 1u << faction;
+            else
+                a.enable_mask &= ~(1u << faction);
+        }
+    }
+    else if ( !StriCmp(p1, "name") )
         a.name = p2;
     else if ( !StriCmp(p1, "icon") )
         a.icon = p2;
@@ -142,6 +164,10 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
             a.mode = SpecialAbilityMode::SanctaCrux;
         else if ( !StriCmp(p2, "signal_hijack") )
             a.mode = SpecialAbilityMode::SignalHijack;
+        else if ( !StriCmp(p2, "air_raid") )
+            a.mode = SpecialAbilityMode::AirRaid;
+        else if ( !StriCmp(p2, "scrap_rain") )
+            a.mode = SpecialAbilityMode::ScrapRain;
         else
         {
             a.mode = SpecialAbilityMode::Spawn;
@@ -159,6 +185,8 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
         a.interval = NonNegativeInt(parser, p2);
     else if ( !StriCmp(p1, "energy") )
         a.energy = NonNegativeInt(parser, p2);
+    else if ( !StriCmp(p1, "energy_per_second") )
+        a.energy_per_second = std::min(NonNegativeFloat(parser, p2), 100000000.0f);
     else if ( !StriCmp(p1, "energy_building") )
         a.energy_building = NonNegativeInt(parser, p2);
     else if ( !StriCmp(p1, "blast_radius") )

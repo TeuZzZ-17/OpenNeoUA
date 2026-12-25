@@ -37,6 +37,9 @@ struct Unit : NC_STACK_ypabact {
     }
     void ModifyEnergy(bact_arg84 *arg) override { _energy += arg->energy; }
     bool Debuffed() const { return _active_debuff.active; }
+    bool HasDebuffShake() {
+        return !_debuff_soundcarrier.Sounds.empty() && _debuff_soundcarrier.Sounds[0].IsShk();
+    }
     size_t DebuffCount() const { return _debuff_list.size(); }
     float CombinedForceMalus() const { return _active_debuff.force_malus; }
     size_t BuffCount() const { return _buff_list.size(); }
@@ -306,7 +309,12 @@ int main() {
     World::TWeaponDebuffConfig slow, burn;
     slow.valid=burn.valid=true; slow.duration=burn.duration=10000;
     slow.profile_id=1; burn.profile_id=2; slow.force_malus=0.5f; burn.force_malus=0.5f;
-    enemy.ApplyDebuff(slow,&source); enemy.ApplyDebuff(burn,&source); enemy.ApplyDebuff(slow,&source);
+    enemy.ApplyDebuff(slow,&source);
+    Check(!enemy.HasDebuffShake(), "Debuff without shake parameters leaves camera shake disabled");
+    burn.tick_snd.sndPrm_shk.ApplyLegacySlot(1);
+    enemy.ApplyDebuff(burn,&source);
+    Check(enemy.HasDebuffShake(), "Explicit legacy Debuff shake slot still enables shake");
+    enemy.ApplyDebuff(slow,&source);
     Check(enemy.DebuffCount()==2 && std::fabs(enemy.CombinedForceMalus()-0.75f)<0.001f,
           "different Debuff profiles coexist and their maluses multiply");
     enemy.ClearActiveDebuff();
@@ -343,7 +351,29 @@ int main() {
     Check(source.FindDebuffRetarget(&enemy) == nullptr, "no second roll for the same target");
     weapon.ai_debuff_retarget_chance = 0;
     enemy.ApplyDebuff(weapon.debuff, &source);
+    // A suicide unit has one debuff to give: it never spends it on a full target.
     Check(ypabact_GetDebuffTargetLoad(&source, &enemy) < 0, "direct debuff waits at maximum stacks");
+    {
+        // A laser with energy_per_second only still hurts a target whose debuff is full.
+        const World::TWeapProto before = weapon;
+        source._kill_after_shot = 0;
+        weapon._weaponFlags = World::TWeapProto::WEAPON_FLAGS_LASER;
+        weapon.energy = 0;
+        Check(ypabact_GetDebuffTargetLoad(&source, &enemy) < 0, "laser without damage skips a full debuff");
+        weapon.energy_per_second = 2000.0f;
+        weapon.laser_energy_tick_time = 500;
+        Check(weapon.GetDirectHitEnergy() == 1000.0f, "energy_per_second counts as one tick of direct energy");
+        Check(ypabact_GetDebuffTargetLoad(&source, &enemy) == 2, "energy_per_second laser keeps a fully debuffed target");
+        weapon = before;
+        source._kill_after_shot = 1;
+    }
+    {
+        const auto cell = World::PositionToSectorID(source._position);
+        Check(source.GetSectorTarget(cell) == &outside, "suicide prefers an enemy without the debuff");
+        outside._owner = source._owner;
+        Check(source.GetSectorTarget(cell) == nullptr, "suicide leaves a lone fully debuffed enemy alone");
+        outside._owner = enemy._owner;
+    }
     source._kill_after_shot = 0;
     Check(ypabact_GetDebuffTargetLoad(&source, &enemy, &weapon, false) == 2,
           "direct damage remains available at launch with a full debuff");

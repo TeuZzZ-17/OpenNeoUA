@@ -1222,7 +1222,8 @@ class _SpheresMixin:
             (gun_tab or fire_area_turret_tab) and wanted("Show Turret Limits"))
         self.viewport.set_mounted_flak_visible(
             (gun_tab and self.show_mounted_flak.isChecked())
-            or self._is_cockpit_tab_active())
+            or self._is_cockpit_tab_active()
+            or active == self.wireframe_tab_index)
 
     def _is_cockpit_tab_selected(self) -> bool:
         return (hasattr(self, "properties_tabs")

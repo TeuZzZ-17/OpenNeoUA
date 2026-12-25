@@ -30,8 +30,7 @@ int PlayerOwner(NC_STACK_ypaworld *yw)
 
 std::string RowLabel(NC_STACK_ypaworld *yw, const World::TSpecialAbilityProfile &ability)
 {
-    std::string name = ability.name.empty() ? fmt::sprintf("#%d", ability.id) : ability.name;
-    std::replace(name.begin(), name.end(), '_', ' ');
+    std::string name = ability.DisplayName();
 
     const int32_t cooldown = yw->GetSpecialAbilityCooldown(PlayerOwner(yw), ability.id);
     if ( cooldown > 0 )

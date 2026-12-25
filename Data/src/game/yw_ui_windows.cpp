@@ -329,10 +329,7 @@ int yw_GetGenesisScreenTextWidth(NC_STACK_ypaworld *yw, const std::string &text)
     if ( !yw )
         return 0;
 
-    // Genesis names are ultimately rendered by the screen-text/TTF path (op18).
-    // Measuring them with the legacy tile glyph widths can substantially
-    // overestimate the real rendered width when ui.menu_font is active, which
-    // caused premature "..." even with hundreds of free pixels in the row.
+    // Genesis columns use the active screen font (op18).
     const int screenWidth = GFX::Engine.MeasureScreenTextWidth(text);
     if ( screenWidth > 0 )
         return screenWidth;
@@ -344,48 +341,6 @@ int yw_GetGenesisScreenTextWidth(NC_STACK_ypaworld *yw, const std::string &text)
         fallbackWidth = std::max(fallbackWidth, yw->_guiTiles[9]->GetWidth(text));
 
     return fallbackWidth;
-}
-
-std::string yw_FormatGenesisVehicleName(NC_STACK_ypaworld *yw,
-                                                int normalTextWidth,
-                                                int selectedTextWidth,
-                                                const std::string &name,
-                                                int remaining)
-{
-    if ( !yw || remaining < 0 )
-        return name;
-
-    const int availableWidth = std::max(0, std::min(normalTextWidth, selectedTextWidth));
-    const std::string count = fmt::sprintf("[%d]", remaining);
-
-    const auto fits = [&](const std::string &text) -> bool
-    {
-        return yw_GetGenesisScreenTextWidth(yw, text) <= availableWidth;
-    };
-
-    const std::string full = name + " " + count;
-    if ( fits(full) )
-        return full;
-
-    const std::string compact = name + count;
-    if ( fits(compact) )
-        return compact;
-
-    const std::string ellipsis = "...";
-    if ( !fits(ellipsis + count) )
-        return count;
-
-    std::string clipped;
-    for (unsigned char ch : name)
-    {
-        const std::string candidate = clipped + (char)ch + ellipsis + count;
-        if ( !fits(candidate) )
-            break;
-
-        clipped.push_back((char)ch);
-    }
-
-    return clipped + ellipsis + count;
 }
 
 bool yw_GuiListOwnsWheelAtPointer(const GuiList &list,

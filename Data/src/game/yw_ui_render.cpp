@@ -243,7 +243,7 @@ void sb_0x4d7c08__sub0__sub0(NC_STACK_ypaworld *yw)
                               yw_GetFactionUiAccent(yw, &uiAccentColor));
 }
 
-void sub_4E4F80(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, float x, float y, int value, int maxval, int valCH, int valBG, const std::string &txt1, const std::string &txt2, int flag)
+void sub_4E4F80(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, float x, float y, int value, int maxval, int valCH, int valBG, const std::string &txt1, const std::string &txt2, int flag, int rightTextWidth)
 {
     int wnd_xpos = 0;
     int wnd_xpos2 = 0;
@@ -286,7 +286,11 @@ void sub_4E4F80(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, float x, f
             FontUA::set_center_xpos(cur, v51);
             FontUA::set_center_ypos(cur, v50 - (yw->_fontH / 2));
 
-            FontUA::TextRelWidthItem(yw->_guiTiles[15].get(), cur, txt1, 100, 4);
+            FontUA::copy_position(cur);
+            // Flag 4: a text-only row, whose label may use the whole row.
+            const int labelWidth = (flag & 4) ? wis->field_96 + labelBarGap + v49 + wis->field_9A
+                                              : wis->field_96 + labelBarGap;
+            FontUA::add_txt(cur, labelWidth, 1 | FontUA::FitText, txt1);
         }
     }
 
@@ -350,10 +354,12 @@ void sub_4E4F80(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, float x, f
         {
             FontUA::select_tileset(cur, 15);
 
-            FontUA::set_center_xpos(cur, v51);
+            const int textWidth = rightTextWidth > 0 ? rightTextWidth : wis->field_9A;
+            FontUA::set_center_xpos(cur, v51 - textWidth);
             FontUA::set_center_ypos(cur, v50 - (yw->_fontH / 2));
 
-            FontUA::TextRelWidthItem(yw->_guiTiles[15].get(), cur, txt2, 100, 8);
+            FontUA::copy_position(cur);
+            FontUA::add_txt(cur, textWidth, 2 | FontUA::FitText, txt2);
         }
     }
 }
@@ -385,6 +391,35 @@ void sb_0x4d7c08__sub0__sub0__sub0__sub0(NC_STACK_ypaworld *yw, sklt_wis *wis, C
             yw_RenderInfoVehicleName(yw, wis, cur, bldName, a4, a5);
         }
     }
+}
+
+// Special ability unlocked by a GEM: the panel of a new vehicle, row by row. The
+// icon stands where the wireframe is and blinks with the name; the two bars give
+// the energy it costs and its recharge time.
+static void yw_RenderAbilityUnlock(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur,
+                                   const World::TSpecialAbilityProfile &ability, float popupY)
+{
+    const float row = wis->field_92;
+    if ( (yw->_timeStamp / 200) & 1 )
+    {
+        // Between the title above and the first bar below.
+        const int size = std::max(16, (int)(yw->_screenSize.y * 0.5f * row * 11.0f));
+        if ( !ability.icon.empty() && StatusIconResourceExists(ability.icon) )
+        {
+            const int anchorY = (int)(yw->_screenSize.y * 0.5f * (1.0f + popupY));
+            yw_SetFullScreenUiClip(yw);
+            StatusIconRenderBitmap(yw, StatusIconLoad(ability.icon, size, size), (yw->_screenSize.x - size) / 2,
+                                   std::max(0, anchorY - size / 2), size);
+        }
+        yw_RenderInfoVehicleName(yw, wis, cur, ability.DisplayName(), 0.0, popupY + row * 12.0f);
+    }
+
+    sub_4E4F80(yw, wis, cur, 0.0, popupY + row * 7.0f, 100, 100, 2, 6,
+               Locale::Text::HUD(Locale::HUDSTR_EGY), std::to_string(ability.energy_cost));
+    sub_4E4F80(yw, wis, cur, 0.0, popupY + row * 9.0f, 100, 100, 1, 3,
+               Locale::Text::HUD(Locale::HUDSTR_RLD), fmt::sprintf("%ds", ability.cooldown / 1000));
+    yw_RenderInfoVehicleName(yw, wis, cur, Locale::Text::OpenUA(Locale::OUA_GEM_NEW_ABILITY), 0.0,
+                             popupY - row * 8.0f);
 }
 
 int sb_0x4d7c08__sub0__sub0__sub0(NC_STACK_ypaworld *yw)
@@ -436,6 +471,8 @@ int sb_0x4d7c08__sub0__sub0__sub0(NC_STACK_ypaworld *yw)
     }
     else if ( v14 )
         sb_0x4d7c08__sub0__sub0__sub0__sub0(yw, wis, &buf, 0.0, popupY, v14, a8);
+    else if ( const World::TSpecialAbilityProfile *ability = yw->FindSpecialAbility(yw->_upgradeAbilityId) )
+        yw_RenderAbilityUnlock(yw, wis, &buf, *ability, popupY);
 
     FontUA::set_end(&buf);
 

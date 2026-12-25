@@ -29,7 +29,7 @@ class _HostsSpecialsMixin:
         self.host_panel.refresh(self.view.doc or self.doc, lib.vehicles if lib else {},
                                 self.view.owner_colors, selected)
         self.tech_panel.refresh(self.doc, lib.vehicles if lib else {}, self.buildings,
-                                self.view.owner_colors)
+                                self.view.owner_colors, lib.abilities if lib else {})
         self._refresh_map_issues()
 
     def _host_selected(self, index):
@@ -247,6 +247,7 @@ class _HostsSpecialsMixin:
                 'modify_vehicle': {k: v.name or 'Vehicle' for k, v in (lib.vehicles if lib else {}).items()},
                 'modify_building': {k: v.name or 'Building' for k, v in self.buildings.items()},
                 'modify_weapon': weapons,
+                'modify_ability': {k: v.name or 'Ability' for k, v in (lib.abilities if lib else {}).items()},
             })
         for kind, panel in self.special_panels.items():
             selected = (self._special_target_slot or getattr(self.doc, SPECIAL_KINDS[kind][1]) + 1) if self._special_draft is not None and self._special_draft[0] == kind else panel.slot
