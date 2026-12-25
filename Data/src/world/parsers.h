@@ -123,7 +123,8 @@ protected:
     TSuperItemProfile _discard;
 };
 
-// new_ability <id> blocks of Scripts/SpecialAbilities.cfg.
+// new_ability <id> blocks of Scripts/SpecialAbilities.cfg and modify_ability <id>
+// blocks of GEM actions and saved games.
 class SpecialAbilityProfileParser : public ScriptParser::DataHandler
 {
 public:

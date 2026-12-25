@@ -28,7 +28,8 @@ from studio.exchange.portable import find_existing_path
 from entity_designer import crater_preview
 from studio.rendering.asset_viewport import AssetViewport, ViewFace, _apply, _rotation_matrix
 from entity_designer.destruction_fx import (
-    DAMAGE_AREA, DAMAGE_DIRECT, EmitterSpec, _mat_mul, _rot_y, damage_text,
+    DAMAGE_AREA, DAMAGE_DIRECT, DAMAGE_RATE, EmitterSpec, _mat_mul, _rot_y,
+    damage_rate_text, damage_text,
 )
 
 try:  # numpy is already required by the indexed renderer.
@@ -40,11 +41,14 @@ except ImportError:  # pragma: no cover - optional acceleration only
 _ALPHA_STEPS = 20
 # Damage overlay: the area sphere keeps the engine's F9 blast-ring red.
 _BLAST_RING_COLOR = (255, 40, 40)
-_DAMAGE_COLOR = {DAMAGE_AREA: (255, 96, 56), DAMAGE_DIRECT: (255, 206, 70)}
+_DAMAGE_COLOR = {
+    DAMAGE_AREA: (255, 96, 56), DAMAGE_DIRECT: (255, 206, 70),
+    DAMAGE_RATE: (95, 200, 255),
+}
 _BLAST_RING_SEGMENTS = 64
 _BLAST_RING_ALPHA = 105
 # How far a damage label floats up while it is visible, in pixels.
-_DAMAGE_LABEL_RISE = {DAMAGE_AREA: 14.0, DAMAGE_DIRECT: 10.0}
+_DAMAGE_LABEL_RISE = {DAMAGE_AREA: 14.0, DAMAGE_DIRECT: 10.0, DAMAGE_RATE: 10.0}
 _DAMAGE_RISE_MS = 1200.0
 # Click picking: more shapes than this are outlined as one hull; shapes smaller
 # than _PICK_TINY pixels (particles) also answer a click this close to them.
@@ -1801,7 +1805,7 @@ class FxPreviewViewportMixin:
         font = QFont(painter.font())
         font.setPixelSize(15)
         font.setBold(True)
-        text = damage_text(mark.amount)
+        text = damage_rate_text(mark.amount) if kind == DAMAGE_RATE else damage_text(mark.amount)
         text_width = QFontMetricsF(font).horizontalAdvance(text)
         icon = 18.0
         pad = 6.0

@@ -51,11 +51,12 @@ class FactionSummaryDelegate(QStyledItemDelegate):
 
 class TechPanel(QWidget):
     permissionChanged = Signal(int, str, int, bool)
+    abilitiesOffered = Signal()  # the Abilities category appeared or went away
 
     def __init__(self):
         super().__init__()
         self.doc = None
-        self.vehicles, self.buildings, self.colors = {}, {}, {}
+        self.vehicles, self.buildings, self.abilities, self.colors = {}, {}, {}, {}
         self._loading = False
         self.settings_lock = SettingsLockButton()
         layout = QVBoxLayout(self)
@@ -114,24 +115,44 @@ class TechPanel(QWidget):
         self.list.itemClicked.connect(self._clicked)
         self.summary.itemClicked.connect(self._summary_clicked)
 
-    def refresh(self, doc, vehicles, buildings, colors):
+    def refresh(self, doc, vehicles, buildings, colors, abilities=None):
         self.doc, self.vehicles, self.buildings, self.colors = doc, vehicles, buildings, colors
+        self.abilities = abilities or {}
+        self._offer_abilities()
         self.rebuild()
+
+    def _offer_abilities(self):
+        """Abilities are an OpenNeoUA extension: listed only when the game scripts define some."""
+        index = self.kind.findData('ability')
+        if bool(self.abilities) == (index >= 0):
+            return
+        blocked = self.kind.blockSignals(True)
+        if self.abilities:
+            self.kind.addItem('Abilities', 'ability')
+            self.kind.setItemData(self.kind.count() - 1,
+                                  'Faction special abilities (OpenNeoUA only). '
+                                  'They also need special_abilities = yes in OpenNeoUA.ini.',
+                                  Qt.ItemDataRole.ToolTipRole)
+        else:
+            self.kind.removeItem(index)
+        self.kind.blockSignals(blocked)
+        self.abilitiesOffered.emit()
 
     def definitions(self, kind):
         """Definitions the lists may show; gun and robo vehicle classes are never offered."""
         if kind != 'veh':
-            return self.buildings
+            return self.abilities if kind == 'ability' else self.buildings
         return {key: definition for key, definition in self.vehicles.items()
                 if not hidden_vehicle_class(definition)}
 
     def permissions(self, kind, faction=None):
         faction = self.faction.currentData() if faction is None else faction
-        explicit = faction in self.doc.tech_explicit or any(self.doc.tech[faction].values())
-        if explicit:
-            keys = self.doc.tech[faction][kind]
+        if self.doc.tech_is_explicit(faction):
+            keys = (self.doc.tech_abilities.get(faction, []) if kind == 'ability'
+                    else self.doc.tech[faction][kind])
         else:
-            keys = [key for key, definition in (self.vehicles if kind == 'veh' else self.buildings).items()
+            definitions = self.vehicles if kind == 'veh' else self.definitions(kind)
+            keys = [key for key, definition in definitions.items()
                     if faction in definition.enabled_factions]
         if kind != 'veh':
             return keys
@@ -141,8 +162,17 @@ class TechPanel(QWidget):
 
     def _faction_label(self, faction):
         vehicles, buildings = len(self.permissions('veh', faction)), len(self.permissions('blg', faction))
-        return (f'{FACTIONS[faction]} · {vehicles} vehicle{"" if vehicles == 1 else "s"}'
-                f' · {buildings} building{"" if buildings == 1 else "s"}')
+        label = (f'{FACTIONS[faction]} · {vehicles} vehicle{"" if vehicles == 1 else "s"}'
+                 f' · {buildings} building{"" if buildings == 1 else "s"}')
+        if self.abilities:
+            abilities = len(self.permissions('ability', faction))
+            label += f' · {abilities} abilit{"y" if abilities == 1 else "ies"}'
+        return label
+
+    def _name(self, definition, kind, key):
+        # Names kept from the level comments only cover vehicles and buildings.
+        stored = '' if kind == 'ability' else self.doc.custom_tech_names.get(key)
+        return (definition.name if definition else '') or stored or f'Unknown ID {key}'
 
     def update_permissions(self):
         if self.doc is None:
@@ -155,7 +185,7 @@ class TechPanel(QWidget):
             item = self.list.item(i)
             key = item.data(Qt.ItemDataRole.UserRole)
             definition = definitions.get(key)
-            name = (definition.name if definition else '') or self.doc.custom_tech_names.get(key) or f'Unknown ID {key}'
+            name = self._name(definition, kind, key)
             set_card(item, f'{key} · {name}',
                      f'{FACTIONS[faction]} · {"Enabled" if key in active else "Disabled"}'
                      + ('\nDefinition missing from scripts' if definition is None else ''),
@@ -167,9 +197,7 @@ class TechPanel(QWidget):
         self.summary.clear()
         for key in enabled:
             definition = definitions.get(key)
-            name = ((definition.name if definition else '') or
-                    self.doc.custom_tech_names.get(key) or f'Unknown ID {key}')
-            row = SortableTreeItem([str(key), str(name)])
+            row = SortableTreeItem([str(key), str(self._name(definition, kind, key))])
             row.setData(0, Qt.ItemDataRole.UserRole, key)
             self.summary.addTopLevelItem(row)
         # Existing permissions stay visible even if a mod definition is missing.

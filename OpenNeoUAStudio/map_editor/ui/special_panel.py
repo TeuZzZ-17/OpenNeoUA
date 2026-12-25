@@ -542,8 +542,19 @@ class SpecialPanel(QWidget):
             del keys[index]
             self._change({'keys': keys})
 
+    def _offer_ability_target(self):
+        # OpenNeoUA extension: no abilities in the game scripts, no extra choice.
+        if self.target.findData('modify_ability') < 0:
+            self.target.addItem('Ability', 'modify_ability')
+
     def set_catalogs(self, catalogs):
         self.catalogs = catalogs
+        if hasattr(self, 'target'):
+            index = self.target.findData('modify_ability')
+            if catalogs.get('modify_ability'):
+                self._offer_ability_target()
+            elif index >= 0:
+                self.target.removeItem(index)
         self._lookup_targets()
 
     def _lookup_targets(self):
@@ -577,6 +588,8 @@ class SpecialPanel(QWidget):
         if not 0 <= index < len(actions):
             return
         action = actions[index]
+        if action['target_type'] == 'modify_ability':
+            self._offer_ability_target()
         self.target.setCurrentIndex(self.target.findData(action['target_type']))
         target_index = self.target_id.findData(action['id'])
         self.target_id.setCurrentIndex(target_index)

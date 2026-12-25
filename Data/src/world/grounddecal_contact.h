@@ -7,8 +7,15 @@
 #include <cstdint>
 #include "common/vectors.h"
 
+class NC_STACK_ypaworld;
+struct ypaworld_arg136;
+
 namespace World
 {
+struct BuildingPiece;
+bool VisibleRoofContact(NC_STACK_ypaworld &world, const ypaworld_arg136 &hit,
+                        const BuildingPiece &building, vec3d &point, vec3d &normal);
+
 // Find the nearest point on the filled triangle, including edges and vertices.
 inline vec3d GroundDecalClosestTrianglePoint(const vec3d &point,
                                             const vec3d &a,

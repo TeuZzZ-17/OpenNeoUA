@@ -76,6 +76,8 @@ struct TActiveDebuffState
     std::string name;
     std::string icon;
     World::TAbsoluteOrPercent energy;
+    World::TAbsoluteOrPercent energy_per_second;
+    double energy_per_second_remainder = 0.0;
     int tick_time = 1000;
     int expire_time = 0;
     int next_tick_time = 0;
@@ -121,6 +123,8 @@ struct TActiveDebuffState
         name.clear();
         icon.clear();
         energy.Clear();
+        energy_per_second.Clear();
+        energy_per_second_remainder = 0.0;
         tick_time = 1000;
         expire_time = 0;
         next_tick_time = 0;
@@ -708,6 +712,7 @@ public:
     void ResetProgressiveWeaponFireRate();
     void PrepareSuicideControlHandoff();
     void ArmSuicideHandoffFireRelease() { _suicide_handoff_wait_fire_release = true; }
+    float GetEffectiveOutgoingDamageMultiplier() const;
     int GetEffectiveOutgoingEnergy(int baseDamage) const;
     int UpgradedInterval(int ms) const; // Workshop attack speed on intervals outside GetEffectiveShotTime
     float GetEffectiveShield() const;
@@ -1501,6 +1506,22 @@ public:
         int energy_ticks = 0;
         int next_damage_time = 0;
         int next_fx_time = 0;
+        // Fractional energy_per_second damage kept between frames.
+        double dps_remainder = 0.0;
+        double sector_remainder = 0.0;
+        // Unbroken contact time on the current target: drives the energy_per_second ramp.
+        int contact_ms = 0;
+
+        void ResetContact()
+        {
+            energy_ticks = 0;
+            next_damage_time = 0;
+            next_fx_time = 0;
+            dps_remainder = 0.0;
+            sector_remainder = 0.0;
+            contact_ms = 0;
+        }
+
         // Laser crater trench (crater_*): last stamped ground point of the current trench.
         bool trail_active = false;
         vec3d trail_last;

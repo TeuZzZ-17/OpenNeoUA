@@ -298,7 +298,7 @@ enum MOVIE_IDS
 	MOVIE_LOSE		= 1,
 	MOVIE_WIN		= 2,
 	MOVIE_USER		= 3,
-	MOVIE_KYT		= 4,
+	MOVIE_GHOR		= 4,
 	MOVIE_TAER		= 5,
 	MOVIE_MYK		= 6,
 	MOVIE_SULG		= 7,
@@ -1402,6 +1402,7 @@ struct TCellFillerCh : TObjectCache
     // OpenNeoUA custom: a terrain crater came or went near this seam. The old
     // shape is drawn until the rebuild fits the frame's crater budget.
     bool   craterStale = false;
+    double craterNotBefore = 0.0;
 
     void FreeVBO();
     void MakeVBO();
@@ -2964,6 +2965,8 @@ public:
                                      double fadeDuration);
     void ApplyCustomSuperItemFront(int id, float lastRadius, float currentRadius);
     void ApplyBuildingEnergyDamage(cellArea &cell, int bldX, int bldY, yw_arg129 *arg);
+    void ApplyBuildingContinuousEnergyDamage(cellArea &cell, int bldX, int bldY,
+                                             double rawDamage, double *remainder, yw_arg129 *arg);
     void ApplyBuildingHealthChange(cellArea *cell, int bldX, int bldY, int targetHealth, yw_arg129 *arg);
     bool LoadBlgMap(const std::string &mapName);
     bool LoadHightMap(const std::string &mapName);
@@ -3067,7 +3070,9 @@ public:
                                               const vec3d &normal, bool *onGround = nullptr);
     void ClearTerrainCraters();
     void ReleaseRetiredTerrainCraters();
-    bool TerrainCraterRebuildAllowed() const;
+    bool TerrainCraterRebuildAllowed(double notBefore) const;
+    // True where a crater about this wide was already dug, `distance` or less along the surface.
+    bool TerrainCraterDugAt(const vec3d &place, double radius, double distance) const;
     void RetireTerrainCraterCopies(const World::Crater::Shape &shape);
     void RetireTerrainCraterCopiesNear(double x, double z, double reach);
     void RefreshTerrainCraterFootprints();
@@ -3083,7 +3088,8 @@ public:
     bool TerrainCraterRestHit(const ypaworld_arg136 &hit, vec3d *pos, vec3d *normal);
     float TerrainCraterMoveNear(const vec3d &centre, float reach) const;
     uint32_t TerrainCraterRegionVersion(const vec3d &centre, float reach) const;
-    float TerrainCraterDepthAt(double x, double z) const;
+    float TerrainCraterDepthAt(const vec3d &support) const;
+    vec3d TerrainCraterSurfacePoint(const vec3d &rest);
     void RenderWeaponTracerSegment(baseRender_msg *arg, const vec3d &start,
                                    const vec3d &end,
                                    const World::TWeaponTracerConfig &config,
@@ -3448,21 +3454,43 @@ public:
             int32_t life = 0;
             float width = 0.0f;
             uint32_t seed = 0;
+            // Missiles only: bend of the flight path, and the hit on arrival.
+            vec3d via;
+            bool missile = false;
+            bool airHit = false;
+            int16_t vehicle = 0; // scrap rain: the falling wreck, 0 = a missile
         };
         std::vector<TLaserStrike> laserStrikes;
-        struct TSanctaImpact
+        struct TCaptureFlash
         {
             vec3d pos;
             int32_t age = 0;
-            uint32_t seed = 0;
         };
-        std::vector<TSanctaImpact> sanctaImpacts;
+        std::vector<TCaptureFlash> captureFlashes;
         uint8_t nextStrikeSoundSlot = 0;
+        float patrolY = 0.0f; // air raid: height of the circling craft
+        // Fractional energy_per_second damage kept per target while the area is open.
+        std::map<const NC_STACK_ypabact *, double> continuousDamageRemainders;
         GFX::TMesh vortexCore;
         GFX::TMesh vortexLight;
-        GFX::TMesh sanctaWorldLight; // world-space area beam and impact flares
-        std::unique_ptr<TSndCarrier> carrier; // slots: cast, open, loop, close, strike 0..2
+        GFX::TMesh worldLight; // world-space beam or missile trails
+        std::unique_ptr<TSndCarrier> carrier; // slots: cast, open, loop, close, strike 0..2, launch 0..1
     };
+    // Scripted flight of the air raid craft: display only, no unit exists.
+    struct TAbilityCraftPose
+    {
+        vec3d pos;
+        mat3x3 rot;
+        float scale = 1.0f;
+        float amount = 0.0f; // 0 inside the portal, 1 on patrol
+    };
+    int GetAbilityCraftCount(const World::TSpecialAbilityProfile &ability) const;
+    // Vehicles the scrap rain can drop: spawn_vehicle, or every real vehicle loaded.
+    std::vector<int16_t> GetAbilityWrecks(const World::TSpecialAbilityProfile &ability) const;
+    World::TVhclProto *GetAbilityCraftProto(const World::TSpecialAbilityProfile &ability, int index);
+    bool GetAbilityCraftPose(const World::TSpecialAbilityProfile &ability, const TSpecialAbilityCast &cast,
+                             int index, TAbilityCraftPose *pose) const;
+    void RenderAirRaid(baseRender_msg *arg, TSpecialAbilityCast &cast, const World::TSpecialAbilityProfile &ability);
     std::list<TSpecialAbilityCast> _specialAbilityCasts;
     // Cooldown left per owner and ability id, in engine ticks.
     std::array<std::map<int32_t, int32_t>, 8> _specialAbilityCooldowns;
@@ -3790,6 +3818,8 @@ public:
     int32_t _upgradeBuildId = 0;
     // Vehicle whose max_active_at_once the last GEM raised (0 = none): only its popup row blinks.
     int32_t _upgradeMaxActiveVehicleId = 0;
+    // Special ability unlocked by the last GEM; 0 when it unlocked none.
+    int32_t _upgradeAbilityId = 0;
     std::string _gemUnlockSoundAttemptedPath;
     std::string _workshopUpgradeSoundAttemptedPath;
     std::string _workshopEquipSoundAttemptedPath;

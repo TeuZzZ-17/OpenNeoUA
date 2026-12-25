@@ -1397,7 +1397,7 @@ void TankCraterAndSlopeRegression(std::shared_ptr<Collision::Shape> tiger, Groun
         } tank;
         const vec3d start(2400,-13,-2400);
         PrepareAITank(tank,w,426,start,vec3d(2400,-13,-1700),tiger);
-        Check(w.ReadTerrainCrater("2400|0|-2400|100|40|0.2") && w.TerrainCraterDepthAt(2400,-2400) >= 25,
+        Check(w.ReadTerrainCrater("2400|0|-2400|100|40|0.2") && w.TerrainCraterDepthAt(vec3d(2400,0,-2400)) >= 25,
               "deep crater fixture");
         for (auto &point : w.floorData.POO) point.y = point.z;
         w.floorData.polygons[0].B = 0.707107f;

@@ -365,6 +365,8 @@ static bool ParseDebuffParam(ScriptParser::Parser &parser,
         debuff.name = p2;
     else if ( !StriCmp(p1, "energy") )
         ParseAbsoluteOrPercent(p2, debuff.energy, 100.0f);
+    else if ( !StriCmp(p1, "energy_per_second") )
+        ParseAbsoluteOrPercent(p2, debuff.energy_per_second, 100.0f);
     else if ( !StriCmp(p1, "mindcontrol") )
         debuff.mindcontrol = StrGetBool(p2);
     else if ( !StriCmp(p1, "tick_time") )

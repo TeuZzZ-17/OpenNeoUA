@@ -21,7 +21,9 @@ enum class SpecialAbilityMode
     LaserStorm,
     SanctaCrux,
     ElectricStorm,
-    SignalHijack
+    SignalHijack,
+    AirRaid,
+    ScrapRain
 };
 
 struct TSpecialAbilityProfile
@@ -49,10 +51,21 @@ struct TSpecialAbilityProfile
     int count_max = -1;
     int interval = 0;          // ms between waves, volleys or pulses
     int energy = 0;            // raw unit damage per strike or pulse
+    // OpenNeoUA custom: continuous enemy unit energy drained per second while open
+    // (same scale as energy; 0 = disabled).
+    float energy_per_second = 0.0f;
     int energy_building = 0;    // raw structure damage per strike
     float blast_radius = 0.0f; // spherical splash around a strike
     float height = 0.0f;       // sky effect height above the impact area
     float host_damage_mult = 0.25f;
+
+    // Name as shown in game: '_' stands for a space.
+    std::string DisplayName() const
+    {
+        std::string text = name.empty() ? "#" + std::to_string(id) : name;
+        std::replace(text.begin(), text.end(), '_', ' ');
+        return text;
+    }
 
     float AreaRadius() const { return radius > 0.0f ? radius : 700.0f; }
     float BlastRadius() const { return blast_radius > 0.0f ? blast_radius : 135.0f; }
@@ -65,6 +78,8 @@ struct TSpecialAbilityProfile
         case SpecialAbilityMode::LaserStorm: return 1350.0f;
         case SpecialAbilityMode::SanctaCrux:
         case SpecialAbilityMode::SignalHijack:
+        case SpecialAbilityMode::AirRaid:
+        case SpecialAbilityMode::ScrapRain:
         case SpecialAbilityMode::ElectricStorm: return 1250.0f;
         default: return 0.0f;
         }
@@ -78,6 +93,8 @@ struct TSpecialAbilityProfile
             return interval > 0 ? std::max(50, interval) : 120;
         if (mode == SpecialAbilityMode::SanctaCrux || mode == SpecialAbilityMode::ElectricStorm)
             return interval > 0 ? std::max(100, interval) : 500;
+        if (mode == SpecialAbilityMode::AirRaid || mode == SpecialAbilityMode::ScrapRain)
+            return interval > 0 ? std::max(100, interval) : 300;
         return interval > 0 ? std::max(100, interval) : 0;
     }
 
@@ -131,9 +148,12 @@ struct TSpecialAbilityProfile
 
 constexpr int SPECIAL_ABILITY_ID_MAX = 255;
 constexpr int SPORE_VORTEX_OPENING = 1250; // gameplay ticks before the first wave
-constexpr int SANCTA_CRUX_OPENING = 450;   // ticks before the light starts striking
-constexpr int SANCTA_CRUX_IMPACT_LIFE = 750; // ticks of each impact flash
+constexpr int SANCTA_CRUX_OPENING = 450;   // ticks before the beam starts burning
 constexpr int SIGNAL_HIJACK_SWEEP = 650;
+constexpr int AIR_RAID_FLIGHT = 2400;      // ticks one craft needs between portal and patrol height
+constexpr int AIR_RAID_STAGGER = 180;      // ticks between two craft through the portal
+constexpr int AIR_RAID_CRAFT_MAX = 16;     // the last one is home before the closing tail ends
+constexpr int CAPTURE_FLASH_LIFE = 750;    // ticks of the flash on each captured unit
 
 }
 

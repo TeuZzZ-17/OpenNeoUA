@@ -341,8 +341,25 @@ inline Sample SampleAt(const std::vector<Shape> &craters, double x, double z, do
 {
     Sample sample;
     double highestRim = 0.0;
+    double strongest = 0.0;
+    double shadow = 0.0;
+    FoldCache folds;
     for (const Shape &shape : craters)
     {
+        if ( shape.kind == Shape::DENT )
+        {
+            double mx, my, mz, strength, fold;
+            if ( DentMove(shape, x, y, z, &folds, &mx, &my, &mz, &strength, &fold) )
+            {
+                sample.moveX += mx;
+                sample.moveY += my;
+                sample.moveZ += mz;
+                strongest = std::max(strongest, shape.depth * (1.0 + CRUMPLE));
+                // Darker inside the dent, with the folds catching or losing light.
+                shadow += strength * (0.30 - 0.15 * fold);
+            }
+            continue;
+        }
         double slopeX, slopeZ;
         const double one = ShapeSample(shape, x, z, y, &slopeX, &slopeZ);
         if ( one == 0.0 && slopeX == 0.0 && slopeZ == 0.0 )
@@ -363,29 +380,17 @@ inline Sample SampleAt(const std::vector<Shape> &craters, double x, double z, do
     }
 
     // Dents add up too, never more than 1.75 times the strongest one.
-    double strongest = 0.0;
-    double shadow = 0.0;
-    FoldCache folds;
-    for (const Shape &shape : craters)
+    if ( strongest > 0.0 )
     {
-        double mx, my, mz, strength, fold;
-        if ( !DentMove(shape, x, y, z, &folds, &mx, &my, &mz, &strength, &fold) )
-            continue;
-        sample.moveX += mx;
-        sample.moveY += my;
-        sample.moveZ += mz;
-        strongest = std::max(strongest, shape.depth * (1.0 + CRUMPLE));
-        // Darker inside the dent, with the folds catching or losing light.
-        shadow += strength * (0.30 - 0.15 * fold);
-    }
-    const double moved = std::sqrt(sample.moveX * sample.moveX + sample.moveY * sample.moveY +
-                                   sample.moveZ * sample.moveZ);
-    if ( moved > strongest * 1.75 && moved > 0.0 )
-    {
-        const double keep = strongest * 1.75 / moved;
-        sample.moveX *= keep;
-        sample.moveY *= keep;
-        sample.moveZ *= keep;
+        const double moved = std::sqrt(sample.moveX * sample.moveX + sample.moveY * sample.moveY +
+                                       sample.moveZ * sample.moveZ);
+        if ( moved > strongest * 1.75 )
+        {
+            const double keep = strongest * 1.75 / moved;
+            sample.moveX *= keep;
+            sample.moveY *= keep;
+            sample.moveZ *= keep;
+        }
     }
     sample.dentLight = std::max(0.45, 1.0 - shadow);
     return sample;
@@ -406,15 +411,18 @@ struct DeformationLimits
     // 1 on a box, 0 from FOOTPRINT_BLEND away, smooth in between.
     static double Influence(const std::vector<BuildingFootprint> &boxes, double x, double z)
     {
-        double influence = 0.0;
+        double closest = FOOTPRINT_BLEND * FOOTPRINT_BLEND;
         for (const auto &box : boxes)
         {
             const double dx = std::max(0.0, std::max(box.minX - x, x - box.maxX));
             const double dz = std::max(0.0, std::max(box.minZ - z, z - box.maxZ));
-            const double t = std::min(1.0, std::sqrt(dx * dx + dz * dz) / FOOTPRINT_BLEND);
-            influence = std::max(influence, 1.0 - t * t * (3.0 - 2.0 * t));
+            const double distanceSquared = dx * dx + dz * dz;
+            if ( distanceSquared == 0.0 )
+                return 1.0;
+            closest = std::min(closest, distanceSquared);
         }
-        return influence;
+        const double t = std::sqrt(closest) / FOOTPRINT_BLEND;
+        return 1.0 - t * t * (3.0 - 2.0 * t);
     }
 
     double At(double x, double z, double uncapped) const
@@ -427,11 +435,32 @@ struct DeformationLimits
         const double cap = influence == 0.0 ? g : (influence == 1.0 ? base : g + (base - g) * influence);
         return frozen.empty() ? cap : cap * (1.0 - Influence(frozen, x, z));
     }
+    // Drops the boxes that change nothing for these shapes: only points within
+    // reach of a shape move, so a box too far from all of them never counts.
+    void KeepNear(const std::vector<Shape> &shapes)
+    {
+        BuildingFootprint moved{1e30, 1e30, -1e30, -1e30};
+        for (const Shape &shape : shapes)
+        {
+            const double r = Reach(shape) + FOOTPRINT_BLEND;
+            moved.minX = std::min(moved.minX, shape.x - r); moved.maxX = std::max(moved.maxX, shape.x + r);
+            moved.minZ = std::min(moved.minZ, shape.z - r); moved.maxZ = std::max(moved.maxZ, shape.z + r);
+        }
+        const auto tooFar = [&](const BuildingFootprint &box)
+        {
+            return box.maxX < moved.minX || box.minX > moved.maxX ||
+                   box.maxZ < moved.minZ || box.minZ > moved.maxZ;
+        };
+        buildings.erase(std::remove_if(buildings.begin(), buildings.end(), tooFar), buildings.end());
+        frozen.erase(std::remove_if(frozen.begin(), frozen.end(), tooFar), frozen.end());
+    }
+
     Sample Apply(Sample sample, double x, double z) const
     {
         if (ground >= 0.0) sample.drop = std::max(-ground, std::min(ground, sample.drop));
         const double ox = sample.OffsetX(), oy = sample.OffsetY(), oz = sample.OffsetZ();
         const double length = std::sqrt(ox * ox + oy * oy + oz * oz);
+        if (length == 0.0) return sample;
         const double cap = At(x, z, length);
         if (length > cap && length > 0.0)
         {
@@ -694,9 +723,8 @@ inline bool ShapeReachesBox(const Shape &shape, double minX, double minY, double
 // The heights where the shapes touching a polygon need it cut, for
 // CutOnLattice. False when there is none.
 //  - A dent bends everything inside its sphere.
-//  - A crater moves what stands on its ground by the same amount at every
-//    height (no cut needed), except where its pull fades out above and below
-//    (Band): there an upright surface bends.
+//  - A crater also moves slanted edges inside the band. Cut throughout it:
+//    a second impact can add height lines to just one of the adjoining faces.
 inline bool WallHeights(const std::vector<Shape> &craters, const Polygon &polygon, HeightRanges *ranges)
 {
     ranges->clear();
@@ -720,11 +748,11 @@ inline bool WallHeights(const std::vector<Shape> &craters, const Polygon &polygo
             ranges->push_back({shape.y - shape.radius, shape.y + shape.radius});
             continue;
         }
-        const double band = Band(shape);
-        if ( minY < shape.y - band )
-            ranges->push_back({shape.y - band * 1.25, shape.y - band});
-        if ( maxY > shape.y + band )
-            ranges->push_back({shape.y + band, shape.y + band * 1.25});
+        if (maxY > minY)
+        {
+            const double band = Band(shape) * 1.25;
+            ranges->push_back({shape.y - band, shape.y + band});
+        }
     }
     return !ranges->empty();
 }

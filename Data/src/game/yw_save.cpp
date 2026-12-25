@@ -485,6 +485,15 @@ int yw_write_item_modifers(NC_STACK_ypaworld *yw, FSMgr::FileHandle *fil)
         i++;
     }
 
+    // Every line sits behind ;#! so the original game reads the block as comments.
+    for (const auto &entry : yw->_specialAbilityDefs)
+    {
+        fil->printf(";#!modify_ability %d\n", entry.first);
+        for (int j = 1; j < 8; j++)
+            fil->printf("    ;#!%s = %d\n", entry.second.EnabledFor(j) ? "enable" : "disable", j);
+        fil->printf(";#!end\n\n");
+    }
+
     return 1;
 }
 

@@ -317,7 +317,9 @@ class WireframePanel(QWidget):
         # list alone would not show them.
         placement = (getattr(self.viewport, "model_preview_scale", None),
                      getattr(self.viewport, "model_preview_rotation", None))
-        return (id(faces), len(faces) if faces is not None else 0, placement, repr(camera()))
+        mounts = getattr(self.viewport, "_mounted_flak_key", None)
+        return (id(faces), len(faces) if faces is not None else 0, placement, mounts,
+                repr(camera()))
 
     def _view_preset_changed(self, preset: str) -> None:
         """Turn the 3D camera to the chosen view, then rebuild the preview from it."""

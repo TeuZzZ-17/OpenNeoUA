@@ -1,5 +1,6 @@
 // Synthetic terrain fixture linked to the production world and decal builder.
 #include "game/yw.h"
+#include "game/yw_internal.h"
 #include "nucleus/skeleton.h"
 #include <cmath>
 #include <cstdio>
@@ -115,6 +116,34 @@ int main()
         Check((world->_groundDecals.back().pos - vec3d(2395, -155, -1800)).length() < 1e-8,
               "shared filler restored and decal anchored to slope");
     Check(!world->SpawnGroundDecalInSphere(fx, slopeCenter, 7), "real terrain filler outside radius rejected");
+    world->ReadTerrainCrater("2400|-150|-1800|100|30|0");
+    ypaworld_arg136 dug;
+    // Dug collision copies are rebuilt within a time budget per frame: on a slow build they need a few frames.
+    for (int frame = 0; frame < 16; ++frame)
+    {
+        world->FindWorldSurfaceInSphere(vec3d(2400,-122,-1800), 6, dug);
+        world->ReleaseRetiredTerrainCraters();
+    }
+    Check(world->FindWorldSurfaceInSphere(vec3d(2400,-122,-1800), 6, dug) && dug.skel,
+          "sphere touches dug slope");
+    if (dug.skel)
+    {
+        auto tile = world->sub_44DBF8(8, 6, 8, 6, 0);
+        world->sub_44E07C(tile);
+        Check(tile.craterGrid && tile.sklt->GetSkelet() == dug.skel && dug.isectPos.y > -130,
+              "contact keeps the original dug filler copy");
+    }
+    world->ClearTerrainCraters();
+    world->_cells.At(1,1).height = 0;
+    world->ReadTerrainCrater("1809.375|0|-1790.625|4|2|0");
+    Check(world->FindWorldSurfaceInSphere(vec3d(1809.375,2,-1790.625), 0.4f, dug),
+          "small off-grid crater has a collision bowl");
+    world->ClearTerrainCraters();
+    world->ReadTerrainCrater("1800|-300|-1800|100|40|0");
+    Check(world->TerrainCraterDepthAt(vec3d(1800,-260,-1800)) >= 25 &&
+          world->TerrainCraterDepthAt(vec3d(1800,0,-1800)) == 0, "deep crater only on the occupied level");
+    world->ClearTerrainCraters();
+    world->_cells.At(1,1).height = -300;
     world->_isNetGame = true;
     Check(!world->SpawnGroundDecalInSphere(fx, center, 10), "existing network decal restriction retained");
     world->_isNetGame = false;
@@ -188,7 +217,8 @@ int main()
           "ground inside a building slot has its own decal, smoke and crater");
 
     TF::TForm3D view;
-    view.CalcPos = impact.isectPos;
+    // Keep both walls and the excavated floor in front of the camera.
+    view.CalcPos = impact.isectPos + vec3d(200,-150,-650);
     view.CalcSclRot = mat3x3::Ident();
     world->_normalVizLimit = 3000;
     auto *previousView = TF::Engine.GetViewPoint();
@@ -197,6 +227,9 @@ int main()
     world->RenderGroundDecalSmoke(&render);
     TF::Engine.SetViewPoint(previousView);
     Check(world->_transientVPs.size() == 3, "each smoke emitter has a visible pulse");
+    Check(!world->_transientVPs.empty() &&
+          std::fabs(world->_transientVPs.back().pos.y + World::GroundDecalSmoke::kGroundLift - 30) < 0.01,
+          "smoke source follows the excavated floor");
 
     yw_arg129 damage{};
     damage.OwnerID = World::OWNER_NOCHANGE;
@@ -224,6 +257,93 @@ int main()
           world->_groundDecalSmoke.size() == 1 && world->_transientVPs.size() == 1,
           "ground effects survive destruction of both buildings");
     world->_transientVPs.clear();
+    world->ClearTerrainCraters();
+    // Animated wall and static ledge share a lip. The ledge has an extra
+    // vertex between lattice lines, as on multi-material building fronts.
+    cell.SectorType = 1;
+    base.Meshes.clear();
+    auto &wall = base.Meshes.emplace_back();
+    wall.Mat.Flags = GFX::RFLAGS_DYNAMIC_TEXTURE;
+    wall.Vertexes = {vec3f(-120,-150,0),vec3f(120,-150,0),vec3f(120,0,0)};
+    wall.Indixes = {0,1,2};
+    wall.CoordsCache.resize(2);
+    wall.CoordsCache[0].Coords = {{0,0},{1,0},{1,1}};
+    wall.CoordsCache[1].Coords = {{1,0},{0,0},{0,1}};
+    auto &ledge = base.Meshes.emplace_back();
+    ledge.Vertexes = {vec3f(-120,-150,0),vec3f(8,-150,0),vec3f(120,-150,0),vec3f(0,-150,120)};
+    ledge.Indixes = {0,1,3,1,2,3};
+    world->ReadTerrainDent("1808|-150|-1800|85|40|0|0|1");
+    auto *meshes = world->TerrainCraterPieceMeshes(cell,1,1,0,vec3d(1800,0,-1800));
+    Check(meshes && meshes->size()==2 && !meshes->front().Rest.empty(), "animated wall bends with ledge");
+    if (meshes && meshes->size()==2)
+    {
+        const auto &face = meshes->front();
+        bool frames = face.CoordsCache.size()==2;
+        for (auto &frame : face.CoordsCache) frames &= frame.Coords.size()==face.Vertexes.size();
+        bool joined = false, continuous = true;
+        for (size_t i=0; i<face.Rest.size(); ++i)
+        {
+            const auto &r = face.Rest[i];
+            if (frames)
+                frames = std::fabs(face.CoordsCache[0].Coords[i].tu-(r.x+120)/240)<1e-5 &&
+                         std::fabs(face.CoordsCache[1].Coords[i].tu-(120-r.x)/240)<1e-5 &&
+                         std::fabs(face.CoordsCache[0].Coords[i].tv-(r.y+150)/150)<1e-5 &&
+                         std::fabs(face.CoordsCache[1].Coords[i].tv-(r.y+150)/150)<1e-5;
+            if (r.y==-150 && r.z==0)
+            {
+                bool match = false;
+                for (size_t j=0; j<meshes->back().Rest.size(); ++j)
+                    if ((meshes->back().Rest[j]-r).length()<1e-5)
+                        match |= (meshes->back().Vertexes[j].Pos-face.Vertexes[i].Pos).length()<1e-5;
+                continuous &= match;
+            }
+            if (r.x==8 && r.y==-150)
+                for (size_t j=0; j<meshes->back().Rest.size(); ++j)
+                    if ((meshes->back().Rest[j]-r).length()<1e-5)
+                        joined |= (meshes->back().Vertexes[j].Pos-face.Vertexes[i].Pos).length()<1e-5 &&
+                                  face.Vertexes[i].Pos.z>1;
+        }
+        Check(frames, "both animation frames follow deformed vertices");
+        Check(joined && continuous, "split ledge and animated wall remain welded");
+    }
+    world->ClearTerrainCraters();
+    for (int i=0; i<5; ++i)
+    {
+        world->ReadTerrainCrater("1800|0|-1800|100|40|0");
+        world->ReadTerrainDent("1800|0|-1800|100|40|0|1|0");
+    }
+    const vec3d anchor(1800,0,-1800);
+    Check(world->TerrainCraterMoveNear(anchor,10) >= (world->TerrainCraterSurfacePoint(anchor)-anchor).length(),
+          "projection bounds include combined crater and dent motion");
+    world->ClearTerrainCraters();
+    // A simplified collision ramp spans a horizontal ledge. A vertical
+    // strike 30 units in from the lip hits the ramp 51 units above the roof.
+    cell.buildings_health.At(0,0) = 255;
+    base.Meshes.clear();
+    auto &roof = base.Meshes.emplace_back();
+    roof.Vertexes = {vec3f(150,-150,-100),vec3f(250,-150,-100),
+                     vec3f(250,-150,100),vec3f(150,-150,100)};
+    roof.Indixes = {0,1,2,0,2,3};
+    impact.hitSkelPos = anchor + vec3d(0,-1800,0);
+    impact.stPos = vec3d(220,-1350,0); // Local after the collision query.
+    impact.vect = vec3d(0,2550,0);
+    impact.isectPos = impact.hitSkelPos + vec3d(220,-150-30*12.0/7,0);
+    impact.tVal = (1200-30*12.0/7)/2550;
+    data.polygons[0].A = -12.0/std::sqrt(193.);
+    data.polygons[0].B = 7.0/std::sqrt(193.);
+    crater.radius_min = crater.radius_max = 55;
+    crater.depth_min = crater.depth_max = 18;
+    const vec3d visible = impact.hitSkelPos + vec3d(220,-150,0);
+    Check(world->SpawnGroundDecal(fx,impact) &&
+          (world->_groundDecals.back().pos-visible).length()<1e-5 &&
+          world->_groundDecals.back().axisN.y < -0.999 &&
+          (world->_groundDecalSmoke.back().restPos-visible).length()<1e-5,
+          "vertical strike paints the visible roof, not the collision ramp");
+    Check(world->SpawnTerrainCrater(crater,impact) &&
+          world->_terrainCraters.craters.back().ny > 0.999 &&
+          world->TerrainCraterSurfacePoint(visible).y > visible.y + 6,
+          "smallest laser storm dent depresses the visible ledge");
+    world->ClearTerrainCraters();
     world->_vhclModels[1] = nullptr;
     world->_legoArray[0].Base = nullptr;
     world->_legoArray[0].CollisionSkelet = nullptr;

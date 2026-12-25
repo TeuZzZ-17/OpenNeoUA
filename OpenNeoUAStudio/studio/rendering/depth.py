@@ -4,7 +4,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 import math
+
+import numpy as np
 
 Vec3 = tuple[float, float, float]
 
@@ -26,6 +29,10 @@ class CameraPolygon:
 
     def mean_z(self) -> float:
         return sum(vertex[2] for vertex in self.vertices) / len(self.vertices)
+
+    @cached_property
+    def plane(self) -> _Plane | None:
+        return _plane_for(self)
 
 
 @dataclass(frozen=True)
@@ -82,12 +89,18 @@ def _classify(polygon: CameraPolygon, plane: _Plane,
 
     front = False
     back = False
-    for vertex in polygon.vertices:
-        distance = plane.distance(vertex)
-        front = front or distance > epsilon
-        back = back or distance < -epsilon
-        if front and back:
-            return 2
+    nx, ny, nz = plane.normal
+    offset = plane.offset
+    for x, y, z in polygon.vertices:
+        distance = nx * x + ny * y + nz * z + offset
+        if distance > epsilon:
+            if back:
+                return 2
+            front = True
+        elif distance < -epsilon:
+            if front:
+                return 2
+            back = True
     if front:
         return 1
     if back:
@@ -164,7 +177,7 @@ def _clip_half_space(
         polygon.payload,
         polygon.source_order,
     )
-    return result if _plane_for(result) is not None else None
+    return result if result.plane is not None else None
 
 
 def _split(
@@ -191,6 +204,24 @@ def _partition_score(polygons: list[CameraPolygon], plane: _Plane) -> int:
     return spanning * 8 + abs(front - back)
 
 
+def _partition_scores(polygons: list[CameraPolygon], planes: list[_Plane]) -> list[int]:
+    # Evaluate the same plane tests in batches where the tree is widest.
+    corners = max(len(polygon.vertices) for polygon in polygons)
+    vertices = np.asarray([
+        polygon.vertices + (polygon.vertices[-1],) * (corners - len(polygon.vertices))
+        for polygon in polygons
+    ])
+    normals = np.asarray([plane.normal for plane in planes])
+    offsets = np.asarray([plane.offset for plane in planes])
+    x, y, z = np.moveaxis(vertices, -1, 0)
+    nx, ny, nz = normals.T[:, :, None, None]
+    distance = nx * x + ny * y + nz * z + offsets[:, None, None]
+    front = np.any(distance > _PLANE_EPSILON, axis=-1)
+    back = np.any(distance < -_PLANE_EPSILON, axis=-1)
+    return (8 * np.count_nonzero(front & back, axis=1)
+            + np.abs(np.count_nonzero(front, axis=1) - np.count_nonzero(back, axis=1))).tolist()
+
+
 def _choose_partition(
         polygons: list[CameraPolygon]
         ) -> tuple[_Plane | None, int]:
@@ -204,19 +235,16 @@ def _choose_partition(
             round(index * (len(polygons) - 1) / (count - 1))
             for index in range(count)
         }
-    best_plane = None
-    best_index = -1
-    best_score = None
-    for index in indices:
-        plane = _plane_for(polygons[index])
-        if plane is None:
-            continue
-        score = _partition_score(polygons, plane)
-        if best_score is None or score < best_score:
-            best_plane = plane
-            best_index = index
-            best_score = score
-    return best_plane, best_index
+    candidates = [(polygon_plane, index) for index in indices
+                  if (polygon_plane := polygons[index].plane) is not None]
+    if not candidates:
+        return None, -1
+    if len(candidates) == 1:
+        return candidates[0]
+    if len(polygons) >= 48:
+        scores = _partition_scores(polygons, [plane for plane, _ in candidates])
+        return candidates[min(range(len(scores)), key=scores.__getitem__)]
+    return min(candidates, key=lambda candidate: _partition_score(polygons, candidate[0]))
 
 
 def _build(polygons: list[CameraPolygon]) -> _BspNode | None:
@@ -276,7 +304,7 @@ def order_camera_polygons(
         polygon for polygon in polygons
         if len(polygon.vertices) >= 3
         and len(polygon.attributes) == len(polygon.vertices)
-        and _plane_for(polygon) is not None
+        and polygon.plane is not None
     ]
     tree = _build(valid)
     ordered: list[CameraPolygon] = []

@@ -511,7 +511,9 @@ bool NC_STACK_ypaworld::FindWorldSurfaceInSphere(const vec3d &center, float radi
         return false;
     // Filler skeletons are shared scratch data. Restore the selected receiver
     // before the existing decal builder copies its central polygon.
-    if ( bestLocation.CollisionType != 1 )
+    // Dug fillers already own their points. Restoring those would overwrite
+    // their first four vertices and dig a second copy of the same surface.
+    if ( bestLocation.CollisionType != 1 && !bestLocation.craterGrid )
         sub_44E07C(bestLocation);
     bestHit.skel = bestLocation.sklt ? bestLocation.sklt->GetSkelet() : nullptr;
     surfaceHit = bestHit;
@@ -588,6 +590,7 @@ bool NC_STACK_ypaworld::SpawnGroundDecal(const World::TChainFXConfig &config,
     vec3d placed = hit.isectPos;
     TerrainCraterRestHit(hit, &placed, &normal);
     const World::BuildingPiece building = ImpactBuildingPiece(hit, placed, normal);
+    World::VisibleRoofContact(*this, hit, building, placed, normal);
 
     const auto addDecal = [&](const vec3d &position, const vec3d &surfaceNormal)
     {
@@ -643,7 +646,7 @@ bool NC_STACK_ypaworld::SpawnGroundDecal(const World::TChainFXConfig &config,
                            ? std::numeric_limits<int32_t>::max()
                            : (int32_t)end;
     }
-    SpawnGroundDecalSmoke(config.ground_decal_smoke, hit.isectPos, decalRadius,
+    SpawnGroundDecalSmoke(config.ground_decal_smoke, placed, decalRadius,
                           (uint32_t)(GroundDecalRandomUnit(this, hit, 0x534d4f4bu) * 16777216.0f),
                           decalEndTime, building);
     return true;
@@ -684,17 +687,20 @@ void NC_STACK_ypaworld::RenderGroundDecals(baseRender_msg *arg)
         const vec3d viewPos = view->CalcSclRot.Transform(relative);
         const float distance = (float)viewPos.length();
 
-        if ( distance <= drawLimit + it->radius )
+        // The shader accepts both lateral reach and height. Include both
+        // before adding the displacement of the surface towards the camera.
+        const float reach = std::hypot(it->radius, std::max(it->radius, 12.0f));
+        if ( distance <= drawLimit + reach || TerrainCraterCount() )
         {
-            const uint32_t regionVersion = TerrainCraterRegionVersion(it->pos, it->radius);
+            const uint32_t regionVersion = TerrainCraterRegionVersion(it->pos, reach);
             if ( it->movedVersion != regionVersion )
             {
-                it->moved = TerrainCraterMoveNear(it->pos, it->radius);
+                it->moved = TerrainCraterMoveNear(it->pos, reach);
                 it->movedVersion = regionVersion;
             }
 
-            const float cullR = it->radius + std::max(it->moved, 12.0f);
-            if ( !GFX::Engine.IsViewSphereVisible(viewPos, cullR) )
+            const float cullR = reach + it->moved;
+            if ( distance > drawLimit + cullR || !GFX::Engine.IsViewSphereVisible(viewPos, cullR) )
             {
                 ++it;
                 continue;

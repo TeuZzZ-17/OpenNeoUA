@@ -88,11 +88,11 @@ bool NC_STACK_ypaworld::IsGemPopupVisible(int32_t *outVehicleId) const
             }
         }
 
-        if ( !vehicleId )
+        if ( !vehicleId && !_upgradeAbilityId )
             return false;
     }
 
-    if ( !vehicleId && !_upgradeBuildId )
+    if ( !vehicleId && !_upgradeBuildId && !_upgradeAbilityId )
         return false;
 
     if ( outVehicleId )

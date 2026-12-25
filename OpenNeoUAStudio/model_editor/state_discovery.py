@@ -5,7 +5,7 @@ A state can be known in different ways, so all of them are asked and merged:
   - Entity List: the game scripts name the states of every vehicle, weapon and
     building. The open model is looked up there, so it does not need to be selected.
   - Folder: models imported from outside are not in any script, but states are saved
-    side by side with the state in the name (Kyt_Flak_Fire, Kyt_Flak_Normal).
+    side by side with the state in the name (Ghor_Flak_Fire, Ghor_Flak_Normal).
   - Bas Manager: the same naming rule, on the objects inside the open SET.BAS.
   - Similar shape: other BASE files nearby that are clearly the same model, for
     names that follow no rule at all.
@@ -85,7 +85,7 @@ def _search_root(base_path: Path) -> Path:
     """Where the states of a model live.
 
     The usual layout gives every state its own folder inside the model's folder
-    (Kyt_Flak_01/Kyt_Flak_Fire/Kyt_Flak_Fire.BASE), so that one is searched.
+    (Ghor_Flak_01/Ghor_Flak_Fire/Ghor_Flak_Fire.BASE), so that one is searched.
     """
     folder = base_path.parent
     if folder.name.casefold() in STATE_WORDS:

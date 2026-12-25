@@ -115,6 +115,7 @@ bool yw_GetActiveKamikazeFireTimeScale(NC_STACK_ypaworld *yw, float *outScale, f
 float yw_GetActiveGameplayTimeScale(NC_STACK_ypaworld *yw);
 void yw_ApplyDebugHostStationResources(NC_STACK_ypaworld *yw);
 void yw_UpdateKamikazeFireTimeScaleHpDrain(NC_STACK_ypaworld *yw, int32_t frameTime);
+bool yw_IsRealVehicle(const World::TVhclProto &proto);
 int yw_SelectMimicVehicleID(const std::vector<World::TVhclProto> &protos, int shellVehicleId);
 mat3x3 yw_BuildVPRotationMatrix(const vec3d &degrees);
 vec3d yw_SafeVPScale(const vec3d &scale);

@@ -62,6 +62,51 @@ def test_vehicles_and_lasers_show_no_weapon_damage():
     assert not _simulation(laser)._damage_marks
 
 
+def test_energy_per_second_is_parsed_and_shown_as_rate():
+    text = (
+        "new_weapon 8\n"
+        "    model = laser\n"
+        "    vp_normal = 60\n"
+        "    energy_per_second = 5000\n"
+        "    laser_spacing = 100\n"
+        "end\n")
+    values = fx.top_level_values(text, 0, len(text.splitlines()) - 1)
+    look = fx.unit_look(values, weapon=True)
+    assert look.get("energy_per_second") == 5000.0
+    unit = fx.UnitPhases(weapon=True, **look)
+    assert getattr(unit, "energy_per_second", None) == 5000.0
+    simulation = _simulation(unit)
+    marks = _marks(simulation)
+    assert "rate" in marks and marks["rate"].amount == 50.0
+    assert [mark.kind for mark in simulation._damage_marks] == ["rate"]
+    assert fx.damage_rate_text(50.0) == "50/s"
+
+
+def test_invalid_energy_per_second_is_disabled():
+    for raw in ("-5", "nan", "inf", "abc", "0"):
+        text = f"new_weapon 8\n    model = laser\n    energy_per_second = {raw}\nend\n"
+        values = fx.top_level_values(text, 0, len(text.splitlines()) - 1)
+        assert fx.unit_look(values, weapon=True)["energy_per_second"] == 0.0, raw
+
+
+def test_non_laser_energy_per_second_shows_rate_mark():
+    unit = _unit(WEAPON.replace(
+        "    energy = 30000\n",
+        "    energy = 30000\n    energy_per_second = 5000\n"))
+    marks = _marks(_simulation(unit))
+    assert "rate" in marks and marks["rate"].amount == 50.0
+
+
+def test_entity_designer_update_preserves_energy_per_second():
+    from entity_designer.script_model import CollisionProject, WEAPON, plan_script_update
+    source = ("new_weapon 7\n    model = laser\n    energy = 100\n"
+              "    energy_per_second = 5000\nend\n")
+    project = CollisionProject(target_category=WEAPON)
+    updated, _preview, _name = plan_script_update(
+        source, "new_weapon", 7, project, replace_all_managed=True)
+    assert "energy_per_second = 5000" in updated
+
+
 def test_delay_time_moves_only_the_area_damage():
     marks = _marks(_simulation(_unit(WEAPON.replace("end\n", "    delay_time = 500\nend\n"))))
     assert marks[fx.DAMAGE_AREA].start == pytest.approx(marks[fx.DAMAGE_DIRECT].start + 500)

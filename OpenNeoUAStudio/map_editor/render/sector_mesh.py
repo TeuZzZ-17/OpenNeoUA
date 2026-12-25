@@ -14,6 +14,7 @@ from ..core.sector_resolver import (STATE_INTACT, ResolvedSector,
                                     SectorResolver)
 from ..core.vehicle_defs import WHITE_TINT, load_vehicle_files
 from ..core.building_defs import load_building_files
+from ..core.ability_defs import load_ability_files
 from .. import bootstrap
 
 
@@ -78,6 +79,7 @@ class SectorMeshLibrary:
                    if bootstrap.installation() else bootstrap.game_data_dir() / 'Scripts')
         self.vehicles = load_vehicle_files(scripts)
         self.buildings = load_building_files(scripts, vehicles=self.vehicles)
+        self.abilities = load_ability_files(scripts)
         self.scripts = scripts
         self._external_surfaces = {}
         self._vp_names = assets.visual_proto_names
@@ -369,6 +371,7 @@ class SectorMeshLibrary:
     def reload_definitions(self, extra=''):
         self.vehicles = load_vehicle_files(self.scripts, extra)
         self.buildings = load_building_files(self.scripts, extra, vehicles=self.vehicles)
+        self.abilities = load_ability_files(self.scripts, extra)
         self._vehicle_meshes.clear()
         self._gun_meshes.clear()
         self._host_meshes.clear()
@@ -418,16 +421,20 @@ class SectorMeshLibrary:
                             rgba = source.convert('RGBA')
                             rgb = ImageChops.multiply(rgba.convert('RGB'), Image.new('RGB', rgba.size, material.diffuse))
                             pixels = np.asarray(rgb.quantize(palette=pal, dither=Image.Dither.NONE)).copy()
-                            # Index zero is the shared renderer's transparent texel.
-                            pixels[(pixels == 0) & (np.asarray(rgba)[:, :, 3] >= 128)] = 1
-                            pixels[np.asarray(rgba)[:, :, 3] < 128] = 0
+                            tracy = 'flat'
+                            # Additive materials ignore alpha, like the engine: black adds nothing.
+                            if not material.additive:
+                                # Index zero is the shared renderer's transparent texel.
+                                pixels[(pixels == 0) & (np.asarray(rgba)[:, :, 3] >= 128)] = 1
+                                pixels[np.asarray(rgba)[:, :, 3] < 128] = 0
+                                tracy = 'clear' if np.any(pixels == 0) else 'none'
                             surface = IndexedSurface(str(texture), 'texture', pixels.tobytes(),
                                                      rgba.width, rgba.height, None, 'none', 0,
-                                                     'clear' if np.any(pixels == 0) else 'none', 'depth')
+                                                     tracy, 'depth')
                     if surface is None:
                         color = int(np.argmin(((palette[1:] - material.diffuse) ** 2).sum(axis=1))) + 1
                         surface = IndexedSurface(material.name, 'solid', None, 0, 0, color,
-                                                 'none', 0, 'none', 'depth')
+                                                 'none', 0, 'flat' if material.additive else 'none', 'depth')
                     key = -len(self._external_surfaces) - 1
                     self._external_surfaces[key] = surface
                     surfaces[label] = key

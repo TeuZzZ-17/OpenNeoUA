@@ -41,7 +41,7 @@ TECH_FACTIONS = range(1, 8)
 
 FACTIONS = {
     0: "NEUTRAL", 1: "RESISTANCE", 2: "SULGOGAR", 3: "MYKON",
-    4: "TAERKASTEN", 5: "BLACK SECT", 6: "GHORKOV", 7: "DRONES",
+    4: "TAERKASTEN", 5: "BLACK SECT", 6: "GHOR", 7: "DRONES",
 }
 
 GEM_ACTION_PARAMS_BY_TARGET = {
@@ -51,6 +51,7 @@ GEM_ACTION_PARAMS_BY_TARGET = {
     "modify_weapon": ("add_energy", "add_energy_heli", "add_energy_tank",
                       "add_energy_flyer", "add_energy_Robo", "add_shot_time",
                       "add_shot_time_user"),
+    "modify_ability": ("enable",),
 }
 GEM_ACTION_PARAMS_BY_TARGET_LOWER = {
     t: {p.lower(): p for p in params}
@@ -384,6 +385,11 @@ class LdfDocument:
         self.custom_tech_names.clear()
         self.building_underlays.clear()
         self.locations.clear()
+
+    def tech_is_explicit(self, faction: int) -> bool:
+        """True when the level writes its own begin_enable for this faction."""
+        return bool(faction in self.tech_explicit or any(self.tech[faction].values())
+                    or self.tech_abilities.get(faction))
 
     def snapshot(self) -> dict:
         return self._copy_state(self.__dict__)
@@ -1137,7 +1143,7 @@ def _dumps_generated(doc: LdfDocument, defs: dict | None = None) -> str:
     for i in TECH_FACTIONS:
         d = doc.tech[i]
         abilities = doc.tech_abilities.get(i, [])
-        if d['veh'] or d['blg'] or abilities or i in doc.tech_explicit:
+        if doc.tech_is_explicit(i):
             w(f"begin_enable {i}")
             for v in d['veh']:
                 label = doc.custom_tech_names.get(v, veh_names.get(v, ''))

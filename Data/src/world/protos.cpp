@@ -135,6 +135,37 @@ int TWeapProto::GetDisplayEnergy(const std::vector<TWeapProto> *weapons) const
     return (int)(shown * displayWeapon->energy_all);
 }
 
+float TWeapProto::GetDisplayEnergyPerSecond(const std::vector<TWeapProto> *weapons) const
+{
+    const TWeapProto *displayWeapon = this;
+    if ( weapons && cluster.IsActive() && (size_t)cluster.weapon_id < weapons->size() )
+        displayWeapon = &weapons->at(cluster.weapon_id);
+
+    if ( !std::isfinite(displayWeapon->energy_per_second) || displayWeapon->energy_per_second <= 0.0f )
+        return 0.0f;
+
+    const float all = std::isfinite(displayWeapon->energy_all) ? displayWeapon->energy_all : 1.0f;
+    return displayWeapon->energy_per_second * all;
+}
+
+float TWeapProto::GetDirectHitEnergy() const
+{
+    if ( IsLaser() )
+        return (float)GetLaserTickEnergy().base;
+    return (float)std::max(0, energy);
+}
+
+TWeapProto::TLaserTickEnergy TWeapProto::GetLaserTickEnergy() const
+{
+    const double increment = std::max(0.0f, laser_energy_increment_rate);
+    const double cap = std::max(0.0f, laser_max_energy);
+    if ( !(energy_per_second > 0.0f) )
+        return { (double)std::max(0, energy), increment, cap };
+
+    const double seconds = (laser_energy_tick_time > 0 ? laser_energy_tick_time : 250) / 1000.0;
+    return { energy_per_second * seconds, increment * seconds * seconds, cap * seconds };
+}
+
 // Shared by life_time and life_time_nt: picks one value in the inclusive range.
 static int RollLifeTimeRange(int minLifeTime, int maxLifeTime, int scalarLifeTime)
 {

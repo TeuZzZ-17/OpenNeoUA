@@ -1062,7 +1062,7 @@ void UserData::yw_NetPrintStartInfo()
                 break;
 
             case World::OWNER_GHOR_BIT:
-                log_netlog("    %s and plays Ghorkov\n", name.c_str());
+                log_netlog("    %s and plays Ghor\n", name.c_str());
                 break;
 
             default:

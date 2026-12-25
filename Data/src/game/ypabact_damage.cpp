@@ -45,6 +45,35 @@ void ypabact_ApplyConfiguredDamage(NC_STACK_ypabact *source,
     target->ModifyEnergy(&damageArg);
 }
 
+void ypabact_ApplyConfiguredContinuousDamage(NC_STACK_ypabact *source,
+                                             NC_STACK_ypabact *target,
+                                             double rawDamage,
+                                             double *remainder)
+{
+    if ( !source || !target || !remainder || !std::isfinite(rawDamage) || rawDamage <= 0.0 ||
+         !ypabact_IsConfiguredAreaEffectTarget(source, target) ||
+         target->IsInvulnerableToDamage() )
+        return;
+
+    float shield = target->GetEffectiveShield();
+    if ( !std::isfinite(shield) || shield <= 0.0f )
+        shield = 0.0f;
+    else if ( shield >= 100.0f )
+        return;
+
+    const int damage = ypabact_AccumulateContinuousDamage(
+        remainder, rawDamage * (100.0 - shield) / 100.0);
+    if ( damage <= 0 )
+        return;
+
+    bact_arg84 damageArg;
+    damageArg.energy = -damage;
+    damageArg.unit = source;
+    damageArg.killerOwner = source->_owner;
+    damageArg.bypassAttackerDamageModifiers = true;
+    target->ModifyEnergy(&damageArg);
+}
+
 void ypabact_ApplyInlinePhysicalImpactDamage(NC_STACK_ypabact *fragment,
                                                      NC_STACK_ypabact *directTarget)
 {

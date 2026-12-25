@@ -308,6 +308,21 @@ int main() {
     Check(shown.unit_guns.size()==3 && shown.unit_guns[0].showUi==1 && shown.unit_guns[0].protect==0 &&
           shown.unit_guns[1].showUi==0 && shown.unit_guns[2].showUi==0 && shown.unit_guns[2].protect==1,
           "unit_gun_show_ui enables on a true value, protect alone does not show the module");
+    Check(Parse(w, {"modify_vehicle 4", "unit_act_gun = 0",
+                    "unit_gun_side_angle = 0", "unit_gun_up_angle = 1200",
+                    "unit_gun_down_angle = invalid", "unit_act_gun = 1",
+                    "unit_gun_side_angle = 9999", "end"}), "mount angles parse");
+    NC_STACK_ypagun angleGun;
+    angleGun.setGUN_sideAngle(725);
+    angleGun.setGUN_upAngle(400);
+    angleGun.setGUN_downAngle(100);
+    angleGun.ApplyMountAngles(shown.unit_guns[0]);
+    Check(angleGun.getGUN_sideAngle() == 0 &&
+          angleGun.getGUN_upAngle() == 1200 && angleGun.getGUN_downAngle() == 100,
+          "mount limits override independently, including zero and invalid fallback");
+    Check(shown.unit_guns[1].sideAngle == 3200 && shown.unit_guns[1].upAngle == -1 &&
+          shown.unit_guns[2].sideAngle == -1,
+          "mount limits clamp to the maximum and do not leak to other mounts");
     std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
     return failures ? 1 : 0;
 }

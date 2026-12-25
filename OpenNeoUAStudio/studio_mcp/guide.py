@@ -44,10 +44,10 @@ DESIGN = """NEW DESIGNS IN THE URBAN ASSAULT LOOK (measured on the original Set1
    - import_geometry = reuse original parts (tracks, rotors, turrets, cockpits) from a faction donor:
      the surest way to the faction look. Animated parts (tracks, rotors, glows) travel with add_fx.
 3. Texture with faction swatches: studio_swatches('<faction>') lists all 106 developer-measured patches with a
-   picture; pass swatch='ghorkov.hull' to loft / create_primitive / add_polygons, or studio_paint later. Every face
+   picture; pass swatch='ghor.hull' to loft / create_primitive / add_polygons, or studio_paint later. Every face
    shows one whole panel (like the originals). Use the faction's own atlases only:
    - Resistance (38): BAGGER, MTL, FBAGGER (wrecks/truck), TAERROBO (cab), AIR1TXT (box/wedge_glass).
-   - Ghorkov (24): HUBI, FHUBI (wrecks/Turantul wing/tracks), AIR1TXT (pale Gigant top/belly).
+   - Ghor (24): HUBI, FHUBI (wrecks/Turantul wing/tracks), AIR1TXT (pale Gigant top/belly).
    - Taerkasten (23): FAERROBO, TAERROBO (fortress masonry/arches/windows), HUBI/FHUBI (tank armour/tracks), MTL (Serp).
    - Mykonian (3): AIR1TXT (veins), BODEN5 (pipe_lattice) + animated electric/glow cards (add_fx).
    - Sulgogar (3): FBAGGER (olive flesh, ember_glow) + animated tendrils/spores (add_fx).
@@ -139,9 +139,9 @@ More detail:        {"op":"subdivide","select":{"facing":"up"}}  then move singl
 Fix inside-out:     studio_analyze_model says which; {"op":"flip","select":[ids]}
 Chain with names:   [{"op":"duplicate","select":{"connected_to":5},"translate":[30,0,0],"save_as":"copy"},
                      {"op":"transform","select":{"named":"copy"},"scale":0.5}]
-Hull from sections: {"op":"loft","half":true,"swatch":"ghorkov.hull","sections":[{"at":60,"points":[[0,0]]},
+Hull from sections: {"op":"loft","half":true,"swatch":"ghor.hull","sections":[{"at":60,"points":[[0,0]]},
                      {"at":30,"points":[[0,-10],[12,-6],[14,6],[0,10]]},{"at":-40,"points":[[0,-12],[16,-8],[18,8],[0,12]]}]}
-Repaint a part:     {"op":"paint","select":{"facing":"up"},"swatch":"ghorkov.canopy"}
+Repaint a part:     {"op":"paint","select":{"facing":"up"},"swatch":"ghor.canopy"}
 Bake the light:     {"op":"auto_shade"}   (last step; offset=+20 darkens a selection, -20 lightens it)
 New model from scratch: studio_new_model (empty, plain blocks kept), then loft / primitives with `swatch`.
 New model from an old one: export it, {"op":"clear"}, then build with create_primitive/add_polygons using

@@ -16,18 +16,21 @@ class _SquadsMixin:
     def _tech_changed(self, faction, kind, key, enabled):
         self._released(-1, -1, Qt.KeyboardModifier.NoModifier)
         self.history.push(self.doc)
-        if faction not in self.doc.tech_explicit and not any(self.doc.tech[faction].values()):
+        if not self.doc.tech_is_explicit(faction):
             lib = self._lib()
             for category, definitions in (('veh', lib.vehicles if lib else {}), ('blg', self.buildings)):
                 self.doc.tech[faction][category] = sorted(key for key, definition in definitions.items()
                                                         if faction in definition.enabled_factions)
-        active = self.doc.tech[faction][kind]
+            self.doc.tech_abilities[faction] = sorted(key for key, definition in (lib.abilities if lib else {}).items()
+                                                      if faction in definition.enabled_factions)
+        active = (self.doc.tech_abilities.setdefault(faction, []) if kind == 'ability'
+                  else self.doc.tech[faction][kind])
         if enabled and key not in active:
             active.append(key)
             active.sort()
         elif not enabled and key in active:
             active.remove(key)
-        if any(self.doc.tech[faction].values()):
+        if any(self.doc.tech[faction].values()) or self.doc.tech_abilities.get(faction):
             self.doc.tech_explicit.discard(faction)
         else:
             self.doc.tech_explicit.add(faction)

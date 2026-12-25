@@ -63,6 +63,8 @@ from .special_panel import SpecialPanel
 from .special_overlay import SpecialOverlay
 from .field_overlay import FieldOverlay
 from .preview_cards import PREVIEW_PIXELS, RESOURCE_ROLE, COLOR_ROLE
+from ..core.ability_defs import ability_icon_path
+from studio.rendering.status_icons import status_icon_pixmap
 from .squad_overlay import SquadOverlay
 from .colored_tabs import PaletteTabs, TAB_COLORS
 from .map_drag import MapDragSource
@@ -944,6 +946,10 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
                 item.setIcon(self._resource_icons[cache_key])
                 view.blockSignals(blocked)
                 continue
+            if kind == 'ability':
+                path = ability_icon_path(lib.scripts, lib.abilities.get(key))
+                self._resource_finished(cache_key, status_icon_pixmap(str(path), pixels).toImage() if path else None)
+                return
             try:
                 if hasattr(self.view, 'render_icon'):
                     sprite = self.view.render_icon(lib, 0, 1.8,

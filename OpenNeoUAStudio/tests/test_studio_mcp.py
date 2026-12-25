@@ -422,7 +422,7 @@ class CoreTests(unittest.TestCase):
                      {"op": "loft", "half": True, "swatch": "taerkasten.plate", "save_as": "body", "sections": [
                          {"at": 30, "points": [[0, 0]]}, {"at": 10, "points": half}, {"at": -20, "points": half}]},
                      {"op": "create_primitive", "shape": "box", "center": [0, -9, -15], "size": [1, 6, 8],
-                      "swatch": "ghorkov.hull"},
+                      "swatch": "ghor.hull"},
                      {"op": "paint", "select": {"facing": "back"}, "swatch": "taerkasten.window"},
                      {"op": "auto_shade"})
         source = core.resolve_source(base)
@@ -621,7 +621,7 @@ class ServerRoundTripTests(unittest.TestCase):
                         "model": base, "select": {"facing": "up"}, "distance": 2.0, "dry_run": True})
                     batch = await session.call_tool("studio_edit_batch", {
                         "model": base, "operations": [{"op": "flip", "select": [0]}], "dry_run": True})
-                    swatches = await session.call_tool("studio_swatches", {"faction": "ghorkov"})
+                    swatches = await session.call_tool("studio_swatches", {"faction": "ghor"})
                     for name, arguments in (("studio_level", {"level": "L0101"}),
                                             ("studio_script", {"kind": "vehicle", "which": "1"}),
                                             ("studio_find_param", {"query": "crater_radius"})):
@@ -641,7 +641,7 @@ class ServerRoundTripTests(unittest.TestCase):
         self.assertIn('"issue_count"', lookups["studio_level"])
         self.assertIn("new_vehicle 1", lookups["studio_script"])
         self.assertIn("crater_radius", lookups["studio_find_param"])
-        self.assertIn("ghorkov.hull", swatches.content[0].text)
+        self.assertIn("ghor.hull", swatches.content[0].text)
         self.assertIn("image", [c.type for c in swatches.content])
 
 

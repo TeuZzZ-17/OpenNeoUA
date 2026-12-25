@@ -366,6 +366,7 @@ void NC_STACK_ypabact::ApplyDebuff(World::TWeaponDebuffConfig &debuff, NC_STACK_
     entry.name = debuff.name.empty() ? "debuff" : debuff.name;
     entry.icon = debuff.icon;
     entry.energy = debuff.energy;
+    entry.energy_per_second = debuff.energy_per_second;
     entry.tick_time = debuff.tick_time > 0 ? debuff.tick_time : 1000;
     entry.expire_time = _clock + debuff.duration;
     entry.next_tick_time = _clock + entry.tick_time;
@@ -556,7 +557,7 @@ void NC_STACK_ypabact::InheritActiveDebuffFromParent(NC_STACK_ypabact *parent)
         ypabact_SpawnDebuffFXEvent(this, entry, ypabact_GetDebuffFXLifetime(entry));
 }
 
-void NC_STACK_ypabact::UpdateActiveDebuff(update_msg *)
+void NC_STACK_ypabact::UpdateActiveDebuff(update_msg *arg)
 {
     if ( _debuff_list.empty() )
         return;
@@ -573,6 +574,7 @@ void NC_STACK_ypabact::UpdateActiveDebuff(update_msg *)
         return;
     }
 
+    const int frameTime = arg ? std::max(0, arg->frameTime) : 0;
     bool expired = false;
 
     for (size_t i = 0; i < _debuff_list.size(); )
@@ -592,18 +594,63 @@ void NC_STACK_ypabact::UpdateActiveDebuff(update_msg *)
             continue;
         }
 
+        // Walks every unit of the level: ask only when damage is really dealt.
+        const auto findSource = [&]() -> NC_STACK_ypabact *
+        {
+            return entry.source_gid ? ypabact_FindLiveBactByGid(_world->_unitsList, entry.source_gid) : nullptr;
+        };
+
+        const bool continuousDrain = entry.energy_per_second.defined &&
+                                     entry.energy_per_second.value > 0.0f;
+        if ( continuousDrain && frameTime > 0 )
+        {
+            double rawRate = entry.energy_per_second.percent
+                           ? (double)std::max(_energy_max, 0) * ((double)entry.energy_per_second.value / 100.0)
+                           : (double)entry.energy_per_second.value;
+            if ( std::isfinite(rawRate) && rawRate > 0.0 )
+            {
+                rawRate = std::min(rawRate, (double)std::numeric_limits<int>::max());
+                float shield = GetEffectiveShield();
+                if ( !std::isfinite(shield) || shield < 0.0f )
+                    shield = 0.0f;
+                if ( shield < 100.0f )
+                {
+                    const int damage = ypabact_AccumulateContinuousDamage(
+                        &entry.energy_per_second_remainder,
+                        rawRate * frameTime / 1000.0 * (100.0 - shield) / 100.0);
+                    if ( damage > 0 )
+                    {
+                        const int32_t drainProfile = entry.profile_id;
+                        bact_arg84 arg84;
+                        arg84.energy = -damage;
+                        arg84.unit = findSource();
+                        arg84.killerOwner = entry.source_owner;
+                        // The Debuff drains exactly the damage defined by its profile:
+                        // attacker-side damage multipliers belong to hits, not to status ticks.
+                        arg84.bypassAttackerDamageModifiers = true;
+                        ModifyEnergy(&arg84);
+
+                        if ( _energy <= 0 || _status == BACT_STATUS_DEAD )
+                        {
+                            ClearActiveDebuff();
+                            return;
+                        }
+                        // Same guard as the tick below: never keep a stale entry.
+                        if ( i >= _debuff_list.size() || _debuff_list[i].profile_id != drainProfile )
+                            break;
+                    }
+                }
+            }
+        }
+
         if ( _clock >= entry.next_tick_time )
         {
             entry.next_tick_time += entry.tick_time;
             if ( entry.next_tick_time <= _clock )
                 entry.next_tick_time = _clock + entry.tick_time;
 
-            NC_STACK_ypabact *source = nullptr;
-            if ( entry.source_gid )
-                source = ypabact_FindLiveBactByGid(_world->_unitsList, entry.source_gid);
-
             int tickDamage = 0;
-            if ( entry.energy.defined && entry.energy.value > 0.0f )
+            if ( !continuousDrain && entry.energy.defined && entry.energy.value > 0.0f )
             {
                 double rawDamage = entry.energy.percent
                                  ? (double)_energy_max * ((double)entry.energy.value / 100.0)
@@ -621,7 +668,7 @@ void NC_STACK_ypabact::UpdateActiveDebuff(update_msg *)
 
                 bact_arg84 arg84;
                 arg84.energy = -tickDamage;
-                arg84.unit = source;
+                arg84.unit = findSource();
                 arg84.killerOwner = entry.source_owner;
                 // The tick deals exactly the damage defined by the Debuff profile:
                 // attacker-side damage multipliers belong to hits, not to status ticks.

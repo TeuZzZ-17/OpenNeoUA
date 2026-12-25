@@ -253,7 +253,7 @@ void FontUA::FormateClippedText(TileMap *, CmdStream *pos, const std::string &st
             v6 -= 255;
         }
 
-        FontUA::add_txt(pos, width_space, 1, str);
+        FontUA::add_txt(pos, width_space, 1 | FitText, str);
     }
 }
 
@@ -262,7 +262,7 @@ void FontUA::FormateCenteredSkipableItem(TileMap *, CmdStream *in, const std::st
     if ( width > 0 )
     {
         FontUA::copy_position(in);
-        FontUA::add_txt(in, width, 4, str);
+        FontUA::add_txt(in, width, 4 | FitText, str);
     }
 }
 
@@ -338,7 +338,7 @@ void FontUA::FormateTextAlignedClippedString(NC_STACK_ypaworld *yw, CmdStream *c
             v20 = 4;
         }
 
-        FontUA::add_txt(cmdbuf, v4, v20, arg->txt);
+        FontUA::add_txt(cmdbuf, v4, v20 | FitText, arg->txt);
     }
 
     if ( arg->flags & 2 )

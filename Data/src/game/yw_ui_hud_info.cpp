@@ -181,7 +181,9 @@ void yw_RenderInfoVehicleName(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *c
     int v29 = (yw->_screenSize.x / 2) * xpos;
     int v33 = (yw->_screenSize.y / 2) * ypos;
 
-    int v31 = yw->_screenSize.x * wis->field_8A;
+    float widthCorrection, heightCorrection;
+    GFX::Engine.getAspectCorrection(widthCorrection, heightCorrection, false);
+    const int v31 = yw->_screenSize.x * wis->field_8A * widthCorrection;
 
     SDL_Color v21 = yw->GetColor(25);
     SDL_Color a11 = yw->GetColor(34);
@@ -401,17 +403,50 @@ void yw_RenderInfoMagazineBar(NC_STACK_ypaworld *yw, sklt_wis *wis,
                Locale::Text::OpenUA(Locale::OUA_HUD_MAG), text);
 }
 
+std::string yw_FormatInfoDamageRate(int effectiveEnergy)
+{
+    const double value = effectiveEnergy / 100.0;
+    const double rounded = std::round(value);
+    if ( std::fabs(value - rounded) < 0.005 )
+        return fmt::sprintf("%d/s", (int)rounded);
+
+    std::string text = fmt::sprintf("%.2f", value);
+    while ( !text.empty() && text.back() == '0' )
+        text.pop_back();
+    if ( !text.empty() && text.back() == '.' )
+        text.pop_back();
+    return text + "/s";
+}
+
 std::string yw_BuildInfoWeaponDamageText(NC_STACK_ypabact *bact,
                                                     World::TVhclProto *vhcl,
                                                     World::TWeapProto *weap,
-                                                    int effectiveEnergy)
+                                                    int effectiveEnergy,
+                                                    const std::vector<World::TWeapProto> *weapons)
 {
     if ( !weap )
         return std::string();
 
     std::string txt2;
 
-    if ( weap->IsLaser() )
+    if ( weap->GetDisplayEnergyPerSecond(weapons) > 0.0f )
+    {
+        txt2 = yw_FormatInfoDamageRate(effectiveEnergy);
+        if ( weap->IsLaser() && weap->laser_energy_increment_rate > 0.0f )
+            txt2 += " +";
+
+        int minWeaponCount = 1, maxWeaponCount = 1;
+        if ( bact ) bact->GetCurrentWeaponProjectileCountRange(&minWeaponCount, &maxWeaponCount);
+        else if ( vhcl ) vhcl->GetWeaponProjectileCountRange(0, minWeaponCount, maxWeaponCount);
+        int minDisplayCount = minWeaponCount, maxDisplayCount = maxWeaponCount;
+        weap->GetCombinedProjectileCountRange(
+            minWeaponCount, maxWeaponCount, minDisplayCount, maxDisplayCount);
+        if ( maxDisplayCount > 1 )
+            txt2 += minDisplayCount == maxDisplayCount
+                ? fmt::sprintf(" x%d", maxDisplayCount)
+                : fmt::sprintf(" x%d-%d", minDisplayCount, maxDisplayCount);
+    }
+    else if ( weap->IsLaser() )
     {
         txt2 = fmt::sprintf("%d", effectiveEnergy / 100);
 
@@ -556,42 +591,31 @@ int yw_GetInfoWeaponIconSize(NC_STACK_ypaworld *yw)
     return std::max(12, std::min(20, yw->_fontH));
 }
 
-int yw_GetInfoWeaponRightContentWidth(NC_STACK_ypaworld *yw,
-                                             World::TVhclProto *vhcl,
-                                             World::TWeapProto *weap,
-                                             const std::string &damageText,
-                                             int *iconCountOut)
+namespace
 {
-    constexpr int iconSpacing = 2;
-    constexpr int iconTextGap = 4;
+constexpr int iconSpacing = 2;
+constexpr int iconTextGap = 4;
+constexpr int minWireAreaPixels = 8;
 
-    const int iconSize = yw_GetInfoWeaponIconSize(yw);
-    const int iconCount = yw_GetInfoWeaponEffectIcons(
-        yw, vhcl, weap, iconSize, nullptr);
-
-    if ( iconCountOut )
-        *iconCountOut = iconCount;
-
-    const int textWidth = yw_GetInfoHudTextWidth(yw, damageText);
-    const int iconBlockWidth = iconCount > 0
-        ? iconCount * iconSize + (iconCount - 1) * iconSpacing
-        : 0;
-
-    return textWidth + iconBlockWidth +
-           ((iconCount > 0 && !damageText.empty()) ? iconTextGap : 0);
+int InfoWeaponIconBlockWidth(int iconSize, int iconCount)
+{
+    return iconCount > 0 ? iconCount * iconSize + (iconCount - 1) * iconSpacing : 0;
 }
 
-float yw_GetInfoDamageWireX(NC_STACK_ypaworld *yw, sklt_wis *wis,
-                                   float vanillaX,
-                                   World::TVhclProto *vhcl,
-                                   World::TWeapProto *weap,
-                                   const std::string &damageText)
+int InfoDamageTextBudget(NC_STACK_ypaworld *yw, sklt_wis *wis, int iconBlockWidth)
+{
+    const int wireAreaWidth = yw->_guiTiles[51]->map[7].w * wis->field_9E;
+    const int iconReserve = iconBlockWidth > 0 ? iconBlockWidth + iconTextGap : 0;
+    return std::max(1, wireAreaWidth + wis->field_9A - minWireAreaPixels - iconReserve);
+}
+}
+
+static float InfoDamageWireX(NC_STACK_ypaworld *yw, sklt_wis *wis, float vanillaX,
+                            int rightContentWidth)
 {
     if ( !yw || !wis || !yw->_guiTiles[51] || yw->_screenSize.x <= 0 )
         return vanillaX;
 
-    const int rightContentWidth = yw_GetInfoWeaponRightContentWidth(
-        yw, vhcl, weap, damageText);
     const int labelBarGap = std::max(2, yw->_guiTiles[51]->map[1].w / 2);
     const int wireAreaWidth = yw->_guiTiles[51]->map[7].w * wis->field_9E;
 
@@ -613,7 +637,6 @@ float yw_GetInfoDamageWireX(NC_STACK_ypaworld *yw, sklt_wis *wis,
     const int contentLeft = rowRight - rightContentWidth;
     const int wireRight = std::min(authoredWireRight, contentLeft);
 
-    constexpr int minWireAreaPixels = 8;
     const int safeWireRight = std::max(wireLeft + minWireAreaPixels, wireRight);
     const int wireCenter = wireLeft + (safeWireRight - wireLeft) / 2;
 
@@ -621,28 +644,14 @@ float yw_GetInfoDamageWireX(NC_STACK_ypaworld *yw, sklt_wis *wis,
            static_cast<float>(yw->_screenSize.x);
 }
 
-void yw_RenderInfoWeaponEffectIcons(NC_STACK_ypaworld *yw, sklt_wis *wis,
-                                           World::TVhclProto *vhcl,
-                                           World::TWeapProto *weap,
-                                           const std::string &damageText,
-                                           float xpos, float ypos)
+static void RenderInfoWeaponEffectIcons(NC_STACK_ypaworld *yw, sklt_wis *wis,
+                                        const std::vector<NC_STACK_bitmap *> &bitmaps,
+                                        int iconSize, int rightContentWidth,
+                                        float xpos, float ypos)
 {
-    if ( !yw || !wis || !weap )
+    if ( bitmaps.empty() )
         return;
 
-    constexpr int iconSpacing = 2;
-    constexpr int iconTextGap = 4;
-
-    const int iconSize = yw_GetInfoWeaponIconSize(yw);
-    std::vector<NC_STACK_bitmap *> bitmaps;
-    const int iconCount = yw_GetInfoWeaponEffectIcons(
-        yw, vhcl, weap, iconSize, &bitmaps);
-    if ( iconCount <= 0 )
-        return;
-
-    const int textWidth = yw_GetInfoHudTextWidth(yw, damageText);
-    const int iconBlockWidth = iconCount * iconSize +
-                               (iconCount - 1) * iconSpacing;
     const int labelBarGap = std::max(2, yw->_guiTiles[51]->map[1].w / 2);
     const int wireAreaWidth = yw->_guiTiles[51]->map[7].w * wis->field_9E;
 
@@ -652,39 +661,16 @@ void yw_RenderInfoWeaponEffectIcons(NC_STACK_ypaworld *yw, sklt_wis *wis,
     rightEdge += wis->field_96 + labelBarGap + wireAreaWidth +
                  wis->field_9A;
 
-    const int iconBlockRight = rightEdge - textWidth -
-                               (damageText.empty() ? 0 : iconTextGap);
-    const int iconLeft = iconBlockRight - iconBlockWidth;
+    const int iconLeft = rightEdge - rightContentWidth;
     const int centerY = (yw->_screenSize.y / 2) * ypos;
     const int screenLeft = iconLeft + yw->_screenSize.x / 2;
     const int screenTop = centerY + yw->_screenSize.y / 2 - iconSize / 2;
 
-    for (int i = 0; i < iconCount; ++i)
+    for (size_t i = 0; i < bitmaps.size(); ++i)
     {
         StatusIconRenderBitmap(yw, bitmaps[i],
-                               screenLeft + i * (iconSize + iconSpacing),
+                               screenLeft + static_cast<int>(i) * (iconSize + iconSpacing),
                                screenTop, iconSize, 255);
-    }
-}
-
-void yw_RenderInfoWeaponInf(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, NC_STACK_ypabact *bact, World::TVhclProto *vhcl, World::TWeapProto *weap, float xpos, float ypos)
-{
-    if ( weap )
-    {
-        const int displayBaseEnergy = weap->GetDisplayEnergy(&yw->_weaponProtos);
-        const int effectiveEnergy = bact
-            ? bact->GetEffectiveOutgoingEnergy(displayBaseEnergy)
-            : displayBaseEnergy;
-
-        // Show the actual current per-instance damage directly in DMG. Kill
-        // marks stay runtime-only and never mutate shared weapon prototypes,
-        // but the player readout now reflects the same effective value used by
-        // the final damage choke point.
-        const std::string txt2 = yw_BuildInfoWeaponDamageText(
-            bact, vhcl, weap, effectiveEnergy);
-
-        sub_4E4F80(yw, wis, cur, xpos, ypos, effectiveEnergy, 100, 7, 7,
-                   Locale::Text::HUD(Locale::HUDSTR_EGY), txt2, 1 | 2);
     }
 }
 
@@ -718,27 +704,6 @@ void yw_RenderInfoMgunReloadbar(NC_STACK_ypaworld *yw, sklt_wis *wis,
 std::string yw_BuildInfoMgunDamageText(int effectivePower)
 {
     return fmt::sprintf("%d", effectivePower / 100);
-}
-
-void yw_RenderInfoMgunDamage(NC_STACK_ypaworld *yw, sklt_wis *wis,
-                                    CmdStream *cur, NC_STACK_ypabact *bact,
-                                    World::TVhclProto *vhcl,
-                                    float xpos, float ypos)
-{
-    if ( !vhcl )
-        return;
-
-    const int basePower = (int)(bact
-        ? bact->GetMinigunEnergy()
-        : (vhcl->mgun_energy_set ? vhcl->mgun_energy : vhcl->gun_power));
-    const int effectivePower = bact
-        ? bact->GetEffectiveOutgoingEnergy(basePower)
-        : basePower;
-
-    const std::string text = yw_BuildInfoMgunDamageText(effectivePower);
-
-    sub_4E4F80(yw, wis, cur, xpos, ypos, effectivePower, 100, 7, 7,
-               Locale::Text::HUD(Locale::HUDSTR_EGY), text, 1 | 2);
 }
 
 void yw_RenderHUDInfo(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, float xpos, float ypos, NC_STACK_ypabact *bact, int vhclid, int flag)
@@ -834,16 +799,18 @@ void yw_RenderHUDInfo(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, floa
             ? bact->GetEffectiveOutgoingEnergy(mgunBasePower)
             : mgunBasePower;
         const std::string mgunDamageText = yw_BuildInfoMgunDamageText(mgunEffectivePower);
-        const float mgunWireX = yw_GetInfoDamageWireX(
-            yw, wis, xpos, nullptr, nullptr, mgunDamageText);
+        const int textBudget = InfoDamageTextBudget(yw, wis, 0);
+        const int textWidth = std::min(yw_GetInfoHudTextWidth(yw, mgunDamageText), textBudget);
+        const float mgunWireX = InfoDamageWireX(yw, wis, xpos, textWidth);
+        const float damageY = ypos - wis->field_92 * 9.0;
 
         yw_RenderInfoWeaponLikeWire(yw, wis, vhcl->mgun_wireframe,
                                     &World::GetOwnerWireframeTint(bact ? bact->_owner : 0), mgunWireX,
-                                    ypos - wis->field_92 * 9.0);
+                                    damageY);
         yw_RenderInfoMgunReloadbar(yw, wis, cur, bact, vhcl, xpos,
                                    ypos - wis->field_92 * 7.0);
-        yw_RenderInfoMgunDamage(yw, wis, cur, bact, vhcl, xpos,
-                                ypos - wis->field_92 * 9.0);
+        sub_4E4F80(yw, wis, cur, xpos, damageY, mgunEffectivePower, 100, 7, 7,
+                   Locale::Text::HUD(Locale::HUDSTR_EGY), mgunDamageText, 1 | 2, textBudget);
     }
     else if ( weap && v23 )
     {
@@ -851,14 +818,24 @@ void yw_RenderHUDInfo(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, floa
                                 yw->ResolveGameplayWeaponName(*weap), xpos,
                                 ypos - wis->field_92 * 12.0);
 
-        const int weaponBaseEnergy = weap->GetDisplayEnergy(&yw->_weaponProtos);
+        const float weaponRate = weap->GetDisplayEnergyPerSecond(&yw->_weaponProtos);
+        const int weaponBaseEnergy = weaponRate > 0.0f
+            ? (int)std::lround(weaponRate)
+            : weap->GetDisplayEnergy(&yw->_weaponProtos);
         const int weaponEffectiveEnergy = bact
             ? bact->GetEffectiveOutgoingEnergy(weaponBaseEnergy)
             : weaponBaseEnergy;
         const std::string weaponDamageText = yw_BuildInfoWeaponDamageText(
-            bact, vhcl, weap, weaponEffectiveEnergy);
-        const float weaponWireX = yw_GetInfoDamageWireX(
-            yw, wis, xpos, vhcl, weap, weaponDamageText);
+            bact, vhcl, weap, weaponEffectiveEnergy, &yw->_weaponProtos);
+        const int iconSize = yw_GetInfoWeaponIconSize(yw);
+        std::vector<NC_STACK_bitmap *> icons;
+        const int iconCount = yw_GetInfoWeaponEffectIcons(yw, vhcl, weap, iconSize, &icons);
+        const int iconWidth = InfoWeaponIconBlockWidth(iconSize, iconCount);
+        const int textBudget = InfoDamageTextBudget(yw, wis, iconWidth);
+        const int textWidth = std::min(yw_GetInfoHudTextWidth(yw, weaponDamageText), textBudget);
+        const int rightContentWidth = textWidth + iconWidth +
+                                      (iconCount > 0 && !weaponDamageText.empty() ? iconTextGap : 0);
+        const float weaponWireX = InfoDamageWireX(yw, wis, xpos, rightContentWidth);
 
         yw_RenderInfoWeaponWire(yw, wis, weap, weaponWireX,
                                 ypos - wis->field_92 * 9.0, bact ? bact->_owner : (yw->_userRobo ? yw->_userRobo->_owner : 0));
@@ -874,9 +851,25 @@ void yw_RenderHUDInfo(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, floa
         }
 
         const float weaponDamageY = ypos - wis->field_92 * 9.0;
-        yw_RenderInfoWeaponInf(yw, wis, cur, bact, vhcl, weap, xpos,
-                               weaponDamageY);
-        yw_RenderInfoWeaponEffectIcons(yw, wis, vhcl, weap, weaponDamageText,
-                                       xpos, weaponDamageY);
+        // Show the actual current per-instance damage directly in DMG. Kill
+        // marks stay runtime-only and never mutate shared weapon prototypes,
+        // but the player readout now reflects the same effective value used by
+        // the final damage choke point.
+        sub_4E4F80(yw, wis, cur, xpos, weaponDamageY, weaponEffectiveEnergy, 100, 7, 7,
+                   Locale::Text::HUD(Locale::HUDSTR_EGY), weaponDamageText, 1 | 2, textBudget);
+        RenderInfoWeaponEffectIcons(yw, wis, icons, iconSize, rightContentWidth, xpos, weaponDamageY);
+    }
+    else if ( v23 && bact && yw->IsValidMobilePowerGenerator(bact) )
+    {
+        // A passive generator has no weapon, so its nominal output takes the
+        // weapon slot. Same prototype and upgrade as the healing itself; the
+        // distance falloff depends on each target and is not shown.
+        const World::TVhclProto &generator = yw->_vhclProtos[bact->GetRuntimeVehicleID()];
+        const int power = Workshop::PowerValue(generator.power, bact->_upgradeSupportLevel);
+
+        // Tile 7 with flags 1|2 draws no bar; flag 4 keeps name and value
+        // together on the left as a single text.
+        sub_4E4F80(yw, wis, cur, xpos, ypos - wis->field_92 * 7.0, 0, 100, 7, 7,
+                   fmt::sprintf("PWR: %d", power), "", 1 | 2 | 4);
     }
 }

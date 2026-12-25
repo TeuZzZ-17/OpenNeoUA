@@ -2,4 +2,4 @@
 # One pytest node id (or a file / class prefix) per line. Remove a line when the test is fixed.
 # 2026-11-23: every entry recorded that day was fixed; the list is empty.
 # 2026-12-07: owner-color pixel distance 8.7 > 8, fails also without current Studio work.
-# 2026-12-08: state discovery now also lists Kyt_Flak_Genesis.BASE beside Kyt_Flak_Normal in the real Data; fails also without current Studio work.
+# 2026-12-08: state discovery now also lists Ghor_Flak_Genesis.BASE beside Ghor_Flak_Normal in the real Data; fails also without current Studio work.

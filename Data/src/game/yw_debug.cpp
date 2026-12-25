@@ -362,7 +362,7 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
                             break;
 
                         case 6:
-                            v35 = "Ghorkov   ";
+                            v35 = "Ghor   ";
                             break;
 
                         default:

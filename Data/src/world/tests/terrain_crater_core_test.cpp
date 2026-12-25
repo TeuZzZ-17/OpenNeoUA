@@ -6,7 +6,7 @@
 #include <tuple>
 #include <utility>
 
-#include "../terraincrater_core.h"
+#include "../terraincrater_detail.h"
 
 using namespace World::Crater;
 
@@ -44,6 +44,130 @@ Polygon Piece(double x0, double z0, double y = 0.0)
 
 int main()
 {
+    // Sweep sub-cell hits across lattice boundaries on flat ground, a grade,
+    // a roof and a wall. Check both the renderer and the collision tessellation.
+    for (double step : {VISUAL_STEP, COLLISION_STEP})
+    for (int face = 0; face < 5; ++face)
+    {
+        bool covered = true, intact = true;
+        const auto surface = [face](double x, double z) {
+            if (face == 4) return At(x, (x+z)*0.7, z);
+            return face == 3 ? At(0, -300+x, z) : At(x, face == 1 ? x : face == 2 ? -300 : 0, z);
+        };
+        const Polygon tile = {surface(0,0), surface(150,0), surface(150,150), surface(0,150)};
+        for (int i = 0; i < 96; ++i)
+        {
+            const Point hit = surface(35 + (i*37 % 79) + 0.3, 35 + (i*53 % 79) + 0.7);
+            const double radius = 4 + i % 16;
+            const Shape mark = face < 2 || face == 4 ? Make(hit.x,hit.y,hit.z,radius,2,0.2)
+                : MakeDent(hit.x,hit.y,hit.z,radius,2,face == 3,face == 2,0);
+            std::vector<Polygon> cut;
+            HeightRanges ranges;
+            CutSurface(tile, step, {mark}, &cut, &ranges);
+            double area = 0, nearest = 1e30;
+            for (const Polygon &part : cut)
+            {
+                area += Area(part);
+                for (const Point &p : part)
+                {
+                    const double dx = p.x-hit.x, dy = p.y-hit.y, dz = p.z-hit.z;
+                    nearest = std::min(nearest, dx*dx+dy*dy+dz*dz);
+                }
+            }
+            intact &= std::fabs(area - Area(tile)) < 1e-5 && cut.size() < 2000;
+            covered &= nearest < radius*radius*0.25;
+        }
+        Check(intact, "local refinement preserves surface area with bounded work");
+        Check(covered, "small impact sampled inside the bowl on every surface");
+    }
+    // On a damaged facade one dent reaches only the left triangle. Its
+    // vertical cuts must not pull the diagonal joint off the other face.
+    for (double step : {VISUAL_STEP, COLLISION_STEP})
+    {
+        const Point a = At(0,-170,0), b = At(68,-40,36);
+        const std::vector<Shape> impacts = {Make(40,0,20,240,90,0.2),
+                                           MakeDent(-70,-110,0,60,25,0,0,1)};
+        const auto joint = [&](Point third) {
+            const Polygon triangle = {a,b,third};
+            std::vector<Shape> local;
+            Touching(impacts,triangle,&local);
+            HeightRanges ranges;
+            std::vector<Polygon> cut;
+            CutSurface(triangle,step,local,&cut,&ranges);
+            std::set<long> line;
+            for (const auto &piece : cut)
+                for (const Point &p : piece)
+                    if (std::abs(p.x*130-(p.y+170)*68)<1e-6 && std::abs(p.z*68-p.x*36)<1e-6)
+                        line.insert(std::lround(p.y*1000));
+            return line;
+        };
+        const auto left = joint(At(-110,-90,0));
+        Check(left.size()>3 && left==joint(At(110,-80,80)), "inclined facade seam stays closed");
+    }
+    // A laser digs a line of many small pits. The game cuts with a finest size,
+    // so the copy stays small enough to be made again while the beam is on.
+    for (const bool drawing : {true, false})
+    {
+        const double step = drawing ? VISUAL_STEP : COLLISION_STEP;
+        const double finest = drawing ? VISUAL_FINEST : COLLISION_FINEST;
+        std::vector<Shape> trench;
+        for (int i = 0; i < 200; ++i)
+            trench.push_back(Make(20 + i*37 % 260, 0, 150 + i*53 % 40, 8, 4, 0.2));
+
+        const auto cutAt = [&](double x0) {
+            std::vector<Polygon> cut;
+            HeightRanges ranges;
+            std::vector<Shape> local;
+            const Polygon piece = Piece(x0, 0);
+            if (Touching(trench, piece, &local))
+                CutSurface(piece, step, local, &cut, &ranges, {}, finest);
+            return cut;
+        };
+        const std::vector<Polygon> cut = cutAt(0);
+        double area = 0;
+        for (const Polygon &part : cut) area += Area(part);
+        Check(std::fabs(area - Area(Piece(0, 0))) < 1e-3, "trench keeps the surface whole");
+        Check(cut.size() < (drawing ? 12000u : 2000u), "trench stays cheap to rebuild");
+
+        // Neighbours are cut on their own: along their joint, the same points.
+        trench.assign({Make(296, 0, 90, 8, 4, 0.2), Make(306, 0, 150, 12, 5, 0.2), Make(290, 0, 210, 6, 3, 0.2)});
+        const auto joint = [&](const std::vector<Polygon> &parts) {
+            std::set<long> line;
+            for (const Polygon &part : parts)
+                for (const Point &p : part)
+                    if (std::fabs(p.x - 300) < 1e-6) line.insert(std::lround(p.z * 1000));
+            return line;
+        };
+        const auto left = joint(cutAt(0));
+        Check(left.size() > 8 && left == joint(cutAt(300)), "trench across two pieces leaves no gap");
+    }
+    // Looking only at the shapes of the square changes nothing in the result.
+    {
+        std::vector<Shape> many;
+        for (int i = 0; i < 120; ++i)
+            many.push_back(i % 5 ? Make(i*71 % 400, i % 7, i*43 % 400, 5 + i % 40, 3 + i % 9, 0.3)
+                                 : MakeDent(i*71 % 400, i % 7, i*43 % 400, 5 + i % 40, 3, 0, 0, 1));
+        ShapeSquares squares;
+        squares.Use(many);
+        DeformationLimits limits, near;
+        limits.building = near.building = 3;
+        for (int i = 0; i < 40; ++i)
+            limits.buildings.push_back({i*97 % 3000 - 1300.0, i*61 % 3000 - 1300.0,
+                                        i*97 % 3000 - 1200.0, i*61 % 3000 - 1200.0});
+        near = limits;
+        near.KeepNear(many);
+        bool same = true;
+        for (double x = -60; x < 460; x += 6.1)
+            for (double z = -60; z < 460; z += 7.3)
+            {
+                const Sample a = limits.Apply(SampleAt(many, x, z, 2), x, z);
+                const Sample b = near.Apply(SampleAt(squares.Near(x, z), x, z, 2), x, z);
+                same &= a.OffsetX() == b.OffsetX() && a.OffsetY() == b.OffsetY() && a.OffsetZ() == b.OffsetZ() &&
+                        ShadeOf(a) == ShadeOf(b);
+            }
+        Check(same, "nearby shapes and buildings give the exact same surface");
+        Check(!near.buildings.empty() && near.buildings.size() < limits.buildings.size(), "far buildings are left out");
+    }
     // ------------------------------------------------------------ shape ---
     const Shape crater = Make(150, 0, 150, 100, 30, 0.2);
     Check(Valid(crater), "valid crater");

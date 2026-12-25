@@ -277,6 +277,9 @@ void ypabact_ApplyGenesisPlasmaTint(NC_STACK_ypabact *bact, GFX::TColorF *tint, 
 void ypabact_RunPlayerUserLayer(NC_STACK_ypabact *bact, update_msg *arg);
 bool ypabact_IsConfiguredAreaEffectTarget(const NC_STACK_ypabact *source, const NC_STACK_ypabact *target);
 void ypabact_ApplyConfiguredDamage(NC_STACK_ypabact *source, NC_STACK_ypabact *target, int rawDamage);
+int ypabact_AccumulateContinuousDamage(double *remainder, double amount);
+void ypabact_ApplyConfiguredContinuousDamage(NC_STACK_ypabact *source, NC_STACK_ypabact *target,
+                                             double rawDamage, double *remainder);
 void ypabact_ApplyInlinePhysicalImpactDamage(NC_STACK_ypabact *fragment, NC_STACK_ypabact *directTarget);
 void ypabact_ApplyConfiguredAtDeathEffects(NC_STACK_ypabact *source);
 bool ypabact_HasGroundDecalSupport(NC_STACK_ypabact *unit);
@@ -369,7 +372,7 @@ float ypabact_LaserEnergyScale(const World::TWeapProto &wproto, NC_STACK_ypabact
 float ypabact_LaserNominalTickEnergy(const World::TWeapProto &wproto, int connectedTicks, float damageMult = 1.0f);
 int ypabact_LaserTickDamage(NC_STACK_ypabact *shooter, const World::TWeapProto &wproto, NC_STACK_ypabact *target, int connectedTicks, float damageMult = 1.0f);
 bool ypabact_CanApplyLaserDamage(NC_STACK_ypabact *shooter);
-void ypabact_ApplyLaserUnitTick(NC_STACK_ypabact *shooter, World::TWeapProto &wproto, NC_STACK_ypabact *target, NC_STACK_ypabact::TLaserBeamRuntime &beam, bool playerControlled, float damageMult);
+void ypabact_ApplyLaserUnitTick(NC_STACK_ypabact *shooter, World::TWeapProto &wproto, NC_STACK_ypabact *target, NC_STACK_ypabact::TLaserBeamRuntime &beam, bool playerControlled, float damageMult, int frameTimeMs = 0);
 bool ypabact_LaserGetSectorHit(NC_STACK_ypaworld *world, const vec3d &pos, TLaserWorldHit *outHit);
 int32_t ypabact_LaserSectorTargetId(const TLaserWorldHit &hit);
 int ypabact_LaserTickSectorEnergy(const World::TWeapProto &wproto, int connectedTicks);

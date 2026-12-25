@@ -11,6 +11,8 @@
 #include "../../system/inivals.h"
 #include <cmath>
 #include <cstdio>
+#include <map>
+#include <set>
 #undef main
 
 namespace
@@ -175,8 +177,6 @@ int main()
     ability.radius = 700.0f;
     ability.mode = World::SpecialAbilityMode::SanctaCrux;
     ability.energy = 2000;
-    ability.count_min = ability.count_max = 1;
-    ability.blast_radius = 250.0f;
     ability.energy_building = 2000;
     ability.interval = 500;
     ability.height = 1250.0f;
@@ -211,13 +211,16 @@ int main()
         world.UpdateSpecialAbilities();
     }
     Check(world._specialAbilityCasts.size() == 1, "cast active during the light beam");
+    const int markTraces = world.traces;
+    Check(markTraces > 0, "the first pulse marks the ground");
     if (!world._specialAbilityCasts.empty())
-        Check(!world._specialAbilityCasts.front().sanctaImpacts.empty(), "impact bursts are active");
+        Check(world._specialAbilityCasts.front().laserStrikes.empty() &&
+              world._specialAbilityCasts.front().captureFlashes.empty(), "the beam burns without separate strikes");
     Check(groundEnemy.hits >= 2, "ground enemy hit continuously");
     Check(airEnemy.hits >= 2, "airborne enemy hit continuously");
     Check(roboEnemy.hits >= 2, "enemy Host Station hit continuously");
     Check(groundEnemy.lastDamage == 2000, "ground unit takes full light damage per pulse");
-    Check(airEnemy.lastDamage > 0 && airEnemy.lastDamage < 2000, "air unit receives spherical falloff");
+    Check(airEnemy.lastDamage > 0 && airEnemy.lastDamage < 2000, "air unit under the beam is weakened only by its distance from the axis");
     Check(roboEnemy.lastDamage > 400 && roboEnemy.lastDamage < 500, "Host Station multiplier applied to strike falloff");
     Check(ownUnit.hits == 0, "own unit is never damaged");
     Check(ownUnit._buff_list.size() == 1 && ownUnit._buff.deflect_charges == 4,
@@ -246,16 +249,15 @@ int main()
     Check(center.buildings_health.At(1, 1) <= 102,
           "building keeps taking damage below the capture threshold");
     Check(world._specialAbilityCasts.size() == 1, "cast stays alive through opening and closing");
-    if (!world._specialAbilityCasts.empty())
-        Check(world._specialAbilityCasts.front().sanctaImpacts.empty(), "impact bursts expire after 750 ms");
     for (int i = 0; i < 160; ++i)
     {
         world._timeStamp += world._frameTime;
         world.UpdateSpecialAbilities();
     }
     Check(world._specialAbilityCasts.empty(), "cast expires safely after its closing tail");
+    Check(world.traces == markTraces, "later pulses never add more marks");
 
-    // Visual-only profile: beam and impacts continue without dealing any damage.
+    // Visual-only profile: the beam continues without dealing any damage.
     {
         world.ClearSpecialAbilityRuntime();
         robo.EnergyLife() = 5000000;
@@ -284,9 +286,6 @@ int main()
         Check(groundEnemy.DebuffCount() == 1 && airEnemy.DebuffCount() == 1 &&
               roboEnemy.DebuffCount() == 1,
               "visual-only light still applies linked debuff to enemies");
-        Check(!world._specialAbilityCasts.empty() &&
-              !world._specialAbilityCasts.front().sanctaImpacts.empty(),
-              "visual-only impacts still spawn");
     }
 
     // Caster destroyed mid-beam: no damage is dealt after its death, closes cleanly.
@@ -310,8 +309,7 @@ int main()
             world._timeStamp += world._frameTime;
             world.UpdateSpecialAbilities();
         }
-        Check(!world._specialAbilityCasts.empty() &&
-              world._specialAbilityCasts.front().sanctaImpacts.empty(),
+        Check(!world._specialAbilityCasts.empty() && groundEnemy.hits == 0,
               "beam has not pulsed yet before the caster dies");
         robo.MarkDead();
         for (int i = 0; i < 160; ++i)
@@ -405,8 +403,6 @@ int main()
         edgeLight.energy = 0;
         edgeLight.energy_building = 2000;
         edgeLight.debuff.valid = false;
-        edgeLight.count_min = edgeLight.count_max = 1;
-        edgeLight.blast_radius = 55.0f;
         world._specialAbilityDefs[3] = edgeLight;
         Check(world.CastSpecialAbility(4, 3, target + vec3d(230, 0, 0)), "edge cast accepted");
         for (int i = 0; i < 10; ++i)
@@ -416,8 +412,36 @@ int main()
         }
         Check(center.buildings_health.At(2, 1) == 253, "beam damages building footprint near its edge");
         Check(center.buildings_health.At(1, 1) == 255, "beam leaves the next building alone");
-        Check(!world._specialAbilityCasts.front().sanctaImpacts.empty(), "structure-only strike still shows its impact");
         world.ClearSpecialAbilityRuntime();
+    }
+
+    // The beam burns its whole column on every pulse: nothing outside the radius,
+    // nothing above the emblem.
+    {
+        auto beam = ability;
+        beam.radius = 300.0f;
+        beam.energy = 1000;
+        beam.energy_building = 0;
+        beam.debuff.valid = false;
+        world._specialAbilityDefs[3] = beam;
+        static TestUnit edgeUnit, outsideUnit, highUnit;
+        edgeUnit.Bind(world, center, 6, BACT_TYPES_TANK, target + vec3d(290.0, 0.0, 0.0));
+        outsideUnit.Bind(world, center, 6, BACT_TYPES_TANK, target + vec3d(0.0, 0.0, 420.0));
+        highUnit.Bind(world, center, 6, BACT_TYPES_FLYER, target + vec3d(0.0, -beam.height - 100.0, 0.0));
+        robo.EnergyLife() = 5000000;
+        groundEnemy.hits = 0;
+        Check(world.CastSpecialAbility(4, 3, target), "column cast accepted");
+        for (int i = 0; i < 20; ++i)
+        {
+            world._timeStamp += world._frameTime;
+            world.UpdateSpecialAbilities();
+        }
+        Check(groundEnemy.hits >= 3 && edgeUnit.hits == groundEnemy.hits,
+              "every pulse burns the whole area, edge included");
+        Check(edgeUnit.lastDamage > 400 && edgeUnit.lastDamage < 600, "the edge burns less than the center");
+        Check(outsideUnit.hits == 0 && highUnit.hits == 0, "the beam spares units outside its column");
+        world.ClearSpecialAbilityRuntime();
+        edgeUnit._owner = outsideUnit._owner = highUnit._owner = 0;
     }
 
     // Electric Storm uses the same impact sphere and sector protection.
@@ -425,6 +449,7 @@ int main()
         auto electric = ability;
         electric.id = 4;
         electric.mode = World::SpecialAbilityMode::ElectricStorm;
+        electric.count_min = electric.count_max = 1;
         electric.radius = 1.0f;
         electric.blast_radius = 100.0f;
         electric.energy = 2000;
@@ -480,6 +505,151 @@ int main()
             world.UpdateSpecialAbilities();
         Check(center.buildings_health.At(1, 1) < 255, "electric storm damages enemy buildings");
         world.ClearSpecialAbilityRuntime();
+    }
+
+    // Air raid: the craft leave the portal, circle, fire and are home before the end.
+    {
+        using Cast = NC_STACK_ypaworld::TSpecialAbilityCast;
+        auto raid = ability;
+        raid.id = 6;
+        raid.mode = World::SpecialAbilityMode::AirRaid;
+        raid.count_min = raid.count_max = 2;
+        raid.interval = 300;
+        raid.duration = 9000;
+        raid.radius = 600.0f;
+        raid.height = 1250.0f;
+        raid.blast_radius = 700.0f;
+        raid.energy = 2000;
+        raid.energy_building = 0;
+        raid.debuff = World::TWeaponDebuffConfig();
+        raid.spawn_vehicles = {4};
+        raid.spawn_total = 5;
+        world._specialAbilityDefs[6] = raid;
+        robo.EnergyLife() = 5000000;
+
+        const auto savedProtos = world._vhclProtos;
+        world._vhclProtos.assign(8, World::TVhclProto());
+        world._vhclProtos[4].model_id = BACT_TYPES_NOPE;
+        Check(world.GetAbilityCraftCount(raid) == 0 && !world.GetAbilityCraftProto(raid, 0),
+              "a raid without a usable vehicle has no craft");
+        world._vhclProtos[4].model_id = BACT_TYPES_FLYER;
+        Check(world.GetAbilityCraftCount(raid) == 5 && world.GetAbilityCraftProto(raid, 3) == &world._vhclProtos[4],
+              "a raid takes its craft from spawn_vehicles");
+        raid.spawn_total = 99;
+        Check(world.GetAbilityCraftCount(raid) == World::AIR_RAID_CRAFT_MAX, "the craft count is capped");
+        raid.spawn_total = 5;
+
+        const int savedFrame = world._frameTime;
+        world._frameTime = 50;
+        const int before = groundEnemy.hits;
+        const size_t unitsBefore = world._unitsList.size();
+        Check(world.CastSpecialAbility(4, 6, target), "air raid cast accepted");
+        bool earlyShot = false, early = true, finite = true, square = true, homeInTime = true;
+        size_t missiles = 0;
+        float widest = 0.0f, fastest = 0.0f;
+        std::map<int, vec3d> last;
+        for (int i = 0; i < 1200 && !world._specialAbilityCasts.empty(); ++i)
+        {
+            world.UpdateSpecialAbilities();
+            if (world._specialAbilityCasts.empty())
+                break;
+            const Cast &cast = world._specialAbilityCasts.front();
+            if (cast.phase == Cast::PHASE_OPEN && cast.timer < World::AIR_RAID_FLIGHT)
+                earlyShot = earlyShot || !cast.laserStrikes.empty();
+            missiles = std::max(missiles, cast.laserStrikes.size());
+            for (int n = 0; n < 5; ++n)
+            {
+                NC_STACK_ypaworld::TAbilityCraftPose pose;
+                if (!world.GetAbilityCraftPose(raid, cast, n, &pose))
+                {
+                    last.erase(n);
+                    continue;
+                }
+                early = early && cast.phase != Cast::PHASE_COUNTDOWN;
+                finite = finite && std::isfinite(pose.pos.x) && std::isfinite(pose.pos.y) &&
+                         std::isfinite(pose.pos.z);
+                square = square && std::abs(pose.rot.AxisZ().length() - 1.0) < 0.001 &&
+                         std::abs(pose.rot.AxisX().dot(pose.rot.AxisZ())) < 0.001 &&
+                         std::abs(pose.rot.AxisX().dot(pose.rot.AxisY())) < 0.001 &&
+                         (pose.rot.AxisX() * pose.rot.AxisY()).dot(pose.rot.AxisZ()) > 0.99;
+                widest = std::max(widest, (float)(pose.pos - cast.pos).XZ().length());
+                if (last.count(n))
+                    fastest = std::max(fastest, (float)(pose.pos - last[n]).length());
+                last[n] = pose.pos;
+                if (cast.phase == Cast::PHASE_CLOSING && cast.timer < 300)
+                    homeInTime = false;
+            }
+        }
+        Check(world._specialAbilityCasts.empty(), "the raid ends by itself");
+        Check(!earlyShot && missiles > 1, "missiles leave only after the craft are down");
+        Check(early && finite && square, "craft poses are valid and right-handed for the whole raid");
+        Check(widest > 440.0f && widest < 620.0f, "the craft circle inside the area");
+        Check(fastest < 120.0f, "no craft jumps between two frames");
+        Check(homeInTime, "every craft is home before the portal is gone");
+        Check(groundEnemy.hits > before, "missiles damage enemies when they land");
+        Check(world._unitsList.size() == unitsBefore, "the craft never become units");
+
+        // Scrap rain: every real vehicle loaded can fall, nothing else.
+        auto scrap = raid;
+        scrap.id = 7;
+        scrap.mode = World::SpecialAbilityMode::ScrapRain;
+        scrap.duration = 3000;
+        scrap.spawn_total = 0;
+        scrap.spawn_vehicles.clear();
+        world._specialAbilityDefs[7] = scrap;
+        const auto savedModels = world._vhclModels;
+        world._vhclModels.assign(2, nullptr);
+        world._vhclModels[1] = reinterpret_cast<NC_STACK_base *>(&world);
+        world._vhclProtos.assign(12, World::TVhclProto());
+        const int types[12] = {BACT_TYPES_TANK, BACT_TYPES_TANK, BACT_TYPES_NOPE, BACT_TYPES_ROBO,
+                               BACT_TYPES_GUN, BACT_TYPES_MISSLE, BACT_TYPES_FLYER, BACT_TYPES_CAR,
+                               BACT_TYPES_UFO, BACT_TYPES_TANK, BACT_TYPES_TANK, BACT_TYPES_TANK};
+        for (int n = 0; n < 12; ++n)
+        {
+            world._vhclProtos[n].model_id = types[n];
+            world._vhclProtos[n].vp_normal = 1;
+        }
+        world._vhclProtos[7].hidden = true;
+        world._vhclProtos[9].is_mimic = true;
+        world._vhclProtos[10].vp_normal = 0;
+        world._vhclProtos[11].vp_normal = 999;
+        Check(world.GetAbilityWrecks(scrap) == std::vector<int16_t>{1, 6, 8},
+              "wrecks are every real, visible vehicle with a model");
+        Check(world.GetAbilityCraftCount(scrap) == 0, "a scrap rain has no circling craft");
+        scrap.spawn_vehicles = {4, 6, 500, -1};
+        Check(world.GetAbilityWrecks(scrap) == std::vector<int16_t>{6}, "spawn_vehicle narrows the wrecks safely");
+        scrap.spawn_vehicles.clear();
+
+        world.ClearSpecialAbilityRuntime();
+        groundEnemy._energy = groundEnemy._energy_max; // the raid wore it out
+        const int scrapBefore = groundEnemy.hits;
+        Check(world.CastSpecialAbility(4, 7, target), "scrap rain cast accepted");
+        std::set<int16_t> fallen;
+        bool falls = true;
+        for (int i = 0; i < 1200 && !world._specialAbilityCasts.empty(); ++i)
+        {
+            world.UpdateSpecialAbilities();
+            if (world._specialAbilityCasts.empty())
+                break;
+            for (const auto &strike : world._specialAbilityCasts.front().laserStrikes)
+            {
+                fallen.insert(strike.vehicle);
+                falls = falls && strike.missile && strike.end.y > strike.start.y && strike.via.y == strike.start.y;
+            }
+        }
+        Check(world._specialAbilityCasts.empty(), "the scrap rain ends by itself");
+        Check(falls && fallen == std::set<int16_t>{1, 6, 8}, "wrecks of every kind fall from the portal");
+        Check(groundEnemy.hits > scrapBefore, "wrecks damage enemies when they land");
+        Check(world._unitsList.size() == unitsBefore, "wrecks never become units");
+        world._vhclProtos.assign(12, World::TVhclProto());
+        Check(world.GetAbilityWrecks(scrap).empty(), "no usable vehicle gives an empty, safe pool");
+        world._vhclModels = savedModels;
+        world._frameTime = savedFrame;
+        world._vhclProtos = savedProtos;
+        world.ClearSpecialAbilityRuntime();
+        world._specialAbilityDefs.erase(6);
+        for (TestUnit *unit : {&groundEnemy, &airEnemy, &roboEnemy})
+            unit->_energy = unit->_energy_max; // the next blocks need them alive
     }
 
     // Disabled profile: casting must fail and nothing changes.
@@ -540,6 +710,99 @@ int main()
               "one impulse forms one squad led by the nearest captured unit");
         Check(ownUnit._parent != &groundEnemy, "hijack leaves existing allied units out of the new squad");
         world.ClearSpecialAbilityRuntime();
+    }
+
+    // energy_per_second: continuous ability area drain and continuous Debuff drain.
+    {
+        Engine::StringList lines = {
+            "new_ability 10",
+            "name = Rate_Storm",
+            "mode = laser_storm",
+            "count = 1",
+            "interval = 500",
+            "duration = 2000",
+            "radius = 700",
+            "blast_radius = 100",
+            "height = 1000",
+            "host_damage_mult = 0.25",
+            "energy = 2000",
+            "energy_per_second = 1000",
+            "end"
+        };
+        std::map<int32_t, World::TSpecialAbilityProfile> parsed;
+        ScriptParser::HandlersList handlers{
+            new World::Parsers::SpecialAbilityProfileParser(&parsed)};
+        Check(ScriptParser::ParseStringList(lines, handlers, ScriptParser::FLAG_NO_SCOPE_SKIP),
+              "ability energy_per_second block parses");
+        World::TSpecialAbilityProfile continuous = parsed[10];
+        continuous.id = 10;
+        continuous.enable_mask = 1u << 4;
+        continuous.countdown = 0;
+        continuous.cooldown = 0;
+        world._specialAbilityDefs[10] = continuous;
+
+        static TestHost rateRobo;
+        static TestUnit rateEnemy;
+        world.ClearSpecialAbilityRuntime();
+        rateRobo.Bind(world, 4);
+        world._userRobo = &rateRobo;
+        rateEnemy.Bind(world, center, 6, BACT_TYPES_TANK, target + vec3d(40.0, 0.0, 0.0), 50000);
+        rateEnemy._shield = 0;
+        center.AddToViewMask(4);
+        Check(world.CastSpecialAbility(4, 10, target), "continuous storm cast accepted");
+        world._frameTime = 100;
+        for (int i = 0; i < 6; ++i) {
+            world._timeStamp += world._frameTime;
+            world.UpdateSpecialAbilities();
+        }
+        Check(rateEnemy._energy == 49500,
+              "storm energy_per_second drains the area continuously without pulse bursts");
+        world.ClearSpecialAbilityRuntime();
+
+        Engine::StringList debuffLines = {
+            "new_debuff 20",
+            "name = Rate_Burn",
+            "energy = 2500",
+            "energy_per_second = 5000",
+            "tick_time = 1000",
+            "duration = 5000",
+            "end"
+        };
+        std::map<int32_t, World::TWeaponDebuffConfig> debuffs;
+        ScriptParser::HandlersList debuffHandlers{
+            new World::Parsers::DebuffProfileParser(&debuffs)};
+        Check(ScriptParser::ParseStringList(debuffLines, debuffHandlers,
+                                            ScriptParser::FLAG_NO_SCOPE_SKIP),
+              "debuff energy_per_second block parses");
+        static TestUnit rateTarget;
+        rateTarget.Bind(world, center, 6, BACT_TYPES_TANK, target + vec3d(0.0, 0.0, 40.0), 50000);
+        rateTarget._shield = 0;
+        rateTarget._clock = 0;
+        rateTarget.ApplyDebuff(debuffs[20], &groundEnemy);
+        update_msg debuffFrame{};
+        debuffFrame.frameTime = 100;
+        for (int i = 0; i < 10; ++i) {
+            rateTarget._clock += 100;
+            rateTarget.UpdateActiveDebuff(&debuffFrame);
+        }
+        Check(rateTarget._energy == 45000,
+              "debuff energy_per_second drains continuously and replaces tick energy");
+        rateTarget.ClearActiveDebuff();
+
+        center.buildings_health.fill(255);
+        double buildingRemainder = 0.0;
+        yw_arg129 buildingArg{};
+        buildingArg.unit = &groundEnemy;
+        buildingArg.pos = target;
+        world.ApplyBuildingContinuousEnergyDamage(
+            center, 0, 0, 400.0, &buildingRemainder, &buildingArg);
+        Check(center.buildings_health.At(0, 0) == 255,
+              "fractional building energy_per_second damage waits for a whole health step");
+        world.ApplyBuildingContinuousEnergyDamage(
+            center, 0, 0, 400.0, &buildingRemainder, &buildingArg);
+        Check(center.buildings_health.At(0, 0) == 254,
+              "building energy_per_second damage keeps fractional progress between frames");
+        world._userRobo = nullptr;
     }
 
     System::IniConf::GameSpecialAbilities.Value = false;

@@ -359,8 +359,8 @@ int MovieParser::Handle(ScriptParser::Parser &parser, const std::string &p1, con
 		_o._movies[World::MOVIE_LOSE] = p2;
 	else if ( !StriCmp(p1, "user_intro") )
 		_o._movies[World::MOVIE_USER] = p2;
-	else if ( !StriCmp(p1, "kyt_intro") )
-		_o._movies[World::MOVIE_KYT] = p2;
+	else if ( !StriCmp(p1, "ghor_intro") || !StriCmp(p1, "kyt_intro") )
+		_o._movies[World::MOVIE_GHOR] = p2;
 	else if ( !StriCmp(p1, "taer_intro") )
 		_o._movies[World::MOVIE_TAER] = p2;
 	else if ( !StriCmp(p1, "myk_intro") )

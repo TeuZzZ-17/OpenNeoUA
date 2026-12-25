@@ -709,6 +709,8 @@ struct TWeaponDebuffConfig
     std::string name;
     std::string icon;
     TAbsoluteOrPercent energy;
+    // OpenNeoUA custom: continuous energy drained per second while active.
+    TAbsoluteOrPercent energy_per_second;
     bool mindcontrol = false;
     int tick_time = 1000;
     bool has_tick_time = false;
@@ -741,7 +743,6 @@ struct TWeaponDebuffConfig
         tick_snd.volume = 120;
         tick_snd.sndPrm.mag0 = 1.0;
         tick_snd.sndPrm.time = 1000;
-        tick_snd.sndPrm_shk.mag0 = 1.0;
         tick_snd.sndPrm_shk.time = 1000;
         tick_snd.sndPrm_shk.mute = 0.02;
         tick_snd.sndPrm_shk.pos.x = 0.2;
@@ -894,6 +895,9 @@ struct TRoboGun
     int protect = 0; // OpenNeoUA: optional damage-sponge attachment, unified attachment protection
     int noSwitch = 0; // OpenNeoUA: 1 = the player cannot cycle (F6/button) from the carrier into this gun
     int showUi = 0; // OpenNeoUA: 1 = the module is a target of its own (cursor, life bar, lock, TAB, attack orders)
+    int sideAngle = -1;
+    int upAngle = -1;
+    int downAngle = -1;
 
     TRoboGun()
     {}
@@ -913,6 +917,9 @@ struct TRoboGun
         protect = b.protect;
         noSwitch = b.noSwitch;
         showUi = b.showUi;
+        sideAngle = b.sideAngle;
+        upAngle = b.upAngle;
+        downAngle = b.downAngle;
     }
 
     TRoboGun& operator=(const TRoboGun &b)
@@ -925,6 +932,9 @@ struct TRoboGun
         protect = b.protect;
         noSwitch = b.noSwitch;
         showUi = b.showUi;
+        sideAngle = b.sideAngle;
+        upAngle = b.upAngle;
+        downAngle = b.downAngle;
         return *this;
     }
 };
@@ -1131,6 +1141,7 @@ struct TVhclProto
     float radial_shot_vertical_angle_min = -10.0;
     float radial_shot_vertical_angle_max = 45.0;
     int max_active_at_once = 0;
+    int max_active_at_once_ai = 0;
     std::vector<DestFX> dest_fx;      // dest_fx
     std::vector<DestFX>    ExtDestroyFX; // ext_dest_fx
     std::array<TVhclSound, SND_MAX> sndFX;
@@ -1591,10 +1602,22 @@ struct TWeapProto
     // UI damage uses the cluster child when available, otherwise this weapon.
     // Show the higher of direct and active blast energy. Gameplay is unchanged.
     int GetDisplayEnergy(const std::vector<TWeapProto> *weapons = nullptr) const;
+    // OpenNeoUA custom: continuous damage rate shown in HUD/Database (0 = disabled).
+    float GetDisplayEnergyPerSecond(const std::vector<TWeapProto> *weapons = nullptr) const;
+    // Energy of one direct hit, for AI choices. A laser that drains energy_per_second
+    // counts what it removes in one tick, so it compares with tick lasers.
+    float GetDirectHitEnergy() const;
+    // Laser damage as one AI tick, its growth per tick and its cap per tick, for
+    // Database and Workshop: hides the per-tick / per-second script units.
+    struct TLaserTickEnergy { double base = 0.0, increment = 0.0, cap = 0.0; };
+    TLaserTickEnergy GetLaserTickEnergy() const;
     TWeaponChainConfig chain;
     TWeaponOrbiterConfig orbiter;
     TParticleFXConfig particle_fx;
     int energy = 0;
+    // OpenNeoUA custom: continuous energy drained per second, same scale as energy.
+    // 0 = disabled (legacy per-shot/tick energy).
+    float energy_per_second = 0.0f;
     int blast_energy = 0;
     int blast_falloff = 0;
     float blast_push = 0.0f; // OpenNeoUA custom: radial push intensity, continuous 0..10
@@ -1672,8 +1695,8 @@ struct TWeapProto
     // multipliers below (energy_heli/tank/flyer/robo) are applied like normal weapons.
     int   laser_energy_tick_time = 250;        // ms between damage ticks for AI/non-player fire
     int   laser_energy_tick_time_user = 150;   // ms between damage ticks for player-controlled fire
-    float laser_energy_increment_rate = 0.0;   // extra base damage added after each connected tick
-    float laser_max_energy = 0.0;              // max base damage per tick (<=0 => no clamp)
+    float laser_energy_increment_rate = 0.0;   // extra base damage after each connected tick (per second with energy_per_second)
+    float laser_max_energy = 0.0;              // max base damage per tick, or per second with energy_per_second (<=0 => no clamp)
     float laser_spacing = 40.0;             // visual-only distance between vp_normal beam instances
     int   laser_chain_allow = 0;               // 1 = primary laser hit may chain to nearby enemy units
     int   laser_chain_max_jumps = 0;           // max unit-to-unit chain segments after the primary hit

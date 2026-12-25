@@ -61,6 +61,7 @@ void reset_tileset(CmdStream *pos, uint8_t tileset);
 //Op 17:
 void op17(CmdStream *pos, int16_t arg);
 //Op 18: Add text for output
+constexpr uint16_t FitText = 0x40; // Scale overflowing text within a fixed-width cell.
 void add_txt(CmdStream *pos, int16_t block_width, uint16_t flag, const std::string &string);
 //Op 19: Copy current output xy position for text output
 void copy_position(CmdStream *pos);

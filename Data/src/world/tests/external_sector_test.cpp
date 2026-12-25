@@ -1,6 +1,7 @@
 // External .sector files: sec_type parsing, installation in the active SET, sector 0 when a file fails,
 // reload stability. Run from the game root ("UA Rising"); it writes and removes
 // Data/Models/Sectors/_ExtSectorTest using one of our own models.
+#include <cstdlib>
 #include <bits/stdc++.h>
 #include <windows.h>
 #define protected public
@@ -45,12 +46,12 @@ int main(int, char **)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     // Fixture files first: the virtual file system is scanned at start-up.
-    // (Our own Kyt flak model; SET models are referenced by name only).
+    // (Our own Ghor flak model; SET models are referenced by name only).
     CreateDirectoryA("Data/Models/Sectors", nullptr);
     CreateDirectoryA(DIR, nullptr);
-    const std::string model = "Data/Models/Base/New/Ghorkov/Kyt_Flak/";
-    bool fixture = CopyFile2(model + "Kyt_Flak_Normal.BASE", std::string(DIR) + "/Kyt_Flak_Normal.BASE") &&
-                   CopyFile2(model + "KYTFLKN1_9a5d20.sklt", std::string(DIR) + "/KYTFLKN1_9a5d20.sklt") &&
+    const std::string model = "Data/Models/Base/New/Ghor/Ghor_Flak/";
+    bool fixture = CopyFile2(model + "Ghor_Flak_Normal.BASE", std::string(DIR) + "/Ghor_Flak_Normal.BASE") &&
+                   CopyFile2(model + "GHORFLKN1_9a5d20.sklt", std::string(DIR) + "/GHORFLKN1_9a5d20.sklt") &&
                    CopyFile2("Data/Fonts/Sec4.PNG", std::string(DIR) + "/icon.png");
     Write("test.sector",
         "; test sector\n"
@@ -58,7 +59,7 @@ int main(int, char **)
         "begin_piece G\n    states = ground\nend\n"
         "begin_piece CORE\n    states = core|core|core|ground\n    destructible = 1\nend\n"
         "begin_model ground\n    visual = ST_EMPTY.base\nend\n"
-        "begin_model core\n    visual = Kyt_Flak_Normal.BASE\n    collision = KYTFLKN1_9a5d20.sklt\n"
+        "begin_model core\n    visual = Ghor_Flak_Normal.BASE\n    collision = GHORFLKN1_9a5d20.sklt\n"
         "    shield = 40\n    begin_effects\n        explosion = 49|0|0|100\n    end\n    map_icon = icon.png\nend\n");
     Write("single.sector",
         "begin_sector\n    cells = C\n    ground = 2\nend\n"
@@ -169,11 +170,12 @@ int main(int, char **)
     check(world->_externalSectors.legos.empty(), "external sectors released");
 
     for (const char *f : {"test.sector", "single.sector", "broken.sector", "badkey.sector",
-                          "Kyt_Flak_Normal.BASE", "KYTFLKN1_9a5d20.sklt", "icon.png"})
+                          "Ghor_Flak_Normal.BASE", "GHORFLKN1_9a5d20.sklt", "icon.png"})
         std::remove((base + f).c_str());
     RemoveDirectoryA(DIR);
     RemoveDirectoryA("Data/Models/Sectors");
 
     std::printf("%d checks, %d failures\n", checks, failures);
-    return failures ? 1 : 0;
+    // The audio and driver threads are still running: skip the static destructors, which can deadlock with them.
+    std::_Exit(failures != 0);
 }

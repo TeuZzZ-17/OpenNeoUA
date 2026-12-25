@@ -97,7 +97,7 @@ void sub_451714_with_yoffset(TileMap *, CmdStream *cur, const std::string &txt, 
             v6 -= 255;
         }
 
-        FontUA::add_txt(cur, a2, 4, txt);
+        FontUA::add_txt(cur, a2, 4 | FontUA::FitText, txt);
     }
 }
 

@@ -963,6 +963,7 @@ int NC_STACK_ypaworld::yw_RestoreVehicleData()
     std::string buf = fmt::sprintf("save:%s/%d.rst", _GameShell->UserName, _levelInfo.LevelID);
 
     ScriptParser::HandlersList parsers {
+        new World::Parsers::SpecialAbilityProfileParser(&_specialAbilityDefs),
         new World::Parsers::VhclProtoParser(this),
         new World::Parsers::WeaponProtoParser(this),
         new World::Parsers::BuildProtoParser(this)

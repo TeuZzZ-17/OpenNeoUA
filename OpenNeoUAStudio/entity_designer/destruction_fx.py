@@ -1683,6 +1683,7 @@ class PreviewTrack:
 
 DAMAGE_AREA = "area"
 DAMAGE_DIRECT = "direct"
+DAMAGE_RATE = "rate"
 
 
 @dataclass(frozen=True)
@@ -1690,7 +1691,8 @@ class DamageMark:
     """Damage of a weapon hit, drawn over the scene (not an engine object).
 
     ``area`` is the blast sphere (``radius``) with its damage at the center;
-    ``direct`` is the damage of the hit itself, next to the impact point.
+    ``direct`` is the damage of the hit itself, next to the impact point;
+    ``rate`` is continuous damage per second (energy_per_second) next to the target.
     ``amount`` is already in the game's display scale (script value / 100).
     """
 
@@ -1714,6 +1716,12 @@ def damage_text(amount: float) -> str:
     """Damage number as the player sees it: no needless decimals (150, 12.5)."""
 
     return f"{amount:.2f}".rstrip("0").rstrip(".")
+
+
+def damage_rate_text(amount: float) -> str:
+    """Continuous damage per second as the HUD shows it: 50/s, 12.5/s."""
+
+    return f"{damage_text(amount)}/s"
 
 
 # -- visual look of the definition itself --------------------------------------

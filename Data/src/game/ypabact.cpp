@@ -1052,6 +1052,7 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
 
                 if ( NC_STACK_ypagun *attachedGun = dynamic_cast<NC_STACK_ypagun *>(gunObj) )
                 {
+                    attachedGun->ApplyMountAngles(gun);
                     attachedGun->ypagun_func128(_rotation.Transpose().Transform(gun.dir), false);
                     attachedGun->setGUN_roboGun(1);
 

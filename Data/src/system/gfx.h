@@ -513,7 +513,10 @@ struct ScreenText
 
 struct ScreenFont
 {
+    using FontPtr = std::unique_ptr<TTF_Font, decltype(&TTF_CloseFont)>;
+
     TTF_Font *ttfFont = nullptr;
+    std::map<int, FontPtr> smallerFonts;
     int height = 0;
     uint8_t r = 0, g = 0, b = 0;
 

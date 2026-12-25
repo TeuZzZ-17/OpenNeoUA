@@ -277,6 +277,7 @@ void NC_STACK_ypaworld::BeginLevelTeardown()
     _upgradeWeaponId = 0;
     _upgradeBuildId = 0;
     _upgradeMaxActiveVehicleId = 0;
+    _upgradeAbilityId = 0;
     _gemUnlockSoundAttemptedPath.clear();
 }
 
@@ -438,7 +439,7 @@ void NC_STACK_ypaworld::ypaworld_func177(yw_arg177 *arg)
                 else
                     yw_ActivateWunderstein(&v15, v15.PurposeIndex);
 
-                HistoryEventAdd( World::History::Upgrade(j, i, v15.owner, _techUpgrades[ _upgradeId ].Type, _upgradeVehicleId, _upgradeWeaponId, _upgradeBuildId) );
+                HistoryEventAdd( World::History::Upgrade(j, i, v15.owner, _techUpgrades[ _upgradeId ].Type, _upgradeVehicleId, _upgradeWeaponId, _upgradeBuildId, _upgradeAbilityId) );
             }
 
         }

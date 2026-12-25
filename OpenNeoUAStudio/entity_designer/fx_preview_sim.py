@@ -20,6 +20,7 @@ from entity_designer.destruction_fx import (
     DAMAGE_AREA,
     DAMAGE_DIRECT,
     DAMAGE_DISPLAY_DIVISOR,
+    DAMAGE_RATE,
     DAMAGE_FADE_IN_MS,
     DAMAGE_FADE_OUT_MS,
     DAMAGE_MARK_MS,
@@ -956,7 +957,12 @@ class PreviewSimulation:
     def _add_direct_damage(self, unit: "UnitPhases", position, at: float) -> None:
         """Damage of the hit itself. Only a unit takes it (a ground hit has none)."""
 
-        if unit.laser is None and unit.energy > 0:
+        if unit.energy_per_second > 0:
+            if unit.laser is None:
+                self._damage_marks.append(DamageMark(
+                    DAMAGE_RATE, tuple(position), at,
+                    unit.energy_per_second / DAMAGE_DISPLAY_DIVISOR))
+        elif unit.laser is None and unit.energy > 0:
             self._damage_marks.append(DamageMark(
                 DAMAGE_DIRECT, tuple(position), at,
                 unit.energy / DAMAGE_DISPLAY_DIVISOR))
@@ -992,6 +998,10 @@ class PreviewSimulation:
         length = math.dist(launch, target)
         if length <= 0.01:
             return
+        if unit.energy_per_second > 0:
+            self._damage_marks.append(DamageMark(
+                DAMAGE_RATE, tuple(target), start,
+                unit.energy_per_second / DAMAGE_DISPLAY_DIVISOR))
         # Legacy beam: normal-state models every ``spacing`` units.
         count = min(120, int(length // spec.spacing) + 1)
         positions = [tuple(l + (t - l) * ((index + 0.5) * spec.spacing / length)

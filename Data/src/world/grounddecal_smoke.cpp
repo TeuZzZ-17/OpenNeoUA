@@ -132,6 +132,7 @@ bool NC_STACK_ypaworld::SpawnGroundDecalSmoke(const World::TGroundDecalSmoke &sm
     if ( !GroundDecalSmokeInitEmitter(emitter, smoke, pos, radius, seed, _timeStamp, false) )
         return false;
     emitter.building = building;
+    emitter.restPos = pos;
     emitter.endTime = decalEndTime;
 
     _groundDecalSmoke.erase(
@@ -402,13 +403,37 @@ void NC_STACK_ypaworld::RenderGroundDecalSmoke(baseRender_msg *arg)
                 }
             }
 
+            // The crater may be spawned after its decal, overlap another hit
+            // or expire while smoke is still active.
+            float margin = it->radius * 4.0f;
+            if (&list == &_groundDecalSmoke)
+            {
+                const uint32_t version = TerrainCraterRegionVersion(it->restPos, 0);
+                if (version != it->surfaceVersion)
+                {
+                    it->pos = TerrainCraterSurfacePoint(it->restPos);
+                    it->surfaceVersion = version;
+                }
+                // Long-lived plumes may still be visible with their source
+                // off screen. Bound the same travel and growth as Evaluate.
+                const auto &p = it->params;
+                if (p.mode == World::TGroundDecalSmoke::MODE_RISE)
+                {
+                    const float rise = p.rise_speed * 0.01f * it->radius * (p.puff_time_max * 0.001f);
+                    const float lateral = p.spread * 0.01f * it->radius + rise * p.drift * 0.01f;
+                    const float size = p.size_max * 0.006f * it->radius * std::max(1.0f, p.growth);
+                    margin = std::max(margin, std::hypot(lateral, rise + GDS::kGroundLift + 0.05f * it->radius)
+                                              + std::max(GDS::kMinParticleSize, size));
+                }
+            }
+
             // Rising puffs climb well above the decal, so the visibility margin is
             // wider than the decal radius.
             const vec3d centerView = view->CalcSclRot.Transform(it->pos - view->CalcPos);
             const float centerDist = (float)centerView.length();
-            if ( centerDist <= drawLimit + it->radius * 4.0f )
+            if ( centerDist <= drawLimit + margin )
             {
-                const float cullR = std::max(it->radius * 4.0f, 120.0f);
+                const float cullR = std::max(margin, 120.0f);
                 if ( !GFX::Engine.IsViewSphereVisible(centerView, cullR) )
                 {
                     ++it;

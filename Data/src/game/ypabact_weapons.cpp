@@ -329,7 +329,7 @@ int ypabact_SelectSmartAIPrimaryWeaponSlot(NC_STACK_ypabact *bact,
         }
         else
         {
-            energy *= std::max(0, wproto.energy);
+            energy *= wproto.GetDirectHitEnergy();
         }
 
         if ( bestCount == 0 || tier > bestTier || (tier == bestTier && energy > bestEnergy) )

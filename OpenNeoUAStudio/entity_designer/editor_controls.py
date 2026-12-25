@@ -191,16 +191,21 @@ class _EditControlsMixin:
         if limits is None or field not in {"side", "up", "down"}:
             return
         value = _clamp_gun_angle(field, value)
-        if int(getattr(limits, field)) == value:
+        gun = self._selected_gun()
+        mount_angles = gun.angle_overrides if gun is not None else {}
+        if mount_angles.get(field, int(getattr(limits, field))) == value:
             return
         if from_slider:
             if field not in self._turret_slider_active_edits:
                 self._push_undo()
         else:
             self._begin_vehicle_preview_edit(f"turret_{field}")
-        setattr(limits, field, value)
-        limits.enabled = True
-        limits.dirty = True
+        if mount_angles:
+            mount_angles[field] = value
+        else:
+            setattr(limits, field, value)
+            limits.enabled = True
+            limits.dirty = True
         self._set_modified()
         self._sync_all()
 

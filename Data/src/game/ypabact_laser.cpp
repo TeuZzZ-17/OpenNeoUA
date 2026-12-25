@@ -229,10 +229,32 @@ bool ypabact_CanApplyLaserDamage(NC_STACK_ypabact *shooter)
     return !world->_isNetGame || (userHost && userHost->_owner == shooter->_owner);
 }
 
+// Drain rate after contactMs of unbroken contact: energy_per_second grows by
+// laser_energy_increment_rate every second, up to laser_max_energy per second.
+static double ypabact_LaserNominalRatePerSecond(const World::TWeapProto &wproto,
+                                                int contactMs, float damageMult)
+{
+    if ( !(wproto.energy_per_second > 0.0f) )
+        return 0.0;
+
+    double rate = (double)wproto.energy_per_second;
+    if ( wproto.laser_energy_increment_rate > 0.0f && contactMs > 0 )
+        rate += (double)wproto.laser_energy_increment_rate * contactMs / 1000.0;
+    if ( wproto.laser_max_energy > 0.0f )
+        rate = std::min(rate, (double)wproto.laser_max_energy);
+    if ( rate <= 0.0 || !std::isfinite(rate) )
+        return 0.0;
+
+    if ( damageMult <= 0.0f )
+        damageMult = 1.0f;
+    return rate * damageMult;
+}
+
 void ypabact_ApplyLaserUnitTick(NC_STACK_ypabact *shooter, World::TWeapProto &wproto,
                                        NC_STACK_ypabact *target,
                                        NC_STACK_ypabact::TLaserBeamRuntime &beam,
-                                       bool playerControlled, float damageMult)
+                                       bool playerControlled, float damageMult,
+                                       int frameTimeMs)
 {
     if ( !shooter || !target || target->CollisionsDisabled() ||
          (!playerControlled && ypabact_GetDebuffTargetLoad(shooter, target, &wproto, false) < 0) )
@@ -248,6 +270,55 @@ void ypabact_ApplyLaserUnitTick(NC_STACK_ypabact *shooter, World::TWeapProto &wp
     if ( !aiFriendlyContact && target->HasDeflectBuff() &&
          ypabact_CanApplyLaserDamage(shooter) )
         target->ClearBuffDeflectCharges(true);
+
+    if ( wproto.energy_per_second > 0.0f )
+    {
+        // Tick timing still sets the debuff cadence, but damage is drained
+        // smoothly every frame with a fractional remainder.
+        bool tickDue = beam.next_damage_time <= 0 || shooter->_clock >= beam.next_damage_time;
+        if ( tickDue )
+            beam.next_damage_time = shooter->_clock + ypabact_LaserDamageInterval(wproto, playerControlled);
+
+        const double rate = ypabact_LaserNominalRatePerSecond(
+            wproto, beam.contact_ms, damageMult);
+        beam.contact_ms = std::min(beam.contact_ms + std::max(frameTimeMs, 0), 3600000);
+        if ( rate > 0.0 && frameTimeMs > 0 &&
+             !aiFriendlyContact && !target->IsInvulnerableToDamage() &&
+             ypabact_CanApplyLaserDamage(shooter) )
+        {
+            float shield = target->GetEffectiveShield();
+            if ( !std::isfinite(shield) || shield < 0.0f )
+                shield = 0.0f;
+            if ( shield < 100.0f )
+            {
+                const float divisor = (target->getBACT_inputting() || target->getBACT_viewer()) ? 250.0f : 100.0f;
+                const double damagePerSecond = rate * ypabact_LaserEnergyScale(wproto, target) *
+                                               shooter->GetEffectiveOutgoingDamageMultiplier() *
+                                               (100.0 - shield) / divisor;
+                const double drained = damagePerSecond * frameTimeMs / 1000.0;
+                // Every damage packet of a network game is a broadcast message:
+                // keep the frames together and send them once per tick.
+                const bool holdForTick = shooter->getBACT_pWorld()->_isNetGame && !tickDue;
+                if ( holdForTick )
+                    beam.dps_remainder += drained;
+                const int applyNow = holdForTick ? 0 :
+                    ypabact_AccumulateContinuousDamage(&beam.dps_remainder, drained);
+                if ( applyNow > 0 )
+                {
+                    bact_arg84 dmg;
+                    dmg.energy = -applyNow;
+                    dmg.unit = shooter;
+                    dmg.bypassAttackerDamageModifiers = true;
+                    target->ModifyEnergy(&dmg);
+                    shooter->EngageOrbiters(target);
+                }
+            }
+        }
+        if ( tickDue && !aiFriendlyContact && ypabact_CanApplyLaserDamage(shooter) &&
+             wproto.debuff.valid && target->_energy > 0 && target->_status != BACT_STATUS_DEAD )
+            target->ApplyDebuff(wproto.debuff, shooter);
+        return;
+    }
 
     if ( beam.next_damage_time > 0 && shooter->_clock < beam.next_damage_time )
         return;
@@ -1290,6 +1361,10 @@ void ypabact_LaserCraterTrail(NC_STACK_ypabact *shooter, const World::TWeapProto
 
     const auto stamp = [&](const vec3d &point)
     {
+        // The trench already is as deep as crater_depth says: a beam going back
+        // and forth over the same place must not pile up craters without end.
+        if ( world->TerrainCraterDugAt(point, radius, step * 0.75f) )
+            return;
         ypaworld_arg136 hit;
         if ( world->FindWorldSurfaceInSphere(point, step + 30.0f, hit) )
             world->SpawnTerrainCrater(stampCrater, hit);
@@ -1801,9 +1876,7 @@ void NC_STACK_ypabact::UpdateLaser(update_msg *arg)
             // Fresh contact or target switch => reset tick timers and optional ramp.
             if ( !beamWasActive || target->_gid != beam.target_gid )
             {
-                beam.energy_ticks = 0;
-                beam.next_damage_time = 0;
-                beam.next_fx_time = 0;
+                beam.ResetContact();
             }
             beam.target_gid = target->_gid;
             beam.trail_active = false;   // a unit hit ends the crater trench
@@ -1812,7 +1885,8 @@ void NC_STACK_ypabact::UpdateLaser(update_msg *arg)
                  !ypabact_LaserTargetInList(target, directHitTargets) )
                 directHitTargets.push_back(target);
 
-            ypabact_ApplyLaserUnitTick(this, wproto, target, beam, playerControlled, 1.0f);
+            ypabact_ApplyLaserUnitTick(this, wproto, target, beam, playerControlled, 1.0f,
+                                       arg ? arg->frameTime : 0);
 
             // ---- Throttled impact/contact FX ----
             if ( _clock >= beam.next_fx_time )
@@ -1833,13 +1907,36 @@ void NC_STACK_ypabact::UpdateLaser(update_msg *arg)
                 int32_t sectorTargetId = ypabact_LaserSectorTargetId(sectorHit);
                 if ( !beamWasActive || sectorTargetId != beam.target_gid )
                 {
-                    beam.energy_ticks = 0;
-                    beam.next_damage_time = 0;
-                    beam.next_fx_time = 0;
+                    beam.ResetContact();
                 }
                 beam.target_gid = sectorTargetId;
 
-                if ( beam.next_damage_time <= 0 || _clock >= beam.next_damage_time )
+                if ( wproto.energy_per_second > 0.0f )
+                {
+                    NC_STACK_ypabact *userHost = _world->getYW_userHostStation();
+                    const bool canApplyDamage = !_world->_isNetGame || (userHost && userHost->_owner == _owner);
+                    const double rate = ypabact_LaserNominalRatePerSecond(
+                        wproto, beam.contact_ms, 1.0f);
+                    const int frameTime = arg ? arg->frameTime : 0;
+                    beam.contact_ms = std::min(beam.contact_ms + std::max(frameTime, 0), 3600000);
+                    if ( rate > 0.0 && canApplyDamage && frameTime > 0 &&
+                         _world->IsSector(sectorHit.cellId) )
+                    {
+                        cellArea &cell = _world->SectorAt(sectorHit.cellId);
+                        if ( cell.IsGamePlaySector() && cell.PurposeType != cellArea::PT_CONSTRUCTING )
+                        {
+                            yw_arg129 dmg;
+                            dmg.field_0 = 0;
+                            dmg.pos = sectorHit.damagePos;
+                            dmg.unit = this;
+                            _world->ApplyBuildingContinuousEnergyDamage(
+                                cell, sectorHit.bldX, sectorHit.bldY,
+                                rate * GetEffectiveOutgoingDamageMultiplier() * frameTime / 1000.0,
+                                &beam.sector_remainder, &dmg);
+                        }
+                    }
+                }
+                else if ( beam.next_damage_time <= 0 || _clock >= beam.next_damage_time )
                 {
                     int applyNow = ypabact_LaserTickSectorEnergy(wproto, beam.energy_ticks);
 
@@ -1864,6 +1961,7 @@ void NC_STACK_ypabact::UpdateLaser(update_msg *arg)
             {
                 // No damage contact: the beam still shows forward, but the ramp resets.
                 beam.energy_ticks = 0;
+                beam.contact_ms = 0;
                 beam.target_gid = 0;
                 beam.next_damage_time = 0;
             }
@@ -1944,9 +2042,7 @@ void NC_STACK_ypabact::UpdateLaser(update_msg *arg)
 
                 if ( !beamWasActive || target->_gid != beam.target_gid )
                 {
-                    beam.energy_ticks = 0;
-                    beam.next_damage_time = 0;
-                    beam.next_fx_time = 0;
+                    beam.ResetContact();
                 }
                 beam.target_gid = target->_gid;
 
@@ -1955,7 +2051,8 @@ void NC_STACK_ypabact::UpdateLaser(update_msg *arg)
                 if ( spawnBeamVPs )
                     ypabact_SpawnLaserBeamVisualsImpl(this, wproto, beam.start, beam.end, true, false);
 
-                ypabact_ApplyLaserUnitTick(this, wproto, target, beam, playerControlled, chainDamageMult);
+                ypabact_ApplyLaserUnitTick(this, wproto, target, beam, playerControlled, chainDamageMult,
+                                           arg ? arg->frameTime : 0);
 
                 if ( _clock >= beam.next_fx_time )
                 {

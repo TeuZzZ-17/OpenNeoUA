@@ -427,7 +427,7 @@ void NC_STACK_ypaworld::PrepareFiller(cellArea *sct, cellArea *sct2, float v9h, 
 
     // OpenNeoUA custom: a seam changed by a terrain crater keeps its old shape
     // while this frame's crater rebuild budget is spent.
-    if (!force && cached && (!out->craterStale || !TerrainCraterRebuildAllowed()))
+    if (!force && cached && (!out->craterStale || !TerrainCraterRebuildAllowed(out->craterNotBefore)))
         return;
 
     UAskeleton::Data *skel = bs->GetSkeleton()->GetSkelet();

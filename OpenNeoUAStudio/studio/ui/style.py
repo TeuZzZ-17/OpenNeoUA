@@ -97,6 +97,8 @@ def apply_studio_style(theme: str | None = None, *, persist: bool = False) -> No
     settings = _studio_settings()
     themes = load_themes()
     theme = theme or str(settings.value("ui/theme", DEFAULT_THEME))
+    if theme == "ghorkov":
+        theme = "ghor"
     if theme not in themes:
         theme = DEFAULT_THEME if DEFAULT_THEME in themes else next(iter(themes))
     data = themes[theme]

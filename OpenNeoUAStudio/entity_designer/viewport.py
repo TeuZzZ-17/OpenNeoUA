@@ -972,7 +972,7 @@ class CollisionViewport(_ViewportOverlaysMixin, FxPreviewViewportMixin, AssetVie
                     )
                     self._mounted_render_sources[id(face)] = (library, original)
                     self._faces.append(face)
-            super()._render_scene(painter, target, *args, **kwargs)
+            return super()._render_scene(painter, target, *args, **kwargs)
         finally:
             self._faces, self._materials = body, materials
             self._indexed_adapter = adapter

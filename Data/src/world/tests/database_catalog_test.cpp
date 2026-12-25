@@ -97,6 +97,96 @@ void TestDisplayEnergy() {
 }
 // Duel mechanics that would otherwise change the score silently.
 
+void TestEnergyPerSecond() {
+    WorldProbe w;
+    Check(Parse(w, {"new_weapon 1", "model = laser", "energy = 100",
+                    "energy_per_second = 5000",
+                    "ai_fire_trigger_cone_forward_xyz = 90|90|1200", "end"},
+                World::Database::Weapon),
+          "energy_per_second weapon parses");
+    auto &rate = w._weaponProtos[1];
+    Check(yw_BuildInfoWeaponDamageText(nullptr, nullptr, &rate, 5000) == "50/s",
+          "HUD shows energy_per_second in game scale with /s");
+    Check(Parse(w, {"new_weapon 2", "model = laser", "energy = 100",
+                    "energy_per_second = 50",
+                    "ai_fire_trigger_cone_forward_xyz = 90|90|1200", "end"},
+                World::Database::Weapon),
+          "fractional HUD energy_per_second parses");
+    Check(yw_BuildInfoWeaponDamageText(nullptr, nullptr, &w._weaponProtos[2], 50) == "0.5/s",
+          "HUD keeps fractional energy_per_second values");
+
+    w._vhclProtos[1].Index = 1;
+    w._vhclProtos[1].name = "Rate probe";
+    w._vhclProtos[1].weapon = 3;
+    w._vhclProtos[1].energy = 20000;
+    w._vhclProtos[1].shield = 50;
+    Check(Parse(w, {"new_weapon 3", "model = laser", "energy = 100",
+                    "energy_per_second = 2000", "laser_energy_tick_time = 1000",
+                    "ai_fire_trigger_cone_forward_xyz = 90|90|1200", "end"},
+                World::Database::Weapon),
+          "energy_per_second laser benchmark fixture parses");
+    const Workshop::VehicleLevels vehicleLevels;
+    const Workshop::BuildingLevels buildingLevels;
+    Check(MeasureOffense(w, World::Database::Vehicle, 1, vehicleLevels, buildingLevels) == 2000.0,
+          "Workshop laser DPS uses energy_per_second instead of tick energy");
+    Check(Parse(w, {"new_weapon 4", "model = laser", "energy = 100",
+                    "laser_energy_tick_time = 1000", "laser_energy_increment_rate = 10",
+                    "ai_fire_trigger_cone_forward_xyz = 90|90|1200", "end"},
+                World::Database::Weapon),
+          "legacy laser HUD fixture parses");
+    Check(yw_BuildInfoWeaponDamageText(nullptr, nullptr, &w._weaponProtos[4], 100) == "1 +",
+          "laser without energy_per_second keeps the legacy + HUD");
+    Check(Parse(w, {"new_weapon 5", "model = laser", "energy = 100",
+                    "energy_per_second = 2000", "laser_energy_tick_time = 500",
+                    "laser_energy_increment_rate = 1000", "laser_max_energy = 4000",
+                    "ai_fire_trigger_cone_forward_xyz = 90|90|1200", "end"},
+                World::Database::Weapon),
+          "ramping energy_per_second laser fixture parses");
+    const auto rampTick = w._weaponProtos[5].GetLaserTickEnergy();
+    Check(rampTick.base == 1000.0 && rampTick.increment == 250.0 && rampTick.cap == 2000.0,
+          "Database and Workshop read the per-second laser ramp as tick energy");
+    Check(yw_BuildInfoWeaponDamageText(nullptr, nullptr, &w._weaponProtos[5], 5000) == "50/s +",
+          "HUD marks a ramping energy_per_second laser");
+}
+
+void TestEnergyPerSecondCatalog() {
+    using namespace World::Database;
+    WorldProbe laserWorld;
+    auto &lv = laserWorld._vhclProtos[1];
+    lv.Index = 1; lv.name = "Rate laser"; lv.energy = 20000; lv.shield = 50; lv.weapon = 1;
+    auto &lw = laserWorld._weaponProtos[1];
+    lw._weaponFlags = World::TWeapProto::WEAPON_FLAGS_LASER;
+    lw.energy = 0; lw.energy_per_second = 2000; lw.laser_energy_tick_time = 1000;
+    lw.energy_heli = lw.energy_tank = lw.energy_flyer = lw.energy_robo = 1;
+    Catalog laserCatalog;
+    laserCatalog.Build(laserWorld);
+    // The rating points into the description, which has to outlive it.
+    const auto laserInfo = laserCatalog.Describe(laserWorld, Vehicle, 1);
+    const auto *laserAttack = FindRating(laserInfo, Metric::Attack);
+    Check(laserAttack && laserAttack->precise > 0,
+          "static catalog laser offense uses energy_per_second when energy is zero");
+
+    WorldProbe dotWorld;
+    auto &dv = dotWorld._vhclProtos[1];
+    dv.Index = 1; dv.name = "Rate debuff"; dv.energy = 20000; dv.shield = 50; dv.weapon = 1;
+    auto &dw = dotWorld._weaponProtos[1];
+    dw._weaponFlags = World::TWeapProto::WEAPON_FLAGS_MISSILE;
+    dw.energy = 5000; dw.shot_time = 1000;
+    dw.energy_heli = dw.energy_tank = dw.energy_flyer = dw.energy_robo = 1;
+    dw.debuff.valid = true; dw.debuff.profile_id = 40;
+    dw.debuff.duration = 5000; dw.debuff.tick_time = 1000;
+    Catalog baseDotCatalog;
+    baseDotCatalog.Build(dotWorld);
+    const double baseAttack = FindRating(baseDotCatalog.Describe(dotWorld, Vehicle, 1), Metric::Attack)->precise;
+    dw.debuff.energy_per_second.defined = true;
+    dw.debuff.energy_per_second.value = 1000.0f;
+    Catalog rateDotCatalog;
+    rateDotCatalog.Build(dotWorld);
+    const double rateAttack = FindRating(rateDotCatalog.Describe(dotWorld, Vehicle, 1), Metric::Attack)->precise;
+    Check(rateAttack > baseAttack,
+          "static catalog debuff damage uses energy_per_second instead of tick energy");
+}
+
 void TestClusterDisplayEnergy() {
     WorldProbe w;
     auto &vehicle = w._vhclProtos[1];
@@ -120,6 +210,9 @@ void TestClusterDisplayEnergy() {
     parent.cluster.weapon_id = 2; parent.cluster.enable = false;
     Check(parent.GetDisplayEnergy(&w._weaponProtos) == 30000,
           "inactive cluster keeps parent damage");
+    child.energy_per_second = 5000; parent.cluster.enable = true;
+    Check(yw_BuildInfoWeaponDamageText(nullptr, &vehicle, &parent, 5000, &w._weaponProtos) == "50/s x20-30",
+          "HUD energy_per_second keeps cluster projectile count range");
 }
 }
 
@@ -405,6 +498,8 @@ int main() {
     TestStaticCatalog();
     TestHiddenVehicles();
     TestDisplayEnergy();
+    TestEnergyPerSecond();
+    TestEnergyPerSecondCatalog();
     TestClusterDisplayEnergy();
     TestLifeTimeNtRange();
     TestAuthoredParserFields();

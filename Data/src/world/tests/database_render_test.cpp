@@ -1,4 +1,5 @@
 // Hidden GPU validation of the production menu, real assets and UI composition.
+#include <cstdlib>
 #include <bits/stdc++.h>
 #define protected public
 #define private public
@@ -502,5 +503,6 @@ int main(int argc,char **argv)
               "0101's enabled Resistance vehicles, including Weasel and Zeppelin, unlock together");
     }
     std::printf("DATABASE_RENDER CHECKS %d FAILURES %d\n",checks,failures);
-    return failures?1:0;
+    // The audio and driver threads are still running: skip the static destructors, which can deadlock with them.
+    std::_Exit(failures != 0);
 }

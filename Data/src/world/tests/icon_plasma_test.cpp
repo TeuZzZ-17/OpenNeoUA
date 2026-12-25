@@ -104,7 +104,7 @@ int main()
         "type_icon = Data\\Graphics\\UnitIcons\\OpenNeoUA\\RESISTANCE_ROSENKRANZ.svg", "end",
         "new_vehicle 3", "model = gun", "type_icon = Graphics/UnitIcons/__missing_icon.svg", "end",
         "new_building 2", "type_icon = data/graphics/unitIcons/openneoua/resistance_rosenkranz.SVG", "end",
-        "new_weapon 2", "type_icon = Graphics/UnitIcons/OpenNeoUA/ghorkov_rosenkranz.svg", "end"},
+        "new_weapon 2", "type_icon = Graphics/UnitIcons/OpenNeoUA/ghor_rosenkranz.svg", "end"},
         handlers, ScriptParser::FLAG_NO_SCOPE_SKIP));
     const uint32_t pathKey = world._vhclProtos[2].type_icon;
     const uint32_t missingKey = world._vhclProtos[3].type_icon;
@@ -344,9 +344,9 @@ int main()
 
         // Owner artwork lives in one folder per kind, named <faction>_<icon>.
         CHECK(std::string(yw_OwnerAssetName(0)) == "neutral" && std::string(yw_OwnerAssetName(1)) == "resistance" &&
-              std::string(yw_OwnerAssetName(6)) == "ghorkov" && std::string(yw_OwnerAssetName(7)) == "drones" &&
+              std::string(yw_OwnerAssetName(6)) == "ghor" && std::string(yw_OwnerAssetName(7)) == "drones" &&
               std::string(yw_OwnerAssetName(99)) == "neutral");
-        CHECK(StatusIconResourceExists("Graphics/Squad/Buttons/ghorkov_compact.svg"));
+        CHECK(StatusIconResourceExists("Graphics/Squad/Buttons/ghor_compact.svg"));
         CHECK(StatusIconResourceExists("Graphics/Plasma/resistance_plasma.png"));
     }
 

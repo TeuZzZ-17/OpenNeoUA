@@ -387,6 +387,7 @@ public:
     uint16_t lastVhcl = 0;
     uint16_t lastWeapon = 0;
     uint16_t lastBuild = 0;
+    uint8_t lastAbility = 0; // lives in the padding byte of the vanilla record
 
 public:
     Upgrade()
@@ -401,7 +402,7 @@ public:
         lastBuild = 0;
     };
 
-    Upgrade(int32_t sctX, int32_t sctY, uint8_t own, uint8_t tp, uint16_t lastV, uint16_t lastW, uint16_t lastB)
+    Upgrade(int32_t sctX, int32_t sctY, uint8_t own, uint8_t tp, uint16_t lastV, uint16_t lastW, uint16_t lastB, uint8_t lastA = 0)
     : Record(TYPE_UPGRADE, 11)
     {
         secX = sctX;
@@ -411,6 +412,7 @@ public:
         lastVhcl = lastV;
         lastWeapon = lastW;
         lastBuild = lastB;
+        lastAbility = lastA;
     }
 
     Common::ByteArray MakeByteArray() const override
@@ -421,7 +423,7 @@ public:
         tmp.push_back(secY);
         tmp.push_back(owner);
         tmp.push_back(upgradeType);
-        tmp.push_back(0);          // Padding
+        tmp.push_back(lastAbility);
         Common::AppendByteUL16(&tmp, lastVhcl);
         Common::AppendByteUL16(&tmp, lastWeapon);
         Common::AppendByteUL16(&tmp, lastBuild);
@@ -436,7 +438,7 @@ public:
         d[2] = secY;
         d[3] = owner;
         d[4] = upgradeType;
-        d[5] = 0;
+        d[5] = lastAbility;
         Utils::ByteUL16(&d[6], lastVhcl);
         Utils::ByteUL16(&d[8], lastWeapon);
         Utils::ByteUL16(&d[10], lastBuild);
@@ -449,6 +451,7 @@ public:
         secY = d[1];
         owner = d[2];
         upgradeType = d[3];
+        lastAbility = d[4];
         lastVhcl = Utils::UL16Byte(&d[5]);
         lastWeapon = Utils::UL16Byte(&d[7]);
         lastBuild = Utils::UL16Byte(&d[9]);
