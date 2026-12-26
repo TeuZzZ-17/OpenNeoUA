@@ -867,9 +867,9 @@ void yw_RenderHUDInfo(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, floa
         const World::TVhclProto &generator = yw->_vhclProtos[bact->GetRuntimeVehicleID()];
         const int power = Workshop::PowerValue(generator.power, bact->_upgradeSupportLevel);
 
-        // Tile 7 with flags 1|2 draws no bar; flag 4 keeps name and value
-        // together on the left as a single text.
+        // Tile 7 with flags 1|2 draws no bar; flag 4 centres name and value
+        // as a single text.
         sub_4E4F80(yw, wis, cur, xpos, ypos - wis->field_92 * 7.0, 0, 100, 7, 7,
-                   fmt::sprintf("PWR: %d", power), "", 1 | 2 | 4);
+                   fmt::sprintf("PWR %d", power), "", 1 | 2 | 4);
     }
 }

@@ -168,15 +168,6 @@
 !/Data/Models/Base/
 /Data/Models/Base/*
 !/Data/Models/Base/New/
-!/Data/Models/Base/Experimental/
-# Previews, working notes and models that reuse an original hull.
-/Data/Models/Base/Experimental/**/*_preview*.png
-/Data/Models/Base/Experimental/**/_*.md
-/Data/Models/Base/Experimental/_*.md
-/Data/Models/Base/Experimental/Taerkasten/Taer_Storm_Wagon/
-/Data/Models/Base/Experimental/Ghorkov/Kyt_Harvester_Tank/
-/Data/Models/Base/Experimental/Ghorkov/Kyt_Pod_Crawler/
-/Data/Models/Base/Experimental/Ghorkov/Kyt_Rocket_Track/
 !/Data/Models/3ds/
 !/Data/Models/Sectors/
 # REMAP folders hold copies of original game remaps.
