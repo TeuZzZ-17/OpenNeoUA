@@ -878,9 +878,10 @@ void BuildScrapRainGate(TMesh &core, TMesh &light, float R, float time, float op
     const TColorF ice(0.87f, 0.75f, 1.00f);
     const TColorF steel(0.42f, 0.36f, 0.58f);
     const vec3f center(0.0f, 0.0f, 0.0f);
-    BuildLaserStormCore(core, R, 0.0f, time, opacity, shade);
+    // R is the ability radius: the storm ring marks the whole drop area.
+    BuildLaserStormCore(core, R * 0.80f, 0.0f, time, opacity, shade);
 
-    // Ragged dark storm petals spill out around the mouth.
+    // Ragged dark storm petals spill out around the mouth inside the ring.
     constexpr int CROWN_ARMS = 22;
     for (int i = 0; i < CROWN_ARMS; ++i)
     {
@@ -888,8 +889,8 @@ void BuildScrapRainGate(TMesh &core, TMesh &light, float R, float time, float op
         const float base = f * TAU / CROWN_ARMS + 0.09f * std::sin(time * 0.45f + f * 1.7f);
         const float w0 = TAU / CROWN_ARMS * (0.34f + 0.10f * std::sin(f * 2.3f + time * 0.6f));
         const float w1 = w0 * (1.10f + 0.48f * std::sin(f * 1.3f + time * 0.31f));
-        const float r0 = R * (0.86f + 0.10f * std::sin(f * 1.9f + time * 0.42f));
-        const float r1 = R * (1.24f + 0.22f * std::sin(f * 2.7f + time * 0.35f));
+        const float r0 = R * (0.72f + 0.09f * std::sin(f * 1.9f + time * 0.42f));
+        const float r1 = R * (0.89f + 0.09f * std::sin(f * 2.7f + time * 0.35f));
         const float y0 = -26.0f + 12.0f * std::sin(f * 1.7f + time * 0.55f);
         const float y1 = 8.0f + 16.0f * std::cos(f * 1.3f - time * 0.40f);
         const vec3f inA(std::cos(base - w0) * r0, y0, std::sin(base - w0) * r0);
@@ -904,14 +905,15 @@ void BuildScrapRainGate(TMesh &core, TMesh &light, float R, float time, float op
     const float tiltA = 0.045f * std::sin(time * 1.3f);
     const float tiltB = 0.045f * std::cos(time * 1.0f);
     const float lit = opacity * (0.44f + 0.56f * glow);
-    AddLaserRing(light, center, R * 1.03f, R * 0.085f, 48, time * 0.42f, tiltA, tiltB, violet, lit * 0.76f, additive);
-    AddLaserRing(light, center, R * 1.03f, R * 0.020f, 48, time * 0.42f, tiltA, tiltB, ice, lit * 0.90f, additive);
-    AddLaserRing(light, vec3f(0.0f, 14.0f, 0.0f), R * 0.84f, R * 0.046f, 36, -time * 0.66f,
+    // Outer lip of the bright ring ends exactly at R, the fall-area radius.
+    AddLaserRing(light, center, R * 0.95f, R * 0.050f, 64, time * 0.42f, tiltA, tiltB, violet, lit * 0.76f, additive);
+    AddLaserRing(light, center, R * 0.95f, R * 0.014f, 64, time * 0.42f, tiltA, tiltB, ice, lit * 0.90f, additive);
+    AddLaserRing(light, vec3f(0.0f, 14.0f, 0.0f), R * 0.82f, R * 0.030f, 40, -time * 0.66f,
                  -tiltB, tiltA, magenta, lit * 0.62f, additive, 1.0f);
-    AddLaserRing(light, vec3f(0.0f, 24.0f, 0.0f), R * 1.24f, R * 0.036f, 40, time * 0.53f,
+    AddLaserRing(light, vec3f(0.0f, 24.0f, 0.0f), R * 0.98f, R * 0.018f, 48, time * 0.53f,
                  tiltB * 0.8f, -tiltA * 0.8f, steel, lit * 0.38f, additive, 1.0f);
 
-    // Counter-rotating plasma arms spiralling into the throat.
+    // Counter-rotating plasma arms spiral from the rim toward the crest.
     constexpr int ARMS = 6;
     for (int i = 0; i < ARMS; ++i)
     {
@@ -919,8 +921,8 @@ void BuildScrapRainGate(TMesh &core, TMesh &light, float R, float time, float op
         const float dir = (i % 2 == 0) ? 1.0f : -1.0f;
         const float start = f * 2.399963f + time * dir * (0.46f + 0.04f * float(i % 3));
         const float sweep = 1.75f + 0.38f * float(i % 4) / 3.0f;
-        const float r0 = R * (1.24f - 0.06f * std::sin(f * 1.7f + time * 0.6f));
-        const float r1 = R * (0.48f + 0.05f * std::cos(f * 2.3f - time * 0.4f));
+        const float r0 = R * (0.94f - 0.04f * std::sin(f * 1.7f + time * 0.6f));
+        const float r1 = R * (0.40f + 0.04f * std::cos(f * 2.3f - time * 0.4f));
         const float y0 = -6.0f + 13.0f * std::sin(f * 1.9f + time * 0.5f);
         const float y1 = 10.0f + 10.0f * std::cos(f * 1.4f - time * 0.45f);
         const TColorF hue = i % 3 == 0 ? magenta : (i % 3 == 1 ? violet : TColorF(0.70f, 0.34f, 1.0f));
@@ -974,11 +976,11 @@ void BuildScrapRainGate(TMesh &core, TMesh &light, float R, float time, float op
                             ^ (static_cast<uint32_t>(i) * 3266489917u) ^ 0x9E3779B9u;
         const float a0 = hash(seed) * TAU;
         const float a1 = a0 + (0.45f + 0.55f * hash(seed + 1u)) * (i % 2 ? -1.0f : 1.0f);
-        const float r0 = R * (0.74f + 0.20f * hash(seed + 2u));
-        const float r1 = R * (1.06f + 0.22f * hash(seed + 3u));
+        const float r0 = R * (0.55f + 0.20f * hash(seed + 2u));
+        const float r1 = R * (0.78f + 0.18f * hash(seed + 3u));
         const vec3f from(std::cos(a0) * r0, -22.0f + 18.0f * hash(seed + 4u), std::sin(a0) * r0);
         const vec3f to(std::cos(a1) * r1, 4.0f + 16.0f * hash(seed + 5u), std::sin(a1) * r1);
-        AddVioletArc(light, from, to, seed, 5, R * 0.10f, R * 0.022f, alpha, additive);
+        AddVioletArc(light, from, to, seed, 5, R * 0.08f, R * 0.016f, alpha, additive);
     }
 
     // Gravity streaks pull down from the rim.
@@ -987,20 +989,20 @@ void BuildScrapRainGate(TMesh &core, TMesh &light, float R, float time, float op
         const float f = float(i);
         const float lane = float(i % 9) / 8.0f;
         const float angle = f * 2.399963f + time * 0.74f;
-        const float radius = R * (0.36f + 0.74f * lane);
+        const float radius = R * (0.25f + 0.68f * lane);
         const float pulse = std::pow(std::max(0.0f, 0.5f + 0.5f * std::sin(time * (4.6f + 0.35f * float(i % 4)) + f * 1.7f)), 3.0f);
         if ( pulse <= 0.03f )
             continue;
         const float y0 = 8.0f + 11.0f * float(i % 3);
-        const float drop = R * (0.15f + 0.22f * float(i % 5) / 4.0f) * (0.65f + 0.35f * pulse);
+        const float drop = R * (0.11f + 0.17f * float(i % 5) / 4.0f) * (0.65f + 0.35f * pulse);
         const float dx = std::cos(angle), dz = std::sin(angle);
         const vec3f from(dx * radius, y0, dz * radius);
         const vec3f to(dx * (radius - 12.0f), y0 + drop, dz * (radius - 12.0f));
-        AddBeamSegment(light, from, to, R * 0.010f + 2.0f, (i % 4 == 0) ? ember : violet,
+        AddBeamSegment(light, from, to, R * 0.007f + 2.0f, (i % 4 == 0) ? ember : violet,
                        lit * pulse * 0.50f, 0.0f, additive, 2);
     }
 
-    // Embers and hot ash spiral down out of the torn mouth.
+    // Embers and hot ash spiral down out of the torn mouth inside the ring.
     for (int i = 0; i < 30; ++i)
     {
         const float f = float(i);
@@ -1008,15 +1010,15 @@ void BuildScrapRainGate(TMesh &core, TMesh &light, float R, float time, float op
         const float clock = time * (0.58f + 0.22f * lane) + f * 0.618034f;
         const float age = clock - std::floor(clock);
         const float angle = f * 2.399963f + time * 1.25f + age * 2.2f * (i % 2 ? 1.0f : -1.0f);
-        const float radius = R * (1.20f - 0.84f * age) * (0.90f + 0.10f * std::sin(f + time * 1.4f));
-        const float y = -20.0f + age * R * (0.72f + 0.40f * lane) + 12.0f * std::sin(f * 2.1f + time * 1.8f);
+        const float radius = R * (0.96f - 0.60f * age) * (0.90f + 0.10f * std::sin(f + time * 1.4f));
+        const float y = -20.0f + age * R * (0.55f + 0.30f * lane) + 12.0f * std::sin(f * 2.1f + time * 1.8f);
         const float c = std::cos(angle), s = std::sin(angle);
         const vec3f head(c * radius, y, s * radius);
-        const vec3f tail(c * (radius + R * 0.045f), y - 12.0f - 22.0f * (1.0f - age),
-                         s * (radius + R * 0.045f));
+        const vec3f tail(c * (radius + R * 0.030f), y - 12.0f - 22.0f * (1.0f - age),
+                         s * (radius + R * 0.030f));
         const float alpha = lit * std::sin(3.14159265f * age) * 0.78f;
         const TColorF hue = i % 3 == 0 ? ember : (i % 3 == 1 ? magenta : ice);
-        AddBeamSegment(light, tail, head, R * 0.008f + 2.2f, hue, 0.0f, alpha, additive, 2);
+        AddBeamSegment(light, tail, head, R * 0.006f + 2.2f, hue, 0.0f, alpha, additive, 2);
     }
 
     // Faint violet cracks pulse across the throat around the crest.
@@ -1041,15 +1043,15 @@ void BuildScrapRainGate(TMesh &core, TMesh &light, float R, float time, float op
             if ( s > 0 )
             {
                 const float fade = alpha * (1.0f - 0.45f * u);
-                AddBeamSegment(light, prev, point, R * 0.006f + 1.5f, (i % 2) ? magenta : violet,
+                AddBeamSegment(light, prev, point, R * 0.004f + 1.5f, (i % 2) ? magenta : violet,
                                fade, fade, additive, 2);
             }
             prev = point;
         }
     }
 
-    // The Black Sect broken bolt crest stays the centre of the gate.
-    BuildBlackSectCrest(core, light, R * 0.62f, opacity, 0.35f + 0.55f * glow, time * 0.22f, below, additive);
+    // The whole crest scales with the ring, so emblem and ring span the same area.
+    BuildBlackSectCrest(core, light, R * 0.56f, opacity, 0.35f + 0.55f * glow, time * 0.22f, below, additive);
 }
 
 // Point of a wreck's fall. The start, bend and end share their x/z, so the
@@ -1911,7 +1913,7 @@ void NC_STACK_ypaworld::RenderAirRaid(baseRender_msg *arg, TSpecialAbilityCast &
     if ( opacity * farFade > 0.003f )
     {
         if ( scrap )
-            BuildScrapRainGate(cast.vortexCore, cast.vortexLight, ability.AreaRadius() * 0.5f * size, time,
+            BuildScrapRainGate(cast.vortexCore, cast.vortexLight, ability.AreaRadius() * size, time,
                                opacity * farFade, glow, view->CalcPos.y > emitter.y, additive);
         else
             BuildSkyGate(cast.vortexCore, cast.vortexLight, ability.AreaRadius() * 0.5f * size, time,

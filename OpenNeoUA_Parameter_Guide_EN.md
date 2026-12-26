@@ -258,7 +258,7 @@ Mobile Power turns a vehicle into an energy source for nearby allies. A unit and
 - 🟢 `collision_shape = Data/Collisions/Tiger_Set1.collision` — Model-derived collision made by OpenNeoUA Studio (heli, tank, car, flyer, UFO). A valid profile replaces the physical spheres for movement, vehicle contacts and direct projectile, MGUN and laser hits; AoE and proximity keep their own logic. AI flyers with a shape wider than `radius` also look further ahead for obstacles, so they dodge and climb before the hull hits a building. Empty, 0, absent or invalid = radius / `coll_*`. Limits: 64 convex hulls of 128 vertices. Must match the scale and rotation it was baked from; applies to every texture SET; excludes rotors and FX; turrets stay in their authored pose; regenerate it when the model changes.
   - With exact collisions, landed aircraft use the hull for support. They stay still on slopes and descend at up to 40 units per second when support disappears.
   - If the model origin lies outside the active shape's bounds, the world-space unit marker and life bar use the center of those bounds.
-- 🟢 `collision_shape_<state> = Data/Collisions/Tiger_wait_Set1.collision` — Vehicle only: per-state profile for `normal` (alias of `collision_shape`), `wait` (idle/landed pose) and `fire` (firing pose), used while the unit is in that state; empty, 0, absent or invalid = `collision_shape`. Same rules as `collision_shape`.
+- 🟢 `collision_shape_<state> = Data/Collisions/Tiger_wait_Set1.collision` — Vehicle only: per-state profile for `normal` (aliases `collision_shape_normal` and legacy `collision_shape_default`), `wait` (idle/landed pose) and `fire` (firing pose), used while the unit is in that state; empty, 0, absent or invalid = `collision_shape`. Same rules as `collision_shape`.
   - Landed planes with an active hull descend gradually if their support disappears, stopping on contact with a lower surface.
   - 3D mouse selection (including Jump into Vehicle) uses the active collision shape, else authored collision spheres or legacy radius. Collision-disabled units remain selectable by radius. The nearest hit surface wins, with Host Station module priority; terrain can still occlude units.
 - 🟢 `collision_shape = Data/Collisions/Rocket_Set1.collision` — Projectile body made by Studio. A valid profile replaces the weapon's spheres for direct hits on units, swept against the target's shape (or its spheres if it has none). Terrain, building and weapon-vs-weapon impacts unchanged. Fallback, limits and paths as for Vehicles. Ignored by `model = laser`: lasers use spheres and Studio greys out their Collision Shape tab.
@@ -358,7 +358,7 @@ A vehicle can expose up to four Weapon slots. Player and AI switching policies a
 
 Support role rules (AI Host Stations only):
 
-- The Host Station asks for one support unit per squad on its own land that has none, at the pace of the level's defence effort (`robo_ep_defense`); 0 = it never builds supports.
+- The Host Station asks for one support unit per squad on its own land that has none, at the pace of the level's defence effort (`def_budget`); 0 = it never builds supports.
 - The support follows one squad (damaged squads first, then the nearest) and keeps its generator within half of the smaller `power_radius_xyz` X/Z axis from the squad centre.
 - It never enters enemy land: when the squad leaves own land it waits at the nearest own sector edge.
 - An armed support fights only enemies on own land near its squad; staying with the squad comes first.
@@ -1366,7 +1366,7 @@ After a cast every side gets a message, the countdown appears under the SuperIte
   - `air_raid` takes models, sounds and weapon from `spawn_vehicle`. The craft are visual only, never units: they dive from the portal in about 2.4 s, circle at 80% of `radius` above the highest terrain, fire in turn and fly home before the portal shuts.
   - `air_raid` missiles are real projectiles with a drawn trail: they explode on the first roof, slope or unit they meet and the ability's damage lands there, on a struck building at any height. The weapon's own damage, blast, ground marks, `chaos_factor` and `chaos_radius` are not used.
   - `scrap_rain` picks every wreck at random among all loaded vehicles, mods included. Empty slots, Host Stations, guns, missiles, hidden vehicles, Mimics and vehicles without a model never fall. The optional `spawn_vehicle` list narrows the choice.
-  - `scrap_rain` wrecks are visual only, never units; they fall vertically from their sky rift and each hits when it lands with the `megadeth` visual of its vehicle.
+  - `scrap_rain` wrecks are visual only, never units; the ring and crest span `radius`, wrecks fall vertically from their sky rift and each hits when it lands with the `megadeth` visual of its vehicle.
 - 🟢 `count = 2~4` — Fixed count or range picked once per wave. Counts units for spawn modes, or simultaneous damaging strikes in storm modes, missiles in `air_raid` and wrecks in `scrap_rain`. Zero = no units or strikes. Not used by `sancta_crux` and `signal_hijack`.
 - 🟢 `interval = 600` — Milliseconds between waves, volleys or pulses. Minimum 50 for Laser Storm and 100 for the other modes. Missing or zero = one wave for spawning, 120 for Laser Storm, 300 for `air_raid` and `scrap_rain`, 500 for Sancta Crux.
 - 🟢 `energy = 4000` — Raw enemy unit damage per storm strike or beam pulse. Falls to 45% at the edge of `blast_radius` for strikes, of `radius` for `sancta_crux`. Missing or zero = no unit damage. Debuffs can still apply.
@@ -1735,6 +1735,7 @@ Regen and Drain feedback can use external VP/BASE/3DS visuals; without one, Open
 - 🟢 `ui.faction_marker_border = Data/Graphics/Map/Markers/brackets.svg` — Faction-coloured frame drawn over every artillery and Special Ability area marker, on the map, radar and 3D world. Paths work like `marker_path`: SVG or PNG, full path or short (`hex.svg`, resolved in `Data/Graphics/Map/Markers`). Shipped shapes: `brackets`, `circle`, `dashed`, `hex`. Empty/missing/invalid = no frame.
 - 🟢 `ui.workshop_upgrade_sound = sounds/OpenNeoUA/upgrade.wav` — Data-relative WAV played once after a Workshop upgrade succeeds. Empty/absent/unloadable = no sound.
 - 🟢 `ui.workshop_equip_sound = sounds/OpenNeoUA/upgrade.wav` — Data-relative WAV played once after a Host Station is equipped in the Workshop. Empty/absent = `ui.workshop_upgrade_sound`; unloadable = no sound.
+- 🟢 `ui.workshop_purchase_sound = sounds/OpenNeoUA/purchase.wav` — Data-relative WAV played once after a Workshop purchase succeeds. Empty/absent/unloadable = no sound.
 - 🟢 `ui.genesis_list_x = 0` — X position of the Genesis/Creation list. 0 = attached to the left edge; absent/invalid = legacy position.
 - 🟢 `ui.genesis_list_width = 180` — Width of the Genesis/Creation list. Absent/invalid/`<= 0` = legacy width.
 - 🟢 `ui.genesis_list_height = 220` — Height of the Genesis/Creation list. Absent/invalid/`<= 0` = legacy height.
@@ -1946,6 +1947,8 @@ Palette balance rules for the events explode, airexplode, goingdown, launch, hit
 - 🟢 `workshop_version = 2` — Current profile format. Legacy levels are combined where applicable and discarded purchases receive a conventional Plasma refund when imported.
 - 🟢 `workshop_unit_v2 = 12|3|1|2|0|3` — Unit levels in the order `id|offense|defense|agility|support|deploy`.
 - 🟢 `workshop_building_v2 = 32|0|1|0|1|3` — Building levels in the order `id|offense|defense|legacy_power|support|max_per_match`. Earlier separate Power and Radar levels merge into the higher Support level.
+- 🟢 `workshop_upgrade = 12|3|1|0|2|1|1|9` — Legacy v1 vehicle upgrade record imported into `workshop_unit_v2`; extra legacy fields merge and discarded purchases are refunded. Prefer `workshop_unit_v2`.
+- 🟢 `workshop_building_upgrade = 32|1|0|1|5` — Legacy v1 building upgrade record imported into `workshop_building_v2`; legacy offense is ignored and discarded purchases are refunded. Prefer `workshop_building_v2`.
 - 🔵 `maxroboenergy = 0` — Highest Host Station energy reached so far, kept as a record.
 - 🔵 `maxreloadconst = 0` — Highest reload constant reached so far, kept as a record.
 - 🔵 `beamenergy = 500` — Current beam energy capacity of the player.
@@ -1964,12 +1967,10 @@ Palette balance rules for the events explode, airexplode, goingdown, launch, hit
 - 🔵 `input.slider[2] = ~#$z_#$q` — Aircraft: decelerate / accelerate.
 - 🔵 `input.slider[3] = ~#$a_#$d` — Ground unit: left / right.
 - 🔵 `input.slider[4] = ~#$s_#$w` — Ground unit: back / forward.
-- 🔵 `input.slider[5] = ~#$1_#$2` — Ground unit: gun down / up.
 - 🔵 `input.button[0] = $return` — Fire the primary weapon.
 - 🔵 `input.button[1] = $tab` — Weapon switch (in vanilla: launch a missile with its camera).
 - 🔵 `input.button[2] = $x` — Fire the machine gun.
 - 🔵 `input.button[3] = $space` — Brake / auto-level the helicopter.
-- 🔵 `input.button[4] = $rshift` — Map: set waypoints.
 - 🟢 `input.button[5] = $grave` — Missile camera (OpenNeoUA).
 - 🟢 `input.button[6] = $tab` — Cycle target (OpenNeoUA).
 - 🟢 `input.button[7] = $f` — Alternative view (OpenNeoUA): looks straight down while the selected weapon is a bomb, vertical_bomb or downward laser, otherwise looks back.
@@ -1981,13 +1982,8 @@ Palette balance rules for the events explode, airexplode, goingdown, launch, hit
 - 🔵 `input.hotkey[7] = b` — Beam the Host Station.
 - 🔵 `input.hotkey[8] = m` — Map on / off.
 - 🔵 `input.hotkey[9] = e` — Squadron Manager on / off.
-- 🔵 `input.hotkey[10] = num1` — Map: sector detail.
-- 🔵 `input.hotkey[11] = num2` — Map: sector ownership.
-- 🔵 `input.hotkey[12] = num3` — Map: vehicle status.
-- 🔵 `input.hotkey[14] = num5` — Map: lock on the occupied unit.
 - 🔵 `input.hotkey[16] = numplus` — Map: zoom in.
 - 🔵 `input.hotkey[17] = numminus` — Map: zoom out.
-- 🔵 `input.hotkey[18] = num4` — Map: resize.
 - 🔵 `input.hotkey[20] = f7` — Cycle through squad leaders.
 - 🔵 `input.hotkey[21] = f4` — Jump to the Host Station.
 - 🔵 `input.hotkey[22] = f6` — Cycle through the units of the squad.
@@ -2003,16 +1999,16 @@ Palette balance rules for the events explode, airexplode, goingdown, launch, hit
 - 🔵 `input.hotkey[40] = 3` — Aggression level 3.
 - 🔵 `input.hotkey[41] = 4` — Aggression level 4.
 - 🔵 `input.hotkey[42] = 5` — Aggression level 5.
-- 🔵 `input.hotkey[43] = f1` — Help (not available in multiplayer).
 - 🔵 `input.hotkey[44] = bs` — Jump to the last occupied unit.
 - 🔵 `input.hotkey[45] = l` — Become the current squad leader.
 - 🔵 `input.hotkey[46] = f2` — Situation analyzer.
-- 🟢 `input.hotkey[47] = k` — Toggle the cockpit camera (OpenNeoUA).
 - 🟢 `input.hotkey[48] = r` — Sprint (OpenNeoUA).
 - 🟢 `input.hotkey[49]` — Place a map marker (OpenNeoUA). Markers are disabled in Spectator Mode, including the right-click shortcut.
 - 🟢 `input.hotkey[52] = space` — UFO: toggle Spy mode (OpenNeoUA).
 - 🟢 `input.hotkey[53] = e` — Map focus (OpenNeoUA).
 - 🟢 `input.hotkey[54]` — Hide the player's vehicle (OpenNeoUA).
+
+Only the indices listed above are active bindings; retired slots are listed under Retired and ignored keys. Remaining `input.slider`, `input.button` and `input.hotkey` numbers are rejected by the input parser as unknown.
 
 ### Audio (new_sound)
 
@@ -2060,7 +2056,7 @@ These values are saved per user profile rather than used as global mod settings.
 
 ## Graphic Profiles
 
-Graphic Profiles are editable .cfg files in Data/Scripts/Graphic_Profiles/ (legacy .txt profiles are still accepted). The file name is the preset name shown in Advanced Graphics Settings. The parameters below belong in Graphic Profile files, not in OpenNeoUA.ini; changing one of them manually in the menu switches the active preset to Custom. `gfx.render_sectors` is retired: the sector window is derived automatically from `gfx.skydistance`.
+Graphic Profiles are editable .cfg files in Data/Scripts/Graphic_Profiles/ (legacy .txt profiles are still accepted). The file name is the preset name shown in Advanced Graphics Settings. The parameters below belong in Graphic Profile files, not in OpenNeoUA.ini; changing one of them manually in the menu switches the active preset to Custom.
 
 In the menu the on/off keys (`gfx.video_filter_mode`, `gfx.dynamic_lights`, `gfx.mipmaps` and `gfx.antialias`) are checkboxes under the sliders. Profiles also store `gfx.antialias`, which the menu saves in Nucleus.ini (see Nucleus.ini, Graphics). The lighting and filtering options change only the image, never gameplay, saves or netplay.
 
@@ -2304,8 +2300,24 @@ The engine still reads these keys so old scripts, profiles and saves load, but t
 - 🔵 `numbuddies = 0` — USER.TXT. Read and ignored.
 - 🔵 `palettefx = 0` — USER.TXT. Read and ignored.
 - 🔵 `qualmode = 0` — USER.TXT. Read and ignored.
+- 🔵 `filtering = yes` — USER.TXT `new_video`. Read and ignored.
+- 🔵 `channels = 128` — USER.TXT `new_sound`. Read and ignored; use `audio.channels` in Nucleus.ini.
+- 🔵 `sound = yes` — USER.TXT `new_sound`. Read and ignored.
+- 🟢 `genesis_list_order = energy` — USER.TXT. Retired; use `ui.genesis_list_order` in OpenNeoUA.ini.
+- 🔵 `input.slider[5] = ~#$1_#$2` — USER.TXT. Retired gun-height binding: read and cleared at load.
+- 🔵 `input.button[4] = $rshift` — USER.TXT. Retired map waypoint binding: read and cleared at load.
+- 🔵 `input.hotkey[10] = num1` — USER.TXT. Retired map sector-detail binding: read and cleared at load.
+- 🔵 `input.hotkey[11] = num2` — USER.TXT. Retired map ownership binding: read and cleared at load.
+- 🔵 `input.hotkey[12] = num3` — USER.TXT. Retired map vehicle-status binding: read and cleared at load.
+- 🔵 `input.hotkey[14] = num5` — USER.TXT. Retired map lock-view binding: read and cleared at load.
+- 🔵 `input.hotkey[18] = num4` — USER.TXT. Retired map resize binding: read and cleared at load.
+- 🔵 `input.hotkey[43] = f1` — USER.TXT. Retired help binding: read and cleared at load.
+- 🟢 `input.hotkey[47] = k` — USER.TXT. Retired cockpit camera toggle: read and cleared at load; use `game.cockpit_camera` and `input.hotkey[54]`.
+- 🟢 `input.hotkey[50]` / `input.hotkey[51]` — USER.TXT. Legacy split Camera Zoom slots: accepted only to migrate old defaults to the remappable Zoom In/Out keys, then cleared.
 
 Nucleus.ini also keeps a few keys of the original graphics driver that nothing reads any more: `gfx.all_modes`, `gfx.alpha`, `gfx.display`, `gfx.display2`, `gfx.force_alpha_textures`, `gfx.force_emul`, `gfx.force_soft_cursor`, `gfx.mode`, `gfx.newsky`, `gfx.skylength`, `gfx.use_draw_primitive`, `gfx.xres`, `gfx.yres`, `tform.backplane`, `tform.frontplane`, `tform.zoomx`, `tform.zoomy` and `input.debug`.
+
+`gfx.render_sectors` is removed: the sector window is derived automatically from `gfx.skydistance`, and saving options deletes the old key from OpenNeoUA.ini.
 
 ## OpenNeoUA Studio notes
 
