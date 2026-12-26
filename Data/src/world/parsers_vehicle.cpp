@@ -26,6 +26,15 @@ namespace World
 namespace Parsers
 {
 
+static float ParseIdleMotionStrength(const std::string &value, float flagStrength)
+{
+    if ( value.empty() )
+        return flagStrength;
+
+    const float intensity = ParseNonNegativeIniFloatOrZero(value);
+    return intensity <= 10.0f ? intensity / 10.0f : 0.0f;
+}
+
 int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1, const std::string &p2)
 {
     if ( _isBruch && !StriCmp(p1, "begin_effect") )
@@ -442,6 +451,14 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     {
         _vhcl->maxrot = parser.stof(p2, nullptr);
         _vhcl->maxrot_defined = true;
+    }
+    else if ( !StriCmp(p1, "unit_does_twist") )
+    {
+        _vhcl->unit_twist_strength = ParseIdleMotionStrength(p2, 0.3f);
+    }
+    else if ( !StriCmp(p1, "unit_does_flux") )
+    {
+        _vhcl->unit_flux_strength = ParseIdleMotionStrength(p2, 1.0f);
     }
     else if ( !StriCmp(p1, "airconst") )
     {
@@ -1886,11 +1903,13 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "robo_does_twist") )
     {
-        _vhcl->initParams.Add(NC_STACK_yparobo::ROBO_ATT_WAIT_ROTATE, (int32_t)1);
+        _vhcl->initParams.Add(NC_STACK_yparobo::ROBO_ATT_WAIT_ROTATE,
+                              ParseIdleMotionStrength(p2, 0.3f));
     }
     else if ( !StriCmp(p1, "robo_does_flux") )
     {
-        _vhcl->initParams.Add(NC_STACK_yparobo::ROBO_ATT_WAIT_SWAY, (int32_t)1);
+        _vhcl->initParams.Add(NC_STACK_yparobo::ROBO_ATT_WAIT_SWAY,
+                              ParseIdleMotionStrength(p2, 1.0f));
     }
     else if ( !StriCmp(p1, "hidden") )
     {

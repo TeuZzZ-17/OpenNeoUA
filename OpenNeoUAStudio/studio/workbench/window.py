@@ -102,9 +102,6 @@ class AssemblyWindow(
         self._last_directory = Path.home()
         self._last_output_directory: Path | None = None
         self._extra_roots: list[Path] = []
-        self._wireframe_windows: list[QMainWindow] = []
-        self._collision_windows: list[QMainWindow] = []
-        self._map_editor_windows: list[QMainWindow] = []
         self._preview_windows: list[QDialog] = []
         # session-only manual texture/animation bindings: logical name -> path
         self._overrides: dict[str, str] = {}
@@ -432,12 +429,36 @@ class AssemblyWindow(
             self.viewport.cancel_paste_preview()
         # Hidden windows are common in focused UI tests and have never exposed
         # user-editable state. A visible workbench must not silently discard it.
-        if self.isVisible() and not self._confirm_discard_geometry():
+        hosted = hasattr(self, "workspace_host")
+        accepted = (self._confirm_workspace_close() if hosted else
+                    not self.isVisible() or self._confirm_discard_geometry())
+        if not accepted:
             event.ignore()
             return
         self._cancel_live_transforms()
         self._close_entity_sound()
+        archive = getattr(self, "_workspace_model_archive", None)
+        if archive is not None:
+            archive.cleanup()
         event.accept()
+
+    def workspace_dirty(self) -> bool:
+        return self._has_unsaved_model_changes()
+
+    def _confirm_workspace_close(self) -> bool:
+        if not self.workspace_dirty():
+            return True
+        buttons = QMessageBox.StandardButton
+        choice = QMessageBox.question(
+            self, "Unsaved model", "Save the model changes before closing this tab?",
+            buttons.Save | buttons.Discard | buttons.Cancel, buttons.Cancel)
+        if choice == buttons.Save:
+            if self.can_overwrite_geometry():
+                self._overwrite_model()
+            else:
+                self._export_onua_archive()
+            return not self.workspace_dirty()
+        return choice == buttons.Discard
 
     # -- UI scaffolding --------------------------------------------------------
 
@@ -515,71 +536,19 @@ class AssemblyWindow(
                 self, "Could not open folder", str(folder))
 
     def _open_wireframe_editor(self) -> None:
-        try:
-            from wireframe_editor.window import WireframeEditorWindow
-        except Exception as exc:
-            QMessageBox.critical(
-                self, "Wireframe Editor unavailable",
-                f"The integrated editor could not be loaded.\n\n{exc}")
-            return
-        window = WireframeEditorWindow()
-        window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
-        self._wireframe_windows.append(window)
+        from studio.ui.shell import open_editor
 
-        def forget(*_args) -> None:
-            if window in self._wireframe_windows:
-                self._wireframe_windows.remove(window)
-
-        window.destroyed.connect(forget)
-        window.show()
-        window.raise_()
-        window.activateWindow()
+        open_editor(self, "wireframe_editor")
 
     def _open_entity_designer(self) -> None:
-        try:
-            from entity_designer import CollisionEditorWindow
-        except Exception as exc:
-            QMessageBox.critical(
-                self, "Entity Designer unavailable",
-                f"The integrated editor could not be loaded.\n\n{exc}")
-            return
-        window = CollisionEditorWindow()
-        window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
-        self._collision_windows.append(window)
+        from studio.ui.shell import open_editor
 
-        def forget(*_args) -> None:
-            if window in self._collision_windows:
-                self._collision_windows.remove(window)
-
-        window.destroyed.connect(forget)
-        window.show()
-        window.raise_()
-        window.activateWindow()
+        open_editor(self, "entity_designer")
 
     def _open_map_editor(self) -> None:
-        """Open the integrated Map Editor in this Qt application."""
+        from studio.ui.shell import open_editor
 
-        try:
-            from map_editor.editor import create_window
-            window = create_window(parent=self)
-        except Exception as exc:
-            QMessageBox.critical(
-                self, "Map Editor unavailable",
-                f"The integrated editor could not be loaded.\n\n{exc}")
-            return
-        if window is None:
-            return
-        window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
-        self._map_editor_windows.append(window)
-
-        def forget(*_args) -> None:
-            if window in self._map_editor_windows:
-                self._map_editor_windows.remove(window)
-
-        window.destroyed.connect(forget)
-        window.show()
-        window.raise_()
-        window.activateWindow()
+        open_editor(self, "map_editor")
 
     def open_bas_archive_dialog(self) -> None:
         """Import a read-only SET.BAS resource archive."""

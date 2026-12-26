@@ -446,14 +446,14 @@ size_t NC_STACK_ypatank::CollisionWithBact(int arg)
 
                     if ( !v96 )
                     {
-                        v89 = v12->_position;
+                        v89 = v12->GetBodyOrigin();
                         v19 = v12->_radius;
                     }
                     else
                     {
                         World::TRoboColl &v15 = v96->roboColls[j];
 
-                        v89 = v12->_position + v12->_rotation.Transpose().Transform(v15.coll_pos);
+                        v89 = v12->GetBodyOrigin() + v12->GetBodyRotation().Transpose().Transform(v15.coll_pos);
                         v19 = v15.robo_coll_radius;
                     }
 

@@ -192,16 +192,17 @@ void NC_STACK_ypaworld::ypaworld_func163(base_64arg *arg)
     const bool openUADebug = System::IniConf::IsGameNewDebugEnabled();
     if ( !openUADebug )
     {
-        _debugGameplaySlowMotion = false;
+        _debugGameplaySlowMotionPercent = 0;
+        _debugGameplayFastMotionPercent = 0;
         _debugGameplayFrozen = false;
     }
 
-    HandleDebugTimeHotkeys(arg->field_8, openUADebug);
+    HandleDebugTimeHotkeys(arg->field_8, openUADebug, realFrameTimeStamp);
 
     const float gameplayTimeScale = yw_GetActiveGameplayTimeScale(this);
     const bool gameplayFrozen = !_isNetGame && openUADebug && _debugGameplayFrozen;
     const bool forceAllTimeScaled = !_isNetGame && openUADebug &&
-                                    (_debugGameplaySlowMotion || _debugGameplayFastMotion || _debugGameplayFrozen);
+                                    (_debugGameplaySlowMotionPercent || _debugGameplayFastMotionPercent || _debugGameplayFrozen);
 
     arg->DTime = System::GameClock.BeginFrame(realFrameTimeStamp, unscaledFrameTime,
                                                _timeStamp, gameplayTimeScale,

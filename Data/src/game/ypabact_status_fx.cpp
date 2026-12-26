@@ -1112,8 +1112,8 @@ void ypabact_SpawnEnergyStatusFXEvent(NC_STACK_ypabact *bact,
             // Procedural symbols become independent world-space particles once
             // spawned: they originate on the moving unit, then rise vertically
             // instead of being dragged around by later unit rotations/movement.
-            const vec3d spawnPos = bact->_position +
-                                   bact->_rotation.Transpose().Transform(localOffset);
+            const vec3d spawnPos = bact->GetBodyOrigin() +
+                                   bact->GetBodyRotation().Transpose().Transform(localOffset);
             world->SpawnProceduralEnergyFX(spawnPos,
                                             plusSymbol,
                                             config.duration,
@@ -1130,13 +1130,13 @@ void ypabact_SpawnEnergyStatusFXEvent(NC_STACK_ypabact *bact,
         // valid 3DS -> valid BASE -> legacy VP. Same independent, rising,
         // fading world-space particle as the procedural +/- symbol above,
         // instead of an attached VP glued to (and rotating with) the unit.
-        const vec3d spawnPos = bact->_position +
-                               bact->_rotation.Transpose().Transform(localOffset);
+        const vec3d spawnPos = bact->GetBodyOrigin() +
+                               bact->GetBodyRotation().Transpose().Transform(localOffset);
         world->SpawnTransientVisual(config.vp,
                                     config.mesh3ds,
                                     config.basePath,
                                     spawnPos,
-                                    bact->_rotation,
+                                    bact->GetBodyRotation(),
                                     config.duration,
                                     1.0,
                                     config.tint,

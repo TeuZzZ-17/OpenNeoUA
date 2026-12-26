@@ -1007,7 +1007,9 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
         return;
     }
 
-    mat3x3 parentRotation = _rotation.Transpose();
+    // Mounts follow the physical body, unit_does_twist / unit_does_flux included.
+    mat3x3 parentRotation = GetBodyRotation().Transpose();
+    const vec3d parentOrigin = GetBodyOrigin();
     mat3x3 parentRotationDelta = mat3x3::Ident();
     bool applyParentRotationDelta = false;
 
@@ -1034,7 +1036,7 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
 
             ypaworld_arg146 gunReq;
             gunReq.vehicle_id = gun.robo_gun_type;
-            gunReq.pos = _position + _rotation.Transpose().Transform(gun.pos);
+            gunReq.pos = parentOrigin + parentRotation.Transform(gun.pos);
             gunReq.skip_unit_guns = true;
 
             NC_STACK_ypabact *gunObj = _world->ypaworld_func146(&gunReq);
@@ -1053,7 +1055,7 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
                 if ( NC_STACK_ypagun *attachedGun = dynamic_cast<NC_STACK_ypagun *>(gunObj) )
                 {
                     attachedGun->ApplyMountAngles(gun);
-                    attachedGun->ypagun_func128(_rotation.Transpose().Transform(gun.dir), false);
+                    attachedGun->ypagun_func128(parentRotation.Transform(gun.dir), false);
                     attachedGun->setGUN_roboGun(1);
 
                     // gun_type comes from the referenced vehicle prototype.
@@ -1140,7 +1142,7 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
         }
 
         bact_arg80 posArg;
-        posArg.pos = _position + _rotation.Transpose().Transform(gun.pos);
+        posArg.pos = parentOrigin + parentRotation.Transform(gun.pos);
         posArg.field_C = 4;
 
         gunObj->_owner = _owner;

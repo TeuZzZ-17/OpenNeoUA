@@ -149,7 +149,7 @@ def parse_vehicle_text(text: str, result=None):
                     active.three_ds_normal = value.strip('"')
                 elif key == 'scale_xyz':
                     active.scale = _positive_scale(value, active.scale)
-                elif key == 'rotation_xyz':
+                elif key == 'orientation_xyz':
                     active.rotation = _script_tuple(value, active.rotation)
                 elif key == 'tint':
                     active.tint = parse_tint(value)

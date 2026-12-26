@@ -506,6 +506,9 @@ void NC_STACK_ypabact::ModifyEnergy(bact_arg84 *arg)
 
         _energy += arg->energy;
 
+        if ( hostileHit && _energy > 0 && _bact_type == BACT_TYPES_GUN )
+            static_cast<NC_STACK_ypagun *>(this)->ReportToHostStation(18, 42, 10000); // request support
+
         if ( _energy <= 0 )
         {
             if ( hostileHit && _world )

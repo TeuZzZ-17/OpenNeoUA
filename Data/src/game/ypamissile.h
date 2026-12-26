@@ -58,6 +58,10 @@ public:
     virtual void ResetViewing(); // Detach camera
     void ConfigureSuicideViewerReturn(const std::vector<int32_t> &squadGids, int32_t hostGid);
     virtual void Impact(); // Apply impulse to all in sector
+    // Set on a missile fired by a Special Ability: the cast that takes over where it lands.
+    uint32_t _abilityStrikeSerial = 0;
+    // Where that missile left its craft: its trail never reaches further back.
+    vec3d _abilityStrikeFrom;
 
     // OpenNeoUA custom artillery shell: arm this projectile as a ballistic barrage shell.
     // Once armed it follows a parametric arc (start->target) at the authored artillery

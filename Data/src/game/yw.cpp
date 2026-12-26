@@ -570,38 +570,66 @@ bool NC_STACK_ypaworld::DebugSwitchToFactionUnit(NC_STACK_ypabact *target)
     return _userUnit == target && _userRobo == newHost;
 }
 
-void NC_STACK_ypaworld::HandleDebugTimeHotkeys(TInputState *inpt, bool openUADebug)
+void NC_STACK_ypaworld::HandleDebugTimeHotkeys(TInputState *inpt, bool openUADebug, uint32_t realTime)
 {
     if ( !inpt || !openUADebug || _isNetGame )
+    {
+        _debugSpeedKey = Input::KC_NONE;
         return;
+    }
 
-    // All three time controls run before the first gameplay update.
-    // In netplay the original hotkeys remain available unchanged.
-    const int16_t key = inpt->KbdLastHit;
-    if ( key != Input::KC_F2 && key != Input::KC_F3 && key != Input::KC_F4 )
-        return;
+    const int16_t hit = inpt->KbdLastHit;
+    const bool speedHit = hit == Input::KC_F2 || hit == Input::KC_F3;
+    if ( speedHit || hit == Input::KC_F4 )
+        inpt->HotKeyID = -1;
 
-    inpt->HotKeyID = -1;
-    const char *message = nullptr;
+    int16_t key = hit == Input::KC_F4 ? hit : Input::KC_NONE;
+    std::string message;
+    if ( speedHit && _debugSpeedKey == Input::KC_NONE )
+    {
+        _debugSpeedKey = hit;
+        _debugSpeedKeyStart = realTime;
+        _debugSpeedResetDone = false;
+    }
+
+    if ( _debugSpeedKey != Input::KC_NONE )
+    {
+        if ( !_debugSpeedResetDone && realTime - _debugSpeedKeyStart >= 2000 )
+        {
+            _debugGameplaySlowMotionPercent = 0;
+            _debugGameplayFastMotionPercent = 0;
+            _debugSpeedResetDone = true;
+            message = "Normal Speed 100%";
+        }
+        if ( !Input::Engine.GetKeyState(_debugSpeedKey) )
+        {
+            if ( !_debugSpeedResetDone && key == Input::KC_NONE )
+                key = _debugSpeedKey;
+            _debugSpeedKey = Input::KC_NONE;
+        }
+    }
+
     if ( key == Input::KC_F2 )
     {
-        _debugGameplaySlowMotion = !_debugGameplaySlowMotion;
-        if ( _debugGameplaySlowMotion )
-            _debugGameplayFastMotion = false;
-        message = _debugGameplaySlowMotion ? "Slow Motion 20% - Player 100%" : "Slow Motion OFF";
+        _debugGameplaySlowMotionPercent = _debugGameplaySlowMotionPercent == 0
+            ? 80 : std::max(20, _debugGameplaySlowMotionPercent - 20);
+        _debugGameplayFastMotionPercent = 0;
+        message = fmt::sprintf("Slow Motion %d%% - Player 100%%", _debugGameplaySlowMotionPercent);
     }
     else if ( key == Input::KC_F3 )
     {
-        _debugGameplayFastMotion = !_debugGameplayFastMotion;
-        if ( _debugGameplayFastMotion )
-            _debugGameplaySlowMotion = false;
-        message = _debugGameplayFastMotion ? "Fast Motion 200%" : "Fast Motion OFF";
+        _debugGameplayFastMotionPercent = std::min(1000, _debugGameplayFastMotionPercent + 200);
+        _debugGameplaySlowMotionPercent = 0;
+        message = fmt::sprintf("Fast Motion %d%%", _debugGameplayFastMotionPercent);
     }
-    else
+    else if ( key == Input::KC_F4 )
     {
         _debugGameplayFrozen = !_debugGameplayFrozen;
         message = _debugGameplayFrozen ? "Game Time Frozen" : "Game Time Resumed";
     }
+
+    if ( message.empty() )
+        return;
 
     yw_arg159 infoMsg;
     infoMsg.txt = message;
@@ -648,15 +676,15 @@ size_t NC_STACK_ypaworld::Process(base_64arg *arg)
         bool openUADebug = System::IniConf::IsGameNewDebugEnabled();
         if ( !openUADebug )
         {
-            _debugGameplaySlowMotion = false;
-            _debugGameplayFastMotion = false;
+            _debugGameplaySlowMotionPercent = 0;
+            _debugGameplayFastMotionPercent = 0;
             _debugGameplayFrozen = false;
             _debugHostStationCheat = false;
             _debugGlobalInvulnerability = false;
             _debugInfoEnabled = false;
         }
 
-        HandleDebugTimeHotkeys(arg->field_8, openUADebug);
+        HandleDebugTimeHotkeys(arg->field_8, openUADebug, arg->TimeStamp);
 
         const int32_t unscaledFrameTime = arg->DTime;
         const int32_t realFrameTimeStamp = arg->TimeStamp;
@@ -665,7 +693,7 @@ size_t NC_STACK_ypaworld::Process(base_64arg *arg)
         const float gameplayTimeScale = yw_GetActiveGameplayTimeScale(this);
         const bool gameplayFrozen = !_isNetGame && openUADebug && _debugGameplayFrozen;
         const bool forceAllTimeScaled = !_isNetGame && openUADebug &&
-                                        (_debugGameplaySlowMotion || _debugGameplayFastMotion || _debugGameplayFrozen);
+                                        (_debugGameplaySlowMotionPercent || _debugGameplayFastMotionPercent || _debugGameplayFrozen);
 
         // One master clock now owns every local in-game time consumer.  From
         // this point on, DTime, input Period and TimeStamp are the virtual game
@@ -673,7 +701,7 @@ size_t NC_STACK_ypaworld::Process(base_64arg *arg)
         arg->DTime = System::GameClock.BeginFrame(realFrameTimeStamp, unscaledFrameTime,
                                                    _timeStamp, gameplayTimeScale,
                                                    gameplayFrozen, forceAllTimeScaled,
-                                                   !_isNetGame&&openUADebug&&_debugGameplaySlowMotion);
+                                                   !_isNetGame&&openUADebug&&_debugGameplaySlowMotionPercent);
         _timeStamp = System::GameClock.Time();
         arg->TimeStamp = System::GameClock.VisualTime();
         if ( arg->field_8 )

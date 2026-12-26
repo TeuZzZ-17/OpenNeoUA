@@ -1180,13 +1180,21 @@ void NC_STACK_ypabact::ApplyCompoundCollision(const World::rbcolls &coll)
 void NC_STACK_ypabact::GetCollisionSpheres(
         std::vector<TCollisionSphereWorld> &out,
         const vec3d &position, const mat3x3 &rotation,
-        bool useViewerSemantics)
+        bool useViewerSemantics, bool applyBodyMotion)
 {
     out.clear();
     if (CollisionsDisabled()) return;
 
     World::rbcolls *colls = getBACT_collNodes();
     vec3d origin = position;
+    mat3x3 basis = rotation;
+    // Callers pass the command pose; spheres follow the twisting, bobbing body.
+    // applyBodyMotion is false when the caller supplies an already final pose.
+    if ( applyBodyMotion )
+    {
+        origin.y += GetUnitBodyFluxOffset();
+        basis = ApplyBodyTwist(rotation);
+    }
 
     if ( useViewerSemantics && colls && getBACT_viewer() )
         origin.y += _viewer_overeof - _overeof;
@@ -1202,7 +1210,7 @@ void NC_STACK_ypabact::GetCollisionSpheres(
     }
     out.reserve(colls->roboColls.size());
 
-    const mat3x3 rotationT = rotation.Transpose();
+    const mat3x3 rotationT = basis.Transpose();
     for (const World::TRoboColl &sphere : colls->roboColls)
     {
         if ( sphere.robo_coll_radius <= 0.01f ||
@@ -1239,8 +1247,8 @@ bool NC_STACK_ypabact::GetUnitCollisionContact(NC_STACK_ypabact *other,
         return true;
     }
 
-    vec3d selfOrigin = _position;
-    vec3d otherOrigin = other->_position;
+    vec3d selfOrigin = GetBodyOrigin();
+    vec3d otherOrigin = other->GetBodyOrigin();
     if ( getBACT_collNodes() && getBACT_viewer() )
         selfOrigin.y += _viewer_overeof - _overeof;
     if ( other->getBACT_collNodes() && other->getBACT_viewer() )
@@ -1561,12 +1569,12 @@ size_t NC_STACK_ypabact::CollisionWithBact(int arg)
         if ( targetColls )
             sawVanillaTargetColls = true;
         const mat3x3 targetRotationT =
-            targetColls ? bnode->_rotation.Transpose() : mat3x3::Ident();
+            targetColls ? bnode->GetBodyRotation().Transpose() : mat3x3::Ident();
 
         for (int i = targetCount - 1; i >= 0; i--)
         {
             float targetRadius = trad;
-            vec3d targetPosition = bnode->_position;
+            vec3d targetPosition = bnode->GetBodyOrigin();
 
             if ( targetColls )
             {
@@ -1580,7 +1588,7 @@ size_t NC_STACK_ypabact::CollisionWithBact(int arg)
 
             const float collisionRadius = trad + targetRadius;
             if ( collisionRadius <= 0.0f ||
-                 (_position - targetPosition).square() > collisionRadius * collisionRadius )
+                 (GetBodyOrigin() - targetPosition).square() > collisionRadius * collisionRadius )
             {
                 continue;
             }
@@ -1773,7 +1781,7 @@ void NC_STACK_ypabact::PlaceGenesisAboveTerrain()
     _genesisGroundChecked = true;
     _tForm.Pos = GetBodyPosition();
     _tForm.SclRot = (_status_flg & BACT_STFLAG_SCALE)
-        ? _rotation.Transpose() * mat3x3::Scale(_scale) : _rotation.Transpose();
+        ? GetBodyRotation().Transpose() * mat3x3::Scale(_scale) : GetBodyRotation().Transpose();
 }
 
 void NC_STACK_ypabact::CorrectPositionOnLand()

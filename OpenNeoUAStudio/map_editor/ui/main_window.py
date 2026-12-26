@@ -1410,7 +1410,7 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
 
 
     def closeEvent(self, event):
-        if self._confirm_discard():
+        if self._confirm_discard(save=hasattr(self, "workspace_host")):
             self.music_preview.stop()
             if hasattr(self, "audio_control"):
                 self.audio_control.detach()

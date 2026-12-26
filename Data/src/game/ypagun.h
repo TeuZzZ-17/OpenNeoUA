@@ -92,6 +92,10 @@ public:
     virtual int getGUN_fireTime();
     virtual bool getGUN_setGround();
     virtual bool IsRoboGun() const;
+
+    // Radio reports of the player's guns: only guns with their own voice set speak.
+    bool HasVoiceSet() const;
+    void ReportToHostStation(int msgID, int priority, int cooldownMs = 0);
     void DieFromLostSupport();
     bool IsPrimaryWeaponElevationAllowed(const vec3d &direction, bool useNativeLimits = false) const override;
     bool IsSpawner() const { return _gunType == GUN_TYPE_SPAWNER; }

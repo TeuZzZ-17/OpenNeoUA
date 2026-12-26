@@ -372,9 +372,7 @@ class _ModelFilesMixin:
 
     def _import_onua_archive(self) -> None:
         """Unpack a .ONUA archive into a folder and open its model."""
-        from studio.assets.family import (
-            load_asset_family, read_package_active_set)
-        from studio.exchange.onua_archive import FILE_FILTER, import_onua
+        from studio.exchange.onua_archive import FILE_FILTER
 
         source, _ = QFileDialog.getOpenFileName(
             self, "Import Whole Model from Archive (.ONUA)", str(self._last_directory), FILE_FILTER)
@@ -387,6 +385,24 @@ class _ModelFilesMixin:
             str(self._last_directory))
         if not target:
             return
+        if self._load_onua_archive(source, target):
+            self._notify(f"Imported {Path(source).name}. Files unpacked to {target}.", 12000)
+
+    def open_onua_for_workspace(self, source: Path) -> bool:
+        """Use a private working directory for a dropped archive."""
+        temporary = tempfile.TemporaryDirectory(prefix="OpenNeoUAStudio_model_tab_")
+        if not self._load_onua_archive(source, temporary.name):
+            temporary.cleanup()
+            return False
+        self._workspace_model_archive = temporary
+        self._last_directory = source.parent
+        self._sync_geometry_save_controls()
+        return True
+
+    def _load_onua_archive(self, source, target) -> bool:
+        from studio.assets.family import load_asset_family, read_package_active_set
+        from studio.exchange.onua_archive import import_onua
+
         try:
             base_path = import_onua(source, target)
             family = load_asset_family(
@@ -394,14 +410,14 @@ class _ModelFilesMixin:
                 active_set=read_package_active_set(target))
         except (AssetFamilyPackageError, OSError, ValueError) as exc:
             QMessageBox.critical(self, "Archive import failed", str(exc))
-            return
+            return False
         self._overrides = {}
         self._trial_names = set()
         self._kept_names = set()
         self._skipped_names = set()
         self._last_directory = Path(target)
         self._set_family(family)
-        self._notify(f"Imported {Path(source).name}. Files unpacked to {target}.", 12000)
+        return True
 
     def _export_onua_archive(self) -> None:
         """Pack the loaded model and every resource it needs into one .ONUA file."""

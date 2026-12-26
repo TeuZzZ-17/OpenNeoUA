@@ -323,6 +323,11 @@ void NC_STACK_ypabact::Renew()
     _collisionShapeWait.reset();
     _collisionShapeFire.reset();
     _disableCollision = false;
+    _unitTwistStrength = 0.0f;
+    _unitFluxStrength = 0.0f;
+    _unitTwistMode = BodyTwist::OFF;
+    _unitBodyTwist = 0.0;
+    _unitFluxPhase = 0;
     _disable_genesis = 0;
     _air_dead = false;
     _vertical_force_mult = 1.0f;
@@ -867,6 +872,7 @@ void NC_STACK_ypabact::NetUpdate(update_msg *upd)
 
     UpdateActiveDebuff(upd);
     UpdateActiveBuff(upd);
+    UpdateUnitBodyMotion(upd->frameTime);
     UpdateDamageFX(upd);
     UpdateParticleFX(upd);
     UpdateEnergyStatusFX(upd);
@@ -882,11 +888,12 @@ void NC_STACK_ypabact::NetUpdate(update_msg *upd)
     sub_481F94(this);
 
     _tForm.Pos = _position;
+    _tForm.Pos.y += GetUnitBodyFluxOffset();
 
     if ( _status_flg & BACT_STFLAG_SCALE )
-        _tForm.SclRot = _rotation.Transpose() * mat3x3::Scale(_scale);
+        _tForm.SclRot = GetBodyRotation().Transpose() * mat3x3::Scale(_scale);
     else
-        _tForm.SclRot = _rotation.Transpose();
+        _tForm.SclRot = GetBodyRotation().Transpose();
 
     ypabact_ApplyDamagedSoundPitch(this);
 

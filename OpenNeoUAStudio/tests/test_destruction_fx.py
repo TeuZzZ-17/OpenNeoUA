@@ -369,9 +369,10 @@ def test_look_keys_are_read_from_the_top_level_only():
     assert unit.tracer.mesh == "Data/Models/3ds/Tracer.3ds"
     assert (unit.tracer.size_x, unit.tracer.size_y, unit.tracer.size_z) == (1.0, 1.0, 80.0)
     assert unit.decoration.spawns and unit.decoration.offset == (0.0, 0.0, -40.0)
-    # Vehicles have no mesh tracer and no vp_trail look.
+    # Vehicles use main-model spin and have no mesh tracer or vp_trail look.
     vehicle = _look(weapon=False)
     assert vehicle.tracer is None and vehicle.trail_tint is None
+    assert vehicle.spin == unit.spin
 
 
 def test_tracer_needs_path_and_valid_sizes():

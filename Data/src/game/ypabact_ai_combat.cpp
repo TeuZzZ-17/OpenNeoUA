@@ -208,7 +208,7 @@ void NC_STACK_ypabact::FightWithBact(bact_arg75 *arg)
             aiStartPoint.y = _fire_pos.y;
             aiStartPoint.z = _fire_pos.z;
             arg101.launch_pos =
-                _position + _rotation.Transpose().Transform(aiStartPoint);
+                GetBodyOrigin() + GetBodyRotation().Transpose().Transform(aiStartPoint);
             arg101.has_launch_pos = true;
 
             const bool keepContinuousLaser =
@@ -648,7 +648,7 @@ void NC_STACK_ypabact::FightWithSect(bact_arg75 *arg)
             aiStartPoint.y = _fire_pos.y;
             aiStartPoint.z = _fire_pos.z;
             arg101.launch_pos =
-                _position + _rotation.Transpose().Transform(aiStartPoint);
+                GetBodyOrigin() + GetBodyRotation().Transpose().Transform(aiStartPoint);
             arg101.has_launch_pos = true;
 
             const bool keepContinuousLaser =
@@ -809,7 +809,7 @@ size_t NC_STACK_ypabact::CheckFireAI(bact_arg101 *arg)
     {
         const vec3d launchPos = arg->has_launch_pos
                                     ? arg->launch_pos
-                                    : _position + _rotation.Transpose().Transform(_fire_pos);
+                                    : GetBodyOrigin() + GetBodyRotation().Transpose().Transform(_fire_pos);
         vec3d launchDirection;
         if ( !ypabact_TrySolveArcGrenadeDirection(
                  launchPos, arg->pos, *v8, &launchDirection) )

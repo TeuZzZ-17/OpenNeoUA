@@ -1,5 +1,6 @@
 // Integration probe linked against production actor/world objects.
 #include "game/yw.h"
+#include "game/yw_impl.h"
 #include "game/ypabact.h"
 #include "game/yparobo.h"
 #include "../../system/inivals.h"
@@ -141,30 +142,66 @@ int main() {
     TInputState input;
     input.KbdLastHit = Input::KC_F2;
     input.HotKeyID = 21;
-    world.HandleDebugTimeHotkeys(&input, true);
-    Check(world.IsDebugGameplaySlowMotionEnabled() && input.HotKeyID == -1, "F2 slow motion consumes vanilla binding");
-    world.HandleDebugTimeHotkeys(&input, true);
-    Check(!world.IsDebugGameplaySlowMotionEnabled(), "F2 toggles slow motion off");
-    input.KbdLastHit = Input::KC_F3;
-    world.HandleDebugTimeHotkeys(&input, true);
-    Check(world.IsDebugGameplayFastMotionEnabled() && !world.IsDebugGameplaySlowMotionEnabled(), "F3 enables +100 percent time");
+    Input::Engine.KeyMatrix.at(Input::KC_F2).down = true;
+    world.HandleDebugTimeHotkeys(&input, true, 100);
+    Check(!world.IsDebugGameplaySlowMotionEnabled() && input.HotKeyID == -1,
+          "pressing F2 consumes its vanilla binding and waits for release");
+    Input::Engine.KeyMatrix.at(Input::KC_F2).down = false;
+    input.KbdLastHit = Input::KC_NONE;
+    world.HandleDebugTimeHotkeys(&input, true, 200);
+    Check(yw_GetActiveGameplayTimeScale(&world) == 0.8f, "a short F2 press slows to 80 percent");
     input.KbdLastHit = Input::KC_F2;
-    world.HandleDebugTimeHotkeys(&input, true);
+    for ( int percent = 60; percent >= 20; percent -= 20 )
+    {
+        world.HandleDebugTimeHotkeys(&input, true, 0);
+        Check(yw_GetActiveGameplayTimeScale(&world) == percent / 100.0f, "F2 slows the world in steps");
+    }
+    world.HandleDebugTimeHotkeys(&input, true, 0);
+    Check(world.GetDebugGameplaySlowMotionPercent() == 20, "F2 stays at its lower limit");
+    input.KbdLastHit = Input::KC_F3;
+    for ( int percent = 200; percent <= 1000; percent += 200 )
+    {
+        world.HandleDebugTimeHotkeys(&input, true, 0);
+        Check(world.GetDebugGameplayFastMotionPercent() == percent &&
+              yw_GetActiveGameplayTimeScale(&world) == percent / 100.0f,
+              "F3 advances to the next speed");
+    }
+    world.HandleDebugTimeHotkeys(&input, true, 0);
+    Check(world.GetDebugGameplayFastMotionPercent() == 1000, "F3 stays at its upper limit");
+    Input::Engine.KeyMatrix.at(Input::KC_F3).down = true;
+    world.HandleDebugTimeHotkeys(&input, true, 1000);
+    world.HandleDebugTimeHotkeys(&input, true, 2999);
+    Check(world.GetDebugGameplayFastMotionPercent() == 1000, "holding before two seconds preserves the speed");
+    world.HandleDebugTimeHotkeys(&input, true, 3000);
+    Check(yw_GetActiveGameplayTimeScale(&world) == 1.0f, "holding F3 resets world speed at two seconds");
+    Input::Engine.KeyMatrix.at(Input::KC_F3).down = false;
+    input.KbdLastHit = Input::KC_NONE;
+    world.HandleDebugTimeHotkeys(&input, true, 4100);
+    Check(!world.IsDebugGameplayFastMotionEnabled(), "releasing after reset never advances the speed");
+    input.KbdLastHit = Input::KC_F3;
+    world.HandleDebugTimeHotkeys(&input, true, 4200);
+    input.KbdLastHit = Input::KC_F2;
+    world.HandleDebugTimeHotkeys(&input, true, 0);
     Check(world.IsDebugGameplaySlowMotionEnabled() && !world.IsDebugGameplayFastMotionEnabled(), "slow and fast modes are exclusive");
     input.KbdLastHit = Input::KC_F4;
-    world.HandleDebugTimeHotkeys(&input, true);
+    world.HandleDebugTimeHotkeys(&input, true, 0);
     Check(world.Frozen(), "F4 freezes game time");
-    world.HandleDebugTimeHotkeys(&input, true);
+    world.HandleDebugTimeHotkeys(&input, true, 0);
     Check(!world.Frozen(), "F4 unfreezes game time");
     input.KbdLastHit = Input::KC_F2;
-    world.HandleDebugTimeHotkeys(&input, true);
-    Check(!world.IsDebugGameplaySlowMotionEnabled(), "F2 slow motion off before vanilla test");
+    Input::Engine.KeyMatrix.at(Input::KC_F2).down = true;
+    world.HandleDebugTimeHotkeys(&input, true, 5000);
+    world.HandleDebugTimeHotkeys(&input, true, 7000);
+    Check(!world.IsDebugGameplaySlowMotionEnabled(), "holding F2 resets world speed");
+    Input::Engine.KeyMatrix.at(Input::KC_F2).down = false;
+    input.KbdLastHit = Input::KC_NONE;
+    world.HandleDebugTimeHotkeys(&input, true, 8100);
     input.KbdLastHit = Input::KC_F2;
     input.HotKeyID = 21;
-    world.HandleDebugTimeHotkeys(&input, false);
+    world.HandleDebugTimeHotkeys(&input, false, 0);
     Check(!world.IsDebugGameplaySlowMotionEnabled() && input.HotKeyID == 21, "debug off preserves vanilla F2");
     world._isNetGame = true;
-    world.HandleDebugTimeHotkeys(&input, true);
+    world.HandleDebugTimeHotkeys(&input, true, 0);
     Check(!world.IsDebugGameplaySlowMotionEnabled() && input.HotKeyID == 21, "netgame time controls preserve vanilla binding");
     world._isNetGame = false;
     System::IniConf::GameNewDebug.Reset();

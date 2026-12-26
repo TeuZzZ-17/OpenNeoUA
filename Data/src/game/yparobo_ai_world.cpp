@@ -1188,7 +1188,9 @@ bool NC_STACK_yparobo::MakeSquad(const std::vector<int> &VhclIDS, vec3d pos, boo
 
 int NC_STACK_yparobo::placeMessage(robo_arg134 *arg)
 {
-    if ( arg->unit && arg->unit->_bact_type == BACT_TYPES_GUN && arg->field_4 != 7 && arg->field_4 != 19 && arg->field_4 != 6 )
+    // Guns report only contacts, plus loss (8) and under fire (18) when they have their own voice set.
+    if ( arg->unit && arg->unit->_bact_type == BACT_TYPES_GUN && arg->field_4 != 7 && arg->field_4 != 19 && arg->field_4 != 6 &&
+         !((arg->field_4 == 8 || arg->field_4 == 18) && static_cast<NC_STACK_ypagun *>(arg->unit)->HasVoiceSet()) )
         return 0;
 
     if ( !yparobo_func134__sub1(arg) )

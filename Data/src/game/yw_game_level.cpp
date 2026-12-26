@@ -91,7 +91,8 @@ int NC_STACK_ypaworld::LevelCommonLoader(TLevelDescription *mapp, int levelID, i
     _makingWaypointsMode = false;
     _gamePaused = false;
     _gamePausedTimeStamp = 0;
-    _debugGameplaySlowMotion = false;
+    _debugGameplaySlowMotionPercent = 0;
+    _debugSpeedKey = Input::KC_NONE;
     _debugGameplayFrozen = false;
     _debugHostStationCheat = false;
     _debugGlobalInvulnerability = false;
@@ -602,12 +603,21 @@ void NC_STACK_ypaworld::yw_InitSquads(const std::vector<MapSquad> &squads)
         {
             NC_STACK_yparobo *robo = nullptr;
 
-            for( NC_STACK_ypabact *unit : _unitsList )
+            // The player's faction may own a second Host Station (e.g. with
+            // Play As): its level squads belong to the player's one. The unit
+            // list is newest-first, so a plain search would pick the other.
+            if ( _userRobo && _userRobo->_owner == squad.Owner )
+                robo = dynamic_cast<NC_STACK_yparobo *>(_userRobo);
+
+            if ( !robo )
             {
-                if ( unit->_bact_type == BACT_TYPES_ROBO && unit->_owner == squad.Owner)
+                for( NC_STACK_ypabact *unit : _unitsList )
                 {
-                    robo = dynamic_cast<NC_STACK_yparobo *>(unit);
-                    break;
+                    if ( unit->_bact_type == BACT_TYPES_ROBO && unit->_owner == squad.Owner)
+                    {
+                        robo = dynamic_cast<NC_STACK_yparobo *>(unit);
+                        break;
+                    }
                 }
             }
 

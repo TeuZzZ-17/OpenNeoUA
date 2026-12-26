@@ -237,6 +237,7 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
         self.current_sector = None
         self._sector_origins = {}
         self._sector_write_snapshots = {}
+        self._workspace_sector_archive = self._workspace_sector_path = self._workspace_sector_number = None
         self.selected_cells = {4}
         self._syncing = False
         self._copied_positions = ()
@@ -956,6 +957,8 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
     def save(self):
         if self.document is None or not self._commit_forms():
             return False
+        if self._workspace_sector_number is not None:
+            return self._save_opened_sector()
         try:
             self.document.save()
             self._refresh()
@@ -999,6 +1002,9 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "Cannot create set", str(exc))
 
+    def workspace_dirty(self) -> bool:
+        return self._set_has_changes() or self._building_has_changes()
+
     def closeEvent(self, event):
         if not self._guard_unsaved():
             event.ignore()
@@ -1006,4 +1012,6 @@ class SectorEditorWindow(_SectorBuildingsMixin, _SectorPlaybackMixin, _SectorCel
         self.view.stop_rendering()
         self.cell_grid.stop_rendering()
         self.previews.stop()
+        if self._workspace_sector_archive is not None:
+            self._workspace_sector_archive.cleanup()
         super().closeEvent(event)

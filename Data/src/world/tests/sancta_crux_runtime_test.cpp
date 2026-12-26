@@ -6,6 +6,8 @@
 #include "nucleus/bitmap.h"
 #include "game/ypabact.h"
 #include "game/yparobo.h"
+#include "game/ypamissile.h"
+#include "nucleus/base.h"
 #include "game/ypabact_internal.h"
 #include "common/env.h"
 #include "../../system/inivals.h"
@@ -68,18 +70,26 @@ struct TestWorld : NC_STACK_ypaworld
     int traces = 0;
     void ypaworld_func159(yw_arg159 *) override {}
 
-    // Simple ground plane: y = 0.
+    // Simple flat surface at y = groundY (negative = a raised roof).
+    float groundY = 0.0f;
+    UAskeleton::Data surface;
+
     void ypaworld_func136(ypaworld_arg136 *q) override
     {
         ++traces;
         if (!q) return;
         q->isect = false;
         if (q->vect.y <= 0.0f) return;
-        const float t = -q->stPos.y / q->vect.y;
+        const float t = (groundY - q->stPos.y) / q->vect.y;
         if (t < 0.0f || t > 1.0f) return;
         q->tVal = t;
         q->isectPos = q->stPos + q->vect * t;
         q->isect = true;
+        // Real projectiles read the normal of the polygon they hit.
+        surface.polygons.resize(1);
+        surface.polygons[0].B = -1.0f;
+        q->skel = &surface;
+        q->polyID = 0;
     }
 };
 
@@ -539,13 +549,88 @@ int main()
         Check(world.GetAbilityCraftCount(raid) == World::AIR_RAID_CRAFT_MAX, "the craft count is capped");
         raid.spawn_total = 5;
 
+        // The craft fire a real projectile weapon.
+        Nucleus::ClassList.push_back(Nucleus::MakeClassDescr<NC_STACK_ypamissile>());
+        static NC_STACK_base visual;
+        const auto raidModels = world._vhclModels;
+        const auto raidWeapons = world._weaponProtos;
+        world._vhclModels.assign(256, &visual);
+        world._weaponProtos.assign(8, World::TWeapProto());
+        {
+            ScriptParser::HandlersList handlers{new World::Parsers::WeaponProtoParser(&world)};
+            Check(ScriptParser::ParseStringList(
+                      {"new_weapon 4", "model = missile", "chaos_factor = 5.0", "chaos_radius = 20", "mass = 50", "force = 30000", "maxrot = 3.0",
+                       "airconst = 200", "start_speed = 300", "life_time = 2500", "life_time_nt = 1800",
+                       "homing_time = 2600", "drive_time = 2900", "energy = 9000", "crater_radius = 20", "crater_depth = 10", "end"},
+                      handlers, 0),
+                  "craft weapon parses");
+        }
+        {
+            // What the weapon's own ground_decal_id becomes once the profiles are linked.
+            World::TChainFXConfig mark;
+            mark.mode = World::TChainFXConfig::MODE_GROUND_DECAL;
+            mark.trigger = World::TChainFXConfig::TRIGGER_IMPACT_WORLD;
+            world._weaponProtos[4].chain_fx.push_back(mark);
+        }
+        world._vhclProtos[4].weapon = 4;
+
+        // Ticks the projectiles the station launched and notes where each one stops.
+        std::set<NC_STACK_ypamissile *> flying;
+        std::vector<vec3d> impacts;
+        size_t launched = 0;
+        int missileClock = 0;
+        // Ability missiles whose model wobbles away from the drawn trail.
+        int wobbling = 0;
+        // Ability missiles that would dig or stain the ground on their own.
+        int marking = 0;
+        auto flyMissiles = [&]() {
+            update_msg frame{};
+            frame.frameTime = world._frameTime;
+            frame.gTime = missileClock += world._frameTime;
+            for (NC_STACK_ypamissile *m : Utils::IterateListCopy<NC_STACK_ypamissile *>(robo._missiles_list))
+            {
+                if (m->_status != BACT_STATUS_DEAD)
+                {
+                    launched += flying.insert(m).second ? 1 : 0;
+                    vec3d offset;
+                    mat3x3 turn;
+                    m->GetProjectileVisualMotionDelta(&offset, &turn);
+                    if (m->_abilityStrikeSerial && offset.length() > 0.01)
+                        ++wobbling;
+                    if (m->_abilityStrikeSerial &&
+                        (m->HasImpactCrater() ||
+                         std::any_of(m->_chainFX.begin(), m->_chainFX.end(), [](const World::TChainFXConfig &fx)
+                                     { return fx.mode == World::TChainFXConfig::MODE_GROUND_DECAL; })))
+                        ++marking;
+                    m->Update(&frame);
+                }
+                if (m->_status == BACT_STATUS_DEAD && flying.erase(m))
+                    impacts.push_back(m->_position);
+            }
+        };
+        // Flies a whole raid, including the projectiles still in the air at the end.
+        auto runRaid = [&]() {
+            world.ClearSpecialAbilityRuntime();
+            flying.clear();
+            impacts.clear();
+            launched = 0;
+            if (!world.CastSpecialAbility(4, 6, target))
+                return;
+            for (int i = 0; i < 1200 && (!world._specialAbilityCasts.empty() || !flying.empty()); ++i)
+            {
+                world.UpdateSpecialAbilities();
+                flyMissiles();
+            }
+        };
+
         const int savedFrame = world._frameTime;
+        const vec3d airHome = airEnemy._position;
         world._frameTime = 50;
         const int before = groundEnemy.hits;
         const size_t unitsBefore = world._unitsList.size();
         Check(world.CastSpecialAbility(4, 6, target), "air raid cast accepted");
         bool earlyShot = false, early = true, finite = true, square = true, homeInTime = true;
-        size_t missiles = 0;
+        bool emulated = false;
         float widest = 0.0f, fastest = 0.0f;
         std::map<int, vec3d> last;
         for (int i = 0; i < 1200 && !world._specialAbilityCasts.empty(); ++i)
@@ -554,9 +639,10 @@ int main()
             if (world._specialAbilityCasts.empty())
                 break;
             const Cast &cast = world._specialAbilityCasts.front();
+            flyMissiles();
             if (cast.phase == Cast::PHASE_OPEN && cast.timer < World::AIR_RAID_FLIGHT)
-                earlyShot = earlyShot || !cast.laserStrikes.empty();
-            missiles = std::max(missiles, cast.laserStrikes.size());
+                earlyShot = earlyShot || launched > 0;
+            emulated = emulated || !cast.laserStrikes.empty();
             for (int n = 0; n < 5; ++n)
             {
                 NC_STACK_ypaworld::TAbilityCraftPose pose;
@@ -581,13 +667,57 @@ int main()
             }
         }
         Check(world._specialAbilityCasts.empty(), "the raid ends by itself");
-        Check(!earlyShot && missiles > 1, "missiles leave only after the craft are down");
+        for (int i = 0; i < 200 && !flying.empty(); ++i)
+            flyMissiles();
+        Check(!emulated && launched > 1, "the raid launches real projectiles, not drawn ones");
+        Check(wobbling == 0, "the raid missiles fly clean, on the line of their trail");
+        Check(marking == 0, "the raid missiles leave craters and decals to the ability");
+        Check(!earlyShot, "missiles leave only after the craft are down");
         Check(early && finite && square, "craft poses are valid and right-handed for the whole raid");
         Check(widest > 440.0f && widest < 620.0f, "the craft circle inside the area");
         Check(fastest < 120.0f, "no craft jumps between two frames");
         Check(homeInTime, "every craft is home before the portal is gone");
         Check(groundEnemy.hits > before, "missiles damage enemies when they land");
         Check(world._unitsList.size() == unitsBefore, "the craft never become units");
+
+        // A raised roof stops the missiles and takes the damage.
+        {
+            auto roofRaid = raid;
+            roofRaid.blast_radius = 215;
+            roofRaid.energy_building = 20000;
+            world._specialAbilityDefs[6] = roofRaid;
+            const auto savedHealth = center.buildings_health;
+            center.buildings_health.fill(255);
+            world.groundY = -600.0f;
+            runRaid();
+            bool onRoof = !impacts.empty();
+            for (const vec3d &p : impacts)
+                onRoof = onRoof && std::abs(p.y - world.groundY) < 40.0;
+            Check(onRoof, "missiles stop on a raised roof instead of passing through it");
+            bool damaged = false;
+            for (int by = 0; by < 3; ++by)
+                for (int bx = 0; bx < 3; ++bx)
+                    damaged = damaged || center.buildings_health.At(bx, by) < 255;
+            Check(damaged, "a missile that hits a roof damages that building");
+            world.groundY = 0.0f;
+            center.buildings_health = savedHealth;
+            world._specialAbilityDefs[6] = raid;
+        }
+
+        // A unit that is not a target still stops whatever flies into it.
+        {
+            static TestUnit blocker;
+            blocker.Bind(world, center, 0, BACT_TYPES_FLYER, target + vec3d(0, -400.0, 0));
+            blocker._radius = 350.0f;
+            runRaid();
+            Check(std::any_of(impacts.begin(), impacts.end(), [](const vec3d &p) { return p.y < -150.0; }),
+                  "missiles collide with units in their path");
+            blocker._cellRef.Detach();
+        }
+
+        world.ClearSpecialAbilityRuntime();
+        world._vhclModels = raidModels;
+        world._weaponProtos = raidWeapons;
 
         // Scrap rain: every real vehicle loaded can fall, nothing else.
         auto scrap = raid;
@@ -634,7 +764,7 @@ int main()
             for (const auto &strike : world._specialAbilityCasts.front().laserStrikes)
             {
                 fallen.insert(strike.vehicle);
-                falls = falls && strike.missile && strike.end.y > strike.start.y && strike.via.y == strike.start.y;
+                falls = falls && strike.vehicle && strike.end.y > strike.start.y && strike.via.y == strike.start.y;
             }
         }
         Check(world._specialAbilityCasts.empty(), "the scrap rain ends by itself");
@@ -650,6 +780,8 @@ int main()
         world._specialAbilityDefs.erase(6);
         for (TestUnit *unit : {&groundEnemy, &airEnemy, &roboEnemy})
             unit->_energy = unit->_energy_max; // the next blocks need them alive
+        // The missiles push flyers, and this world has no map size to keep one in place.
+        airEnemy._position = airHome;
     }
 
     // Disabled profile: casting must fail and nothing changes.

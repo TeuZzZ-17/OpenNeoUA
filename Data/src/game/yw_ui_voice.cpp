@@ -508,11 +508,15 @@ void NC_STACK_ypaworld::VoiceMessagePlayMsg(NC_STACK_ypabact *unit, int priority
             int vo_type = msgvals.type;
             bool packVoice = false;
 
-            if ( msgvals.v1 == 1 )
+            // Returning to the Host Station: a Host Station with its own voice set answers with its
+            // "control entered" line, otherwise the original announcement plays.
+            const bool hostStationReturn = msgID == 39;
+
+            if ( msgvals.v1 == 1 || hostStationReturn )
             {
                 World::TVhclProto &vhclProto = _vhclProtos[unit->GetRuntimeVehicleID()];
-                packVoice = !vhclProto.speech_voicepack.empty();
-                const int speechEvent = World::Speech::EventIndexFromMsgID(msgID);
+                packVoice = msgvals.v1 == 1 && !vhclProto.speech_voicepack.empty();
+                const int speechEvent = World::Speech::EventIndexFromMsgID(hostStationReturn ? 17 : msgID);
 
                 if ( speechEvent >= 0 )
                 {
@@ -562,9 +566,12 @@ void NC_STACK_ypaworld::VoiceMessagePlayMsg(NC_STACK_ypabact *unit, int priority
                     }
                 }
 
-                vo_type = vhclProto.vo_type;
-                if ( !vo_type )
-                    vo_type = 11;
+                if ( msgvals.v1 == 1 )
+                {
+                    vo_type = vhclProto.vo_type;
+                    if ( !vo_type )
+                        vo_type = 11;
+                }
             }
 
             int v16 = 1;

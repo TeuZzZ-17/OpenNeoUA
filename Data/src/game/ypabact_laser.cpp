@@ -643,18 +643,18 @@ bool ypabact_LaserHitscan(NC_STACK_ypabact *shooter, const World::TWeapProto &wp
                 if ( colls )
                 {
                     if ( bct->HasManualCompoundCollision() && bct->UsesLegacyRadiusCollision() )
-                        testBodySphere(bct->_position, bct->_radius);
+                        testBodySphere(bct->GetBodyOrigin(), bct->_radius);
 
-                    mat3x3 rotT = bct->_rotation.Transpose();
+                    mat3x3 rotT = bct->GetBodyRotation().Transpose();
                     for (const World::TRoboColl &sphere : colls->roboColls)
                     {
-                        vec3d sphereCenter = bct->_position + rotT.Transform(sphere.coll_pos);
+                        vec3d sphereCenter = bct->GetBodyOrigin() + rotT.Transform(sphere.coll_pos);
                         testBodySphere(sphereCenter, sphere.robo_coll_radius);
                     }
                 }
                 else
                 {
-                    testBodySphere(bct->_position, bct->_radius);
+                    testBodySphere(bct->GetBodyOrigin(), bct->_radius);
                 }
 
                 if ( !bodyHit )
@@ -1244,9 +1244,9 @@ vec3d ypabact_LaserSourceOrigin(NC_STACK_ypabact *bact)
 
     // Reference origin for target-lock preview. Runtime beams use their own muzzle positions.
     if ( bact->getBACT_viewer() )
-        return bact->GetBodyPosition() + bact->_rotation.Transpose().Transform(bact->_viewer_position + localOffset);
+        return bact->GetBodyPosition() + bact->GetBodyRotation().Transpose().Transform(bact->_viewer_position + localOffset);
 
-    return bact->GetBodyPosition() + bact->_rotation.Transpose().Transform(localOffset);
+    return bact->GetBodyPosition() + bact->GetBodyRotation().Transpose().Transform(localOffset);
 }
 
 bool ypabact_LaserWorldHit(NC_STACK_ypabact *shooter, const vec3d &origin,
@@ -1600,7 +1600,7 @@ void NC_STACK_ypabact::RequestLaserFire(int weaponId, bact_arg79 *arg, int sourc
     {
         TLaserBeamRequest request;
         request.target = arg->tgType == BACT_TGT_TYPE_UNIT ? arg->target.pbact : nullptr;
-        request.start = GetBodyPosition() + _rotation.Transpose().Transform(vec3d(x, arg->start_point.y, arg->start_point.z));
+        request.start = GetBodyPosition() + GetBodyRotation().Transpose().Transform(vec3d(x, arg->start_point.y, arg->start_point.z));
         request.dir = proto.IsDownwardLaser() ? vec3d(0, 1, 0) : arg->direction;
         if ( request.target )
             request.dir = request.target->_position - request.start;
@@ -2188,7 +2188,7 @@ bool ypabact_ShouldPersistAILaserFire(NC_STACK_ypabact *bact, int weaponId,
     if ( activeVertical )
     {
         const vec3d fireOrigin =
-            bact->_position + bact->_rotation.Transpose().Transform(bact->_fire_pos);
+            bact->GetBodyOrigin() + bact->GetBodyRotation().Transpose().Transform(bact->_fire_pos);
 
         // The target stays inside the configured fire volume and beam reach.
         TFireTriggerArea triggerArea;

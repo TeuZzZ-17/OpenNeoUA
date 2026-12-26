@@ -670,7 +670,7 @@ def browse_for_set(window):
 # ----------------------------------------------------------------------------
 
 def install_workspace_shell(window, key):
-    if hasattr(window, "studio_change_menu"):
+    if hasattr(window, "studio_open_menu"):
         return
 
     menu_bar = window.menuBar()
@@ -688,17 +688,19 @@ def install_workspace_shell(window, key):
     window.studio_compat_action.triggered.connect(
         # Finish the menu click before opening a modal window.
         lambda: QTimer.singleShot(0, window, lambda: _show_compatibility(window, key)))
-    change = menu_bar.addMenu("Change Editor")
-    for option in TOOL_OPTIONS:
-        action = change.addAction(option.title)
-        current = option.key == key
-        # Only the current editor is checkable: a checkable entry ticks itself on click and
-        # would stay ticked when the old editor refuses to close and the switch is cancelled.
-        action.setCheckable(current)
-        action.setChecked(current)
-        action.setEnabled(not current)
-        action.triggered.connect(lambda _checked=False, target=option.key: switch_workspace(window, target))
-    window.studio_change_menu = change
+    host = getattr(window, "workspace_host", None)
+    if host is not None:
+        menu_bar.addAction("Open File", host.choose_file)
+    menu = menu_bar.addMenu("Open Editor")
+    if host is not None:
+        from studio.ui.workspace import fill_open_editor_menu
+
+        fill_open_editor_menu(menu, host)
+    else:
+        for option in TOOL_OPTIONS:
+            menu.addAction(option.title).triggered.connect(
+                lambda _checked=False, target=option.key: open_editor(window, target))
+    window.studio_open_menu = menu
     # Change Set with its red badge is always the last entry of the bar.
     if key in SET_MENU_TOOLS:
         install_set_menu(window, menu_bar)
@@ -713,27 +715,20 @@ def _edit_resources(window):
     dialog = ResourcesDialog(parent=window)
     if not dialog.exec():
         return
-    # Several tool windows can be alive (e.g. one opened from another), so refresh all of them.
-    for other in QApplication.topLevelWidgets():
+    # Editor windows can live inside tabs, including tabs in the background.
+    for other in QApplication.allWidgets():
         refresh = getattr(other, "reload_game_resources", None)
         if refresh is not None:
             refresh()
 
 
-def switch_workspace(source, key):
+def open_editor(source, key):
+    host = getattr(source, "workspace_host", None)
+    if host is not None:
+        return host.open_editor(key)
     from main import create_workspace
-    target = create_workspace(key)
-    if target is None:
-        return
-    target.showMaximized()
-    # The old tool owns the unsaved-changes prompts; if the user refuses, keep it and drop the new one.
-    if source.close():
-        source.deleteLater()
-    else:
-        target.close()
-        target.deleteLater()
-        source.raise_()
-        source.activateWindow()
+
+    return create_workspace(key)
 
 
 def _show_compatibility(window, key):
@@ -761,7 +756,7 @@ class ToolOption:
     description: str
 
 
-TOOL_OPTIONS = (
+TOOL_OPTIONS = tuple(sorted((
     ToolOption(
         "model_editor",
         "Model Editor",
@@ -791,7 +786,7 @@ TOOL_OPTIONS = (
         "Inspect and edit 2D wireframe geometry stored in SKLT files.",
     ),
     ToolOption("sector_editor", "Sector Editor", "Create sets, compose sector cells and damage states, and export complete set packages."),
-)
+), key=lambda option: option.title.casefold()))
 
 
 class _ToolCard(QFrame):
@@ -1016,6 +1011,7 @@ class StartupToolSelector(QDialog):
         # This is a plain fixed QWidget layout, not a QListWidget/QAbstractItemView.
         # Selection can therefore never scroll, reposition or hide another card.
         self.tool_list = _StaticToolPanel(TOOL_OPTIONS, self)
+        self.tool_list.set_current_key("model_editor")
         self.tool_list.double_activated.connect(
             lambda _key: self.accept())
         layout.addWidget(self.tool_list)

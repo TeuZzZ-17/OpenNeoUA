@@ -134,15 +134,6 @@ def test_loading_feedback_is_visible_and_closes_after_failure(app):
         window.close()
 
 
-def test_change_editor_opens_maximized(app):
-    from studio.ui.shell import switch_workspace
-    source, target = QMainWindow(), QMainWindow()
-    with patch('main.create_workspace', return_value=target):
-        switch_workspace(source, 'model_editor')
-        assert target.isMaximized()
-    target.close()
-
-
 def test_unselected_wireframe_vertex_is_yellow(app):
     from studio.workbench.outline import OutlineCanvas
     canvas = OutlineCanvas()
@@ -333,7 +324,7 @@ def test_register_set_validates_the_folder_and_replaces_an_installed_number(tmp_
 
 
 @pytest.mark.parametrize('key', ['model_editor', 'snapshot_studio', 'map_editor', 'entity_designer', 'wireframe_editor'])
-def test_checker_is_between_resources_and_change_editor(app, key):
+def test_checker_is_between_resources_and_open_editor(app, key):
     from studio.ui.shell import install_workspace_shell
     from studio.ui.shell import CompatibilityDialog
     from PySide6.QtWidgets import QTabWidget, QWidget
@@ -350,7 +341,7 @@ def test_checker_is_between_resources_and_change_editor(app, key):
         # Change Set belongs to the three set-based tools only.
         with_set = key in ('model_editor', 'snapshot_studio', 'entity_designer')
         assert actions == ['Resources', 'File Backup', 'Theme',
-                           'Vanilla Compatibility Checker', 'Change Editor',
+                           'Vanilla Compatibility Checker', 'Open Editor',
                            *(['Change Set'] if with_set else [])]
         with patch('studio.ui.shell.CompatibilityDialog.exec', return_value=0) as opened:
             window.studio_compat_action.trigger()

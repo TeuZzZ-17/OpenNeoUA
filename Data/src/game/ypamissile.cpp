@@ -443,7 +443,7 @@ void NC_STACK_ypamissile::UpdateBoomerangReturn(update_msg *arg)
     }
     _boomerangReturnElapsed += std::max(0, arg->frameTime);
     _mislEmitter = emitter;
-    const vec3d target = emitter->GetBodyPosition() + emitter->_rotation.Transpose().Transform(_boomerangFireLocal);
+    const vec3d target = emitter->GetBodyPosition() + emitter->GetBodyRotation().Transpose().Transform(_boomerangFireLocal);
     vec3d direction = target - _position;
     const float distance = direction.normalise();
     const float step = _boomerangReturnSpeed * std::max(0, arg->frameTime) * 0.006f;
@@ -521,7 +521,8 @@ World::TWeapProto *NC_STACK_ypamissile::GetWeaponProto() const
 bool NC_STACK_ypamissile::HasImpactCrater() const
 {
     const World::TWeapProto *wproto = GetWeaponProto();
-    return wproto && wproto->crater.defined && wproto->LeavesGroundMarks();
+    // Where an ability missile lands, the ability does the digging.
+    return !_abilityStrikeSerial && wproto && wproto->crater.defined && wproto->LeavesGroundMarks();
 }
 
 // OpenNeoUA custom: crater_radius / crater_depth dig the ground at a real
@@ -668,7 +669,7 @@ void NC_STACK_ypamissile::SetLauncherBact(NC_STACK_ypabact *bact)
         if (!proto->IsLaser() && !proto->IsArtilleryShell() && !proto->IsKamikaze() && proto->delay_time <= 0)
             _boomerangReturnMode = proto->boomerang_return_mode;
         _boomerangEmitterGid = bact->_gid;
-        _boomerangFireLocal = bact->_rotation.Transform(_position - bact->GetBodyPosition());
+        _boomerangFireLocal = bact->GetBodyRotation().Transform(_position - bact->GetBodyPosition());
     }
 
 }

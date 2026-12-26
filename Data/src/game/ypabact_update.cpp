@@ -35,6 +35,95 @@ mat3x3 NC_STACK_ypabact::GetGroundVisualRotation() const
     return _rotation;
 }
 
+bool NC_STACK_ypabact::IsUnitBodyMotionActive() const
+{
+    // Waiting is the wait model, or IDLE once on the ground. A unit turns IDLE
+    // before it touches down, so it keeps moving all the way there.
+    const bool waiting = _vp_active == 6 ||
+        (_status == BACT_STATUS_IDLE && (_status_flg & BACT_STFLAG_LAND));
+
+    return (_status == BACT_STATUS_NORMAL || _status == BACT_STATUS_IDLE) && !waiting &&
+           !_isUnitGunChild && !_isDummy &&
+           _bact_type != BACT_TYPES_ROBO && _bact_type != BACT_TYPES_MISSLE &&
+           _bact_type != BACT_TYPES_GUN;
+}
+
+// World -> local rotation with the given up axis and no heading of its own.
+static mat3x3 ypabact_TiltOnly(const vec3d &up)
+{
+    if ( up.y < -0.999999 )
+        return mat3x3(1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, -1.0);
+
+    const double k = 1.0 / (1.0 + up.y);
+    return mat3x3(1.0 - up.x * up.x * k, -up.x, -up.x * up.z * k,
+                  up.x, up.y, up.z,
+                  -up.x * up.z * k, -up.z, 1.0 - up.z * up.z * k);
+}
+
+static double ypabact_Heading(const mat3x3 &rotation)
+{
+    const mat3x3 yaw = rotation * ypabact_TiltOnly(rotation.AxisY()).Transpose();
+    return std::atan2(yaw.m02, yaw.m00);
+}
+
+void NC_STACK_ypabact::UpdateUnitBodyMotion(int frameTime)
+{
+    // A wreck tumbles with its vanilla rotation: carry the pose over as an offset.
+    if ( _status == BACT_STATUS_DEAD && _unitTwistMode == BodyTwist::HEADING )
+    {
+        _unitBodyTwist -= ypabact_Heading(_rotation);
+        _unitTwistMode = BodyTwist::OFFSET;
+    }
+
+    // Stopping only freezes the pose: angle and bob phase are never cleared here,
+    // so the body neither snaps back nor jumps when it moves again.
+    if ( frameTime <= 0 || !IsUnitBodyMotionActive() )
+        return;
+
+    if ( _unitTwistStrength > 0.0f && std::isfinite(_maxrot) && _maxrot > 0.0f )
+    {
+        if ( _unitTwistMode != BodyTwist::HEADING )
+        {
+            // Start from the pose on screen, then stop following the heading.
+            _unitBodyTwist += ypabact_Heading(_rotation);
+            _unitTwistMode = BodyTwist::HEADING;
+        }
+        _unitBodyTwist = std::fmod(_unitBodyTwist +
+            _maxrot * static_cast<double>(_unitTwistStrength) * (frameTime * 0.001), C_2PI);
+    }
+
+    if ( _unitFluxStrength > 0.0f )
+        _unitFluxPhase = (_unitFluxPhase + frameTime % 6000) % 6000;
+}
+
+float NC_STACK_ypabact::GetUnitBodyFluxOffset() const
+{
+    if ( _unitFluxStrength <= 0.0f )
+        return 0.0f;
+
+    // Game Y increases downwards. The body only rises above the pose it is driven from.
+    return -12.5f * _unitFluxStrength * (1.0f - std::cos(_unitFluxPhase * C_PI / 3000.0));
+}
+
+mat3x3 NC_STACK_ypabact::ApplyBodyTwist(const mat3x3 &basis) const
+{
+    if ( _unitTwistMode == BodyTwist::HEADING )
+        return mat3x3::RotateY(_unitBodyTwist) * ypabact_TiltOnly(basis.AxisY());
+    if ( _unitTwistMode == BodyTwist::OFFSET )
+        return mat3x3::RotateY(_unitBodyTwist) * basis;
+    return basis;
+}
+
+mat3x3 NC_STACK_ypabact::GetBodyRotation() const
+{
+    return ApplyBodyTwist(_rotation);
+}
+
+double NC_STACK_ypabact::GetUnitBodyHeading() const
+{
+    return ypabact_Heading(GetBodyRotation());
+}
+
 void NC_STACK_ypabact::Update(update_msg *arg)
 {
     // Use an actor-local copy. Squad members must still receive world time;
@@ -207,6 +296,7 @@ void NC_STACK_ypabact::Update(update_msg *arg)
     UpdateLaser(arg); // OpenNeoUA custom: process this frame's laser fire request (must run after AI_layer1 firing)
     UpdateConfiguredPush(arg);
     UpdateRecoilPush(arg);
+    UpdateUnitBodyMotion(arg->frameTime);
     SyncActiveCollisionShape();
     ResolveShapeMovement(shapeOldPosition, shapeOldRotation, arg->frameTime);
     if (_status == BACT_STATUS_CREATE &&
@@ -258,10 +348,9 @@ void NC_STACK_ypabact::Update(update_msg *arg)
 
     const mat3x3 renderRot = (IsGroundUnit() && _groundVisualPoseActive)
         ? GetGroundVisualRotation() : GetConfiguredAirPushVisualRotation();
+    _tForm.SclRot = ApplyBodyTwist(renderRot).Transpose();
     if ( _status_flg & BACT_STFLAG_SCALE )
-        _tForm.SclRot = renderRot.Transpose() * mat3x3::Scale( _scale );
-    else
-        _tForm.SclRot = renderRot.Transpose();
+        _tForm.SclRot *= mat3x3::Scale( _scale );
 
     int numbid = arg->units_count;
 
@@ -411,12 +500,14 @@ static void ypabact_ApplyMountedParentVisualPose(NC_STACK_ypabact *bact, TF::TFo
         return;
     }
 
-    mat3x3 parentVisRotT = (hasGroundRot ? parent->GetGroundVisualRotation() : parent->_rotation).Transpose();
+    // The mount already sits on the twisted body: only the drawn-only poses remain.
+    mat3x3 parentVisRotT = parent->ApplyBodyTwist(hasGroundRot ? parent->GetGroundVisualRotation()
+                                                              : parent->_rotation).Transpose();
     if ( parentRecoilPitch != 0.0f )
         parentVisRotT *= mat3x3::RotateX(parentRecoilPitch);
 
     mat3x3 parentDelta = parentVisRotT;
-    parentDelta *= parent->_rotation;
+    parentDelta *= parent->GetBodyRotation();
 
     const vec3d parentPivot = parent->GetBodyPosition();
     tform.Pos = parentPivot + parentVisualShift + parentDelta.Transform(unoffsetPos - parentPivot);

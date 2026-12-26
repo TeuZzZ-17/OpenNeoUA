@@ -1306,7 +1306,7 @@ class CollisionShapeTests(unittest.TestCase):
                 "    name = Set Mismatch Test\n"
                 "    vp_normal = 1\n"
                 "    scale_xyz = 2|3|4\n"
-                "    rotation_xyz = 0|15|0\n"
+                "    orientation_xyz = 0|15|0\n"
                 "    collision_shape = Data/Sets/Set1/Collision/SourceSet2.collision\n"
                 "end\n",
                 encoding="utf-8")
@@ -1373,7 +1373,7 @@ class CollisionShapeTests(unittest.TestCase):
         text = (
             "new_vehicle 3\n"
             "    3ds_normal = Data/Models/3ds/Test.3ds\n"
-            "    rotation_xyz = 90|0|0\n"
+            "    orientation_xyz = 90|0|0\n"
             "    collision_shape = Data/Collisions/Test.collision\n"
             "end\n")
         reference = script_model_references(text)[0]

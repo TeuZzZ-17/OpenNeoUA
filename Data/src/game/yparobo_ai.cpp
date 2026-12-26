@@ -181,7 +181,7 @@ void NC_STACK_yparobo::AI_doMove(update_msg *arg)
             {
                 bool v14 = yparobo_func70__sub2__sub1();
 
-                if ( v14 && _roboWFlags & 1 )
+                if ( v14 && _roboFluxStrength > 0.0f )
                 {
                     float v18;
                     if ( _status_flg & BACT_STFLAG_UPWRD )
@@ -189,7 +189,7 @@ void NC_STACK_yparobo::AI_doMove(update_msg *arg)
                     else
                         v18 = _mass * 0.82;
 
-                    _roboFlotage = v18 * 9.80665;
+                    _roboFlotage = std::lerp(_mass, v18, _roboFluxStrength) * 9.80665;
                 }
                 else
                 {
@@ -197,14 +197,12 @@ void NC_STACK_yparobo::AI_doMove(update_msg *arg)
                         _fly_dir_length *= 0.35;
                 }
 
-                // robo_does_flux must stay unchanged: it is useful for the
-                // final settling motion when the player Host Station uses
-                // AI-style movement. Only robo_does_twist is suppressed while
-                // the player is directly inside the Host Station or one of its
-                // attached guns, because that rotates the camera/view.
-                if ( v14 && (_roboWFlags & 2) && !IsPlayerDirectlyControllingThisRobo() )
+                // Flux also settles the player Host in AI-style movement.
+                // Suppress twist during direct control to keep the view steady.
+                if ( v14 && _roboTwistStrength > 0.0f && !IsPlayerDirectlyControllingThisRobo() &&
+                     v49 > 0.0f && std::isfinite(_maxrot) && _maxrot > 0.0f )
                 {
-                    sub_4A1014(_maxrot * 0.3 * v49);
+                    sub_4A1014(std::fmod(_maxrot * static_cast<double>(_roboTwistStrength) * v49, C_2PI));
                 }
             }
         }

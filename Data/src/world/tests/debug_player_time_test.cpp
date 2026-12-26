@@ -37,7 +37,7 @@ int main()
     shot.Bind(world);enemyShot.Bind(world);
     world._userUnit=&player;mount._parent=&player;mount._isUnitGunChild=true;
     System::IniConf::GameNewDebug.Value=true;
-    TInputState input{};input.KbdLastHit=Input::KC_F2;world.HandleDebugTimeHotkeys(&input,true);
+    TInputState input{};input.KbdLastHit=Input::KC_F2;world.HandleDebugTimeHotkeys(&input,true,0);
     System::GameClock.Reset();System::GameClock.BeginFrame(1000,50,0,.2f,false,true,true);
     int checks=0,failures=0;
     auto check=[&](bool ok,const char *name){++checks;if(!ok){++failures;std::printf("FAIL %s\n",name);}};
@@ -84,7 +84,7 @@ int main()
     System::GameClock.BeginFrame(1050,50,10,.2f,true,true);
     check(ally.GetDebugFrameTime(0)==0,"F4 freezes even the controlled unit");
     System::GameClock.BeginFrame(1100,50,10,2.f,false,true);
-    input.KbdLastHit=Input::KC_F3;world.HandleDebugTimeHotkeys(&input,true);
+    input.KbdLastHit=Input::KC_F3;world.HandleDebugTimeHotkeys(&input,true,0);
     check(ally.GetDebugFrameTime(100)==100,"F3 keeps global acceleration");
     world._isNetGame=true;
     check(ally.GetDebugFrameTime(10)==10,"netplay never enables the exception");

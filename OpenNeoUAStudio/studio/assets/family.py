@@ -631,7 +631,7 @@ def family_object_has_animation(family: AssetFamily, obj: FamilyObject) -> bool:
 
 
 def animation_preview_family(family: AssetFamily, name: str) -> AssetFamily:
-    """Show an unassigned VANM on a preview-only quad using its own UVs."""
+    """Show an unassigned VANM on a preview-only polygon using its own UVs."""
     animation = family.animations[name]
     if (not animation.frames or not animation.texcoord_groups
             or any(not 0 <= frame.frame_id < len(animation.bitmap_names)
@@ -649,20 +649,39 @@ def animation_preview_family(family: AssetFamily, name: str) -> AssetFamily:
         class_id="area.class", polflags=0x7A,
         texture=texture, atts=[AttsEntry(0, 0, 0, 0, 0)])
     uv = animation.texcoord_groups[animation.frames[0].texcoords_id]
-    if len(uv) not in (3, 4):
-        raise ValueError(f"{name}: standalone preview requires 3 or 4 UV corners.")
-    width = max((u for u, _ in uv), default=255) - min(
-        (u for u, _ in uv), default=0)
-    height = max((v for _, v in uv), default=255) - min(
-        (v for _, v in uv), default=0)
-    aspect = max(1, width) / max(1, height)
+    if len(uv) < 3:
+        raise ValueError(f"{name}: standalone preview requires at least three UV corners.")
+    left, right = min(u for u, _ in uv), max(u for u, _ in uv)
+    top, bottom = min(v for _, v in uv), max(v for _, v in uv)
+    aspect = max(1, right - left) / max(1, bottom - top)
     skeleton = SkltModel(source_name=name)
-    skeleton.points = [(-aspect, -1.0, 0.0), (-aspect, 1.0, 0.0),
-                       (aspect, 1.0, 0.0), (aspect, -1.0, 0.0)]
+    if len(uv) <= 4:
+        skeleton.points = [(-aspect, -1.0, 0.0), (-aspect, 1.0, 0.0),
+                           (aspect, 1.0, 0.0), (aspect, -1.0, 0.0)]
+    else:
+        scale = max(1, bottom - top) / 2
+        center_u, center_v = (left + right) / 2, (top + bottom) / 2
+        skeleton.points = [((u - center_u) / scale, (v - center_v) / scale, 0.0) for u, v in uv]
     skeleton.polygons = [list(range(len(uv)))]
     obj = FamilyObject(BaseObject(name=name, ades=[block]), skeleton=skeleton)
     preview.root_object = obj
     _build_materials(obj, preview)
+    return preview
+
+
+def load_animation_preview(path: Path, setbas=None, *, active_set=None) -> AssetFamily:
+    """Resolve a loose VANM and its frame textures for the read-only preview."""
+    roots = [path.parent, path.parent.parent]
+    family = AssetFamily(active_set_number=active_set, search_root=str(path.parent))
+    _attach_setbas(family, setbas, roots)
+    resolver = AssetResolver(roots, {path.name: str(path)}, prefer_earliest_root=True)
+    family.search_roots = [str(root) for root in resolver.roots]
+    _find_external_palette(family, resolver)
+    _load_animation(family, resolver, path.name)
+    if path.name not in family.animations:
+        raise ValueError("\n".join(family.warnings) or f"Cannot load {path.name}.")
+    preview = animation_preview_family(family, path.name)
+    preview.warnings = family.warnings
     return preview
 
 

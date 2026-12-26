@@ -174,23 +174,16 @@ def test_map_editor_opens_default_set1_15x15_map_without_new_map_prompt(
     ]
 
 
-def test_selector_routes_optional_ldf_to_integrated_map_editor(
-        monkeypatch, tmp_path):
+@pytest.mark.parametrize("explicit", [False, True])
+def test_map_startup_routes_to_studio_tabs(monkeypatch, app, tmp_path, explicit):
     calls = []
     level_path = str(tmp_path / "L0101.LDF")
 
-    class Application:
-        def __init__(self, _args):
-            pass
-
-        def setApplicationName(self, _name):
-            pass
-
-        def setApplicationDisplayName(self, _name):
-            pass
-
     class Selector:
         DialogCode = SimpleNamespace(Accepted=1)
+
+        def __init__(self):
+            assert not explicit
 
         def exec(self):
             return 1
@@ -198,93 +191,28 @@ def test_selector_routes_optional_ldf_to_integrated_map_editor(
         def selected_tool(self):
             return "map_editor"
 
-    monkeypatch.setattr("PySide6.QtWidgets.QApplication", Application)
     monkeypatch.setattr("studio.ui.shell.StartupToolSelector", Selector)
-    monkeypatch.setattr(sys, "argv", ["main.py", level_path])
-    monkeypatch.setattr(
-        map_editor_entry, "main",
-        lambda argv: calls.append(argv) or 37)
+    monkeypatch.setattr("studio.rendering.gpu.restart_on_graphics_card", lambda: False)
+    monkeypatch.setattr("studio.rendering.gpu.request_desktop_opengl", lambda: None)
+    monkeypatch.setattr(studio_entry, "_show_qt_tool",
+                        lambda *args: calls.append(args) or 37)
+    args = ["--map-editor", level_path] if explicit else [level_path]
+    assert studio_entry.main(args) == 37
+    assert calls == [(app, "map_editor", level_path)]
 
-    assert studio_entry.main() == 37
-    assert calls == [[level_path]]
 
-
-def test_map_editor_flag_routes_optional_ldf_without_selector(
-        monkeypatch, tmp_path):
-    calls = []
+def test_standalone_launcher_routes_to_studio(monkeypatch, tmp_path):
     level_path = str(tmp_path / "L0101.LDF")
-    monkeypatch.setattr(
-        map_editor_entry, "main",
-        lambda argv: calls.append(argv) or 19)
-
-    assert studio_entry._run_map_editor(["--map-editor", level_path]) == 19
-    assert calls == [[level_path]]
-
-
-def test_editor_main_reuses_application_and_runs_its_event_loop(
-        monkeypatch, tmp_path):
     calls = []
-    level_path = str(tmp_path / "L0101.LDF")
-
-    class Application:
-        def exec(self):
-            calls.append("event-loop")
-            return 23
-
-    app_instance = Application()
-
-    class ApplicationFactory:
-        @staticmethod
-        def instance():
-            return app_instance
-
-        def __init__(self, _args):
-            pytest.fail("Map Editor startup must reuse the Studio QApplication")
-
-    monkeypatch.setattr(map_editor_entry, "QApplication", ApplicationFactory)
-    monkeypatch.setattr(
-        map_editor_entry, "create_window",
-        lambda argv: calls.append(("window", argv)) or object())
-
+    monkeypatch.setattr(studio_entry, "main", lambda args: calls.append(args) or 23)
     assert map_editor_entry.main([level_path]) == 23
-    assert calls == [("window", [level_path]), "event-loop"]
+    assert calls == [["--map-editor", level_path]]
 
 
-def test_assembly_menu_opens_and_retains_map_editor_window(monkeypatch):
+def test_assembly_menu_opens_map_editor_tab():
     from studio.workbench.window import AssemblyWindow
 
     calls = []
-    owner = SimpleNamespace(_map_editor_windows=[])
-
-    class Signal:
-        def connect(self, slot):
-            self.slot = slot
-
-    class Window:
-        def __init__(self):
-            self.destroyed = Signal()
-
-        def setAttribute(self, _attribute, _enabled):
-            calls.append("delete-on-close")
-
-        def show(self):
-            calls.append("show")
-
-        def raise_(self):
-            calls.append("raise")
-
-        def activateWindow(self):
-            calls.append("activate")
-
-    map_window = Window()
-    monkeypatch.setattr(
-        map_editor_entry, "create_window",
-        lambda parent=None: calls.append(("create", parent)) or map_window)
-
-    AssemblyWindow._open_map_editor(owner)
-
-    assert owner._map_editor_windows == [map_window]
-    assert calls == [
-        ("create", owner), "delete-on-close", "show", "raise", "activate"]
-    map_window.destroyed.slot()
-    assert owner._map_editor_windows == []
+    host = SimpleNamespace(open_editor=calls.append)
+    AssemblyWindow._open_map_editor(SimpleNamespace(workspace_host=host))
+    assert calls == ["map_editor"]

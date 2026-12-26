@@ -188,8 +188,8 @@ void NC_STACK_ypaworld::DebugDrawInfoOverlay()
 
     const int seconds = _timeStamp / 1024;
     const char *speed = _debugGameplayFrozen ? "frozen"
-                      : (_debugGameplaySlowMotion ? "slow motion"
-                      : (_debugGameplayFastMotion ? "fast motion" : "normal"));
+                      : (_debugGameplaySlowMotionPercent ? "slow motion"
+                      : (_debugGameplayFastMotionPercent ? "fast motion" : "normal"));
     line(255, 255, 255, fmt::sprintf("Level: %d   Time: %02d:%02d:%02d   Speed: %s%s",
                                      _levelInfo.LevelID, seconds / 3600, (seconds / 60) % 60,
                                      seconds % 60, speed, _isNetGame ? "   (netgame)" : ""));
@@ -664,8 +664,8 @@ void NC_STACK_ypaworld::debug_info_draw(TInputState *inpt)
     {
         _showCollDebug = false;
         _hideHudForScreenshots = false;
-        _debugGameplaySlowMotion = false;
-        _debugGameplayFastMotion = false;
+        _debugGameplaySlowMotionPercent = 0;
+        _debugGameplayFastMotionPercent = 0;
         _debugGameplayFrozen = false;
         _debugHostStationCheat = false;
         _debugGlobalInvulnerability = false;
@@ -995,14 +995,14 @@ void NC_STACK_ypaworld::debug_draw_coll_spheres()
             continue;
 
         bool isCurrentControlled = yw_DebugIsCurrentControlledBact(this, unit);
-        vec3d pos = unit->_position;
+        vec3d pos = unit->GetBodyOrigin();
         World::rbcolls *colls = unit->getBACT_collNodes();
         // Units with disable_collision have no active collision volumes, so none are drawn.
         const bool collisionActive = !unit->CollisionsDisabled();
         bool legacyRadiusCollisionEnabled = collisionActive && !unit->HasCollisionShape() && unit->UsesLegacyRadiusCollision();
         if (collisionActive && unit->HasCollisionShape() && !isCurrentControlled)
         {
-            const mat3x3 rotation = unit->_rotation.Transpose();
+            const mat3x3 rotation = unit->GetBodyRotation().Transpose();
             const vec3d origin = unit->GetBodyPosition();
             for (const auto &part : unit->_collisionShape->parts)
             {
@@ -1046,7 +1046,7 @@ void NC_STACK_ypaworld::debug_draw_coll_spheres()
         // only the legacy radius keeps a numeric label.
         if (collisionActive && !isCurrentControlled && colls && !unit->HasCollisionShape())
         {
-            mat3x3 rotT = unit->_rotation.Transpose();
+            mat3x3 rotT = unit->GetBodyRotation().Transpose();
             const uint8_t sphereR = 60;
             const uint8_t sphereG = 220;
             const uint8_t sphereB = 60;

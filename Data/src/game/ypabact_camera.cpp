@@ -94,6 +94,8 @@ vec3d NC_STACK_ypabact::GetBodyPosition() const
         // it while airborne too, so landing does not change their relative pose.
         position.y += owner->_viewer_overeof - owner->_overeof;
     }
+    // A mounted gun's position already includes its parent's flux; guns add none.
+    position.y += GetUnitBodyFluxOffset();
     return position;
 }
 

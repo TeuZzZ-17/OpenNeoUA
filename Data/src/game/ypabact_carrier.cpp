@@ -280,7 +280,7 @@ bool ypabact_IsCarrierSpawnPositionValid(NC_STACK_ypabact *carrier, const vec3d 
 bool ypabact_FindCarrierSpawnPosition(NC_STACK_ypabact *carrier, vec3d *outPos)
 {
     int attempts = carrier->_spawn_random_pos > 0.0 ? 8 : 1;
-    const vec3d basePos = carrier->_position + carrier->_rotation.Transpose().Transform(carrier->_spawn_offset);
+    const vec3d basePos = carrier->GetBodyOrigin() + carrier->GetBodyRotation().Transpose().Transform(carrier->_spawn_offset);
 
     for (int i = 0; i < attempts; i++)
     {
@@ -292,7 +292,7 @@ bool ypabact_FindCarrierSpawnPosition(NC_STACK_ypabact *carrier, vec3d *outPos)
             float dist = ((float)rand() / (float)RAND_MAX) * carrier->_spawn_random_pos;
             vec3d localOffset(cos(angle) * dist, 0.0, sin(angle) * dist);
 
-            pos += carrier->_rotation.Transpose().Transform(localOffset);
+            pos += carrier->GetBodyRotation().Transpose().Transform(localOffset);
         }
 
         if ( ypabact_IsCarrierSpawnPositionValid(carrier, pos) )

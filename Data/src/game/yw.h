@@ -2586,8 +2586,10 @@ public:
     virtual int getYW_destroyFX();
     virtual NC_STACK_windp *getYW_pNET();
     virtual int getYW_invulnerable();
-    bool IsDebugGameplaySlowMotionEnabled() const { return _debugGameplaySlowMotion; }
-    bool IsDebugGameplayFastMotionEnabled() const { return _debugGameplayFastMotion; }
+    bool IsDebugGameplaySlowMotionEnabled() const { return _debugGameplaySlowMotionPercent > 0; }
+    int GetDebugGameplaySlowMotionPercent() const { return _debugGameplaySlowMotionPercent; }
+    bool IsDebugGameplayFastMotionEnabled() const { return _debugGameplayFastMotionPercent > 0; }
+    int GetDebugGameplayFastMotionPercent() const { return _debugGameplayFastMotionPercent; }
     bool IsDebugHostStationCheatEnabled() const { return _debugHostStationCheat; }
     bool IsDebugGlobalInvulnerabilityEnabled() const { return _debugGlobalInvulnerability; }
     bool IsDebugInfoEnabled() const { return _debugInfoEnabled; }
@@ -2607,7 +2609,7 @@ protected:
 
     void CameraPrepareRender(TGameRecorder *rcrd, NC_STACK_ypabact *bact, TInputState *inpt);
     bool IsAnyInput(TInputState *struc);
-    void HandleDebugTimeHotkeys(TInputState *inpt, bool openUADebug);
+    void HandleDebugTimeHotkeys(TInputState *inpt, bool openUADebug, uint32_t realTime);
     bool DebugSwitchToFactionUnit(NC_STACK_ypabact *target);
 
 
@@ -3454,11 +3456,10 @@ public:
             int32_t life = 0;
             float width = 0.0f;
             uint32_t seed = 0;
-            // Missiles only: bend of the flight path, and the hit on arrival.
+            // Falling wrecks only: bend of the path, and the hit on arrival.
             vec3d via;
-            bool missile = false;
             bool airHit = false;
-            int16_t vehicle = 0; // scrap rain: the falling wreck, 0 = a missile
+            int16_t vehicle = 0; // scrap rain: the falling wreck, 0 = a beam
         };
         std::vector<TLaserStrike> laserStrikes;
         struct TCaptureFlash
@@ -3491,6 +3492,8 @@ public:
     bool GetAbilityCraftPose(const World::TSpecialAbilityProfile &ability, const TSpecialAbilityCast &cast,
                              int index, TAbilityCraftPose *pose) const;
     void RenderAirRaid(baseRender_msg *arg, TSpecialAbilityCast &cast, const World::TSpecialAbilityProfile &ability);
+    // A missile of the air raid has exploded: the ability's damage happens there.
+    void LandAbilityMissile(NC_STACK_ypamissile *missile);
     std::list<TSpecialAbilityCast> _specialAbilityCasts;
     // Cooldown left per owner and ability id, in engine ticks.
     std::array<std::map<int32_t, int32_t>, 8> _specialAbilityCooldowns;
@@ -3608,8 +3611,11 @@ public:
 
     bool _gamePaused = false;
     uint32_t _gamePausedTimeStamp = 0;
-    bool _debugGameplaySlowMotion = false;
-    bool _debugGameplayFastMotion = false;
+    int _debugGameplaySlowMotionPercent = 0;
+    int16_t _debugSpeedKey = Input::KC_NONE;
+    uint32_t _debugSpeedKeyStart = 0;
+    bool _debugSpeedResetDone = false;
+    int _debugGameplayFastMotionPercent = 0;
     bool _debugGameplayFrozen = false;
     bool _debugHostStationCheat = false;
     bool _debugGlobalInvulnerability = false;

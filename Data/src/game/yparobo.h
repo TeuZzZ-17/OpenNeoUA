@@ -180,8 +180,8 @@ public:
     virtual void setROBO_battVehicle(int);
     virtual void setROBO_battBeam(int);
     virtual void setROBO_fillMode(int);
-    virtual void setROBO_waitSway(int);
-    virtual void setROBO_waitRotate(int);
+    virtual void setROBO_waitSway(float);
+    virtual void setROBO_waitRotate(float);
     virtual void setROBO_epChangeplace(int);
     virtual void setROBO_epReconnoitre(int);
     virtual void setROBO_epRobo(int);
@@ -348,7 +348,8 @@ public:
     bool _shapeWallowPending = false;
     double _shapeWallowRequestedY = 0;
 
-    uint8_t _roboWFlags = 0;
+    float _roboTwistStrength = 0.0f;
+    float _roboFluxStrength = -1.0f; // Absent: legacy player bob with no AI flux.
     int32_t _roboState = 0;
     int _roboNewAI = 0;
     int _roboTimeScale = 0;

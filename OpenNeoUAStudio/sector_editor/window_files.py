@@ -40,26 +40,54 @@ class _SectorFilesMixin:
             return
         self._import_external_sector_path(Path(path))
 
-    def _import_external_sector_path(self, path: Path):
+    def open_workspace_sector(self, path: Path) -> bool:
+        if path.suffix.casefold() == ".sdf":
+            native = path.name.casefold() == "set.sdf" and path.parent.name.casefold() == "scripts"
+            folder = None if native else getattr(self.document, "folder", None)
+            if not self.open_set(path, resource_folder=folder):
+                return False
+        else:
+            temporary = (tempfile.TemporaryDirectory(prefix="OpenNeoUAStudio_sector_tab_")
+                         if path.suffix.casefold() == ".onua" else None)
+            if not self._import_external_sector_path(path, unpack_to=temporary.name if temporary else None):
+                if temporary is not None:
+                    temporary.cleanup()
+                return False
+            self._workspace_sector_archive = temporary
+            self._workspace_sector_number = self.current_sector
+            # Installing the imported definitions in the preview is the initial state.
+            self.document.saved = deepcopy(self.document.sdf)
+        self._workspace_sector_path = path
+        if self._workspace_sector_number is not None:
+            self.actions["save"].setText("Save Opened Sector")
+            self._update_overwrite_sector_action()
+        return True
+
+    def _import_external_sector_path(self, path: Path, *, unpack_to=None):
         tex_sets = sector_texture_sets(path)
         if len(tex_sets) == 1:
             target_set = next(iter(tex_sets))
             if self.document is None or target_set != self.document.number:
                 if self.sets.findData(target_set) >= 0:
                     if not self.open_set(bootstrap.set_dir(target_set)):
-                        return
+                        return False
+        if self.document is None:
+            QMessageBox.warning(self, "Cannot open sector", "Choose a game set for previewing this sector.")
+            return False
         free = [n for n in self._selected_slots() if n not in self.document.sdf.sectors]
 
         def apply():
             try:
-                self.current_sector = self.document.import_external_sector(path, free[0] if free else None)
+                self.current_sector = self.document.import_external_sector(
+                    path, free[0] if free else None, unpack_to=unpack_to)
             except RuntimeError as exc:      # unsafe or invalid .onua archive
                 raise ValueError(str(exc)) from exc
             self._remember_sector_origin(self.current_sector, Path(path))
             self.statusBar().showMessage(
                 f"External sector opened in slot {self.current_sector:03d}. "
                 "Use File > Overwrite Sector to write it back.", 8000)
-        self._run_edit(apply, reset=True)
+            return True
+        return bool(self._run_edit(apply, reset=True))
 
     def _remember_sector_origin(self, number, source):
         """Remember the external sector (folder + name, or .onua) a slot came from / went to."""
@@ -104,6 +132,9 @@ class _SectorFilesMixin:
         if not self._sector_has_changes(include_pending=False):
             return
         number = self.current_sector
+        if number == self._workspace_sector_number:
+            self._save_opened_sector()
+            return
         origin = self._sector_origin(number)
         if origin is None:
             # A SET.SDF sector is written back with the set; never ask for a destination.
@@ -121,6 +152,38 @@ class _SectorFilesMixin:
             self.statusBar().showMessage(f"Sector {number:03d} overwritten in {written}", 8000)
         except (OSError, ValueError, RuntimeError) as exc:
             QMessageBox.warning(self, "Cannot overwrite sector", str(exc))
+
+    def _save_opened_sector(self):
+        number = self._workspace_sector_number
+        snapshot = self.document.sector_snapshot(number)
+        origin = self._sector_origin(number)
+        if snapshot is None or origin is None:
+            QMessageBox.warning(self, "Cannot save sector", "Restore the opened sector before saving it.")
+            return False
+        if self._opened_sector_changed():
+            target, name = origin
+            try:
+                written = self.document.export_external_sector(
+                    number, target, name=name, generate_icons=True, overwrite=True)
+            except (OSError, ValueError, RuntimeError) as exc:
+                QMessageBox.warning(self, "Cannot overwrite sector", str(exc))
+                return False
+            self._sector_write_snapshots[number] = deepcopy(snapshot)
+            saved = self.document.saved
+            sector, pieces, models, *_ = deepcopy(snapshot)
+            saved.sectors[number] = sector
+            for table, rows in ((saved.buildings, pieces), (saved.models, models)):
+                for row in rows:
+                    if row.id < len(table):
+                        table[row.id] = row
+                    elif row.id == len(table):
+                        table.append(row)
+            self._update_overwrite_sector_action()
+            self.statusBar().showMessage(f"Sector overwritten in {written}", 8000)
+        if self._set_has_changes():
+            QMessageBox.information(
+                self, "Other set changes", "Edits outside the opened sector are still pending. Use Export Set to keep them.")
+        return True
 
     def _import_definitions(self, path):
         targets = self._selected_slots()
@@ -335,31 +398,42 @@ class _SectorFilesMixin:
 
     def _set_has_changes(self):
         return bool(self.document is not None and (
-            self.document.dirty or self._pending_model() or self._pending_sector_fields()))
+            self.document.dirty or self._pending_model() or self._pending_sector_fields()
+            or self._opened_sector_changed()))
+
+    def _opened_sector_changed(self):
+        number = self._workspace_sector_number
+        return number is not None and self.document.sector_snapshot(number) != self._sector_write_snapshots.get(number)
 
     def _guard_unsaved(self):
         if not self._guard_unsaved_building():
             return False
         if not self._set_has_changes():
             return True
-        choice = QMessageBox.question(self, "Unsaved set", "Overwrite this set with your changes?",
-                                      QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel)
+        prompt = "Save the changes to the opened sector?" if self._workspace_sector_number is not None else "Overwrite the definitions with your changes?"
+        choice = QMessageBox.question(self, "Unsaved changes", prompt,
+                                      QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+                                      QMessageBox.StandardButton.Cancel)
         if choice == QMessageBox.StandardButton.Save:
-            return self.save()
+            return self.save() and (self._workspace_sector_number is None or not self._set_has_changes())
         return choice == QMessageBox.StandardButton.Discard
 
-    def open_set(self, path, *, check_unsaved=True):
+    def open_set(self, path, *, check_unsaved=True, resource_folder=None):
         if check_unsaved and not self._guard_unsaved():
             return False
         try:
             with loading_resources(self, "Loading sector models and set materials…"):
-                document = SetDocument.open(path)
+                document = SetDocument.open(path, resource_folder=resource_folder)
                 assets = SetAssets(document.number, set_dir=document.folder).load()
                 assets.sdf = document.sdf
                 if assets.family is None:
                     raise ValueError("Objects/SET.BAS is required to preview this set.")
                 library = SectorMeshLibrary(assets, set_only=True)
             self.document, self.assets, self.library = document, assets, library
+            if self._workspace_sector_archive is not None:
+                self._workspace_sector_archive.cleanup()
+            self._workspace_sector_archive = self._workspace_sector_path = self._workspace_sector_number = None
+            self.actions["save"].setText("Overwrite Set")
             self._sector_origins.clear()
             self._sector_write_snapshots.clear()
             self.effects.load_catalog()

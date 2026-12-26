@@ -425,8 +425,12 @@ int NC_STACK_yparobo::yparobo_func134__sub1(robo_arg134 *arg)
         break;
 
     case 18:
+    case 19:
     case 40:
-        if ( (_clock - stru_5B0628[ arg->field_4 ].field_10) > arg->field_8 )
+        // The table outlives a level while unit clocks restart from zero, so a stored time in the
+        // future is stale. Messages sent without a cooldown (enemy sightings) always play.
+        if ( arg->field_8 <= 0 || _clock < stru_5B0628[ arg->field_4 ].field_10 ||
+             (_clock - stru_5B0628[ arg->field_4 ].field_10) > arg->field_8 )
         {
             stru_5B0628[ arg->field_4 ].field_10 = _clock;
             v2 = 1;
@@ -684,20 +688,14 @@ void NC_STACK_yparobo::setROBO_fillMode(int fil)
     _roboFillMode = fil;
 }
 
-void NC_STACK_yparobo::setROBO_waitSway(int wait)
+void NC_STACK_yparobo::setROBO_waitSway(float strength)
 {
-    if ( wait )
-        _roboWFlags |= 1;
-    else
-        _roboWFlags &= ~1;
+    _roboFluxStrength = strength;
 }
 
-void NC_STACK_yparobo::setROBO_waitRotate(int wait)
+void NC_STACK_yparobo::setROBO_waitRotate(float strength)
 {
-    if ( wait )
-        _roboWFlags |= 2;
-    else
-        _roboWFlags &= ~2;
+    _roboTwistStrength = strength;
 }
 
 void NC_STACK_yparobo::setROBO_epChangeplace(int ep)
@@ -899,7 +897,8 @@ NC_STACK_yparobo::NC_STACK_yparobo()
     _roboColls = World::rbcolls();
     _roboYPos = 0.;
 
-    _roboWFlags = 0;
+    _roboTwistStrength = 0.0f;
+    _roboFluxStrength = -1.0f;
     _roboState = 0;
     _roboNewAI = 0;
     _roboTimeScale = 0;

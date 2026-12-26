@@ -14,7 +14,6 @@ from dataclasses import dataclass
 from entity_designer.destruction_fx import (
     FLYING_MODELS,
     WHITE,
-    _spin_strength,
     _tint_value,
     script_int,
     split_tuple,
@@ -69,9 +68,8 @@ class FiringUnit:
     projectiles: int = 1
     external: tuple[str, ...] = ()
     vp_zero_valid: bool = False
-    # Look of the main model from the script: tint (None = neutral) and spin_xyz.
+    # Look of the main model from the script: tint (None = neutral).
     tint: tuple[int, int, int, int] | None = None
-    spin: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
     weapon_spread: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
@@ -189,7 +187,7 @@ def unit_from_values(vehicle_id: int, values: dict[str, str],
         model=values.get("model", ""),
         overeof=_number(values.get("overeof")),
         scale=_numbers(values.get("scale_xyz"), (1.0, 1.0, 1.0)),
-        rotation=_numbers(values.get("rotation_xyz"), (0.0, 0.0, 0.0)),
+        rotation=_numbers(values.get("orientation_xyz"), (0.0, 0.0, 0.0)),
         num_targets=max(0, min(255, script_int(values.get("num_targets", "0")))),
         fire_x_mode=mode,
         rack=_rack(values, mode),
@@ -197,7 +195,6 @@ def unit_from_values(vehicle_id: int, values: dict[str, str],
         external=external,
         vp_zero_valid=vp_zero_valid,
         tint=None if tint == WHITE else tint,
-        spin=_spin_strength(values, ""),
         weapon_spread=tuple(value if math.isfinite(value) and value > 0 else 0.0
                             for value in spread),
     )

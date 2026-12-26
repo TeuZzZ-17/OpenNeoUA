@@ -240,9 +240,9 @@ float yw_GetActiveGameplayTimeScale(NC_STACK_ypaworld *yw)
     // Debug acceleration uses the same clock. Authored slow-motion effects
     // still take priority when they are active.
     if ( yw->IsDebugGameplayFastMotionEnabled() && scale >= 1.0f )
-        scale = DEBUG_GAMEPLAY_FAST_TIME_SCALE;
+        scale = yw->GetDebugGameplayFastMotionPercent() / 100.0f;
     if ( yw->IsDebugGameplaySlowMotionEnabled() )
-        scale = std::min(scale, DEBUG_GAMEPLAY_TIME_SCALE);
+        scale = std::min(scale, yw->GetDebugGameplaySlowMotionPercent() / 100.0f);
 
     return scale;
 }

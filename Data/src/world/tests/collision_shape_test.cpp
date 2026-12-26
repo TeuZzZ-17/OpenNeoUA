@@ -245,7 +245,7 @@ void RoboUpdateRegression(const std::shared_ptr<Collision::Shape> &profile) {
         host._oflags=BACT_OFLAG_EXACTCOLL|BACT_OFLAG_BACTCOLL;
         host._wrldSize=vec2d(9600,-9600); host._mass=10000; host._force=40000;
         host._airconst=host._airconst_static=200; host._height=350;
-        host._roboYPos=-600; host._roboWFlags=0; host._soundcarrier.Resize(17);
+        host._roboYPos=-600; host._soundcarrier.Resize(17);
         Actor<> intruder; intruder.Bind(w,781,host._position,Shape({Box(vec3d(0,0,0),20,20,20)}));
         intruder._energy=1000;
         if (mode==0) intruder._position.x+=2000;
@@ -1763,6 +1763,45 @@ struct LandingWorld : GroundWorld {
         arg->skel=&floorData; arg->polyID=0;
     }
 };
+
+void GhorUfoWaitGroundRegression() {
+    auto normal = Collision::Load("Data/Collisions/Ghor-Ufo.collision");
+    auto wait = Collision::Load("Data/Collisions/Ghor-Ufo_wait.collision");
+    Check(bool(normal) && bool(wait), "Ghor-Ufo normal and wait profiles load");
+    if (!normal || !wait) return;
+
+    const auto restHeight = [&](const std::shared_ptr<Collision::Shape> &waitProfile) {
+        LandingWorld world(0);
+        Actor<NC_STACK_ypaflyer> unit;
+        unit.Bind(world, 740, vec3d(3000, -57.029, -3000), normal);
+        unit._bact_type = BACT_TYPES_FLYER;
+        unit.setFLY_type(0);
+        unit._collisionShapeNormal = normal;
+        unit._collisionShapeWait = waitProfile;
+        unit._status = BACT_STATUS_IDLE;
+        unit._status_flg |= BACT_STFLAG_LAND;
+        unit._oflags |= BACT_OFLAG_EXACTCOLL | BACT_OFLAG_LANDONWAIT;
+        unit._overeof = 26;
+        unit._vp_active = 6;
+        unit.SyncActiveCollisionShape();
+        for (int step = 0; step < 100; ++step) {
+            world._timeStamp += 20;
+            unit.MaintainIdleGroundSupport(20);
+        }
+        const double height = -unit.GetBodyPosition().y;
+        world._collisionScene.reset();
+        return height;
+    };
+
+    constexpr double waitModelDepth = 26.0;
+    const double originalGap = restHeight(nullptr) - waitModelDepth;
+    const double correctedGap = restHeight(wait) - waitModelDepth;
+    std::printf("GHOR_UFO_WAIT original_gap=%.4f corrected_gap=%.4f\n", originalGap, correctedGap);
+    Check(originalGap > 30.0, "Ghor-Ufo original profile repros the visible wait gap");
+    // At 20 ms, the landed descent probe moves by 0.8 units before checking contact.
+    Check(std::abs(correctedGap) < 1.0, "Ghor-Ufo wait profile rests at the Wait model depth");
+}
+
 void TankVisualContactRegression() {
     for (const char *name : {"Weasel", "Speedy", "Tiger"}) {
         const auto shape=Collision::Load(std::string("Data/Collisions/")+name+".collision");
@@ -1808,6 +1847,17 @@ void TankVisualContactRegression() {
                 worstGap=std::max(worstGap,gap);
                 deepest=std::max(deepest,-gap);
                 Check(before==t._position,"visual support leaves physical position unchanged");
+                if (frame == 10 && slope == .5 && yaw == -1.57079632679 && dt == 16 && sign == 1) {
+                    // Same downhill contact, with a one-tick upward displacement of the body.
+                    const double steadyY = t._position.y + t._groundVisualOffsetY;
+                    t._position.x += 2.0;
+                    t._position.y -= 3.0; // 1 unit downhill, then a 4-unit upward spike.
+                    t.UpdateGroundVisualPose(dt*.001f);
+                    Check(fabs(t._position.y + t._groundVisualOffsetY - (steadyY + 1.0)) < 1.0,
+                          "downhill render height rejects a physical height spike");
+                    t._position = before;
+                    t.UpdateGroundVisualPose(0);
+                }
             }
         }
         std::printf("CONTACT %s stationaryError=%.3f extraGap=%.3f extraPenetration=%.3f\n",name,still,worstGap,deepest);
@@ -2782,7 +2832,7 @@ void RoboFluxGroundRegression()
     const vec3d origin(2400, -40, -2400);
     host.Bind(world, 805, origin, hostShape);
     host._bact_type = BACT_TYPES_ROBO;
-    host._roboWFlags = 1;
+    host.setROBO_waitSway(1.0f);
     host._wrldSize = vec2d(9600, -9600);
     host._mass = 1000; host._airconst = host._airconst_static = 100;
     host._force = 10000; host._roboFlotage = host._mass * 9.80665;
@@ -2872,7 +2922,7 @@ void RoboFluxGroundRegression()
         const vec3d start(centre.x + 170.0, -80.0, centre.z);
         overhangHost.Bind(bworld, 807, start, wideShape);
         overhangHost._bact_type = BACT_TYPES_ROBO;
-        overhangHost._roboWFlags = 1;
+        overhangHost.setROBO_waitSway(1.0f);
         overhangHost._wrldSize = vec2d(9600, -9600);
         overhangHost._mass = 1000;
         overhangHost._airconst = overhangHost._airconst_static = 100;
@@ -3198,7 +3248,7 @@ void InitGenesisProbeHost(Robo &host, GroundWorld &w, NC_STACK_base &visual,
     host._height = 250; host._overeof = 150; host._radius = 200;
     host._roboYPos = position.y;
     host._roboDockPos = vec3d(0, -450, 0);
-    host._roboWFlags |= 1;
+    host.setROBO_waitSway(1.0f);
     host._wrldSize = vec2d(9600, -9600);
     host._energy = host._energy_max = 5000000;
     host._rotation = mat3x3::Ident(); host._old_pos = position;
@@ -3723,7 +3773,8 @@ void GenesisTarantulFactoryGrid(NC_STACK_base *vpList,
     host._airconst = host._airconst_static = 100.0f;
     host._height = 200.0f;
     host._overeof = 50.0f;
-    host._roboWFlags = 3; // Turantul_I: robo_does_twist + robo_does_flux.
+    host.setROBO_waitRotate(0.3f); // Turantul_I's bare robo_does_twist flag.
+    host.setROBO_waitSway(1.0f);    // Turantul_I's bare robo_does_flux flag.
     host._roboState = 0;
     host._roboDockPos = vec3d(0, 40, 0);
     host._roboDockEnerg = 100000;
@@ -4416,6 +4467,7 @@ int main(int argc,char **argv) {
     if (argc>1 && std::string(argv[1])=="--air-idle-landing") {
         FSMgr::iDir::setBaseDir("");
         AirIdleLandingRegression();
+        GhorUfoWaitGroundRegression();
         std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
         return failures ? 1 : 0;
     }

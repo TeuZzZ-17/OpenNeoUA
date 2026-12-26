@@ -525,6 +525,7 @@ void NC_STACK_ypamissile::Renew()
     _artilleryShellVerticalFallStartTime = 0;
     _artilleryShellVerticalDescentTime = 0;
     _artilleryShellTransferFadeInOut = {};
+    _abilityStrikeSerial = 0;
 
     setBACT_yourLastSeconds(3000);
 }
@@ -804,4 +805,10 @@ void NC_STACK_ypamissile::Impact()
     _mislDirectPushRecipientGids.clear();
     _mislDirectHitBuildings.clear();
     _mislDirectHitSectors.clear();
+
+    if ( _abilityStrikeSerial && _world )
+    {
+        _world->LandAbilityMissile(this);
+        _abilityStrikeSerial = 0;
+    }
 }

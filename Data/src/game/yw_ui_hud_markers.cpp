@@ -30,7 +30,7 @@ vec3d yw_GetWorldUnitMarkerPosition(const NC_STACK_ypabact &unit)
     {
         const vec3d &offset = unit._collisionShape->hudCenterOffset;
         if ( offset.x != 0 || offset.y != 0 || offset.z != 0 )
-            return unit.GetBodyPosition() + unit._rotation.Transpose().Transform(offset);
+            return unit.GetBodyPosition() + unit.GetBodyRotation().Transpose().Transform(offset);
     }
 
     return unit._position;

@@ -427,7 +427,12 @@ void NC_STACK_ypabact::Die()
         {
             if ( _bact_type == BACT_TYPES_GUN )
             {
-                if ( _weapon != -1 || HasMinigun() )
+                if ( static_cast<NC_STACK_ypagun *>(this)->HasVoiceSet() )
+                {
+                    v53.field_14 = 44;
+                    v53.field_4 = 8; // unit lost, spoken by the gun's voice set
+                }
+                else if ( _weapon != -1 || HasMinigun() )
                 {
                     v53.field_14 = 80;
                     v53.field_4 = 31;

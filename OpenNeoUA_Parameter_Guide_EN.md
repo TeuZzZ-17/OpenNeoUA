@@ -192,6 +192,8 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 - Units owned by faction 5 first try the sibling `blacksect-<class>` folder for named tank, car, heli, flyer, UFO and gun packs. Missing events fall back to the configured pack, then the existing vanilla sources. Missing or disabled packs keep vanilla selection.
 - Existing scripts can still use `speech_voicepack` as an alias for `speech_voiceset`.
 
+- Host Stations: a `model = robo` prototype accepts `speech_voiceset` too. When the player returns to a Host Station with a set, its `unit_control_entered` line plays instead of the original announcement; other unit messages reported by the Host Station use the same set. Without the key, or without that WAV, the original announcement plays.
+- Guns: without `speech_voiceset` they report only contacts, as in vanilla. With a set, the player's guns mounted on or placed by the player's Host Station also report being hit (`request_support`, at most once every 10 s), opening fire (`enemy_unit_engaged`, at most once every 30 s) and being destroyed (`unit_lost`).
 - Numbered variants (`unit_ready_01.wav`, `unit_ready_02.wav`) are picked at random without an immediate repeat.
 - A missing file falls back to the vanilla voice (`vo_type`). A Mimic uses the voice pack of the vehicle it copies.
 - WAV files may be mono or stereo, 8 or 16 bit PCM; voice filters are not applied. Restart after changing scripts or audio.
@@ -215,6 +217,8 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 - 🔵 `mass = 400` — Mass of the Vehicle. Together with force and airconst it decides acceleration and how hard the unit is to push around.
 - 🔵 `force = 20000` — Engine thrust. Higher values accelerate the unit faster and raise its top speed together with airconst.
 - 🔵🟢 `maxrot = 1.0` — Maximum turn rate. For `gun_type = radar` and `gun_type = spawner`: continuous rotation around the mount axis in radians per second; zero, negative or non-finite = no rotation. If maxrot is missing, `spawner` stays still and `radar` keeps the vanilla default.
+- 🟢 `unit_does_twist` or `unit_does_twist = 3` — Spins a mobile unit on its vertical axis at a steady visible rate; turning never adds to or cancels it. Collisions, guns and muzzles follow, not the cockpit view. Intensity 0 to 10 scales `maxrot` (1 = 10%); bare flag = 3. Waiting or destroyed units keep the angle, also after loading. Absent, 0, invalid or nonpositive `maxrot` disables it.
+- 🟢 `unit_does_flux` or `unit_does_flux = 10` — Bobs a mobile unit every 6 seconds, whatever its orders or controls; collisions, mounted guns, muzzles and cockpit view rise with it. Intensity 0 to 10 scales the 25-unit maximum lift; bare flag = 10. Waiting or destroyed units keep the height, also after loading. Absent, 0 or invalid disables it.
 - 🔵 `airconst = 500` — Air resistance / drag. Higher values brake the unit harder and lower its top speed; top speed is roughly where drag balances force.
 - 🔵🟢 `height = 200` — Preferred flight height above the ground for flying classes (heli, plane, glider, zeppelin, ufo). On a GUN mounted on a building it is the reach of the ray that looks for its support; with nothing under it inside that reach the gun is destroyed (see `game.gun_fall_tolerance`). Absent = 150.
 - 🔵🟢 `radius = 20` — Fallback physical sphere of the unit. A valid active `collision_shape` takes priority, followed by active `coll_*` spheres.
@@ -394,6 +398,8 @@ Three-stage attack loop replacing the old sector/bact pairs: attack, retreat whe
 - 🟢 `gun_type = spawner` — Passive gun using the vehicle spawn settings: does not aim or fire; still unless `maxrot` is set, then rotates continuously on its mount. With a valid spawn setup it can show the world cooldown bar. When it dies, every living unit it spawned dies too, without exception (invulnerable, spawn-protected or still spawning), and their at-death spawns are cancelled.
 - 🟢 `gun_levitate = 0` — gun/flak classes only: 1 prevents falling without a supporting surface. 0, absent or invalid = normal falling behavior.
 
+Radar guns and legacy dummy guns with `radar` above 1 show a framed `RDS` value above their HUD wireframe. The value is the current radar radius in sectors. Power guns and passive mobile generators show their output as `PWR` in the same frame and position.
+
 ### Host Stations and mounted guns
 
 - 🔵 `robo_num_guns = 4` — Number of gun (flak) attachments on the Host Station.
@@ -421,8 +427,8 @@ Three-stage attack loop replacing the old sector/bact pairs: attack, retreat whe
 - 🔵 `robo_viewer_max_up = 0.5` — Upward rotation limit of the player camera.
 - 🔵 `robo_viewer_max_down = 0.5` — Downward rotation limit of the player camera.
 - 🔵 `robo_viewer_max_side = 1.0` — Sideways rotation limit of the player camera.
-- 🔵 `robo_does_twist` — When present, the Host Station slowly rotates while idle.
-- 🔵 `robo_does_flux` — When present, the Host Station sways up and down while idle.
+- 🔵🟢 `robo_does_twist` or `robo_does_twist = 3` — Turns an idle Host Station at current `maxrot` scaled by intensity (0 to 10, decimals allowed, 1 = 10%). The bare flag uses 3 (30%). Pauses under direct control, including its guns. Absent, 0, invalid intensity or nonpositive `maxrot` stops the turn.
+- 🔵🟢 `robo_does_flux` or `robo_does_flux = 10` — Scales the Host Station's idle vertical motion with intensity from 0 to 10, decimals allowed (1 = 10%). The bare flag uses 10. Zero or invalid intensity disables it. When absent, the classic player-only bob remains.
 
 Universal Unit Guns extend the Host Station gun system so guns and functional modules can be mounted on ordinary vehicles too. `unit_gun_protect` turns a mounted gun into a damage layer: it must be destroyed before the parent can be damaged directly.
 
@@ -483,8 +489,8 @@ Each lifecycle state can have its own external visual. External assets extend, n
 - 🟢 `base_<state> = Data/Models/Base/VEHICLE.BASE` — External BASE for normal, fire, wait, dead, megadeth or genesis; falls back to `vp_<state>`. A dead visual without persistent geometry reuses the normal visual during DEATH1, so the falling wreck stays visible. A BASE shared by Genesis and a regular state gets the faction plasma tint only during Genesis or beam playback.
 - 🟢 `3ds_<state> = Data/Models/3ds/vehicle.3ds` — External 3DS model for a lifecycle state (same states as `base_<state>`); takes priority over `base_<state>` and `vp_<state>`.
 - 🟢 `scale_xyz = 1.0|1.0|3.0` — `X|Y|Z` visual scale of all VP/BASE/3DS states, including dead and megadeth. Does not change collision geometry. Default: 1.0. Format: `x|y|z`.
-- 🟢 `spin_xyz = 0|0|10` — `X|Y|Z` spin intensity of the active main VP/BASE/3DS model: 0-10, decimals allowed; 0 = no spin. Format: `x|y|z`.
-- 🟢 `rotation_xyz = 0|0|0` — Fixed visual rotation in degrees around the `X|Y|Z` axes of the active main VP/BASE/3DS model. 0 or absent = no rotation. Format: `x|y|z`.
+- 🟢 `orientation_xyz = 0|0|0` — Fixed visual orientation in degrees around the `X|Y|Z` axes of the active main VP/BASE/3DS model. 0 or absent = no rotation. Format: `x|y|z`.
+- 🟢 `spin_xyz = 0|0|0` — Continuous visual spin of the main VP/BASE/3DS model around each local axis. Strength 0–10 per axis, decimals allowed. 0 or absent = no spin. Format: `x|y|z`.
 - 🟢 `tint = 40|120|255|255` — RGBA tint applied to the active main VP/BASE/3DS visual. It never tints the Genesis plasma: the Genesis uses the faction colour, and the Resistance keeps the original cyan.
 
 Vehicle, Weapon and Building particles share one unified `particle_fx_*` system with three modes (`periodic`, `persistent`, `rise`) and `3ds` -> `base` -> `vp` visual priority. `rise` puffs stay where born (leaving trails on moving units/missiles), stop on cloaked/dying/dead entities, and use an entity emitter pool independent of `gfx.ground_decal_effect_limit`.
@@ -895,7 +901,7 @@ Mesh tracers are an extra visual layer that follows the real projectile trajecto
 - 🟢 `tint = 40|120|255|255` — RGBA tint applied to the main VP/BASE/3DS visual. It never tints the Genesis plasma: the Genesis uses the faction colour, and the Resistance keeps the original cyan.
 - 🟢 `spin_xyz = 0|0|10` — `X|Y|Z` spin intensity of the main VP/BASE/3DS visual: 0-10, decimals allowed; 0 = no spin. Format: `x|y|z`.
 - 🟢 `scale_xyz = 1.0|1.0|3.0` — `X|Y|Z` visual scale of all VP/BASE/3DS states, including dead and megadeth. Does not change collision geometry. Default: 1.0. Format: `x|y|z`.
-- 🟢 `rotation_xyz = 0|0|0` — Fixed `X|Y|Z` visual rotation in degrees. 0 or absent = no rotation. Format: `x|y|z`.
+- 🟢 `orientation_xyz = 0|0|0` — Fixed `X|Y|Z` visual orientation in degrees. 0 or absent = no rotation. Format: `x|y|z`.
 
 VP trail controls affect only embedded VP trails, particles and children; they never tint or transform an external 3DS model.
 
@@ -1357,7 +1363,8 @@ After a cast every side gets a message, the countdown appears under the SuperIte
 - 🟢 `mode = spore_vortex` — `spawn` (default) uses standard spawning and FX. `spore_vortex` adds a portal that opens in 1.25 s. `laser_storm` fires simultaneous strikes. `sancta_crux` burns the whole `radius` at every `interval`. `electric_storm` releases branching bolts. `signal_hijack` sweeps the area once. `air_raid` fires missiles from craft. `scrap_rain` drops burning wrecks.
   - `signal_hijack` starts its rings at `height` and lowers them to the terrain as the sweep completes. It applies a `mindcontrol = 1` Debuff to eligible enemies within the horizontal `radius` at or below the emitter. Use a `duration` greater than 650 ms so the sweep can complete. The AI scores visible locations by eligible units in range and casts from four targets.
   - Each Signal Hijack pulse forms a fresh squad from the units it converts. The captured unit closest to the target in the horizontal plane leads the squad.
-  - `air_raid` draws its craft and missiles from the models, sounds and weapon of `spawn_vehicle`; they are visual only, never units. They dive from the portal in about 2.4 s, circle at 80% of `radius` above the highest terrain, fire in turn and fly home before the portal shuts. Damage lands with each missile.
+  - `air_raid` takes models, sounds and weapon from `spawn_vehicle`. The craft are visual only, never units: they dive from the portal in about 2.4 s, circle at 80% of `radius` above the highest terrain, fire in turn and fly home before the portal shuts.
+  - `air_raid` missiles are real projectiles with a drawn trail: they explode on the first roof, slope or unit they meet and the ability's damage lands there, on a struck building at any height. The weapon's own damage, blast, ground marks, `chaos_factor` and `chaos_radius` are not used.
   - `scrap_rain` picks every wreck at random among all loaded vehicles, mods included. Empty slots, Host Stations, guns, missiles, hidden vehicles, Mimics and vehicles without a model never fall. The optional `spawn_vehicle` list narrows the choice.
   - `scrap_rain` wrecks are visual only, never units; each hits when it lands with the `megadeth` visual of its vehicle.
 - 🟢 `count = 2~4` — Fixed count or range picked once per wave. Counts units for spawn modes, or simultaneous damaging strikes in storm modes, missiles in `air_raid` and wrecks in `scrap_rain`. Zero = no units or strikes. Not used by `sancta_crux` and `signal_hijack`.
@@ -1593,7 +1600,8 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 
 - 🟢 `game.sprint_energy_cost = 1%` — Continuous Sprint energy cost per second. With %, uses maximum energy; without %, uses a fixed cost. 0 or absent = no cost.
 - 🟢 `game.sprint_energy_drain_interval_ms = 1000` — Interval in milliseconds between continuous Sprint drain applications. 0 = continuous/accumulated application.
-- 🟢 `game.fixed_tick_tank_ground_pose_mult = 5.5` — Controls how quickly ground vehicles tilt to follow slopes. Clamped to 2.0-30.0, default 5.5. On low building bases with full support, single-player AI tanks and cars use the center and four corners to align both body and model. AI smooths changes in track support. External views soften touchdown and filter abrupt height changes across slopes.
+- 🟢 `game.fixed_tick_tank_ground_pose_mult = 5.5` — Controls how quickly the physical body of tanks and cars aligns to the ground. Range `2.0~30.0`. Defaults to `5.5` if missing or invalid.
+- 🟢 `game.tank_visual_slope_response = 5.5` — Controls how quickly tanks and cars tilt to follow slopes in external views. Lower values ease the transition. Applies when visual suspension is active. Range `2.0~30.0`. Defaults to `5.5` if missing or invalid. Restart to apply changes.
 - 🟢 `game.handbrake_power = 1.0` — Handbrake strength multiplier. Affects braking behavior and reduces recoil/spread while the handbrake system is engaged. Runtime default: 1.0.
 - 🟢 `game.handbrake_sound = sounds/OpenNeoUA/handbrake.wav` — Sound played when the handbrake is activated.
 - 🟢 `game.player_tank_brake_time = 1500` — Time in milliseconds for a player tank to come to a natural stop after releasing acceleration. `<=` 0 or absent = vanilla behavior.
@@ -2265,8 +2273,8 @@ Location blocks belong in an LDF, never in OpenNeoUA.ini or Nucleus.ini. Without
 ## Debug controls (F1-F12)
 
 - 🟢 `F1` — Debug: in the Workshop menu it adds 10000 Plasma to the profile bank and saves it, without a message. In game it toggles an info panel at the top left: build, FPS (measured, average, 1% low), frame time, display refresh rate (Hz), VSync, FPS cap, resolution, graphics chip in use (integrated/iGPU or dedicated) and graphics API, position and sector, level and time, draw distance, sectors, polygons, unit and effect counts.
-- 🟢 `F2` — New debug mode: slows the world to 20% of normal speed; the controlled unit, its mounted parts, actions and player-fired projectiles remain at normal speed. Other allies stay slowed. Toggles on/off; F4 still freezes everything. Single-player only.
-- 🟢 `F3` — New debug mode: speeds game time up to 200% of normal speed (+100%); toggles on/off.
+- 🟢 `F2` — Tap to slow the world to 80%, 60%, 40%, then 20%. The controlled unit, its mounted parts, actions and player-fired projectiles remain at normal speed. Further taps keep 20%. Hold for 2 real seconds to restore normal speed. Single-player only.
+- 🟢 `F3` — Tap to speed up the game to 200%, 400%, 600%, 800%, then 1000%. Further taps keep 1000%. Hold for 2 real seconds to restore normal speed.
 - 🟢 `F4` — New debug mode: toggles game-time freeze; useful for screenshots and video capture. It can freeze time while slow or fast debug speed is active.
 - 🟢 `F5` — New debug mode: instantly destroys the vehicle or gun under the mouse.
 - 🟢 `F6` — New debug mode: toggles invulnerability for the allied vehicle under the mouse, or the player-controlled vehicle when the mouse is not over a unit.
@@ -2305,6 +2313,8 @@ The vehicle Model row can edit the optional Spawn state. The asset browser lists
 
 How the parameters above are handled in OpenNeoUA Studio. They do not change the engine.
 
+- **Editor tabs** — Use **Open Editor** or **+** to open another editor. Use **Open File**, available directly in the menu bar and in the **+** menu, to choose files. Drop local files anywhere in the workspace to open an editor or a read-only preview. Studio focuses an already open file tab. A tab with unsaved edits shows `*` and asks whether to save before closing.
+
 ### Models
 
 - **Missing texture fallback:** Import Model and the Studio preview try the first readable same-named file in the model folder and its subfolders after a normal lookup reports a missing texture. The orange Loaded (fallback) status warns that it is outside the active set lookup and may display different colors. Choose Source can override it. Resources `>` Model Resources reopens the importer with the open external model, its current archive and manual choices.
@@ -2326,7 +2336,7 @@ How the parameters above are handled in OpenNeoUA Studio. They do not change the
 - **Emitter settings:** the Emitter Settings dialog (viewport context menu and emitter panel) and MCP `set_emitter` change every particle emitter setting stored in the BASE (acceleration and direction vectors, start speed, emission window, birth rate, lifetimes, sizes, noise) of a loose model. Birth rate must be 1-1024 and both lifetimes at least 1: other values would crash or hang the game. Noise is a per-frame random walk (value / 10 units per step at 60 fps), scaled so its spread is the same at any frame rate. `use_set_animation` points a loose `.ANM` at the same animation of the installed `Set.BAS`, so no copy of the original file is needed.
 - **Live emitter preview:** Emitter Settings updates the 3D viewport as you edit. OK applies one undoable edit to the model. Cancel restores the original values and playback. The catalog and 3D viewport use luminance-based transparency for flat-TRACY particles. The game uses additive blending when `gfx.blending = 1`, which can make overlapping particles brighter.
 - **Emitters:** deleting geometry keeps particle emitter source points and updates their references; it is refused if a source point is already invalid. Copy Emitter duplicates and Cut Emitter moves an emitter: both start an animated gray preview, click a point to place it, Esc or right-click cancels. During Cut the original circle disappears unless other emitters share that point.
-- **Ground Alignment tab:** a schematic 2D profile of the model surfaces against flat ground. The profile and Auto exclude particles and, when other surfaces exist, additive effects (an additive-only estimate is marked). Scroll over the profile to adjust `overeof`, then verify the contact in-game.
+- **Ground Alignment tab:** a schematic 2D profile of the model surfaces against flat ground. The profile and Auto exclude particles and, when other surfaces exist, additive effects (an additive-only estimate is marked). Scroll over the profile to adjust `overeof`. Exact collisions can support landed aircraft on the active collision shape. Use a matching `collision_shape_wait` when the Wait model changes the contact point.
 - **Generate Collision Spheres:** Studio and its MCP fit the same projectile profile. Higher accuracy uses more overlapping spheres to follow the projectile more closely while retaining about `120%` coverage. Single-axis visual spin is included. Detached trails are excluded. A projectile spinning about multiple axes uses a single enclosing sphere.
 - **Entity Designer Overwrite:** Ground Alignment, Collision Spheres and Collision Shape are tracked separately. Changing only `overeof` leaves the collision settings as written in the script.
 - **Origin marker:** Edit Mode always shows the model's local origin (0, 0, 0) as the exact vanilla faction arrow (`Wireless/TRIANGLE.SKL`), tinted with the active theme's accent color. It shows the unit's world position and the default faction marker anchor. See `collision_shape` for vehicles with a displaced hull. It is a visual indicator only, not interactive or selectable; move the origin with **Set Origin to Model Center** (formerly "Center Model at Origin") or **Set Selection as Origin** (formerly "Center Selection at Origin"). Both apply the same offset to every local vertex, preserving the shape. Both commands keep the model in place on screen while moving the marker to the model bounds center, the selected point or the selection bounds center. Particle previews follow their anchor vertices. Overwrite automatically saves root origin changes to matching loose states in the model folder and its subfolders, including their emitter anchors and sensors. Undo before saving cancels the pending change. Both commands are in the Origin section and in the viewport context menu, including when an emitter anchor is selected.

@@ -388,10 +388,22 @@ class _DocumentMixin:
         if action is not None:
             action.setEnabled(bool(self.path) and self.dirty)
 
-    def _confirm_discard(self) -> bool:
+    def workspace_dirty(self) -> bool:
+        return self.dirty or self._script_pending or self._live_pending
+
+    def _confirm_discard(self, *, save=False) -> bool:
         self._released(-1, -1, Qt.KeyboardModifier.NoModifier)
         if not self.dirty:
             return True
+        if save:
+            buttons = QMessageBox.StandardButton
+            choice = QMessageBox.question(
+                self, "Unsaved map", "Save the map before closing this tab?",
+                buttons.Save | buttons.Discard | buttons.Cancel, buttons.Cancel)
+            if choice == buttons.Save:
+                self.file_save()
+                return not self.dirty
+            return choice == buttons.Discard
         answer = QMessageBox.question(
             self, "Unsaved changes", "Discard changes?")
         return answer == QMessageBox.StandardButton.Yes

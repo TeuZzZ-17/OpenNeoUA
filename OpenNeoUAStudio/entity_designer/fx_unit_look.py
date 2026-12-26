@@ -813,7 +813,7 @@ def weapon_def_from_text(weapon_id: int, text: str) -> WeaponDef:
     scale = _positive_scale(values, "")
     euler = tuple(
         (lambda v: v if v is not None else 0.0)(_full_float(part))
-        for part in (split_tuple(values.get("rotation_xyz"), 3) or ("0", "0", "0")))
+        for part in (split_tuple(values.get("orientation_xyz"), 3) or ("0", "0", "0")))
     columns = [visual_transform_point(axis, scale, euler)
                for axis in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))]
     transform = tuple(tuple(columns[col][row] for col in range(3)) for row in range(3))

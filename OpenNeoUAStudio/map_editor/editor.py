@@ -16,7 +16,7 @@ _active_window = None
 _active_app = None
 
 
-def create_window(argv=None, parent=None):
+def create_window(argv=None, parent=None, *, embedded=False):
     """Create and show the Map Editor, reusing the active Qt application."""
 
     global _active_app, _active_window
@@ -58,6 +58,8 @@ def create_window(argv=None, parent=None):
         doc = LdfDocument(mw=15, mh=15, set_number=selected_set())
 
     window = MainWindow(doc, path)
+    if embedded:
+        return window
     from studio.ui.shell import install_workspace_shell
     install_workspace_shell(window, "map_editor")
     if parent is not None:
@@ -70,15 +72,8 @@ def create_window(argv=None, parent=None):
 
 
 def main(argv=None):
-    """Launch the integrated editor, preserving an existing QApplication."""
+    """Launch Studio with a Map Editor tab."""
+    from main import main as studio_main
 
     args = list(sys.argv[1:] if argv is None else argv)
-    app = QApplication.instance()
-    if app is None:
-        from studio.rendering.gpu import request_desktop_opengl
-
-        request_desktop_opengl()
-        app = QApplication([sys.argv[0], *args])
-    if create_window(args) is None:
-        return 0
-    return app.exec()
+    return studio_main(["--map-editor", *args])

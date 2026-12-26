@@ -639,7 +639,7 @@ bool ParseVPRotationParam(ScriptParser::Parser &parser,
 {
     const std::string keyPrefix = prefix.empty() ? std::string() : prefix + "_";
 
-    if ( StriCmp(p1, keyPrefix + "rotation_xyz") )
+    if ( StriCmp(p1, keyPrefix + "orientation_xyz") )
         return false;
 
     std::string axis[3];

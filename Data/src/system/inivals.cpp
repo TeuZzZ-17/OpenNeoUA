@@ -279,6 +279,7 @@ Common::Ini::Key IniConf::GameNewAI("game.new_ai", Common::Ini::KT_BOOL, false);
 // This multiplier remains configurable for tank ground-pose response.
 // 2.0 is near vanilla alignment; 5.5 is the balanced default; 10.0 is very reactive.
 Common::Ini::Key IniConf::GameFixedTickTankGroundPoseMult("game.fixed_tick_tank_ground_pose_mult", Common::Ini::KT_WORD, std::string("5.5"));
+Common::Ini::Key IniConf::GameTankVisualSlopeResponse("game.tank_visual_slope_response", Common::Ini::KT_WORD, std::string("5.5"));
 // OpenNeoUA custom: player-only tank coast braking after releasing forward/reverse.
 // Value is the approximate stop time from canonical top speed, in milliseconds.
 // Missing, zero or negative keeps the vanilla endless-coast behavior.
@@ -694,6 +695,7 @@ void IniConf::Init()
 
         , &GameNewAI
         , &GameFixedTickTankGroundPoseMult
+        , &GameTankVisualSlopeResponse
         , &GamePlayerTankBrakeTime
         , &GamePlayerMaxAltitudeAboveGround
         , &GameAiMaxAltitudeAboveGround

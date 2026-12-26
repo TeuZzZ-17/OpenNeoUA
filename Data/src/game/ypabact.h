@@ -3,6 +3,7 @@
 #ifndef YBACT_H_INCLUDED
 #define YBACT_H_INCLUDED
 
+#include <cstdint>
 #include <vector>
 
 #include "nucleus/nucleas.h"
@@ -998,7 +999,7 @@ public:
     void ApplyCompoundCollision(const World::rbcolls &coll);
     void GetCollisionSpheres(std::vector<TCollisionSphereWorld> &out,
                              const vec3d &position, const mat3x3 &rotation,
-                             bool useViewerSemantics = false);
+                             bool useViewerSemantics = false, bool applyBodyMotion = true);
 
     virtual float getBACT_collPadding() const
     { return 0.0f; }
@@ -1188,6 +1189,27 @@ public:
     float _airconst = 0.0f;
     float _airconst_static = 0.0f;
     float _maxrot = 0.0f;
+    float _unitTwistStrength = 0.0f;
+    float _unitFluxStrength = 0.0f;
+    // unit_does_twist / unit_does_flux move the physical body (collisions, mounts,
+    // muzzles, drawing) and never _rotation, which stays the command rotation.
+    enum class BodyTwist : uint8_t {
+        OFF,     // never spun: the body is the command rotation
+        HEADING, // _unitBodyTwist is a world heading: turning cannot move it
+        OFFSET   // wreck: added to the command rotation, so it still tumbles
+    };
+    BodyTwist _unitTwistMode = BodyTwist::OFF;
+    double _unitBodyTwist = 0.0;
+    int _unitFluxPhase = 0; // ms into the 6 s bob, held while the unit waits
+    void UpdateUnitBodyMotion(int frameTime);
+    bool IsUnitBodyMotionActive() const;
+    float GetUnitBodyFluxOffset() const;
+    // _position raised by unit_does_flux: where the physical body currently is.
+    vec3d GetBodyOrigin() const { return _position + vec3d(0.0, GetUnitBodyFluxOffset(), 0.0); }
+    mat3x3 GetBodyRotation() const; // world -> local, like _rotation
+    double GetUnitBodyHeading() const; // the heading the body shows, for saved games
+    // A command rotation as the body wears it: same tilt, heading from the twist.
+    mat3x3 ApplyBodyTwist(const mat3x3 &basis) const;
 
     vec3d _viewer_position;
     mat3x3 _viewer_rotation;

@@ -433,7 +433,7 @@ vec3d ypabact_GetArtilleryShellLaunchPosition(NC_STACK_ypabact *unit)
     if ( !unit )
         return vec3d(0.0, 0.0, 0.0);
 
-    return unit->GetBodyPosition() + unit->_rotation.Transpose().Transform(unit->_fire_pos);
+    return unit->GetBodyPosition() + unit->GetBodyRotation().Transpose().Transform(unit->_fire_pos);
 }
 
 void ypabact_TriggerArtilleryShellFireVisual(NC_STACK_ypabact *unit)

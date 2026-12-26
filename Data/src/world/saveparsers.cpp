@@ -274,6 +274,22 @@ bool SaveBact::SaveBactParser(ScriptParser::Parser &parser, NC_STACK_ypabact *b,
     {
         b->_genesisExitPending = StrGetBool(p2);
     }
+    else if ( !StriCmp(p1, "unit_body_twist") )
+    {
+        // Ignored when the script no longer gives the unit this motion.
+        const double heading = parser.stod(p2, nullptr);
+        if ( b->_unitTwistStrength > 0.0f && std::isfinite(heading) )
+        {
+            b->_unitBodyTwist = heading;
+            b->_unitTwistMode = NC_STACK_ypabact::BodyTwist::HEADING;
+        }
+    }
+    else if ( !StriCmp(p1, "unit_body_flux") )
+    {
+        const int phase = parser.stoi(p2);
+        if ( b->_unitFluxStrength > 0.0f )
+            b->_unitFluxPhase = (phase % 6000 + 6000) % 6000;
+    }
     else if ( !StriCmp(p1, "invisible_unrevealed") )
     {
         b->_invisibleUnrevealed = StrGetBool(p2);

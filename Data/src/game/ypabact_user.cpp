@@ -494,7 +494,7 @@ void NC_STACK_ypabact::User_layer(update_msg *arg)
                     // unit/hit collisions, rather than the fixed 32-unit probe.
                     // Keep the existing contact buffer and recoil response.
                     arg137.coll_count = 0;
-                    const mat3x3 bodyRotation = _rotation.Transpose();
+                    const mat3x3 bodyRotation = GetBodyRotation().Transpose();
                     for (const World::TRoboColl &sphere : _collNodes.roboColls)
                     {
                         if ( sphere.robo_coll_radius <= 0.01f ||
@@ -502,7 +502,7 @@ void NC_STACK_ypabact::User_layer(update_msg *arg)
                             continue;
 
                         ypaworld_arg137 bodyProbe = arg137;
-                        bodyProbe.pos = _position + bodyRotation.Transform(sphere.coll_pos);
+                        bodyProbe.pos = GetBodyOrigin() + bodyRotation.Transform(sphere.coll_pos);
                         bodyProbe.radius = sphere.robo_coll_radius;
                         bodyProbe.collisions = v43 + arg137.coll_count;
                         bodyProbe.coll_max = arg137.coll_max - arg137.coll_count;

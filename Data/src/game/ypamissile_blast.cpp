@@ -862,7 +862,7 @@ void NC_STACK_ypamissile::ApplyBlastToUnits()
                 if ( dmgSkip && pushSkip && !applyDebuff )
                     continue;
 
-                vec3d delta = bct->_position - _position;
+                vec3d delta = bct->GetBodyOrigin() - _position;
                 float distance = delta.length();
 
                 if ( distance > _mislBlastRadius )

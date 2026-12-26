@@ -2,6 +2,8 @@
 #include "game/yw.h"
 #include "game/ypabact_internal.h"
 #include "game/yw_internal.h"
+#include "game/ypamissile.h"
+#include "game/yparobo.h"
 #include "nucleus/base.h"
 #include "nucleus/bitmap.h"
 
@@ -812,8 +814,7 @@ void BuildSkyGate(TMesh &core, TMesh &light, float R, float time, float opacity,
     crest(core, light, R * 0.62f, opacity, 0.35f + 0.55f * glow, time * 0.22f, below, additive);
 }
 
-// Point of a missile's flight: out along the nose of its craft, then down.
-// A wreck starts level instead, so it falls freely.
+// Point of a wreck's fall. With the bend level with the start, the curve is a free fall.
 vec3d MissilePoint(const Cast::TLaserStrike &strike, float t)
 {
     t = std::clamp(t, 0.0f, 1.0f);
@@ -1609,48 +1610,66 @@ void NC_STACK_ypaworld::RenderAirRaid(baseRender_msg *arg, TSpecialAbilityCast &
     }
     arg->vpFadeFactor = inheritedFade;
 
-    const TColorF tail = ability.mode == World::SpecialAbilityMode::ScrapRain ? TColorF(0.62f, 0.20f, 0.42f) : azure;
-    const World::TVhclProto *craft = GetAbilityCraftProto(ability, 0);
-    const World::TWeapProto *weapon = craft ? FindWeaponProto(craft->weapon) : nullptr;
-    NC_STACK_base *missile = weapon ? ResolveVisualModel(weapon->vp_normal, weapon->visual_3ds.normal,
-                                                         weapon->visual_base.normal) : nullptr;
+    // Ribbon behind a raid missile or a falling wreck: fire at the head, then `tail`.
+    // `pointBack` gives the point `step` pieces behind the head, false past the start.
+    const auto drawTrail = [&](const vec3d &head, float width, const TColorF &tail, const auto &pointBack)
+    {
+        constexpr int TRAIL_STEPS = 7;
+        vec3f from(head - emitter);
+        for (int step = 1; step <= TRAIL_STEPS; ++step)
+        {
+            vec3d back;
+            if ( !pointBack(step, &back) )
+                break;
+            const vec3f to(back - emitter);
+            const float near = 1.0f - (step - 1.0f) / TRAIL_STEPS, far = 1.0f - static_cast<float>(step) / TRAIL_STEPS;
+            AddBeamSegment(cast.worldLight, from, to, width * (1.0f + step * 0.25f), step < 3 ? fire : tail,
+                           near * 0.75f * farFade, far * 0.75f * farFade, additive, 2);
+            from = to;
+        }
+    };
+
+    // The raid missiles are real projectiles: only their trail is drawn here.
+    if ( NC_STACK_yparobo *robo = ypabact_FindSpawnAtDeathOwnerRobo(this, cast.owner) )
+    {
+        for (const NC_STACK_ypamissile *missile : robo->_missiles_list)
+        {
+            if ( missile->_abilityStrikeSerial != cast.serial || missile->_status == BACT_STATUS_DEAD )
+                continue;
+            const float flown = static_cast<float>((missile->_position - missile->_abilityStrikeFrom).length());
+            drawTrail(missile->_position, 7.0f, azure, [&](int step, vec3d *back)
+            {
+                *back = missile->_position - missile->_fly_dir * (step * 40.0);
+                return step * 40.0f <= flown;
+            });
+        }
+    }
+
+    // The falling wrecks of the scrap rain are not units: all of them is drawn here.
+    const TColorF scrapTail(0.62f, 0.20f, 0.42f);
     for (const Cast::TLaserStrike &strike : cast.laserStrikes)
     {
         const float t = std::min(1.0f, static_cast<float>(strike.age) / std::max(1, strike.life));
         const vec3d pos = MissilePoint(strike, t);
-        const vec3d ahead = MissilePoint(strike, t + 0.02f) - MissilePoint(strike, t - 0.02f);
-        float width = strike.width;
-        if ( strike.vehicle )
-        {
-            // The charred wreck tumbles around its own random axis.
-            const World::TVhclProto &wreck = _vhclProtos[strike.vehicle];
-            const float turn = TAU * static_cast<float>(strike.seed % 1024) / 1024.0f;
-            const float spin = turn + strike.age * (0.0022f + 0.0025f * static_cast<float>(strike.seed / 1024 % 32) / 32.0f);
-            const float grown = Smooth(t * 5.0f);
-            const auto tint = arg->tint;
-            arg->tint = GFX::TColorF(0.52f, 0.46f, 0.48f, 1.0f);
-            drawModel(ResolveVisualModel(wreck.vp_normal, wreck.visual_3ds.normal, wreck.visual_base.normal), pos,
-                      mat3x3::RotateY(turn) * mat3x3::RotateX(spin) * mat3x3::RotateZ(spin * 0.63f),
-                      wreck.visual_scale * grown);
-            arg->tint = tint;
-            width = std::clamp(static_cast<float>(wreck.radius) * 0.55f, 9.0f, 34.0f) * grown;
-        }
-        else if ( missile )
-            drawModel(missile, pos, ypabact_LaserRotationFromDir(ahead, mat3x3::Ident()), weapon->visual_scale);
+        // The charred wreck tumbles around its own random axis.
+        const World::TVhclProto &wreck = _vhclProtos[strike.vehicle];
+        const float turn = TAU * static_cast<float>(strike.seed % 1024) / 1024.0f;
+        const float spin = turn + strike.age * (0.0022f + 0.0025f * static_cast<float>(strike.seed / 1024 % 32) / 32.0f);
+        const float grown = Smooth(t * 5.0f);
+        const auto tint = arg->tint;
+        arg->tint = GFX::TColorF(0.52f, 0.46f, 0.48f, 1.0f);
+        drawModel(ResolveVisualModel(wreck.vp_normal, wreck.visual_3ds.normal, wreck.visual_base.normal), pos,
+                  mat3x3::RotateY(turn) * mat3x3::RotateX(spin) * mat3x3::RotateZ(spin * 0.63f),
+                  wreck.visual_scale * grown);
+        arg->tint = tint;
+        const float width = std::clamp(static_cast<float>(wreck.radius) * 0.55f, 9.0f, 34.0f) * grown;
 
-        constexpr int TRAIL_STEPS = 7;
-        vec3f from(pos - emitter);
-        for (int step = 1; step <= TRAIL_STEPS; ++step)
+        drawTrail(pos, width, scrapTail, [&](int step, vec3d *back)
         {
-            const float back = t - step * 0.05f;
-            if ( back <= 0.0f )
-                break;
-            const vec3f to(MissilePoint(strike, back) - emitter);
-            const float head = 1.0f - (step - 1.0f) / TRAIL_STEPS, end = 1.0f - static_cast<float>(step) / TRAIL_STEPS;
-            AddBeamSegment(cast.worldLight, from, to, width * (1.0f + step * 0.25f), step < 3 ? fire : tail,
-                           head * 0.75f * farFade, end * 0.75f * farFade, additive, 2);
-            from = to;
-        }
+            const float before = t - step * 0.05f;
+            *back = MissilePoint(strike, before);
+            return before > 0.0f;
+        });
     }
 
     mat4x4 transform(view->CalcSclRot);
@@ -1716,7 +1735,8 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
                 size = (0.23f + 0.77f * opening) * (1.0f - collapse);
                 opacity = (0.68f + 0.32f * opening) * (1.0f - collapse * collapse);
             }
-            opacity *= Smooth((limit - distance) / std::max(1.0f, static_cast<float>(_normalFadeLength)));
+            // The portal lets the battle show through a little.
+            opacity *= 0.8f * Smooth((limit - distance) / std::max(1.0f, static_cast<float>(_normalFadeLength)));
             if ( opacity <= 0.0f )
                 continue;
 

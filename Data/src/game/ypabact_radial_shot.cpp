@@ -87,7 +87,8 @@ bool ypabact_FireRadialShotShot(NC_STACK_ypabact *unit, int shotIndex, int total
     World::TWeapProto &wproto = *radialProto;
 
     vec3d localDir = ypabact_GetRadialShotLocalDirection(unit, shotIndex, totalShots);
-    vec3d shotDir = unit->_rotation.Transpose().Transform(localDir);
+    const mat3x3 bodyRotation = unit->GetBodyRotation();
+    vec3d shotDir = bodyRotation.Transpose().Transform(localDir);
     float shotDirLen = shotDir.length();
     if ( shotDirLen <= 0.001 )
         return false;
@@ -99,7 +100,7 @@ bool ypabact_FireRadialShotShot(NC_STACK_ypabact *unit, int shotIndex, int total
 
     ypaworld_arg146 arg147;
     arg147.vehicle_id = unit->_radial_shot_weapon;
-    arg147.pos = unit->_position;
+    arg147.pos = unit->GetBodyOrigin();
 
     NC_STACK_ypamissile *wobj = world->ypaworld_func147(&arg147);
     if ( !wobj )
@@ -118,7 +119,7 @@ bool ypabact_FireRadialShotShot(NC_STACK_ypabact *unit, int shotIndex, int total
         wobj->_fly_dir_length *= 0.2;
 
     wobj->_rotation.SetZ(wobj->_fly_dir);
-    wobj->_rotation.SetX(unit->_rotation.AxisX());
+    wobj->_rotation.SetX(bodyRotation.AxisX());
     wobj->_rotation.SetY(wobj->_rotation.AxisZ() * wobj->_rotation.AxisX());
     wobj->StartWeaponTracer();
 

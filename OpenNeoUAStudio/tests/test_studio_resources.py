@@ -53,9 +53,9 @@ def test_resource_selection_is_required_and_shell_is_shared(tmp_path):
     window = QMainWindow()
     install_workspace_shell(window, "wireframe_editor")
     titles = [action.text().split(" (")[0] for action in window.menuBar().actions()]
-    assert titles == ["Resources", "File Backup", "Theme", "Vanilla Compatibility Checker", "Change Editor"]
+    assert titles == ["Resources", "File Backup", "Theme", "Vanilla Compatibility Checker", "Open Editor"]
     assert window.menuBar().cornerWidget() is None
-    tool_titles = [action.text() for action in window.studio_change_menu.actions()]
+    tool_titles = [action.text() for action in window.studio_open_menu.actions()]
     assert "Sector Editor" in tool_titles and "Map Editor" in tool_titles
     install_workspace_shell(window, "wireframe_editor")
     assert len(window.menuBar().actions()) == 5
@@ -63,7 +63,7 @@ def test_resource_selection_is_required_and_shell_is_shared(tmp_path):
     window.close()
 
 
-def test_change_editor_menu_follows_resources_in_every_tool():
+def test_open_editor_menu_follows_resources_in_every_tool():
     app = QApplication.instance() or QApplication([])
     for option in TOOL_OPTIONS:
         window = QMainWindow()
@@ -73,70 +73,29 @@ def test_change_editor_menu_follows_resources_in_every_tool():
         # Change Set (only in the editors that use a set) is the last entry of the bar.
         assert titles[:4] == ["File", "Resources", "File Backup", "Theme"]
         assert titles[4:] in (
-            ["Vanilla Compatibility Checker", "Change Editor"],
-            ["Vanilla Compatibility Checker", "Change Editor", "Change Set"])
-        current = [a for a in window.studio_change_menu.actions() if a.isChecked()]
-        assert [a.text() for a in current] == [option.title]
-        assert not current[0].isEnabled()
+            ["Vanilla Compatibility Checker", "Open Editor"],
+            ["Vanilla Compatibility Checker", "Open Editor", "Change Set"])
+        current = next(a for a in window.studio_open_menu.actions() if a.text() == option.title)
+        assert current.isEnabled()
         window.close()
 
 
-class _Tool(QMainWindow):
-    def __init__(self, accept_close=True):
-        super().__init__()
-        self.accept_close = accept_close
+def test_open_editor_menu_adds_tab_without_closing_previous_editor(monkeypatch):
+    from studio.ui import workspace
 
-    def closeEvent(self, event):
-        event.accept() if self.accept_close else event.ignore()
-
-
-def _switch_to(source, target):
-    action = next(a for a in source.studio_change_menu.actions() if a.text() == "Map Editor")
-    with patch("main.create_workspace", return_value=target) as create:
-        action.trigger()
-    create.assert_called_once_with("map_editor")
-
-
-def test_switching_editor_closes_the_previous_one():
     app = QApplication.instance() or QApplication([])
-    source, target = _Tool(), _Tool()
-    install_workspace_shell(source, "wireframe_editor")
-    source.show()
-    target.show()
-    _switch_to(source, target)
-    assert not source.isVisible()
-    assert target.isVisible()
-    target.close()
-
-
-def test_switching_editor_is_cancelled_when_the_old_one_refuses_to_close():
-    app = QApplication.instance() or QApplication([])
-    source, target = _Tool(accept_close=False), _Tool()
-    install_workspace_shell(source, "wireframe_editor")
-    source.show()
-    target.show()
-    _switch_to(source, target)
-    assert source.isVisible()
-    assert not target.isVisible()
-    # The tick stays on the editor that is still open, not on the one that was refused.
-    ticked = [a.text() for a in source.studio_change_menu.actions() if a.isChecked()]
-    assert ticked == ["Wireframe Editor"]
-    source.accept_close = True
-    source.close()
-
-
-def test_sector_editor_opens_its_workspace():
-    app = QApplication.instance() or QApplication([])
-    source = _Tool()
-    install_workspace_shell(source, "wireframe_editor")
-    action = next(a for a in source.studio_change_menu.actions() if a.text() == "Sector Editor")
-    target = _Tool()
-    with patch("main.create_workspace", return_value=target) as create, patch("studio.ui.shell.QMessageBox.information") as info:
-        action.trigger()
-    create.assert_called_once_with("sector_editor")
-    info.assert_not_called()
-    target.close()
-    source.close()
+    monkeypatch.setattr(workspace, "create_editor", lambda *_: QMainWindow())
+    host = workspace.WorkspaceWindow()
+    source = host.open_editor("wireframe_editor")
+    titles = [action.text() for action in source.menuBar().actions()]
+    index = titles.index("Vanilla Compatibility Checker")
+    assert titles[index:index + 3] == ["Vanilla Compatibility Checker", "Open File", "Open Editor"]
+    action = next(a for a in source.studio_open_menu.actions() if a.text() == "Sector Editor")
+    action.trigger()
+    assert host.tabs.count() == 2
+    assert host.tabs.widget(0) is source
+    assert host.tabs.currentWidget().workspace_key == "sector_editor"
+    host.close()
 
 
 def test_reset_configuration_asks_then_clears_everything(tmp_path):

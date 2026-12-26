@@ -245,7 +245,7 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
     if ( cockpitDirectAim )
     {
         cockpitAimArg = *arg;
-        vec3d origin = GetBodyPosition() + _rotation.Transpose().Transform(arg->start_point);
+        vec3d origin = GetBodyPosition() + GetBodyRotation().Transpose().Transform(arg->start_point);
         cockpitAimArg.direction = ypabact_GetCockpitAimDirection(this, origin, arg->direction, _rotation.AxisZ(), 1400.0);
         cockpitAimArg.tgt_pos = cockpitAimArg.direction;
         arg = &cockpitAimArg;
@@ -377,7 +377,7 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
     // or make each projectile converge independently on the same aim point.
     if ( cockpitDirectAim && v13 > 1 )
     {
-        vec3d commonOrigin = GetBodyPosition() + _rotation.Transpose().Transform(
+        vec3d commonOrigin = GetBodyPosition() + GetBodyRotation().Transpose().Transform(
             vec3d(0.0, cockpitAimArg.start_point.y, cockpitAimArg.start_point.z));
         cockpitAimArg.direction = ypabact_GetCockpitAimDirection(
             this, commonOrigin, cockpitRequestedViewDir, _rotation.AxisZ(), 1400.0);
@@ -456,7 +456,7 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
 
         ypaworld_arg146 arg147;
         arg147.vehicle_id = selectedWeapon;
-        arg147.pos = GetBodyPosition() + _rotation.Transpose().Transform( vec3d(v37, arg->start_point.y, arg->start_point.z) );
+        arg147.pos = GetBodyPosition() + GetBodyRotation().Transpose().Transform( vec3d(v37, arg->start_point.y, arg->start_point.z) );
         arg147.weapon_sound_events_enabled =
             soundEnabledProjectiles < soundEventProjectileLimit;
 
@@ -1415,7 +1415,7 @@ size_t NC_STACK_ypabact::FireMinigun(bact_arg105 *arg)
                         const int targetLegacySlots =
                             targetManualCompound && cellUnit->UsesLegacyRadiusCollision() ? 1 : 0;
                         const mat3x3 targetRotationT =
-                            v93 ? cellUnit->_rotation.Transpose() : mat3x3::Ident();
+                            v93 ? cellUnit->GetBodyRotation().Transpose() : mat3x3::Ident();
 
                         int v109;
                         if ( v93 )
@@ -1443,13 +1443,13 @@ size_t NC_STACK_ypabact::FireMinigun(bact_arg105 *arg)
                             else if ( v93 && (!targetManualCompound || j >= targetLegacySlots) )
                             {
                                 int sphereIndex = targetManualCompound ? j - targetLegacySlots : j;
-                                v77 = cellUnit->_position + targetRotationT.Transform( v93->roboColls[sphereIndex].coll_pos );
+                                v77 = cellUnit->GetBodyOrigin() + targetRotationT.Transform( v93->roboColls[sphereIndex].coll_pos );
 
                                 v27 = v93->roboColls[sphereIndex].robo_coll_radius;
                             }
                             else
                             {
-                                v77 = cellUnit->_position;
+                                v77 = cellUnit->GetBodyOrigin();
 
                                 v27 = cellUnit->_radius;
                             }

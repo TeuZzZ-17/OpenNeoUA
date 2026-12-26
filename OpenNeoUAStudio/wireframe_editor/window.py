@@ -945,6 +945,9 @@ class WireframeEditorWindow(QMainWindow):
         self.save_current_file()
         return not self._dirty_names()
 
+    def workspace_dirty(self) -> bool:
+        return bool(self._dirty_names())
+
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
         if self._maybe_save_dirty():
             event.accept()

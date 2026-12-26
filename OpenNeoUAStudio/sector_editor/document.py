@@ -162,14 +162,16 @@ class SetDocument:
         self._redo = []
 
     @classmethod
-    def open(cls, folder: str | Path):
+    def open(cls, folder: str | Path, *, resource_folder=None):
         folder = Path(folder).resolve()
-        if folder.is_file():
-            folder = folder.parent.parent
+        path = folder if folder.is_file() else None
+        if path is not None:
+            folder = Path(resource_folder).resolve() if resource_folder else path.parent.parent
         match = re.fullmatch(r"Set(\d+)", folder.name, re.IGNORECASE)
         number = int(match[1]) if match else 1
         scripts = bootstrap.find_ci(folder, "Scripts")
-        path = bootstrap.find_ci(scripts, "SET.SDF") if scripts else None
+        if path is None and scripts is not None:
+            path = bootstrap.find_ci(scripts, "SET.SDF")
         if path is None:
             raise FileNotFoundError(f"Scripts/SET.SDF is missing in {folder}")
         source = path.read_bytes()
@@ -1138,7 +1140,7 @@ class SetDocument:
                                f"external {model.name}")
         return row, own
 
-    def import_external_sector(self, source, target=None):
+    def import_external_sector(self, source, target=None, *, unpack_to=None):
         """Open a .sector file, a sector folder or a sector .onua archive into a sector slot.
 
         An archive is unpacked into Data/Models/Sectors/<name> first. Returns the slot used.
@@ -1146,7 +1148,7 @@ class SetDocument:
         from studio.exchange.onua_archive import ONUA_SUFFIX, import_sector_onua
         source = Path(source)
         if source.suffix.casefold() == ONUA_SUFFIX:
-            path = import_sector_onua(source, self.sectors_folder() / source.stem)
+            path = import_sector_onua(source, unpack_to or self.sectors_folder() / source.stem)
         else:
             path = find_sector_file(source) if source.is_dir() else source
         sector = read_sector(path)
@@ -1388,14 +1390,25 @@ class SetDocument:
         return files
 
     def save(self):
-        outputs = self.output_files()
-        data = outputs[self.sdf.path.relative_to(self.folder)]
-        overrides = outputs.get(self.override_path.relative_to(self.folder))
         target = self.sdf.path
         if target is None:
             raise ValueError("Choose a destination set first.")
         if target.read_bytes() != self.source:
             raise ValueError("SET.SDF changed outside this editor. Reopen it before saving.")
+        native_scripts = bootstrap.find_ci(self.folder, "Scripts")
+        if target.parent != native_scripts or target.name.casefold() != "set.sdf":
+            # A loose definitions file borrows set resources for preview.
+            self._drop_external_rows()
+            data = self.encoded()
+            with tempfile.TemporaryDirectory(prefix="sector-save-") as directory:
+                stage = Path(directory) / target.name
+                stage.write_bytes(data)
+                commit_verified_files([(stage, target)], verify=lambda: self._verify_file(target, data))
+            self.source, self.saved = data, deepcopy(self.sdf)
+            return
+        outputs = self.output_files()
+        data = outputs[self.sdf.path.relative_to(self.folder)]
+        overrides = outputs.get(self.override_path.relative_to(self.folder))
         current_override = self.override_path.read_bytes() if self.override_path.is_file() else None
         if current_override != self.override_source:
             raise ValueError("override.lst changed outside this editor. Reopen the set before saving.")

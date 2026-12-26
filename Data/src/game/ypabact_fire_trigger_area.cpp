@@ -152,7 +152,7 @@ bool NC_STACK_ypabact::GetAIFireTriggerArea(const World::TWeapProto &wproto, TFi
     *out = TFireTriggerArea();
     out->shape = wproto.GetAIFireTriggerShape();
     out->top = GetBodyPosition() +
-               _rotation.Transpose().Transform(vec3d(0.0, _fire_pos.y, _fire_pos.z));
+               GetBodyRotation().Transpose().Transform(vec3d(0.0, _fire_pos.y, _fire_pos.z));
     ypabact_GetFireXSpan(this, &out->minX, &out->maxX);
     if ( out->IsVertical() )
     {

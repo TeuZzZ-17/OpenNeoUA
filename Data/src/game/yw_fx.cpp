@@ -169,8 +169,9 @@ void NC_STACK_ypaworld::SpawnChainFX(const World::TChainFXConfig &config, const 
         return;
 
     // Offset min~max is rolled fresh for every activation of the Chain FX.
-    vec3d spawnPos = pos + rot.Transform(World::RandomVec3RangeInclusive(config.offset_min,
-                                                                        config.offset_max));
+    // rot rows are the object axes, so local -> world needs the transpose.
+    vec3d spawnPos = pos + rot.Transpose().Transform(
+        World::RandomVec3RangeInclusive(config.offset_min, config.offset_max));
     _transientVPs.emplace_back(bases.front(), spawnPos,
                               World::RandomFXRotation(rot, config.random_rotation),
                               config.duration);
@@ -455,7 +456,7 @@ int32_t NC_STACK_ypaworld::SpawnAttachedTransientVP(int32_t modelId, NC_STACK_yp
     if ( !base )
         return 0;
 
-    _transientVPs.emplace_back(base, owner->GetBodyPosition(), owner->_rotation, lifeTime);
+    _transientVPs.emplace_back(base, owner->GetBodyPosition(), owner->GetBodyRotation(), lifeTime);
 
     TTransientVP &fx = _transientVPs.back();
     fx.id = _nextTransientVPId++;
@@ -559,7 +560,7 @@ int32_t NC_STACK_ypaworld::AttachStatusTransientModel(NC_STACK_base *base,
     if ( !owner || !base || lifeTime < 0 )
         return 0;
 
-    _transientVPs.emplace_back(base, owner->GetBodyPosition(), owner->_rotation, lifeTime);
+    _transientVPs.emplace_back(base, owner->GetBodyPosition(), owner->GetBodyRotation(), lifeTime);
     TTransientVP &fx = _transientVPs.back();
     fx.id = _nextTransientVPId++;
     fx.followOwner = true;
@@ -775,7 +776,7 @@ void yw_RenderTransientVPs(NC_STACK_ypaworld *world, std::list<NC_STACK_ypaworld
             if ( it->followUseOwnerTransform )
             {
                 vec3d ownerPos = owner->GetBodyPosition();
-                mat3x3 ownerRenderRot = owner->_rotation.Transpose();
+                mat3x3 ownerRenderRot = owner->GetBodyRotation().Transpose();
 
                 if ( it->followOwnerVisualTransform )
                 {
@@ -795,7 +796,7 @@ void yw_RenderTransientVPs(NC_STACK_ypaworld *world, std::list<NC_STACK_ypaworld
             {
                 vec3d offset = it->followLocalOffset;
                 if ( it->followRotateOffset )
-                    offset = owner->_rotation.Transpose().Transform(offset);
+                    offset = owner->GetBodyRotation().Transpose().Transform(offset);
                 it->pos = owner->GetBodyPosition() + offset;
                 // Terrain suspension and landing only move the drawn hull: follow it.
                 it->pos.y += owner->_heliLandingVisualOffsetY + owner->_groundVisualOffsetY;

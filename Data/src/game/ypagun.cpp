@@ -754,6 +754,25 @@ void NC_STACK_ypagun::User_layer(update_msg *arg)
         DeadTimeUpdate(arg);
 }
 
+bool NC_STACK_ypagun::HasVoiceSet() const
+{
+    const World::TVhclProto *proto = _world ? _world->FindVhclProto(GetRuntimeVehicleID()) : nullptr;
+    return proto && !proto->speech_voicepack.empty();
+}
+
+void NC_STACK_ypagun::ReportToHostStation(int msgID, int priority, int cooldownMs)
+{
+    if ( !IsParentMyRobo() || _host_station != _world->getYW_userHostStation() || !HasVoiceSet() )
+        return;
+
+    robo_arg134 report{};
+    report.unit = this;
+    report.field_4 = msgID;
+    report.field_8 = cooldownMs;
+    report.field_14 = priority;
+    _host_station->placeMessage(&report);
+}
+
 void NC_STACK_ypagun::FightWithBact(bact_arg75 *arg)
 {
     // OpenNeoUA custom: artillery shell guns fire only through the artillery shell barrage system.
@@ -799,7 +818,7 @@ void NC_STACK_ypagun::FightWithBact(bact_arg75 *arg)
         fireTest.unkn = 2;
         fireTest.pos = arg->target.pbact->_position;
         fireTest.radius = arg->target.pbact->GetCollisionBroadRadius();
-        fireTest.launch_pos = GetBodyPosition() + _rotation.Transpose().Transform(_fire_pos);
+        fireTest.launch_pos = GetBodyPosition() + GetBodyRotation().Transpose().Transform(_fire_pos);
         fireTest.has_launch_pos = true;
         if ( ypabact_IsValidFireWeaponId(this, fireTest.weapon) )
             usesTriggerArea = CheckAIFireTriggerArea(
@@ -816,7 +835,7 @@ void NC_STACK_ypagun::FightWithBact(bact_arg75 *arg)
         {
             vec3d launchDirection;
             const vec3d launchPos =
-                GetBodyPosition() + _rotation.Transpose().Transform(_fire_pos);
+                GetBodyPosition() + GetBodyRotation().Transpose().Transform(_fire_pos);
             arcGrenadeReachable = ypabact_TrySolveArcGrenadeDirection(
                 launchPos, arg->target.pbact->_position, wproto, &launchDirection);
         }
@@ -828,6 +847,8 @@ void NC_STACK_ypagun::FightWithBact(bact_arg75 *arg)
     if ( usesTriggerArea ? (triggerAreaFire != 0 && directFireLOS) :
          (dist <= engagementRange && arcGrenadeReachable && directFireLOS && vTgt.dot( _rotation.AxisZ() ) >= 0.95) )
     {
+        ReportToHostStation(19, 34, 30000); // enemy unit engaged
+
         if ( _gunType == GUN_TYPE_REAL )
         {
             bact_arg79 arg79;

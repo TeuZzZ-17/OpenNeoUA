@@ -820,7 +820,7 @@ struct Scene::Impl
             else
             {
                 std::vector<NC_STACK_ypabact::TCollisionSphereWorld> spheres;
-                a->GetCollisionSpheres(spheres, vec3d(0, 0, 0), mat3x3::Ident(), false);
+                a->GetCollisionSpheres(spheres, vec3d(0, 0, 0), mat3x3::Ident(), false, false);
                 if (spheres.empty()) { slot.reset(); actors.erase(a); return; }
                 body.compound.reset(new btCompoundShape);
                 for (const auto &s : spheres)
@@ -834,7 +834,7 @@ struct Scene::Impl
                 body.object.setCollisionShape(body.compound.get());
             }
             body.object.setUserPointer(&body);
-            body.object.setWorldTransform(Pose(a->GetBodyPosition(), a->_rotation));
+            body.object.setWorldTransform(Pose(a->GetBodyPosition(), a->GetBodyRotation()));
             body.oldPose = body.object.getWorldTransform();
             detector.world.addCollisionObject(&body.object);
         }
@@ -851,7 +851,7 @@ struct Scene::Impl
             body.genesisSeparationUsed = 0;
             body.unitSeparationUsed = 0;
         }
-        const btTransform pose = Pose(a->GetBodyPosition(), a->_rotation);
+        const btTransform pose = Pose(a->GetBodyPosition(), a->GetBodyRotation());
         if (!newFrame && body.object.getWorldTransform() == pose) return;
         const bool still = body.oldPose == pose;
         if (still && body.stillBounds && body.stillPose == pose &&
@@ -1197,8 +1197,7 @@ bool Scene::PlaceAboveTerrain(NC_STACK_ypabact *a)
     double genesisDown=0, genesisRadius=0;
     const mat3x3 rotation=a->_rotation.Transpose();
     const mat3x3 visualScale=mat3x3::Scale(a->_vp_scale);
-    const bool visualTilts=a->_vp_rotation.x != 0 || a->_vp_rotation.z != 0 ||
-                          a->_vp_spin_strength.x != 0 || a->_vp_spin_strength.z != 0;
+    const bool visualTilts=a->_vp_rotation.x != 0 || a->_vp_rotation.z != 0;
     const double scale=NC_STACK_ypabact::GenesisScaleBase+1.0; // At zero remaining time the curve ratio is 1.
     // CREATE renders a separate model and can grow beyond scale 1. Its yaw
     // must stay clear for the entire animation, not only at the first frame.
@@ -1399,7 +1398,7 @@ bool Scene::Trace(NC_STACK_ypabact *target, const vec3d &from, const vec3d &to,
     if (!target || target->CollisionsDisabled() || !target->HasCollisionShape() || !from.IsFinite() || !to.IsFinite()) return false;
     btCollisionObject object;
     object.setCollisionShape(&target->_collisionShape->impl->compound);
-    object.setWorldTransform(Pose(target->GetBodyPosition(), target->_rotation));
+    object.setWorldTransform(Pose(target->GetBodyPosition(), target->GetBodyRotation()));
     Contact first; bool found = false;
     btSphereShape initialSphere(std::max(0.00001, radius));
     btCollisionObject initial;
@@ -1689,7 +1688,14 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
     }
     bool blockedSupportProbe = false;
     const vec3d bodyOffset = a->GetBodyPosition() - a->_position;
-    const btTransform start = Pose(fromPosition + bodyOffset, fromRotation);
+    // The sweep moves the physical (twisted) body; _rotation stays the command
+    // rotation, so every write back removes the twist again.
+    const mat3x3 fromBody = a->ApplyBodyTwist(fromRotation);
+    // Exactly the identity without a twist: command rotations are not always
+    // orthonormal, and R * R^T would then distort every ordinary unit.
+    const mat3x3 untwist = a->_unitTwistMode == NC_STACK_ypabact::BodyTwist::OFF
+        ? mat3x3::Ident() : a->_rotation * a->GetBodyRotation().Transpose();
+    const btTransform start = Pose(fromPosition + bodyOffset, fromBody);
     const btTransform end = self.object.getWorldTransform();
     const double radius = a->HasCollisionShape() ? a->_collisionShape->radius : a->GetCollisionBroadRadius();
     const double tolerance = a->HasCollisionShape() ? a->_collisionShape->tolerance : 0.1;
@@ -1771,7 +1777,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         return supportCache.back().second;
     };
     vec3d safePosition = fromPosition, desiredPosition = a->_position;
-    mat3x3 safeRotation = fromRotation, desiredRotation = a->_rotation;
+    mat3x3 safeRotation = fromBody, desiredRotation = a->GetBodyRotation();
     mat3x3 rotationGoal = desiredRotation;
     bool resumeRotation = false;
     // Consume the tangential part of a blocked move, testing it again against
@@ -1911,7 +1917,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         }
         if (!hit)
         {
-            a->_position = desiredPosition; a->_rotation = desiredRotation;
+            a->_position = desiredPosition; a->_rotation = untwist * desiredRotation;
             if (resumeRotation)
             {
                 safePosition = desiredPosition; safeRotation = desiredRotation;
@@ -1946,7 +1952,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         }
         a->_position = safePosition + motion * advance;
         if (GroundDrive(a) || HorizontalPair(a, first.actor)) a->_position.y = desiredPosition.y;
-        a->_rotation = Rotation(fromRotation.slerp(toRotation, advance));
+        a->_rotation = untwist * Rotation(fromRotation.slerp(toRotation, advance));
         vec3d velocity = a->_fly_dir * a->_fly_dir_length;
         const double entering = velocity.dot(first.normal);
         if (first.actor)
@@ -1986,7 +1992,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         const double intoPlane = remaining.dot(first.normal);
         if (intoPlane < 0) remaining -= first.normal * intoPlane;
         double clearance = RotationClearance(self.parts[firstPart], self.local[firstPart],
-            Pose(a->GetBodyPosition(), a->_rotation), toRotation, first.normal);
+            Pose(a->GetBodyPosition(), a->GetBodyRotation()), toRotation, first.normal);
         if (clearance <= 1e-6 && advance < 1e-4 &&
             fromRotation.angleShortestPath(toRotation) > 1e-5 && self.clearanceUsed < 1e-6)
             clearance = 1e-3;
@@ -2013,7 +2019,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
                 {
                     if (step*projection < clearance+tolerance)
                     {
-                        const btTransform atContact=Pose(a->GetBodyPosition(),a->_rotation);
+                        const btTransform atContact=Pose(a->GetBodyPosition(),a->GetBodyRotation());
                         const auto rotation=atContact.getRotation();
                         double lower=0,upper=1;
                         for (int iteration=0;iteration<18;++iteration)
@@ -2034,7 +2040,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         }
         if (remaining.length() < 1e-6) break;
         safePosition = a->_position;
-        safeRotation = a->_rotation;
+        safeRotation = a->GetBodyRotation();
         desiredPosition = safePosition + remaining;
         if (resumeRotation) desiredPosition = ConstrainPosition(a, desiredPosition);
         desiredRotation = safeRotation;
@@ -2043,7 +2049,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
     // direction from one sphere pair or from a cancelling average of centres.
     for (int pass = 0; pass < 8; ++pass)
     {
-        self.object.setWorldTransform(Pose(a->GetBodyPosition(), a->_rotation));
+        self.object.setWorldTransform(Pose(a->GetBodyPosition(), a->GetBodyRotation()));
         if (pass > 0)
         {
             const btVector3 p = self.object.getWorldTransform().getOrigin();

@@ -469,6 +469,10 @@ class CollisionEditorWindow(_EditorLayoutMixin, _EditorSyncMixin,
                     "Script updated. The loaded definition was not changed.",
                     10000)
 
+    def workspace_dirty(self) -> bool:
+        return (self._has_unexported_work() or self.fx_panel.has_unsaved_text
+                or (self._is_building_bridge_active() and self.building_bridge.has_changes()))
+
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         if self._is_building_bridge_active():
             if not self.building_bridge.guard_unsaved(self, "Entity Designer will be closed."):
@@ -478,13 +482,24 @@ class CollisionEditorWindow(_EditorLayoutMixin, _EditorSyncMixin,
             event.ignore()
             return
         if self._has_unexported_work():
-            answer = QMessageBox.question(
-                self, "Unsaved Entity Designer changes",
-                self._unsaved_changes_message("Close"),
-                QMessageBox.StandardButton.Yes
-                | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No)
-            if answer != QMessageBox.StandardButton.Yes:
+            buttons = QMessageBox.StandardButton
+            if hasattr(self, "workspace_host"):
+                answer = QMessageBox.question(
+                    self, "Unsaved Entity Designer changes", "Save the changes before closing this tab?",
+                    buttons.Save | buttons.Discard | buttons.Cancel, buttons.Cancel)
+                if answer == buttons.Save:
+                    if self._active_script_path is not None:
+                        self.overwrite_loaded_script()
+                    elif self.export_collision_shape_action.isEnabled():
+                        self.export_collision_shape()
+                    else:
+                        self.apply_to_script()
+                accepted = answer == buttons.Discard or (answer == buttons.Save and not self._has_unexported_work())
+            else:
+                accepted = QMessageBox.question(
+                    self, "Unsaved Entity Designer changes", self._unsaved_changes_message("Close"),
+                    buttons.Yes | buttons.No, buttons.No) == buttons.Yes
+            if not accepted:
                 event.ignore()
                 return
         if self._collision_bake_process is not None:

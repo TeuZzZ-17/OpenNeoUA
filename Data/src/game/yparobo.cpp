@@ -42,7 +42,8 @@ size_t NC_STACK_yparobo::Init(IDVList &stak)
     _roboEpSafety = 50;
     _roboEpRecon = 80;
     _roboEpChangePlace = 100;
-    _roboWFlags = 0;
+    _roboTwistStrength = 0.0f;
+    _roboFluxStrength = -1.0f;
     _roboFillMode = 15;
 
     for( auto& it : stak )
@@ -90,11 +91,11 @@ size_t NC_STACK_yparobo::Init(IDVList &stak)
                 break;
 
             case ROBO_ATT_WAIT_SWAY:
-                setROBO_waitSway( val.Get<int32_t>() );
+                setROBO_waitSway( val.Get<float>() );
                 break;
 
             case ROBO_ATT_WAIT_ROTATE:
-                setROBO_waitRotate( val.Get<int32_t>() );
+                setROBO_waitRotate( val.Get<float>() );
                 break;
 
             case ROBO_ATT_EP_CHANGEPLACE:
@@ -218,11 +219,11 @@ size_t NC_STACK_yparobo::SetParameters(IDVList &stak)
                 break;
 
             case ROBO_ATT_WAIT_SWAY:
-                setROBO_waitSway( val.Get<int32_t>() );
+                setROBO_waitSway( val.Get<float>() );
                 break;
 
             case ROBO_ATT_WAIT_ROTATE:
-                setROBO_waitRotate( val.Get<int32_t>() );
+                setROBO_waitRotate( val.Get<float>() );
                 break;
 
             case ROBO_ATT_EP_CHANGEPLACE:
@@ -1062,7 +1063,7 @@ size_t NC_STACK_yparobo::checkCollisions(float a2)
         bottom = GetBodyPosition().y - _position.y +
             Collision::DownExtent(*_collisionShape, _rotation) + _collisionShape->tolerance;
 
-    if (_roboWFlags & 1)
+    if (_roboFluxStrength > 0.0f)
     {
         if (!HasCollisionShape())
             for (const World::TRoboColl &sphere : _roboColls.roboColls)
@@ -1091,7 +1092,7 @@ size_t NC_STACK_yparobo::checkCollisions(float a2)
         _status_flg &= ~BACT_STFLAG_UPWRD;
     }
 
-    if ( (_roboWFlags & 1) && !(_status_flg & BACT_STFLAG_UPWRD) &&
+    if ( _roboFluxStrength > 0.0f && !(_status_flg & BACT_STFLAG_UPWRD) &&
          _world && _world->_collisionScene )
     {
         const double hoverMargin = std::max(30.0, hoverHeight * 0.25);

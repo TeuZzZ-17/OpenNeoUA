@@ -23,11 +23,11 @@
 
 void NC_STACK_yparobo::wallow(update_msg *arg)
 {
-    double amplitude = 25.0;
+    double amplitude = 25.0 * (_roboFluxStrength < 0.0f ? 1.0f : _roboFluxStrength);
     _shapeWallowPending = HasCollisionShape();
     _position.y = _roboYPos;
     if (IsPlayerRobo() && !_playerRoboAIBehavior && _world && _world->_collisionScene &&
-        (_shapeWallowPending || (_roboWFlags & 1)))
+        (_shapeWallowPending || _roboFluxStrength > 0.0f))
     {
         // Fit the whole bob above the floor so its trough cannot fight the collision solver.
         const double margin = 2.0;
@@ -375,7 +375,7 @@ void NC_STACK_yparobo::UpdateUnitGuns(update_msg *arg)
         _roboYPos += _position.y - _shapeWallowRequestedY;
 
     bool lifted = false;
-    if (_status == BACT_STATUS_NORMAL && (_roboWFlags & 1) &&
+    if (_status == BACT_STATUS_NORMAL && _roboFluxStrength > 0.0f &&
         _world && _world->_collisionScene)
     {
         const double penetration = _world->_collisionScene->RoboGroundPenetration(this);

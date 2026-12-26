@@ -631,7 +631,7 @@ bool NC_STACK_ypamissile::TubeCollisionTest(bool applyDirectDamage, NC_STACK_ypa
 
                     collisionSumRadius += targetSphere.radius;
                     collisionCount++;
-                    collisionSumPosition += bct->_position;
+                    collisionSumPosition += bct->GetBodyOrigin();
 
                     if ( useCompoundImpactPosition &&
                          hasCompoundHitPosition )
@@ -775,7 +775,7 @@ bool NC_STACK_ypamissile::TubeCollisionTest(bool applyDirectDamage, NC_STACK_ypa
 
                 collisionSumRadius += targetSphere.radius;
                 collisionCount++;
-                collisionSumPosition += bct->_position;
+                collisionSumPosition += bct->GetBodyOrigin();
 
                 if ( useCompoundImpactPosition )
                 {

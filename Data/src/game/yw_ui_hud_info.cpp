@@ -175,8 +175,8 @@ void yw_RenderInfoShieldbar(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur
                Locale::Text::HUD(Locale::HUDSTR_AMR), fmt::sprintf("%d%%", v10), 2);
 }
 
-void yw_RenderInfoVehicleName(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur,
-                              const std::string &name, float xpos, float ypos)
+static void yw_RenderInfoVehicleName(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur,
+                                    const std::string &name, float xpos, float ypos, int frameOffsetY)
 {
     int v29 = (yw->_screenSize.x / 2) * xpos;
     int v33 = (yw->_screenSize.y / 2) * ypos;
@@ -241,12 +241,18 @@ void yw_RenderInfoVehicleName(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *c
         yw->_hud.cl2_b = v21.b;
         yw->_hud.cl2_g = v21.g;
 
-        float a4 = (1.0 / (float)yw->_screenSize.y) * 2.0 + ypos;
+        const float frameY = ypos + (1 + frameOffsetY) * 2.0f / yw->_screenSize.y;
 
         float a10 = wis->field_92 * 1.2;
 
-        yw_RenderVector2D(yw, wis->sklts_intern[2], xpos, a4, 1.0, 0.0, 0.0, 1.0, wis->field_8A, a10, a11, nullptr, a13, true);
+        yw_RenderVector2D(yw, wis->sklts_intern[2], xpos, frameY, 1.0, 0.0, 0.0, 1.0, wis->field_8A, a10, a11, nullptr, a13, true);
     }
+}
+
+void yw_RenderInfoVehicleName(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur,
+                              const std::string &name, float xpos, float ypos)
+{
+    yw_RenderInfoVehicleName(yw, wis, cur, name, xpos, ypos, 0);
 }
 
 void yw_RenderInfoWeaponName(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur,
@@ -786,8 +792,32 @@ void yw_RenderHUDInfo(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, floa
     }
 
     const bool showMgunWeaponInfo = yw_IsMgunWeaponInfoAvailable(bact, vhcl);
+    int gunType = -1;
+    if ( auto *gun = dynamic_cast<NC_STACK_ypagun *>(bact) )
+        gunType = gun->getGUN_fireType();
+    else if ( !bact && vhcl->model_id == BACT_TYPES_GUN )
+        gunType = vhcl->initParams.Get<int32_t>(NC_STACK_ypagun::GUN_ATT_FIRETYPE, -1);
+    // Legacy radar dishes use dummy guns with a range above the default sight radius.
+    const bool isRadar = gunType == NC_STACK_ypagun::GUN_TYPE_RADAR ||
+        (gunType == NC_STACK_ypagun::GUN_TYPE_DUMMY && vhcl->radar > 1);
+    const bool isGenerator = gunType == NC_STACK_ypagun::GUN_TYPE_POWER ||
+        (gunType == -1 && !showMgunWeaponInfo && !weap && bact && yw->IsValidMobilePowerGenerator(bact));
 
-    if ( v23 && showMgunWeaponInfo )
+    if ( v23 && (isRadar || isGenerator) )
+    {
+        int value;
+        if ( isRadar )
+            value = bact ? bact->_radar : std::max(0, static_cast<int>(vhcl->radar));
+        else
+        {
+            // Same power and upgrade as healing, before distance falloff.
+            value = Workshop::PowerValue(vhcl->power, bact ? bact->_upgradeSupportLevel : 0);
+        }
+
+        yw_RenderInfoVehicleName(yw, wis, cur, fmt::sprintf("%s %d", isRadar ? "RDS" : "PWR", value),
+                                 xpos, ypos - wis->field_92 * 7.0f, -2);
+    }
+    else if ( v23 && showMgunWeaponInfo )
     {
         yw_RenderInfoWeaponName(yw, wis, cur, vhcl->mgun_name, xpos,
                                 ypos - wis->field_92 * 12.0);
@@ -858,18 +888,5 @@ void yw_RenderHUDInfo(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, floa
         sub_4E4F80(yw, wis, cur, xpos, weaponDamageY, weaponEffectiveEnergy, 100, 7, 7,
                    Locale::Text::HUD(Locale::HUDSTR_EGY), weaponDamageText, 1 | 2, textBudget);
         RenderInfoWeaponEffectIcons(yw, wis, icons, iconSize, rightContentWidth, xpos, weaponDamageY);
-    }
-    else if ( v23 && bact && yw->IsValidMobilePowerGenerator(bact) )
-    {
-        // A passive generator has no weapon, so its nominal output takes the
-        // weapon slot. Same prototype and upgrade as the healing itself; the
-        // distance falloff depends on each target and is not shown.
-        const World::TVhclProto &generator = yw->_vhclProtos[bact->GetRuntimeVehicleID()];
-        const int power = Workshop::PowerValue(generator.power, bact->_upgradeSupportLevel);
-
-        // Tile 7 with flags 1|2 draws no bar; flag 4 centres name and value
-        // as a single text.
-        sub_4E4F80(yw, wis, cur, xpos, ypos - wis->field_92 * 7.0, 0, 100, 7, 7,
-                   fmt::sprintf("PWR %d", power), "", 1 | 2 | 4);
     }
 }

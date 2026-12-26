@@ -1287,9 +1287,10 @@ bool ypaworld_IsAttachedGunUnderTerrain(NC_STACK_ypaworld *yw, const NC_STACK_yp
         return false;
 
     const NC_STACK_ypagun *gun = dynamic_cast<const NC_STACK_ypagun *>(bact);
+    // Only physically mounted guns can be buried by their carrier. Sector and
+    // level guns also carry _host_station but stand on the ground by design.
     const bool attached = bact->_isUnitGunChild ||
-                          (gun && (gun->_gunFlags & NC_STACK_ypagun::GUN_FLAGS_ROBO)) ||
-                          bact->_host_station != nullptr;
+                          (gun && (gun->_gunFlags & NC_STACK_ypagun::GUN_FLAGS_ROBO));
     if ( !attached )
         return false;
 

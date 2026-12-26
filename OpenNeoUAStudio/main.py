@@ -1,8 +1,6 @@
 """OpenNeoUA Studio entry point.
 
-The normal startup path shows a lightweight tool selector first. The chosen
-editor is imported only after the user selects it, while the explicit
-``--map-editor`` command opens the integrated Map Editor directly.
+Studio opens an editor tab from the tool selector or from a file argument.
 
 Usage:
     python main.py [path/to/asset.base | path/to/SET.BAS]
@@ -13,7 +11,6 @@ Usage:
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 APP_TITLE = "OpenNeoUA Studio"
 MAP_EDITOR_FLAG = "--map-editor"
@@ -27,33 +24,6 @@ COLLISION_EDITOR_TOOL = "entity_designer"
 WIREFRAME_EDITOR_TOOL = "wireframe_editor"
 SECTOR_EDITOR_TOOL = "sector_editor"
 
-_active_window = None
-
-
-def _open_startup_path(window, value: str) -> None:
-    """Route the documented command-line file types to the matching UI.
-
-    ``SET.BAS`` is both a ``.BAS`` filename and a resource archive. Sending
-    it through ``open_base`` happens to expose some geometry, but skips the
-    archive browser/provider state that the File menu initializes.
-    """
-
-    path = Path(value)
-    if path.name.casefold() == "set.bas":
-        window.open_setbas(path)
-    else:
-        window.open_base(path)
-
-
-def _run_map_editor(args: list[str]) -> int:
-    from map_editor.editor import main as map_editor_main
-
-    try:
-        flag_index = args.index(MAP_EDITOR_FLAG)
-    except ValueError:
-        return 1
-    return map_editor_main(args[flag_index + 1:flag_index + 2])
-
 
 def _startup_path(args: list[str]) -> str | None:
     """Return the optional document argument for a selected tool."""
@@ -62,57 +32,21 @@ def _startup_path(args: list[str]) -> str | None:
 
 
 def create_workspace(tool: str, startup_path: str | None = None):
-    """Create one workspace inside the existing application."""
-    global _active_window
+    """Open another tab in the current Studio window."""
+    from PySide6.QtWidgets import QApplication
+    from studio.ui.workspace import WorkspaceWindow
 
-    if tool in {MODEL_EDITOR_TOOL, MAIN_SUITE_TOOL}:
-        from model_editor import ModelEditorWindow
-
-        window = ModelEditorWindow()
-        window.show()
-        if startup_path:
-            _open_startup_path(window, startup_path)
-    elif tool == SNAPSHOT_STUDIO_TOOL:
-        from snapshot_studio import SnapshotStudioWindow
-
-        window = SnapshotStudioWindow()
-        window.show()
-        if startup_path:
-            _open_startup_path(window, startup_path)
-    elif tool == COLLISION_EDITOR_TOOL:
-        from entity_designer import CollisionEditorWindow
-
-        window = CollisionEditorWindow()
-        window.show()
-        if startup_path:
-            if Path(startup_path).suffix.casefold() in {".skl", ".sklt"}:
-                window.open_sklt(startup_path)
-            else:
-                window.open_base(startup_path)
-    elif tool == WIREFRAME_EDITOR_TOOL:
-        from wireframe_editor.window import WireframeEditorWindow
-
-        window = WireframeEditorWindow()
-        window.show()
-        if startup_path:
-            window.open_file(startup_path)
-    elif tool == MAP_EDITOR_TOOL:
-        from map_editor.editor import create_window
-        window = create_window([startup_path] if startup_path else [])
-        if window is None:
-            return None
-    elif tool == SECTOR_EDITOR_TOOL:
-        from sector_editor import SectorEditorWindow
-
-        window = SectorEditorWindow(startup_path)
-    else:
-        return None
-
-    from studio.ui.shell import install_workspace_shell
-    install_workspace_shell(window, tool)
-    window.showMaximized()
-    _active_window = window
-    return window
+    app = QApplication.instance()
+    host = getattr(app, "studio_workspace", None)
+    if host is None or not host.isVisible():
+        host = WorkspaceWindow()
+        app.studio_workspace = host
+    if tool == MAIN_SUITE_TOOL:
+        tool = MODEL_EDITOR_TOOL
+    page = host.open_editor(tool, startup_path)
+    if page is not None and not host.isVisible():
+        host.showMaximized()
+    return page
 
 
 def _show_qt_tool(app, tool: str, startup_path: str | None) -> int:
@@ -121,16 +55,8 @@ def _show_qt_tool(app, tool: str, startup_path: str | None) -> int:
     return app.exec()
 
 
-def _launch_selected_map_editor(startup_path: str | None = None) -> int:
-    """Open the integrated Map Editor after the selector has closed."""
-
-    from map_editor.editor import main as map_editor_main
-
-    return map_editor_main([startup_path] if startup_path else [])
-
-
-def main() -> int:
-    args = sys.argv[1:]
+def main(argv=None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] == COLLISION_BAKE_WORKER_FLAG:
         from entity_designer.shape import worker_main
 
@@ -140,8 +66,6 @@ def main() -> int:
             # Source-only stdin/stdout entry retained for focused tests.
             return worker_main()
         return 2
-    if MAP_EDITOR_FLAG in args:
-        return _run_map_editor(args)
 
     from PySide6.QtWidgets import QApplication
     from studio.rendering.gpu import (
@@ -149,7 +73,7 @@ def main() -> int:
     from studio.ui.shell import StartupToolSelector
 
     request_desktop_opengl()
-    app = QApplication(sys.argv)
+    app = QApplication.instance() or QApplication([sys.argv[0], *args])
     from studio.ui.style import apply_studio_style
     apply_studio_style()
     app.setApplicationName(APP_TITLE)
@@ -164,6 +88,10 @@ def main() -> int:
         print(notice, file=sys.stderr)
     if restart_on_graphics_card():
         return 0
+
+    if MAP_EDITOR_FLAG in args:
+        index = args.index(MAP_EDITOR_FLAG)
+        return _show_qt_tool(app, MAP_EDITOR_TOOL, _startup_path(args[index + 1:]))
 
     if SECTOR_EDITOR_FLAG in args:
         from map_editor import bootstrap
@@ -186,9 +114,6 @@ def main() -> int:
     if tool is None:
         return 0
     startup_path = _startup_path(args)
-    if tool == MAP_EDITOR_TOOL:
-        return _launch_selected_map_editor(startup_path)
-
     return _show_qt_tool(app, tool, startup_path)
 
 

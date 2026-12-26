@@ -234,6 +234,7 @@ public:
 
     static Common::Ini::Key GameNewAI;
     static Common::Ini::Key GameFixedTickTankGroundPoseMult;
+    static Common::Ini::Key GameTankVisualSlopeResponse;
     static Common::Ini::Key GamePlayerTankBrakeTime;
     static Common::Ini::Key GamePlayerMaxAltitudeAboveGround;
     static Common::Ini::Key GameAiMaxAltitudeAboveGround;

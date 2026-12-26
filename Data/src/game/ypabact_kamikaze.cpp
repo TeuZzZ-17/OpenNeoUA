@@ -607,7 +607,7 @@ bool NC_STACK_ypabact::TriggerKamikazeDetonation(NC_STACK_ypabact *directHit)
 
     ypaworld_arg146 arg147;
     arg147.vehicle_id = mount.weaponId;
-    arg147.pos = _position;
+    arg147.pos = GetBodyOrigin();
 
     NC_STACK_ypamissile *payload = _world->ypaworld_func147(&arg147);
     if ( !payload )

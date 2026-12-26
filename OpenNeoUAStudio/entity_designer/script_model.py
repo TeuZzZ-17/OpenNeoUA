@@ -934,7 +934,7 @@ def script_model_references(text: str) -> list[VehicleModelReference]:
     excluded because resolving inherited visual prototypes would require the
     full include chain rather than one source file. ``vp_wait`` is retained so
     Cockpit View can preview the same stationary model used by the runtime.
-    OpenNeoUA's ``scale_xyz`` drives the preview scale and ``rotation_xyz``
+    OpenNeoUA's ``scale_xyz`` drives the preview scale and ``orientation_xyz``
     the preview rotation.
     """
 
@@ -950,7 +950,7 @@ def script_model_references(text: str) -> list[VehicleModelReference]:
         }
         tuples: dict[str, tuple[float, ...] | None] = {
             "scale_xyz": None,
-            "rotation_xyz": None,
+            "orientation_xyz": None,
         }
         visual_paths = {
             "base_normal": "",
@@ -1010,7 +1010,7 @@ def script_model_references(text: str) -> list[VehicleModelReference]:
             raise CollisionScriptError(
                 f"Invalid scale_xyz in {block.kind} "
                 f"{block.object_id}: {scales}")
-        rotations = tuples["rotation_xyz"] or (0.0, 0.0, 0.0)
+        rotations = tuples["orientation_xyz"] or (0.0, 0.0, 0.0)
         shape_path = visual_paths["collision_shape"].strip()
         if shape_path.casefold() == "0":
             shape_path = ""

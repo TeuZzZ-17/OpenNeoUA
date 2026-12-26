@@ -142,6 +142,15 @@ int main()
     unit._mimic_disguise_vehicleID = 0;
     world._voiceMessage.Reset(); world.VoiceMessagePlayMsg(&unit, 10, 23);
     Check(world._voiceMessage.Sample && world._voiceMessage.Sample->getRsrc_name().find("Voicesets") == std::string::npos, "strategic voice unaffected");
+    // Returning to the Host Station (message 39) takes the "control entered" line of its set.
+    proto.speech_voicepack = root + "/taer-tank-heavy";
+    world._voiceMessage.Reset(); world.VoiceMessagePlayMsg(&unit, 10, 39);
+    Check(world._voiceMessage.Sample && world._voiceMessage.Sample->getRsrc_name().find("taer-tank-heavy/unit_control_entered") != std::string::npos,
+          "Host Station with a voice set answers in its own voice");
+    proto.speech_voicepack.clear();
+    world._voiceMessage.Reset(); world.VoiceMessagePlayMsg(&unit, 10, 39);
+    Check(world._voiceMessage.Sample && world._voiceMessage.Sample->getRsrc_name().find("30171.wav") != std::string::npos,
+          "Host Station without a set stays vanilla");
     world._voiceMessage.Reset();
     std::printf("CHECKS %d FAILURES %d\n", checks, failures);
     return failures ? 1 : 0;

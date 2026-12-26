@@ -886,6 +886,10 @@ class _GeometryEditMixin(_GeometryOpsMixin, _GeometryHistoryMixin):
         return skeleton, base
 
     def can_overwrite_geometry(self) -> bool:
+        archive = getattr(self, "_workspace_model_archive", None)
+        path = getattr(self._family, "base_path", None)
+        if archive is not None and path is not None and Path(path).is_relative_to(archive.name):
+            return False
         owner = self.viewport.edit_owner or self._selected_owner
         fam_obj = self._owner_to_obj.get(owner) if owner else None
         if self.can_save_as_geometry() and owner in self._bundle_targets:

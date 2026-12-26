@@ -368,6 +368,8 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnVehiclePrototype(ypaworld_arg146 *vhcl
         bacto->_base_maxrot = vhcl.maxrot;
         bacto->_force = vhcl.force;
         bacto->_maxrot = vhcl.maxrot;
+        bacto->_unitTwistStrength = bruch ? 0.0f : vhcl.unit_twist_strength;
+        bacto->_unitFluxStrength = bruch ? 0.0f : vhcl.unit_flux_strength;
         bacto->_height = vhcl.height;
         bacto->_radius = vhcl.radius;
         bacto->_viewer_radius = vhcl.vwr_radius;

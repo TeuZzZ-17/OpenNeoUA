@@ -72,6 +72,8 @@ int main() {
     world.SpawnChainFX(config,pos,source);
     Check(Same(world._transientVPs.back().rot,source),"visual disabled inherits orientation");
     const vec3d spawn=world._transientVPs.back().pos;
+    // offset_xyz is local: the source rows are the object axes (same conversion as the fire point).
+    Check((spawn-(pos+source.Transpose().Transform(vec3d(10,20,30)))).length()<1e-10,"visual offset follows source orientation");
     config.random_rotation=true; world.SpawnChainFX(config,pos,source); world.SpawnChainFX(config,pos,source);
     Check((world._transientVPs.back().pos-spawn).length()<1e-10,"visual rotation preserves offset position");
     Check(!Same(std::next(world._transientVPs.begin())->rot,world._transientVPs.back().rot),"visual instances roll independent orientations");

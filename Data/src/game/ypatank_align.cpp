@@ -39,38 +39,30 @@ static bool ypatank_UseFixedTickGroundPose()
     return true;
 }
 
-static float ypatank_FixedTickGroundPoseRotMult()
+static float ypatank_ReadSlopeResponse(Common::Ini::Key &key)
 {
-    static bool parsed = false;
-    static float mult = YPATANK_FIXED_TICK_GROUND_POSE_ROT_MULT_DEFAULT;
-
-    if ( parsed )
-        return mult;
-
-    parsed = true;
-
-    std::string value = System::IniConf::GameFixedTickTankGroundPoseMult.Get<std::string>();
+    const float fallback = YPATANK_FIXED_TICK_GROUND_POSE_ROT_MULT_DEFAULT;
+    const std::string value = key.Get<std::string>();
     if ( value.empty() || value.find(',') != std::string::npos )
-        return mult;
+        return fallback;
 
     try
     {
         size_t pos = 0;
         float parsedMult = std::stof(value, &pos);
-        if ( value.find_first_not_of(" \t\r\n", pos) != std::string::npos )
-            return mult;
-
-        if ( parsedMult < 2.0f )
-            parsedMult = 2.0f;
-        else if ( parsedMult > 30.0f )
-            parsedMult = 30.0f;
-
-        mult = parsedMult;
+        if ( std::isfinite(parsedMult) && value.find_first_not_of(" \t\r\n", pos) == std::string::npos )
+            return std::clamp(parsedMult, 2.0f, 30.0f);
     }
     catch (...)
     {
     }
 
+    return fallback;
+}
+
+static float ypatank_FixedTickGroundPoseRotMult()
+{
+    static const float mult = ypatank_ReadSlopeResponse(System::IniConf::GameFixedTickTankGroundPoseMult);
     return mult;
 }
 
@@ -209,7 +201,7 @@ size_t NC_STACK_ypatank::CheckFireAI(bact_arg101 *arg)
     {
         const vec3d launchPos = arg->has_launch_pos
                                     ? arg->launch_pos
-                                    : _position + _rotation.Transpose().Transform(_fire_pos);
+                                    : GetBodyOrigin() + GetBodyRotation().Transpose().Transform(_fire_pos);
         vec3d launchDirection;
         if ( !ypabact_TrySolveArcGrenadeDirection(
                  launchPos, arg->pos, *v22, &launchDirection) )
@@ -903,8 +895,8 @@ void NC_STACK_ypatank::UpdateGroundSuspension(float dt)
 
     if ( dt > 0.0f )
     {
-        const float poseMult = ypatank_FixedTickGroundPoseRotMult();
-        const float tauRot = std::max(0.03f, 0.55f / poseMult);
+        static const float poseMult = ypatank_ReadSlopeResponse(System::IniConf::GameTankVisualSlopeResponse);
+        const float tauRot = std::max(0.025f, 0.60f / poseMult);
         _groundVisualUp = slerpUnitVec(_groundVisualUp, targetUp, 1.0f - expf(-dt / tauRot));
     }
     else
@@ -913,9 +905,20 @@ void NC_STACK_ypatank::UpdateGroundSuspension(float dt)
     }
 
     const mat3x3 visualRot = GetGroundVisualRotation();
+    const vec3d travel = (_position - _groundVisualLastPos).X0Z();
     float targetWorldY = (float)_position.y;
     if ( haveSample && sample.valid )
-        targetWorldY = std::min(targetWorldY, ComputeGroundSupportTargetY(v5, sample, visualRot));
+    {
+        const float contactY = ComputeGroundSupportTargetY(v5, sample, visualRot);
+        // A continuous slope can carry the visible hull through a small
+        // upward physics correction. Keep the lift-only rule at grade breaks.
+        const bool planarSupport = sample.centerHit && sample.cornerHits == 4 && sample.normal.y >= 0.6 &&
+            std::all_of(std::begin(sample.cornerNormal), std::end(sample.cornerNormal),
+                        [&](const vec3d &normal) { return normal.dot(sample.normal) > 0.999; });
+        const float allowedDrop = planarSupport && sample.normal.dot(travel) < -0.02 * travel.length()
+            ? 8.0f : 0.0f;
+        targetWorldY = std::min(targetWorldY + allowedDrop, contactY);
+    }
 
     // Carry the previous support height along the fitted plane. Damping
     // absolute world Y would lift fast vehicles on descents and bury them
@@ -923,7 +926,6 @@ void NC_STACK_ypatank::UpdateGroundSuspension(float dt)
     double currentWorldY = _groundVisualLastPhysY + _groundVisualOffsetY;
     if ( haveSample && sample.valid && sample.normal.y >= 0.6 )
     {
-        const vec3d travel = (_position - _groundVisualLastPos).X0Z();
         currentWorldY -= sample.normal.dot(travel) / sample.normal.y;
     }
     const double planeY = currentWorldY;
@@ -1013,11 +1015,23 @@ int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
 
     vec3d normal = arg136.skel->GroundNormal(arg136.polyID);
 
+    bool strandedStep = false;
     if ( normal.y < 0.6 )
     {
-        if ( pNormal )
-            *pNormal = normal;
-        return ALIGN_NORMAL;
+        // The collision scene can shove a parked tank sideways onto a face it
+        // could never climb. Every spot on that face fails this test, so the
+        // tank would turn in place forever. Let it leave by level or downhill
+        // steps (Y grows downwards: a smaller floor Y is a climb).
+        ypaworld_arg136 from;
+        const bool stranded = pNormal && !_world->_isNetGame && step.XZ().length() > 0.001 &&
+            TraceGroundSupport(_old_pos, v5, from) && from.skel->GroundNormal(from.polyID).y < 0.6;
+        if ( !stranded || from.isectPos.y - arg136.isectPos.y > 0.25 * step.XZ().length() )
+        {
+            if ( pNormal )
+                *pNormal = normal;
+            return ALIGN_NORMAL;
+        }
+        strandedStep = true;
     }
 
     // A short bevel under the centre is not the slope under the whole hull.
@@ -1090,8 +1104,11 @@ int NC_STACK_ypatank::AlignVehicleAI(float dtime, vec3d *pNormal)
         // A track may land on the edge of a narrow structure while the
         // centre ray already sees the floor. Descend in collision-sized
         // steps so the side can slide clear instead of penetrating the wall.
+        // A tank leaving a steep face it was shoved onto may hover above it:
+        // a full drop there digs the hull into the face and the collision
+        // scene shoves it sideways, so it settles the same way.
         if ( dtime > 0 && (_status_flg & BACT_STFLAG_LAND) && !_world->_isNetGame &&
-             !getBACT_inputting() && arg136.hitCollisionType == 1 &&
+             !getBACT_inputting() && (arg136.hitCollisionType == 1 || strandedStep || offEdge) &&
              (offEdge || floorY - _position.y > 5.0) )
         {
             _position.y = std::min(floorY, _position.y + 100.0 * dtime);

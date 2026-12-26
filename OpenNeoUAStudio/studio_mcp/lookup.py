@@ -14,7 +14,7 @@ from studio_mcp import core
 GUIDE_NAME = "OpenNeoUA_Parameter_Guide_EN.md"
 _GUIDE_LINE = re.compile(r"^- (?P<marker>[🔵🟢]+) (?P<syntax>[^*].*?) — (?P<text>.*)$")
 _DEFINITION = re.compile(r"^\s*(?P<verb>new|modify)_(?P<kind>[a-z]+)\s+(?P<id>-?\d+)\b", re.IGNORECASE)
-_ASSIGNMENT = re.compile(r"^\s*(?P<key>\w+)\s*=\s*(?P<value>.*?)\s*$")
+_ASSIGNMENT = re.compile(r"^\s*(?P<key>\w+)(?:\s*=\s*(?P<value>.*?))?\s*$")
 
 # Definition kind -> script under Data/Scripts that holds it.
 SCRIPTS = {"vehicle": "Vehicles.cfg", "weapon": "Weapons.cfg", "building": "Buildings.cfg", "buff": "Buffs.cfg",
@@ -107,7 +107,7 @@ def parse_definitions(text: str, kind: str) -> list[dict]:
 
 
 def _top_values(lines: list[str]) -> list[tuple[str, str]]:
-    """key = value pairs of the block itself, without its nested begin_... blocks."""
+    """Top-level assignments and bare flags, excluding nested blocks."""
     depth, values = 0, []
     for line in lines[1:-1]:
         code = _code(line)
@@ -117,7 +117,7 @@ def _top_values(lines: list[str]) -> list[tuple[str, str]]:
         elif token == "end":
             depth -= 1
         elif depth == 0 and (match := _ASSIGNMENT.match(code)):
-            values.append((match["key"].lower(), match["value"]))
+            values.append((match["key"].lower(), match["value"] or ""))
     return values
 
 

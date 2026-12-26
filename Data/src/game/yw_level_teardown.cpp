@@ -205,8 +205,9 @@ void NC_STACK_ypaworld::DeleteLevel()
 void NC_STACK_ypaworld::BeginLevelTeardown()
 {
     _levelTeardownInProgress = true;
-    _debugGameplaySlowMotion = false;
-    _debugGameplayFastMotion = false;
+    _debugGameplaySlowMotionPercent = 0;
+    _debugSpeedKey = Input::KC_NONE;
+    _debugGameplayFastMotionPercent = 0;
     _debugGameplayFrozen = false;
     _debugHostStationCheat = false;
     _debugGlobalInvulnerability = false;

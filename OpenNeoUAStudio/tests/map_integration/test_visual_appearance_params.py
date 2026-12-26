@@ -34,7 +34,7 @@ new_vehicle 10
     model = plane
     tint = 255|50|50|255
     scale_xyz = 2.0|0.0|-1.5
-    rotation_xyz = 10|20|30
+    orientation_xyz = 10|20|30
     particle_fx_mode = persistent
     particle_fx_vp = 99
     particle_fx_scale_xyz = 0.5|0.5|0.5
@@ -45,7 +45,7 @@ new_vehicle 10
     end
 end
 modify_vehicle 10
-    rotation_xyz = 0|90|0
+    orientation_xyz = 0|90|0
 end
 """)
     v = vehicles[10]
@@ -116,7 +116,7 @@ new_vehicle 1
     model = plane
     vp_normal = 1
     scale_xyz = 2.0|1.0|1.0
-    rotation_xyz = 0|0|90
+    orientation_xyz = 0|0|90
     tint = 255|50|50|255
     unit_num_guns = 1
     unit_act_gun = 0

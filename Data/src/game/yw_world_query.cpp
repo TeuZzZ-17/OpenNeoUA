@@ -558,14 +558,14 @@ void NC_STACK_ypaworld::ypaworld_func150(yw_arg150 *arg)
         // Non-physical actors remain selectable, as in vanilla. A missing
         // hull falls back to the authored compound spheres / legacy radius.
         if (actor->CollisionsDisabled() || !actor->getBACT_collNodes())
-            return sphereHit(actor->_position, actor->_radius, &distance);
+            return sphereHit(actor->GetBodyOrigin(), actor->_radius, &distance);
 
         // If a loaded hull has no scene, the compound broad radius is not
         // available through GetCollisionBroadRadius (it returns the hull radius).
         if (!actor->HasCollisionShape())
         {
             const double bound = std::max(actor->_radius, actor->GetCollisionBroadRadius());
-            if (!sphereHit(actor->_position, bound + 0.01, nullptr))
+            if (!sphereHit(actor->GetBodyOrigin(), bound + 0.01, nullptr))
                 return false;
         }
         actor->GetCollisionSpheres(spheres, actor->_position, actor->_rotation, false);
@@ -574,7 +574,7 @@ void NC_STACK_ypaworld::ypaworld_func150(yw_arg150 *arg)
         // their native robo_coll_* volumes; other compounds follow their
         // authored radius/compound rules.
         if (spheres.empty() || actor->_bact_type == BACT_TYPES_ROBO)
-            found = sphereHit(actor->_position, actor->_radius, &distance);
+            found = sphereHit(actor->GetBodyOrigin(), actor->_radius, &distance);
         for (const auto &sphere : spheres)
         {
             float entry;

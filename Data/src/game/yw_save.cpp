@@ -652,6 +652,12 @@ int yw_write_bact(NC_STACK_ypabact *bct, FSMgr::FileHandle *fil)
     if ( bct->_genesisExitPending )
         fil->printf("    genesis_exit_pending = yes\n");
 
+    // unit_does_twist / unit_does_flux: keep the pose a unit was left in.
+    if ( bct->_unitTwistMode != NC_STACK_ypabact::BodyTwist::OFF )
+        fil->printf("    unit_body_twist = %.6f\n", bct->GetUnitBodyHeading());
+    if ( bct->_unitFluxPhase != 0 )
+        fil->printf("    unit_body_flux = %d\n", bct->_unitFluxPhase);
+
     for ( const TActiveBuffState &entry : bct->_buff_list )
     {
         if ( entry.expire_time == 0 &&

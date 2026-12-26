@@ -41,8 +41,6 @@ enum SoundSlot
     SLOT_STRIKE_0,
     SLOT_STRIKE_1,
     SLOT_STRIKE_2,
-    SLOT_LAUNCH_0,
-    SLOT_LAUNCH_1,
     SLOT_COUNT
 };
 
@@ -336,7 +334,8 @@ void ApplyAbilityUnitHit(NC_STACK_yparobo *robo, NC_STACK_ypabact *unit,
 
 void DamageAbilityBuildings(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
                             const World::TSpecialAbilityProfile &ability,
-                            const vec3d &impact, float radius, const vec3d &target)
+                            const vec3d &impact, float radius, const vec3d &target,
+                            bool contact = false)
 {
     const int rawEnergy = ability.energy_building;
     const int energy = robo->GetEffectiveOutgoingEnergy(rawEnergy);
@@ -354,21 +353,27 @@ void DamageAbilityBuildings(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
                 cell.PurposeType == cellArea::PT_CONSTRUCTING)
                 continue;
             const int slots = cell.SectorType == 1 ? 1 : 3;
+            // Half side of the footprint of one building tile. A compact building
+            // fills its whole sector, which only matters to something that touches it.
+            const double half = contact && cell.SectorType == 1 ? World::CVSectorLength * 0.5 : 150.0;
             for (int by = 0; by < slots; ++by)
                 for (int bx = 0; bx < slots; ++bx)
                 {
                     if (cell.buildings_health.At(bx, by) <= 0)
                         continue;
                     const vec3d pos = cell.GetBuildingSlotCenter(bx, by);
-                    // Measure to the footprint of the 300-unit building tile.
-                    const double dx = std::max(0.0, std::abs(pos.x - impact.x) - 150.0);
-                    const double dz = std::max(0.0, std::abs(pos.z - impact.z) - 150.0);
-                    const double dist = std::hypot(dx, pos.y - impact.y, dz);
+                    const double dx = std::max(0.0, std::abs(pos.x - impact.x) - half);
+                    const double dz = std::max(0.0, std::abs(pos.z - impact.z) - half);
+                    // The building the missile stopped on takes the hit whatever its height.
+                    const bool touched = contact && dx <= 0.0 && dz <= 0.0;
+                    // Height counts in full around the impact; the touched building takes it flat.
+                    const double dy = touched ? 0.0 : pos.y - impact.y;
+                    const double dist = std::hypot(dx, dy, dz);
                     if (dist > radius)
                         continue;
 
-                    if (hypotf(std::max(0.0, std::abs(pos.x - target.x) - 150.0),
-                               std::max(0.0, std::abs(pos.z - target.z) - 150.0)) > ability.AreaRadius())
+                    if (hypotf(std::max(0.0, std::abs(pos.x - target.x) - half),
+                               std::max(0.0, std::abs(pos.z - target.z) - half)) > ability.AreaRadius())
                         continue;
 
                     yw_arg129 damage{};
@@ -696,44 +701,112 @@ void BurnBeamArea(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
     PlayPulseSound(cast, ability);
 }
 
-// Everything one storm strike or missile does where it lands.
+// Everything one storm strike, wreck or missile does where it lands.
 void LandStrike(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo, World::TSpecialAbilityProfile &ability,
                 NC_STACK_ypaworld::TSpecialAbilityCast &cast, const vec3d &hitPos,
-                bool airHit, const ypaworld_arg136 &ray)
+                bool airHit, const ypaworld_arg136 &ray, bool contact = false)
 {
     const float blastR = ability.BlastRadius();
     ApplyAbilityAreaHit(yw, robo, ability, cast, hitPos, blastR);
     if ( !airHit )
-        DamageAbilityBuildings(yw, robo, ability, hitPos, blastR, cast.pos);
+        DamageAbilityBuildings(yw, robo, ability, hitPos, blastR, cast.pos, contact);
     const bool cold = ability.mode != SpecialAbilityMode::LaserStorm;
     yw->DebugAddBlastRing(hitPos, blastR, cold ? 65 : 255, cold ? 190 : 75, cold ? 255 : 45);
     if ( ray.isect && !airHit )
         StampAbilityImpact(yw, ability, ray);
 }
 
-// A missile or a wreck reaches its target: the explosion of the craft's own weapon
-// or of the wreck itself, then the damage of the ability. Without a Host Station only the explosion is left.
-void LandMissile(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo, World::TSpecialAbilityProfile &ability,
-                 NC_STACK_ypaworld::TSpecialAbilityCast &cast,
-                 const NC_STACK_ypaworld::TSpecialAbilityCast::TLaserStrike &strike)
+// A wreck reaches its target: its own explosion, then the damage of the ability.
+// Without a Host Station only the explosion is left.
+void LandWreck(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo, World::TSpecialAbilityProfile &ability,
+               NC_STACK_ypaworld::TSpecialAbilityCast &cast,
+               const NC_STACK_ypaworld::TSpecialAbilityCast::TLaserStrike &strike)
 {
-    // A building may have fallen while the missile was flying.
+    // A building may have fallen while the wreck was falling.
     const ypaworld_arg136 ray = TraceAbilityGround(yw, cast, strike.end - vec3d::OY(60.0f));
     const vec3d hitPos = !strike.airHit && ray.isect ? ray.isectPos : strike.end;
 
-    const World::TVhclProto *craft = strike.vehicle ? nullptr : yw->GetAbilityCraftProto(ability, 0);
-    if ( strike.vehicle )
-    {
-        const World::TVhclProto &wreck = yw->GetVhclProtos()[strike.vehicle];
-        yw->SpawnTransientVisual(wreck.vp_megadeth, wreck.visual_3ds.megadeth, wreck.visual_base.megadeth,
-                                 hitPos, mat3x3::Ident(), 0);
-    }
-    else if ( const World::TWeapProto *weapon = craft ? yw->FindWeaponProto(craft->weapon) : nullptr )
-        ypabact_SpawnWeaponImpactVisual(yw, *weapon, !strike.airHit, hitPos, mat3x3::Ident(), 0);
+    const World::TVhclProto &wreck = yw->GetVhclProtos()[strike.vehicle];
+    yw->SpawnTransientVisual(wreck.vp_megadeth, wreck.visual_3ds.megadeth, wreck.visual_base.megadeth,
+                             hitPos, mat3x3::Ident(), 0);
     yw->AddFlashLight(hitPos - vec3d::OY(26.0f), 420.0f, 1.0f, 0.62f, 0.30f, 300);
     PlayPulseSound(cast, ability);
     if ( robo )
         LandStrike(yw, robo, ability, cast, hitPos, strike.airHit, ray);
+}
+
+// A craft fires its own weapon for real, so the missile meets roofs, slopes and units
+// on its way. The weapon only flies and explodes: what gets hurt is the ability's business.
+void LaunchAbilityMissile(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
+                          const NC_STACK_ypaworld::TSpecialAbilityCast &cast, int weaponId,
+                          const NC_STACK_ypaworld::TAbilityCraftPose &craft,
+                          const vec3d &target, NC_STACK_ypabact *targetUnit)
+{
+    const World::TWeapProto *weapon = yw->FindWeaponProto(weaponId);
+    if ( !weapon )
+        return;
+
+    ypaworld_arg146 spawn{};
+    spawn.vehicle_id = weaponId;
+    spawn.pos = craft.pos;
+    NC_STACK_ypamissile *missile = yw->ypaworld_func147(&spawn);
+    if ( !missile )
+        return;
+
+    vec3d dir = target - craft.pos;
+    const float range = dir.length();
+    dir = range > 1.0f ? dir / range : vec3d(craft.rot.AxisZ());
+
+    missile->ConfigureSpawnedProjectileBase(robo, robo, cast.owner, dir);
+    missile->_fly_dir_length = weapon->start_speed;
+    if ( !(weapon->_weaponFlags & 0x12) )
+        missile->_fly_dir_length *= 0.2;
+    missile->_rotation.SetZ(dir);
+    missile->_rotation.SetX(craft.rot.AxisX());
+    missile->_rotation.SetY(missile->_rotation.AxisZ() * missile->_rotation.AxisX());
+    missile->StartWeaponTracer();
+    missile->_kidRef.Detach();
+    missile->_parent = nullptr;
+    robo->_missiles_list.push_back(missile);
+
+    const int type = missile->GetMissileType();
+    if ( type == NC_STACK_ypamissile::MISL_DIRECT )
+    {
+        missile->_primTtype = BACT_TGT_TYPE_DRCT;
+        missile->_target_dir = dir;
+    }
+    else if ( type == NC_STACK_ypamissile::MISL_TARGETED )
+    {
+        setTarget_msg aim{};
+        aim.priority = 0;
+        if ( targetUnit )
+        {
+            aim.tgt_type = BACT_TGT_TYPE_UNIT;
+            aim.tgt.pbact = targetUnit;
+        }
+        else
+        {
+            aim.tgt_type = BACT_TGT_TYPE_CELL;
+            aim.tgt_pos = target;
+        }
+        missile->SetTarget(&aim);
+    }
+
+    missile->_abilityStrikeSerial = cast.serial;
+    missile->_abilityStrikeFrom = craft.pos;
+    // No wobble: the model stays on the line of the trail drawn behind it.
+    missile->_chaos_factor = 0.0f;
+    missile->_chaos_radius = 0.0f;
+    // The ability stamps its own decal where the missile lands.
+    missile->_chainFX.erase(std::remove_if(missile->_chainFX.begin(), missile->_chainFX.end(),
+                                           [](const World::TChainFXConfig &fx)
+                                           { return fx.mode == World::TChainFXConfig::MODE_GROUND_DECAL; }),
+                            missile->_chainFX.end());
+    missile->_energy = 0;
+    missile->SetBlast(0.0f, 0, 0);
+    // Long enough to reach the ground from the patrol height.
+    missile->SetLifeTime(std::max(missile->GetLifeTime(), 8000));
+    SFXEngine::SFXe.startSound(&missile->_soundcarrier, 1);
 }
 
 void SpawnStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
@@ -847,6 +920,7 @@ void SpawnStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
             hitPos = ray.isectPos;
 
         bool directAirHit = false;
+        NC_STACK_ypabact *airTarget = nullptr;
         const float airCatchR2 = (blastR * 0.45f) * (blastR * 0.45f);
         for (NC_STACK_ypabact *u : hostiles)
         {
@@ -859,22 +933,16 @@ void SpawnStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
             {
                 hitPos = u->_position;
                 directAirHit = true;
+                airTarget = u;
                 break;
             }
         }
 
         if ( raid )
         {
-            // Out of the nose first, then down on the target.
-            const float range = (hitPos - start).length();
-            cast.laserStrikes.push_back({ start, hitPos, 0, (int32_t)std::clamp(range / 1.3f, 350.0f, 1200.0f),
-                                          7.0f, (uint32_t)rand(),
-                                          start + craft.rot.AxisZ() * std::min(range * 0.45f, 300.0f),
-                                          true, directAirHit });
             const World::TVhclProto *proto = yw->GetAbilityCraftProto(ability, cast.spawned - 1);
-            if ( World::TWeapProto *weapon = proto ? yw->FindWeaponProto(proto->weapon) : nullptr )
-                PlayPhaseSound(*cast.carrier, SLOT_LAUNCH_0 + cast.spawned % 2,
-                               weapon->sndFXes[World::TWeapProto::SND_LAUNCH], false);
+            if ( robo && proto )
+                LaunchAbilityMissile(yw, robo, cast, proto->weapon, craft, hitPos, airTarget);
             continue;
         }
 
@@ -883,7 +951,7 @@ void SpawnStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
             // With the bend level with the start, the curve is a free fall.
             const vec3d bend((start.x + hitPos.x) * 0.5f, start.y, (start.z + hitPos.z) * 0.5f);
             cast.laserStrikes.push_back({ start, hitPos, 0, yw_RandomInRange(1250, 1700), 16.0f, (uint32_t)rand(),
-                                          bend, true, directAirHit, wrecks[rand() % wrecks.size()] });
+                                          bend, directAirHit, wrecks[rand() % wrecks.size()] });
             ++cast.spawned;
             continue;
         }
@@ -1225,6 +1293,30 @@ bool NC_STACK_ypaworld::GetAbilityCraftPose(const World::TSpecialAbilityProfile 
     return true;
 }
 
+void NC_STACK_ypaworld::LandAbilityMissile(NC_STACK_ypamissile *missile)
+{
+    for (TSpecialAbilityCast &cast : _specialAbilityCasts)
+    {
+        // A deflected missile has changed sides and does no ability damage any more.
+        if ( cast.serial != missile->_abilityStrikeSerial || cast.owner != missile->_owner )
+            continue;
+        auto def = _specialAbilityDefs.find(cast.abilityId);
+        if ( def == _specialAbilityDefs.end() )
+            return;
+
+        const vec3d at = missile->_position;
+        ypaworld_arg136 ray = TraceAbilityGround(this, cast, at - vec3d::OY(60.0f));
+        // Nothing right under the missile: it burst in the air.
+        if ( ray.isect && ray.isectPos.y > at.y + 60.0f )
+            ray.isect = false;
+
+        PlayPulseSound(cast, def->second);
+        if ( NC_STACK_yparobo *robo = FindOwnerRobo(this, cast.owner) )
+            LandStrike(this, robo, def->second, cast, at, false, ray, ray.isect);
+        return;
+    }
+}
+
 void NC_STACK_ypaworld::UpdateSpecialAbilities()
 {
     if ( !SpecialAbilitiesActive() )
@@ -1254,8 +1346,8 @@ void NC_STACK_ypaworld::UpdateSpecialAbilities()
             for (TSpecialAbilityCast::TLaserStrike &strike : cast.laserStrikes)
             {
                 strike.age += _frameTime;
-                if ( strike.missile && strike.age >= strike.life )
-                    LandMissile(this, robo, ability, cast, strike);
+                if ( strike.vehicle && strike.age >= strike.life )
+                    LandWreck(this, robo, ability, cast, strike);
             }
             cast.laserStrikes.erase(
                 std::remove_if(cast.laserStrikes.begin(), cast.laserStrikes.end(),

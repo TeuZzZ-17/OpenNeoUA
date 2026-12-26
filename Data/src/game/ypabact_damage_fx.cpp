@@ -69,12 +69,12 @@ void NC_STACK_ypabact::StartDestFX(const World::DestFX &fx,
     const bool hasCompoundFXGeometry =
         !impactPos && ypabact_GetCompoundFXGeometry(this, &compoundCenter, &compoundRadius);
 
-    arg146.pos = impactPos ? *impactPos : _position;
+    arg146.pos = impactPos ? *impactPos : GetBodyOrigin();
     float effectRadius = _radius;
 
     if ( hasCompoundFXGeometry )
     {
-        arg146.pos += _rotation.Transpose().Transform(compoundCenter);
+        arg146.pos += GetBodyRotation().Transpose().Transform(compoundCenter);
         effectRadius = compoundRadius;
     }
 
@@ -91,23 +91,23 @@ void NC_STACK_ypabact::StartDestFX(const World::DestFX &fx,
         {
             vec3d pos = fx.Pos / len * effectRadius;
 
-            arg146.pos += _rotation.Transform(pos);
+            arg146.pos += GetBodyRotation().Transform(pos);
         }
     }
 
     BruchEmission emission;
-    emission.rotation = impactRot ? *impactRot : _rotation;
-    emission.position = (impactPos ? *impactPos : _position) + emission.rotation.Transform(fx.Pos);
-    emission.visualPosition = impactPos ? *impactPos : _position;
+    emission.rotation = impactRot ? *impactRot : GetBodyRotation();
+    emission.position = (impactPos ? *impactPos : GetBodyOrigin()) + emission.rotation.Transform(fx.Pos);
+    emission.visualPosition = impactPos ? *impactPos : GetBodyOrigin();
     emission.visualRotation = emission.rotation;
     if ( hasCompoundFXGeometry )
-        emission.visualPosition += _rotation.Transpose().Transform(compoundCenter);
+        emission.visualPosition += GetBodyRotation().Transpose().Transform(compoundCenter);
     vec3d visualOffset;
     mat3x3 visualRotationDelta;
     if ( !impactPos && GetProjectileVisualMotionDelta(&visualOffset, &visualRotationDelta) )
     {
         emission.visualPosition += visualOffset;
-        emission.visualRotation = (_rotation.Transpose() * visualRotationDelta).Transpose();
+        emission.visualRotation = (GetBodyRotation().Transpose() * visualRotationDelta).Transpose();
     }
     emission.visualPosition += emission.visualRotation.Transform(fx.Pos);
     if ( chain.has_launch )
@@ -253,18 +253,18 @@ bool NC_STACK_ypabact::StartChainFXByTrigger(
         if ( fx.mode == World::TChainFXConfig::MODE_VISUAL )
         {
             const vec3d *visualOrigin = visualContact ? visualContact : impactPos;
-            vec3d visualPos = visualOrigin ? *visualOrigin : _position;
-            mat3x3 visualRot = impactRot ? *impactRot : _rotation;
+            vec3d visualPos = visualOrigin ? *visualOrigin : GetBodyOrigin();
+            mat3x3 visualRot = impactRot ? *impactRot : GetBodyRotation();
             vec3d compoundCenter;
             if ( !visualOrigin && ypabact_GetCompoundFXGeometry(this, &compoundCenter, nullptr) )
-                visualPos += _rotation.Transpose().Transform(compoundCenter);
+                visualPos += GetBodyRotation().Transpose().Transform(compoundCenter);
 
             vec3d visualOffset;
             mat3x3 visualRotationDelta;
             if ( !visualOrigin && GetProjectileVisualMotionDelta(&visualOffset, &visualRotationDelta) )
             {
                 visualPos += visualOffset;
-                visualRot = (_rotation.Transpose() * visualRotationDelta).Transpose();
+                visualRot = (GetBodyRotation().Transpose() * visualRotationDelta).Transpose();
             }
 
             const int count = World::RandomIntRangeInclusive(fx.count_min, fx.count_max);
@@ -352,8 +352,9 @@ void sb_0x4874c4(NC_STACK_ypabact *bact, int a2, int a3, float a4)
 void ypabact_CopyCarcassTransform(NC_STACK_ypabact *dst, NC_STACK_ypabact *src)
 {
     dst->_old_pos = dst->_position;
-    dst->_position = src->_position;
-    dst->_rotation = src->_rotation;
+    // The pose on screen: unit_does_twist / unit_does_flux included.
+    dst->_position = src->GetBodyOrigin();
+    dst->_rotation = src->GetBodyRotation();
     dst->_fly_dir = src->_fly_dir;
     dst->_fly_dir_length = src->_fly_dir_length;
 
@@ -451,7 +452,7 @@ void NC_STACK_ypabact::DeadTimeUpdate(update_msg *arg)
                 _scale_time = a2;
                 _vp_extra[0].scale = 0.75;
                 _vp_extra[0].pos = _position;
-                _vp_extra[0].rotate = _rotation;
+                _vp_extra[0].rotate = GetBodyRotation();
                 _vp_extra[0].SetVP(_vp_genesis);
                 _vp_extra[0].flags |= (EVPROTO_FLAG_ACTIVE | EVPROTO_FLAG_SCALE);
 
@@ -464,7 +465,7 @@ void NC_STACK_ypabact::DeadTimeUpdate(update_msg *arg)
                     splMsg.time = a2;
                     splMsg.id = _gid;
                     splMsg.pos = _position;
-                    splMsg.dir = _rotation;
+                    splMsg.dir = GetBodyRotation();
 
                     _world->NetBroadcastMessage(&splMsg, sizeof(splMsg), true);
                 }
@@ -517,7 +518,7 @@ void NC_STACK_ypabact::RevealInvisibleOnAttack()
             world->SpawnTransientVisual(_buff_invisible_reveal_vp,
                                         _buff_invisible_reveal_3ds,
                                         _buff_invisible_reveal_base,
-                                        _position, _rotation, 1000);
+                                        GetBodyOrigin(), GetBodyRotation(), 1000);
     }
 
     // Reveal attached unit-guns/modules together with their carrier so the whole unit

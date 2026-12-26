@@ -23,8 +23,12 @@ int main()
     for (int n=0; n<10; ++n)
         total += clock.BeginFrame(1000+n, 1, clock.Time(), 2.0f, false, true);
     check(total == 20, "accumulation at 200 percent");
+    check(clock.BeginFrame(1060, 50, clock.Time(), 10.0f, false, true) == 500,
+          "debug clock runs at 1000 percent");
     clock.Reset(0);
-    check(clock.BeginFrame(1000, 50, 0, 20.0f, false, true) == 100, "debug-safe upper bound");
+    check(clock.BeginFrame(1000, 50, 0, 20.0f, false, true) == 500, "debug-safe upper bound");
+    clock.Reset(0);
+    check(clock.BeginFrame(1000, 50, 0, 20.0f, false, false) == 100, "normal upper bound");
     clock.Reset(0);
     clock.BeginFrame(1000,50,0,.2f,false,true,true);
     check(clock.PlayerRealtime()&&clock.RealDelta()==50&&clock.Delta()==10,"F2 publishes separate world and player deltas");

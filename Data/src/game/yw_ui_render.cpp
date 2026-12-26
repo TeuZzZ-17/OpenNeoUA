@@ -287,11 +287,7 @@ void sub_4E4F80(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, float x, f
             FontUA::set_center_ypos(cur, v50 - (yw->_fontH / 2));
 
             FontUA::copy_position(cur);
-            // Flag 4: a text-only row, whose label is centred on the whole row.
-            const bool textOnly = (flag & 4) != 0;
-            const int labelWidth = textOnly ? wis->field_96 + labelBarGap + v49 + wis->field_9A
-                                            : wis->field_96 + labelBarGap;
-            FontUA::add_txt(cur, labelWidth, (textOnly ? 4 : 1) | FontUA::FitText, txt1);
+            FontUA::add_txt(cur, wis->field_96 + labelBarGap, 1 | FontUA::FitText, txt1);
         }
     }
 
