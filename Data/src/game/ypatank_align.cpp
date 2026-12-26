@@ -66,6 +66,18 @@ static float ypatank_FixedTickGroundPoseRotMult()
     return mult;
 }
 
+// Critically damped return of `offset` to zero: no overshoot, and the speed
+// changes gradually instead of jumping. A steadily moving target is followed
+// 2 / rate seconds late.
+template<typename T>
+static void ypatank_SpringStep(T &offset, T &speed, float rate, float dt)
+{
+    const float decay = expf(-rate * dt);
+    const T change = (speed + offset * rate) * dt;
+    offset = (offset + change) * decay;
+    speed = (speed - change * rate) * decay;
+}
+
 size_t NC_STACK_ypatank::CheckFireAI(bact_arg101 *arg)
 {
     vec3d v34 = arg->pos - _position;
@@ -463,7 +475,7 @@ void NC_STACK_ypatank::GetGroundSupportFootprint(float *frontZ, float *rearZ, fl
 
 // 5-point ground support sample under the hull footprint (centre + 4 corners).
 bool NC_STACK_ypatank::SampleGroundSupport(float overeof, GroundSupportSample *out,
-                                         const ypaworld_arg136 *support)
+                                         const ypaworld_arg136 *support, const vec3d &ahead)
 {
     *out = GroundSupportSample();
 
@@ -473,11 +485,13 @@ bool NC_STACK_ypatank::SampleGroundSupport(float overeof, GroundSupportSample *o
     // Physics must never depend on camera visibility or visual interpolation.
     const mat3x3 previous = (support ? _rotation : GetGroundVisualRotation()).Transpose();
 
-    const float up = std::max(60.0f, overeof + 50.0f);
-    const float down = std::max(140.0f, overeof + 110.0f);
+    // A slope ahead can rise or drop as far as it is away.
+    const float reach = ahead.XZ().length();
+    const float up = std::max(60.0f, overeof + 50.0f) + reach;
+    const float down = std::max(140.0f, overeof + 110.0f) + reach;
 
     ypaworld_arg136 centerArg;
-    centerArg.stPos = vec3d(_position.x, _position.y + overeof - up, _position.z);
+    centerArg.stPos = vec3d(_position.x, _position.y + overeof - up, _position.z) + ahead;
     centerArg.vect = vec3d::OY(up + down);
     centerArg.flags = 0;
 
@@ -507,10 +521,10 @@ bool NC_STACK_ypatank::SampleGroundSupport(float overeof, GroundSupportSample *o
 
     for (int i = 0; i < 4; ++i)
     {
-        const vec3d probeXZ = _position + previous.Transform(
+        const vec3d probeXZ = _position + ahead + previous.Transform(
             vec3d(cornerX[i], overeof - (i < 2 ? frontRise : rearRise), cornerZ[i]));
         ypaworld_arg136 arg;
-        arg.stPos = vec3d(probeXZ.x, _position.y + overeof - up, probeXZ.z);
+        arg.stPos = vec3d(probeXZ.x, _position.y + ahead.y + overeof - up, probeXZ.z);
         arg.vect = vec3d::OY(up + down);
         arg.flags = 0;
 
@@ -762,11 +776,7 @@ void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
     }
     else if ( _landingTravel != 0 || _landingVelocity != 0 )
     {
-        constexpr float rate = 24.0f;
-        const float decay = expf(-rate * dt);
-        const float change = (_landingVelocity + rate * _landingTravel) * dt;
-        _landingTravel = (_landingTravel + change) * decay;
-        _landingVelocity = (_landingVelocity - rate * change) * decay;
+        ypatank_SpringStep(_landingTravel, _landingVelocity, 24.0f, dt);
         if ( fabs(_landingTravel) < 0.01f && fabs(_landingVelocity) < 0.2f )
             _landingTravel = _landingVelocity = 0.0f;
     }
@@ -775,6 +785,10 @@ void NC_STACK_ypatank::UpdateGroundVisualPose(float dtime)
 
 void NC_STACK_ypatank::UpdateGroundSuspension(float dt)
 {
+    // Only an uninterrupted ground pose carries its tilt speed to the next tick.
+    vec3d tiltSpeed = _groundTiltSpeed;
+    _groundTiltSpeed = vec3d();
+
     auto slerpUnitVec = [](const vec3d &from, const vec3d &to, float t) -> vec3d
     {
         if ( t >= 1.0f )
@@ -891,13 +905,29 @@ void NC_STACK_ypatank::UpdateGroundSuspension(float dt)
 
     GroundSupportSample sample;
     const bool haveSample = SampleGroundSupport(v5, &sample);
-    const vec3d targetUp = (haveSample && sample.normal.y >= 0.45) ? sample.normal : _rotation.AxisY();
+    vec3d targetUp = (haveSample && sample.normal.y >= 0.45) ? sample.normal : _rotation.AxisY();
 
     if ( dt > 0.0f )
     {
         static const float poseMult = ypatank_ReadSlopeResponse(System::IniConf::GameTankVisualSlopeResponse);
-        const float tauRot = std::max(0.025f, 0.60f / poseMult);
-        _groundVisualUp = slerpUnitVec(_groundVisualUp, targetUp, 1.0f - expf(-dt / tauRot));
+        const float lag = 0.60f / poseMult;
+
+        // The spring answers late, so it aims at the ground the hull will rest
+        // on by then: the tilt starts gently and still matches the slope.
+        vec3d ahead = continuous ? (_position - _groundVisualLastPos).X0Z() * (lag / dt) : vec3d();
+        ahead.y = -targetUp.dot(ahead) / std::max(0.45, (double)targetUp.y);
+        GroundSupportSample next;
+        if ( haveSample && ahead.length() > 0.5 && SampleGroundSupport(v5, &next, nullptr, ahead) &&
+             next.cornerHits == 4 && next.normal.y >= 0.6 )
+            targetUp = next.normal;
+
+        if ( !continuous )
+            tiltSpeed = vec3d();
+        vec3d tilt = _groundVisualUp - targetUp;
+        ypatank_SpringStep(tilt, tiltSpeed, 2.0f / lag, dt);
+        _groundVisualUp = targetUp + tilt;
+        _groundVisualUp.normalise();
+        _groundTiltSpeed = tiltSpeed;
     }
     else
     {
@@ -1470,6 +1500,10 @@ int NC_STACK_ypatank::AlignVehicleUser(float dtime, const vec3d &oldDir)
 
             float poseRotMult = fixedTickGroundPose ? ypatank_FixedTickGroundPoseRotMult() : 2.0f;
             float maxPoseStep = _maxrot * poseRotMult * dtime;
+            // The driver sees this pose directly: slow down on arrival, so
+            // the hull settles on the slope instead of stopping dead.
+            if ( fixedTickGroundPose )
+                v166 *= 1.0f - expf(-4.0f * poseRotMult * dtime);
             if ( v166 > maxPoseStep )
                 v166 = maxPoseStep;
 

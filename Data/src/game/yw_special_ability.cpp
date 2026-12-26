@@ -729,6 +729,9 @@ void LandWreck(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo, World::TSpecialAbi
     const World::TVhclProto &wreck = yw->GetVhclProtos()[strike.vehicle];
     yw->SpawnTransientVisual(wreck.vp_megadeth, wreck.visual_3ds.megadeth, wreck.visual_base.megadeth,
                              hitPos, mat3x3::Ident(), 0);
+    if ( cast.scrapImpacts.size() >= 64 )
+        cast.scrapImpacts.erase(cast.scrapImpacts.begin());
+    cast.scrapImpacts.push_back({hitPos, 0, 900, ability.BlastRadius(), (uint32_t)rand()});
     yw->AddFlashLight(hitPos - vec3d::OY(26.0f), 420.0f, 1.0f, 0.62f, 0.30f, 300);
     PlayPulseSound(cast, ability);
     if ( robo )
@@ -904,9 +907,9 @@ void SpawnStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
             continue;
         if ( scrap && ability.spawn_total > 0 && cast.spawned >= ability.spawn_total )
             return;
-        // The wrecks leave the inner half of the portal and spread as they fall.
+        // The wrecks drop straight down from the sky gate onto their target.
         const vec3d start = raid ? craft.pos : scrap
-            ? vec3d(cast.pos.x + (tx - cast.pos.x) * 0.4f, cast.pos.y - skyH, cast.pos.z + (tz - cast.pos.z) * 0.4f)
+            ? vec3d(tx, cast.pos.y - skyH, tz)
             : electric
             ? vec3d(cast.pos.x + (tx - cast.pos.x) * originBias + sxJit * originSpread,
                     cast.pos.y - skyH + syJit * 0.58f,
@@ -918,6 +921,11 @@ void SpawnStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
         vec3d hitPos(tx, yw->SectorAt(hitCell).height, tz);
         if ( ray.isect )
             hitPos = ray.isectPos;
+        if ( scrap )
+        {
+            hitPos.x = tx;
+            hitPos.z = tz;
+        }
 
         bool directAirHit = false;
         NC_STACK_ypabact *airTarget = nullptr;
@@ -929,9 +937,9 @@ void SpawnStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
             const float dx = u->_position.x - tx;
             const float dz = u->_position.z - tz;
             if ( dx * dx + dz * dz <= airCatchR2 &&
-                 (raid || scrap || u->_position.y > start.y + 40.0f) && u->_position.y < hitPos.y - 12.0f )
+                 (raid || u->_position.y > start.y + 40.0f) && u->_position.y < hitPos.y - 12.0f )
             {
-                hitPos = u->_position;
+                hitPos = scrap ? vec3d(tx, u->_position.y, tz) : u->_position;
                 directAirHit = true;
                 airTarget = u;
                 break;
@@ -948,7 +956,7 @@ void SpawnStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
 
         if ( scrap )
         {
-            // With the bend level with the start, the curve is a free fall.
+            // The bend stays over the target, so the wreck drops straight down.
             const vec3d bend((start.x + hitPos.x) * 0.5f, start.y, (start.z + hitPos.z) * 0.5f);
             cast.laserStrikes.push_back({ start, hitPos, 0, yw_RandomInRange(1250, 1700), 16.0f, (uint32_t)rand(),
                                           bend, directAirHit, wrecks[rand() % wrecks.size()] });
@@ -1030,7 +1038,8 @@ void OpenCast(NC_STACK_ypaworld *yw, World::TSpecialAbilityProfile &ability,
     else if ( ability.mode == SpecialAbilityMode::ScrapRain )
     {
         cast.nextWave = 400;
-        yw->AddFlashLight(ability.EmitterPosition(cast.pos), 1300.0f, 0.55f, 0.34f, 1.0f, 900);
+        yw->AddFlashLight(ability.EmitterPosition(cast.pos), 1450.0f, 0.44f, 0.18f, 0.95f, 1050);
+        yw->AddFlashLight(cast.pos - vec3d::OY(30.0f), 820.0f, 0.78f, 0.26f, 0.48f, 700);
     }
     else
         cast.nextWave = 0;
@@ -1357,6 +1366,10 @@ void NC_STACK_ypaworld::UpdateSpecialAbilities()
                                }),
                 cast.laserStrikes.end());
         }
+        for (TSpecialAbilityCast::TScrapImpact &impact : cast.scrapImpacts)
+            impact.age += _frameTime;
+        std::erase_if(cast.scrapImpacts, [](const TSpecialAbilityCast::TScrapImpact &impact)
+                      { return impact.age >= impact.life; });
         for (TSpecialAbilityCast::TCaptureFlash &flash : cast.captureFlashes)
             flash.age += _frameTime;
         std::erase_if(cast.captureFlashes, [](const TSpecialAbilityCast::TCaptureFlash &flash)

@@ -99,12 +99,13 @@ protected:
     float _landingSpeed = 0.0f;
     float _landingTravel = 0.0f;
     float _landingVelocity = 0.0f;
+    vec3d _groundTiltSpeed; // change of _groundVisualUp per second
     bool TraceGroundSupport(const vec3d &position, float clearance, ypaworld_arg136 &hit);
     void BeginUnitCollisionAvoidance(float angle, bool right, bool mustPass);
     bool UpdateGroundSupportProfile();
     void GetGroundSupportFootprint(float *frontZ, float *rearZ, float *halfWidth, float *frontRise, float *rearRise);
     bool SampleGroundSupport(float overeof, GroundSupportSample *out,
-                             const ypaworld_arg136 *support = nullptr);
+                             const ypaworld_arg136 *support = nullptr, const vec3d &ahead = vec3d());
     float ComputeGroundSupportTargetY(float overeof, const GroundSupportSample &sample, const mat3x3 &visualRot);
 
     // Hull footprint used for ground support, actor-local (from the collision

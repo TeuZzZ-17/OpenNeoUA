@@ -1764,6 +1764,22 @@ struct LandingWorld : GroundWorld {
     }
 };
 
+// Level ground that becomes a slope at x = 3000.
+struct RampWorld : LandingWorld {
+    UAskeleton::Data flat;
+    RampWorld(double grade) : LandingWorld(grade), flat(floorData) {
+        flat.polygons[0].A=0;
+        flat.polygons[0].B=1;
+        for (auto &point : flat.POO) point.y=0;
+    }
+    void ypaworld_func136(ypaworld_arg136 *arg) override {
+        GroundWorld::ypaworld_func136(arg); // A ray may start over one side and hit the other.
+        if (arg->isect && arg->isectPos.x < 3000) { arg->skel=&flat; return; }
+        LandingWorld::ypaworld_func136(arg);
+        if (arg->isect && arg->isectPos.x < 3000) arg->isect=false;
+    }
+};
+
 void GhorUfoWaitGroundRegression() {
     auto normal = Collision::Load("Data/Collisions/Ghor-Ufo.collision");
     auto wait = Collision::Load("Data/Collisions/Ghor-Ufo_wait.collision");
@@ -1863,21 +1879,7 @@ void TankVisualContactRegression() {
         std::printf("CONTACT %s stationaryError=%.3f extraGap=%.3f extraPenetration=%.3f\n",name,still,worstGap,deepest);
         Check(worstGap<.15 && deepest<.15,"ground hull stays on slope at rest and in motion");
         for (int grade : {-1,1}) for (int sign : {-1,1}) {
-            struct Ramp : LandingWorld {
-                UAskeleton::Data flat;
-                Ramp(int grade) : LandingWorld(grade), flat(floorData) {
-                    flat.polygons[0].A=0;
-                    flat.polygons[0].B=1;
-                    for (auto &point : flat.POO) point.y=0;
-                }
-                void ypaworld_func136(ypaworld_arg136 *arg) override {
-                    if (arg->stPos.x < 3000) {
-                        GroundWorld::ypaworld_func136(arg);
-                        arg->skel=&flat;
-                    }
-                    else LandingWorld::ypaworld_func136(arg);
-                }
-            } w(grade);
+            RampWorld w(grade);
             AITank t;
             const double x=sign>0 ? 2900 : 3200;
             PrepareAITank(t,w,981,vec3d(x,grade*std::max(0.,x-3000)-height,-3000),vec3d(3400,0,-3000),shape);
@@ -1907,6 +1909,74 @@ void TankVisualContactRegression() {
             }
             std::printf("RAMP %s grade=%d dir=%d gap=%.3f min=%.3f\n",name,grade,sign,high,low);
             Check(high<1.5 && low> -1.5,"track contact stays close to the break in grade");
+        }
+    }
+}
+// Entering or leaving a slope: one gradual tilt, ending on the slope.
+void TankSlopeEntryRegression() {
+    // The last two: largest change of tilt speed in one tick on a 1:2 slope.
+    struct Unit { const char *name; double height, viewHeight, viewRadius, speed, turn, visualJolt, drivenJolt; };
+    for (Unit unit : {Unit{"Tiger",13,30,30,84,.6,6,20},Unit{"Fox",9,30,30,277,.8,25,70},
+                      Unit{"Weasel",10,40,35,500,1,70,110}}) {
+        const auto shape=Collision::Load(std::string("Data/Collisions/")+unit.name+".collision");
+        Check(bool(shape),"slope entry profile loaded");
+        if (!shape) continue;
+        for (double grade : {-1.,-.5,.5,1.}) for (int sign : {1,-1}) for (bool driven : {false,true}) {
+            RampWorld w(grade);
+            AITank t;
+            const double dt=.02, x=sign>0 ? 2800 : 3250;
+            const double height=driven ? unit.viewHeight : unit.height;
+            const auto ground=[&](double at){ return grade*std::max(0.,at-3000); };
+            PrepareAITank(t,w,982,vec3d(x,ground(x)-height,-3000),vec3d(3400,0,-3000),shape);
+            t._overeof=unit.height;
+            t._viewer_overeof=unit.viewHeight;
+            t._viewer_radius=unit.viewRadius;
+            t._maxrot=unit.turn;
+            t._rotation=mat3x3::RotateY(-sign*1.57079632679);
+            UserData user;
+            user.clear();
+            if (driven) {
+                w._GameShell=&user;
+                w._userUnit=w._viewerBact=&t;
+                t._oflags|=BACT_OFLAG_VIEWER|BACT_OFLAG_USERINPT;
+                for (int i=0;i<200;++i) t.AlignVehicleUser(dt,t._rotation.AxisZ());
+            }
+            else {
+                t.AlignVehicleAI(1,nullptr);
+                t.UpdateGroundVisualPose(0);
+            }
+            const auto pitch=[&]{
+                const auto pose=driven ? t._rotation : t.GetGroundVisualRotation();
+                return std::asin(-pose.AxisZ().y)*57.2958;
+            };
+            const double start=pitch(), goal=sign>0 ? -std::atan(grade)*57.2958 : 0;
+            double last=start, lastSpeed=0, jolt=0, back=0;
+            for (int frame=0;frame<int(420/(unit.speed*dt));++frame) {
+                t._position.x+=sign*unit.speed*dt;
+                if (driven) {
+                    t._fly_dir=t._rotation.AxisZ();
+                    t._fly_dir_length=unit.speed/6;
+                    t.AlignVehicleUser(dt,t._rotation.AxisZ());
+                }
+                else {
+                    t._position.y=ground(t._position.x)-height;
+                    t.AlignVehicleAI(dt,nullptr);
+                    t.UpdateGroundVisualPose(dt);
+                }
+                const double now=pitch(), speed=(now-last)/dt;
+                if (frame) jolt=std::max(jolt,fabs(speed-lastSpeed));
+                back=std::max(back,(last-now)*(goal>start ? 1 : -1));
+                last=now;
+                lastSpeed=speed;
+            }
+            std::printf("SLOPE %s grade=%+.1f dir=%+d driven=%d end=%.1f goal=%.1f jolt=%.0f back=%.2f\n",
+                        unit.name,grade,sign,driven,last,goal,jolt,back);
+            Check(fabs(last-goal)<2,"the hull ends up resting on the slope");
+            Check(back<.5,"the tilt never swings back");
+            if (fabs(grade)==.5)
+                Check(jolt<(driven ? unit.drivenJolt : unit.visualJolt),"the tilt starts and ends gradually");
+            w._userUnit=w._viewerBact=nullptr;
+            w._GameShell=nullptr;
         }
     }
 }
@@ -4438,6 +4508,7 @@ int main(int argc,char **argv) {
     if(argc>1&&std::string(argv[1])=="--tank-contact") {
         FSMgr::iDir::setBaseDir("");
         TankVisualContactRegression();
+        TankSlopeEntryRegression();
         return failures?1:0;
     }
     if(argc>1&&std::string(argv[1])=="--tank-slope") {

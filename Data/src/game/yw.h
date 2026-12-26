@@ -3462,6 +3462,15 @@ public:
             int16_t vehicle = 0; // scrap rain: the falling wreck, 0 = a beam
         };
         std::vector<TLaserStrike> laserStrikes;
+        struct TScrapImpact
+        {
+            vec3d pos;
+            int32_t age = 0;
+            int32_t life = 0;
+            float radius = 0.0f;
+            uint32_t seed = 0;
+        };
+        std::vector<TScrapImpact> scrapImpacts;
         struct TCaptureFlash
         {
             vec3d pos;

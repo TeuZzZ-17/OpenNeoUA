@@ -764,11 +764,13 @@ int main()
             for (const auto &strike : world._specialAbilityCasts.front().laserStrikes)
             {
                 fallen.insert(strike.vehicle);
-                falls = falls && strike.vehicle && strike.end.y > strike.start.y && strike.via.y == strike.start.y;
+                falls = falls && strike.vehicle && strike.end.y > strike.start.y && strike.via.y == strike.start.y &&
+                        strike.start.x == strike.end.x && strike.start.z == strike.end.z &&
+                        strike.via.x == strike.start.x && strike.via.z == strike.start.z;
             }
         }
         Check(world._specialAbilityCasts.empty(), "the scrap rain ends by itself");
-        Check(falls && fallen == std::set<int16_t>{1, 6, 8}, "wrecks of every kind fall from the portal");
+        Check(falls && fallen == std::set<int16_t>{1, 6, 8}, "wrecks of every kind fall vertically from the gate");
         Check(groundEnemy.hits > scrapBefore, "wrecks damage enemies when they land");
         Check(world._unitsList.size() == unitsBefore, "wrecks never become units");
         world._vhclProtos.assign(12, World::TVhclProto());

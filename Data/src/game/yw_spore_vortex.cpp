@@ -790,16 +790,68 @@ void BuildBlackSectCrest(TMesh &core, TMesh &light, float R, float opacity, floa
     PlaceSkyCrest(core, coreFirst, light, lightFirst, turn, below);
 }
 
-// The sky gate of the air raid and of the scrap rain, centred on its emitter.
-void BuildSkyGate(TMesh &core, TMesh &light, float R, float time, float opacity, float glow,
-                  bool blackSect, bool below, bool additive)
+void AddHorizontalDisc(TMesh &mesh, const vec3f &center, float radius, int sides,
+                       const TColorF &inner, const TColorF &outer)
 {
-    const TColorF azure = blackSect ? TColorF(0.44f, 0.22f, 0.92f) : TColorF(0.16f, 0.50f, 1.0f);
-    const TColorF steel = blackSect ? TColorF(0.52f, 0.49f, 0.64f) : TColorF(0.34f, 0.62f, 0.92f);
-    const TColorF ice = blackSect ? TColorF(0.86f, 0.78f, 1.0f) : TColorF(0.70f, 0.90f, 1.0f);
+    if ( radius <= 0.5f || sides < 3 )
+        return;
+    const auto base = static_cast<GFX::IndexType>(mesh.Vertexes.size());
+    mesh.Vertexes.emplace_back(center, tUtV{}, inner);
+    for (int i = 0; i <= sides; ++i)
+    {
+        const float angle = TAU * i / sides;
+        mesh.Vertexes.emplace_back(center + vec3f(std::cos(angle) * radius, 0.0f, std::sin(angle) * radius),
+                                   tUtV{}, outer);
+    }
+    for (int i = 0; i < sides; ++i)
+        mesh.Indixes.insert(mesh.Indixes.end(),
+                            {base, static_cast<GFX::IndexType>(base + 1 + i),
+                             static_cast<GFX::IndexType>(base + 2 + i)});
+}
+
+void AddVioletArc(TMesh &mesh, const vec3f &start, const vec3f &end, uint32_t seed,
+                  int segments, float bend, float width, float intensity, bool additive)
+{
+    if ( intensity <= 0.006f || width <= 0.05f )
+        return;
+    const TColorF glow(0.44f, 0.18f, 0.92f);
+    const TColorF filament(0.74f, 0.42f, 1.0f);
+    const TColorF core(0.96f, 0.88f, 1.0f);
+    const vec3f span = end - start;
+    const auto offset = [&seed]()
+    {
+        seed = seed * 1664525u + 1013904223u;
+        return float(seed >> 16) / 32767.5f - 1.0f;
+    };
+    vec3f previous = start;
+    for (int i = 1; i <= segments; ++i)
+    {
+        const float u = float(i) / segments;
+        vec3f next = start + span * u;
+        if ( i < segments )
+        {
+            const float taper = bend * std::sin(3.14159265f * u);
+            next += vec3f(offset(), offset() * 0.42f, offset()) * taper;
+        }
+        AddBeamSegment(mesh, previous, next, width * 2.40f, glow,
+                       intensity * 0.16f, intensity * 0.12f, additive, 2);
+        AddBeamSegment(mesh, previous, next, width * 0.92f, filament,
+                       intensity * 0.48f, intensity * 0.39f, additive, 2);
+        AddBeamSegment(mesh, previous, next, width * 0.30f, core,
+                       intensity, intensity * 0.86f, additive, 2);
+        previous = next;
+    }
+}
+
+// The sky gate of the air raid, centred on its emitter.
+void BuildSkyGate(TMesh &core, TMesh &light, float R, float time, float opacity, float glow,
+                  bool below, bool additive)
+{
+    const TColorF azure(0.16f, 0.50f, 1.0f);
+    const TColorF steel(0.34f, 0.62f, 0.92f);
+    const TColorF ice(0.70f, 0.90f, 1.0f);
     const vec3f center(0.0f, 0.0f, 0.0f);
-    BuildLaserStormCore(core, R, 0.0f, time, opacity,
-                        blackSect ? TColorF(0.028f, 0.018f, 0.045f) : TColorF(0.006f, 0.022f, 0.065f));
+    BuildLaserStormCore(core, R, 0.0f, time, opacity, TColorF(0.006f, 0.022f, 0.065f));
 
     const float tiltA = 0.05f * std::sin(time * 1.2f);
     const float tiltB = 0.05f * std::cos(time * 0.9f);
@@ -810,16 +862,294 @@ void BuildSkyGate(TMesh &core, TMesh &light, float R, float time, float opacity,
                  -tiltB, tiltA, steel, lit * 0.70f, additive, 1.0f);
     AddLaserRing(light, vec3f(0.0f, 22.0f, 0.0f), R * 1.20f, R * 0.035f, 36, time * 0.55f,
                  tiltB, -tiltA, azure, lit * 0.45f, additive, 1.0f);
-    const auto crest = blackSect ? BuildBlackSectCrest : BuildResistanceCrest;
-    crest(core, light, R * 0.62f, opacity, 0.35f + 0.55f * glow, time * 0.22f, below, additive);
+    BuildResistanceCrest(core, light, R * 0.62f, opacity, 0.35f + 0.55f * glow, time * 0.22f, below, additive);
 }
 
-// Point of a wreck's fall. With the bend level with the start, the curve is a free fall.
+// Black Sect Scrap Rain: a torn violet storm mouth around the unchanged broken
+// bolt crest, with swirling discharge, falling embers and gravity streaks.
+void BuildScrapRainGate(TMesh &core, TMesh &light, float R, float time, float opacity, float glow,
+                        bool below, bool additive)
+{
+    const TColorF shade(0.014f, 0.006f, 0.028f);
+    const TColorF crown(0.040f, 0.016f, 0.072f);
+    const TColorF violet(0.50f, 0.18f, 0.94f);
+    const TColorF magenta(0.88f, 0.24f, 0.58f);
+    const TColorF ember(1.00f, 0.52f, 0.18f);
+    const TColorF ice(0.87f, 0.75f, 1.00f);
+    const TColorF steel(0.42f, 0.36f, 0.58f);
+    const vec3f center(0.0f, 0.0f, 0.0f);
+    BuildLaserStormCore(core, R, 0.0f, time, opacity, shade);
+
+    // Ragged dark storm petals spill out around the mouth.
+    constexpr int CROWN_ARMS = 22;
+    for (int i = 0; i < CROWN_ARMS; ++i)
+    {
+        const float f = float(i);
+        const float base = f * TAU / CROWN_ARMS + 0.09f * std::sin(time * 0.45f + f * 1.7f);
+        const float w0 = TAU / CROWN_ARMS * (0.34f + 0.10f * std::sin(f * 2.3f + time * 0.6f));
+        const float w1 = w0 * (1.10f + 0.48f * std::sin(f * 1.3f + time * 0.31f));
+        const float r0 = R * (0.86f + 0.10f * std::sin(f * 1.9f + time * 0.42f));
+        const float r1 = R * (1.24f + 0.22f * std::sin(f * 2.7f + time * 0.35f));
+        const float y0 = -26.0f + 12.0f * std::sin(f * 1.7f + time * 0.55f);
+        const float y1 = 8.0f + 16.0f * std::cos(f * 1.3f - time * 0.40f);
+        const vec3f inA(std::cos(base - w0) * r0, y0, std::sin(base - w0) * r0);
+        const vec3f inB(std::cos(base + w0) * r0, y0, std::sin(base + w0) * r0);
+        const vec3f outB(std::cos(base + w1) * r1, y1, std::sin(base + w1) * r1);
+        const vec3f outA(std::cos(base - w1) * r1, y1, std::sin(base - w1) * r1);
+        const TColorF inner = WithAlpha(crown, opacity * 0.52f);
+        const TColorF outer = WithAlpha(crown, 0.0f);
+        AddGradQuad(core, inA, inB, outB, outA, inner, inner, outer, outer);
+    }
+
+    const float tiltA = 0.045f * std::sin(time * 1.3f);
+    const float tiltB = 0.045f * std::cos(time * 1.0f);
+    const float lit = opacity * (0.44f + 0.56f * glow);
+    AddLaserRing(light, center, R * 1.03f, R * 0.085f, 48, time * 0.42f, tiltA, tiltB, violet, lit * 0.76f, additive);
+    AddLaserRing(light, center, R * 1.03f, R * 0.020f, 48, time * 0.42f, tiltA, tiltB, ice, lit * 0.90f, additive);
+    AddLaserRing(light, vec3f(0.0f, 14.0f, 0.0f), R * 0.84f, R * 0.046f, 36, -time * 0.66f,
+                 -tiltB, tiltA, magenta, lit * 0.62f, additive, 1.0f);
+    AddLaserRing(light, vec3f(0.0f, 24.0f, 0.0f), R * 1.24f, R * 0.036f, 40, time * 0.53f,
+                 tiltB * 0.8f, -tiltA * 0.8f, steel, lit * 0.38f, additive, 1.0f);
+
+    // Counter-rotating plasma arms spiralling into the throat.
+    constexpr int ARMS = 6;
+    for (int i = 0; i < ARMS; ++i)
+    {
+        const float f = float(i);
+        const float dir = (i % 2 == 0) ? 1.0f : -1.0f;
+        const float start = f * 2.399963f + time * dir * (0.46f + 0.04f * float(i % 3));
+        const float sweep = 1.75f + 0.38f * float(i % 4) / 3.0f;
+        const float r0 = R * (1.24f - 0.06f * std::sin(f * 1.7f + time * 0.6f));
+        const float r1 = R * (0.48f + 0.05f * std::cos(f * 2.3f - time * 0.4f));
+        const float y0 = -6.0f + 13.0f * std::sin(f * 1.9f + time * 0.5f);
+        const float y1 = 10.0f + 10.0f * std::cos(f * 1.4f - time * 0.45f);
+        const TColorF hue = i % 3 == 0 ? magenta : (i % 3 == 1 ? violet : TColorF(0.70f, 0.34f, 1.0f));
+        constexpr int STEPS = 14;
+        vec3f prev;
+        for (int s = 0; s <= STEPS; ++s)
+        {
+            const float u = float(s) / STEPS;
+            const float angle = start + dir * sweep * u;
+            const float radius = r0 + (r1 - r0) * u;
+            const float y = y0 + (y1 - y0) * u + 13.0f * std::sin(3.14159265f * u);
+            const vec3f point(std::cos(angle) * radius, y, std::sin(angle) * radius);
+            if ( s > 0 )
+            {
+                const float mid = (s - 0.5f) / STEPS;
+                const float envelope = std::sin(3.14159265f * mid);
+                const float flicker = 0.74f + 0.20f * std::sin(time * 7.5f + f * 2.1f + mid * 5.0f)
+                                          + 0.06f * std::sin(time * 15.0f + f + mid * 11.0f);
+                const float intensity = lit * envelope * std::max(0.0f, flicker);
+                const float width = R * (0.030f - 0.012f * mid);
+                AddBeamSegment(light, prev, point, width * 2.0f, hue, intensity * 0.24f,
+                               intensity * 0.24f, additive, 2);
+                AddBeamSegment(light, prev, point, width * 0.52f, ice, intensity * 0.68f,
+                               intensity * 0.68f, additive, 2);
+            }
+            prev = point;
+        }
+    }
+
+    // Crackling violet discharges leap across the storm rim.
+    const auto hash = [](uint32_t value)
+    {
+        value ^= value >> 16;
+        value *= 2246822519u;
+        value ^= value >> 13;
+        value *= 3266489917u;
+        value ^= value >> 16;
+        return float(value & 0xFFFFu) / 65535.0f;
+    };
+    constexpr int BOLTS = 7;
+    for (int i = 0; i < BOLTS; ++i)
+    {
+        const float f = float(i);
+        const float cycle = time * (0.92f + 0.11f * float(i % 4)) + f * 0.371f;
+        const float phase = cycle - std::floor(cycle);
+        const float flash = Smooth(phase / 0.045f) * (1.0f - Smooth((phase - 0.10f) / 0.26f));
+        const float alpha = lit * flash * (0.55f + 0.35f * glow);
+        if ( alpha <= 0.008f )
+            continue;
+        const uint32_t seed = static_cast<uint32_t>(cycle * 977.0f) * 2246822519u
+                            ^ (static_cast<uint32_t>(i) * 3266489917u) ^ 0x9E3779B9u;
+        const float a0 = hash(seed) * TAU;
+        const float a1 = a0 + (0.45f + 0.55f * hash(seed + 1u)) * (i % 2 ? -1.0f : 1.0f);
+        const float r0 = R * (0.74f + 0.20f * hash(seed + 2u));
+        const float r1 = R * (1.06f + 0.22f * hash(seed + 3u));
+        const vec3f from(std::cos(a0) * r0, -22.0f + 18.0f * hash(seed + 4u), std::sin(a0) * r0);
+        const vec3f to(std::cos(a1) * r1, 4.0f + 16.0f * hash(seed + 5u), std::sin(a1) * r1);
+        AddVioletArc(light, from, to, seed, 5, R * 0.10f, R * 0.022f, alpha, additive);
+    }
+
+    // Gravity streaks pull down from the rim.
+    for (int i = 0; i < 18; ++i)
+    {
+        const float f = float(i);
+        const float lane = float(i % 9) / 8.0f;
+        const float angle = f * 2.399963f + time * 0.74f;
+        const float radius = R * (0.36f + 0.74f * lane);
+        const float pulse = std::pow(std::max(0.0f, 0.5f + 0.5f * std::sin(time * (4.6f + 0.35f * float(i % 4)) + f * 1.7f)), 3.0f);
+        if ( pulse <= 0.03f )
+            continue;
+        const float y0 = 8.0f + 11.0f * float(i % 3);
+        const float drop = R * (0.15f + 0.22f * float(i % 5) / 4.0f) * (0.65f + 0.35f * pulse);
+        const float dx = std::cos(angle), dz = std::sin(angle);
+        const vec3f from(dx * radius, y0, dz * radius);
+        const vec3f to(dx * (radius - 12.0f), y0 + drop, dz * (radius - 12.0f));
+        AddBeamSegment(light, from, to, R * 0.010f + 2.0f, (i % 4 == 0) ? ember : violet,
+                       lit * pulse * 0.50f, 0.0f, additive, 2);
+    }
+
+    // Embers and hot ash spiral down out of the torn mouth.
+    for (int i = 0; i < 30; ++i)
+    {
+        const float f = float(i);
+        const float lane = float(i % 7) / 6.0f;
+        const float clock = time * (0.58f + 0.22f * lane) + f * 0.618034f;
+        const float age = clock - std::floor(clock);
+        const float angle = f * 2.399963f + time * 1.25f + age * 2.2f * (i % 2 ? 1.0f : -1.0f);
+        const float radius = R * (1.20f - 0.84f * age) * (0.90f + 0.10f * std::sin(f + time * 1.4f));
+        const float y = -20.0f + age * R * (0.72f + 0.40f * lane) + 12.0f * std::sin(f * 2.1f + time * 1.8f);
+        const float c = std::cos(angle), s = std::sin(angle);
+        const vec3f head(c * radius, y, s * radius);
+        const vec3f tail(c * (radius + R * 0.045f), y - 12.0f - 22.0f * (1.0f - age),
+                         s * (radius + R * 0.045f));
+        const float alpha = lit * std::sin(3.14159265f * age) * 0.78f;
+        const TColorF hue = i % 3 == 0 ? ember : (i % 3 == 1 ? magenta : ice);
+        AddBeamSegment(light, tail, head, R * 0.008f + 2.2f, hue, 0.0f, alpha, additive, 2);
+    }
+
+    // Faint violet cracks pulse across the throat around the crest.
+    for (int i = 0; i < 8; ++i)
+    {
+        const float f = float(i);
+        const float beat = 0.5f + 0.5f * std::sin(time * (2.6f + 0.30f * float(i % 3)) + f * 1.9f);
+        const float alpha = lit * (0.12f + 0.20f * beat);
+        if ( alpha <= 0.01f )
+            continue;
+        const float base = f * TAU / 8.0f + time * 0.09f + 0.22f * std::sin(f * 2.7f);
+        vec3f prev;
+        constexpr int CRACK_STEPS = 4;
+        for (int s = 0; s <= CRACK_STEPS; ++s)
+        {
+            const float u = float(s) / CRACK_STEPS;
+            const float angle = base + 0.28f * std::sin(f * 1.3f + u * 4.0f) * u;
+            const float radius = R * (0.24f + 0.68f * u);
+            const vec3f point(std::cos(angle) * radius,
+                              -3.0f - 8.0f * u + 4.0f * std::sin(f * 1.1f + u * 5.0f),
+                              std::sin(angle) * radius);
+            if ( s > 0 )
+            {
+                const float fade = alpha * (1.0f - 0.45f * u);
+                AddBeamSegment(light, prev, point, R * 0.006f + 1.5f, (i % 2) ? magenta : violet,
+                               fade, fade, additive, 2);
+            }
+            prev = point;
+        }
+    }
+
+    // The Black Sect broken bolt crest stays the centre of the gate.
+    BuildBlackSectCrest(core, light, R * 0.62f, opacity, 0.35f + 0.55f * glow, time * 0.22f, below, additive);
+}
+
+// Point of a wreck's fall. The start, bend and end share their x/z, so the
+// quadratic curve is a straight vertical drop with gravity-like acceleration.
 vec3d MissilePoint(const Cast::TLaserStrike &strike, float t)
 {
     t = std::clamp(t, 0.0f, 1.0f);
     const float r = 1.0f - t;
     return strike.start * (r * r) + strike.via * (2.0f * r * t) + strike.end * (t * t);
+}
+
+// A small dark rift above each target where its wreck enters the vertical fall.
+void AddWreckDropRift(TMesh &core, TMesh &light, const vec3f &startLocal, float ringR,
+                      float t, uint32_t seed, float time, float fade, bool additive)
+{
+    const float leave = 1.0f - Smooth(t * 0.85f);
+    if ( fade <= 0.003f || leave <= 0.003f || ringR <= 1.0f )
+        return;
+    const TColorF shade(0.015f, 0.006f, 0.030f);
+    const TColorF violet(0.54f, 0.20f, 0.94f);
+    const TColorF magenta(0.90f, 0.26f, 0.58f);
+    const TColorF ice(0.88f, 0.78f, 1.0f);
+    AddHorizontalDisc(core, startLocal, ringR * 0.95f, 20, WithAlpha(shade, fade * leave * 0.78f),
+                      WithAlpha(shade, 0.0f));
+    const float spin = static_cast<float>(seed % 1024) * (TAU / 1024.0f) + time * 1.3f;
+    const float pulse = 0.72f + 0.28f * std::sin(time * 9.0f + static_cast<float>(seed % 17));
+    const float lit = fade * leave * pulse;
+    AddLaserRing(light, startLocal + vec3f(0.0f, -6.0f, 0.0f), ringR, ringR * 0.10f, 20, spin,
+                 0.0f, 0.0f, violet, lit * 0.85f, additive);
+    AddLaserRing(light, startLocal + vec3f(0.0f, -8.0f, 0.0f), ringR * 0.62f, ringR * 0.045f, 14, -spin * 1.7f,
+                 0.0f, 0.0f, ice, lit * 0.65f, additive, 1.0f);
+    AddLaserRing(light, startLocal + vec3f(0.0f, -2.0f, 0.0f), ringR * 1.18f, ringR * 0.035f, 16, spin * 0.6f,
+                 0.0f, 0.0f, magenta, lit * 0.42f, additive, 1.0f);
+    for (int i = 0; i < 2; ++i)
+    {
+        const float a0 = spin + i * TAU / 2.0f;
+        const float a1 = a0 + 0.55f + 0.25f * static_cast<float>((seed >> (i * 4)) & 3u) / 3.0f;
+        const vec3f from = startLocal + vec3f(std::cos(a0) * ringR, -8.0f + 4.0f * i,
+                                              std::sin(a0) * ringR);
+        const vec3f to = startLocal + vec3f(std::cos(a1) * ringR * 0.72f, -14.0f,
+                                            std::sin(a1) * ringR * 0.72f);
+        AddVioletArc(light, from, to, seed + i * 131u, 3, ringR * 0.24f, ringR * 0.040f,
+                     lit * 0.48f, additive);
+    }
+}
+
+// Landing bursts of the scrap rain: expanding shockwave, fire, smoke and debris.
+void BuildScrapImpacts(TMesh &core, TMesh &light, const Cast &cast, const vec3d &emitter,
+                       float time, float farFade, bool additive)
+{
+    const TColorF ember(1.0f, 0.55f, 0.20f);
+    const TColorF magenta(0.90f, 0.25f, 0.58f);
+    const TColorF violet(0.54f, 0.20f, 0.94f);
+    const TColorF smoke(0.12f, 0.08f, 0.15f);
+    for (const auto &impact : cast.scrapImpacts)
+    {
+        if ( impact.life <= 0 )
+            continue;
+        const float t = std::clamp(static_cast<float>(impact.age) / impact.life, 0.0f, 1.0f);
+        const float fade = (1.0f - Smooth(t)) * farFade;
+        if ( fade <= 0.004f )
+            continue;
+        const vec3f local = impact.pos - emitter;
+        const float ease = 1.0f - (1.0f - t) * (1.0f - t);
+        const float radius = impact.radius;
+        AddLaserRing(light, local + vec3f(0.0f, -8.0f, 0.0f), radius * (0.22f + 1.0f * ease),
+                     std::max(2.0f, 15.0f * (1.0f - t)), 32, static_cast<float>(impact.seed % 19),
+                     0.0f, 0.0f, t < 0.32f ? ember : magenta, fade * 0.88f, additive);
+        AddLaserRing(light, local, radius * (0.16f + 0.70f * ease),
+                     std::max(1.5f, 8.0f * (1.0f - t)), 24, -time * 1.4f,
+                     0.0f, 0.0f, violet, fade * 0.56f, additive, 1.0f);
+        const float plume = (95.0f + 135.0f * ease) * (1.0f - 0.30f * t);
+        AddBeamSegment(light, local, local + vec3f(0.0f, -plume, 0.0f),
+                       radius * 0.20f * (1.0f - 0.45f * t), ember, fade * 0.54f, 0.0f, additive, 2);
+        AddBeamSegment(light, local + vec3f(0.0f, -18.0f, 0.0f),
+                       local + vec3f(0.0f, -plume * 0.88f, 0.0f),
+                       radius * 0.09f * (1.0f - 0.35f * t), violet, fade * 0.42f, 0.0f, additive, 2);
+        AddBeamSegment(core, local + vec3f(0.0f, -12.0f, 0.0f),
+                       local + vec3f(0.0f, -plume * 1.25f, 0.0f),
+                       radius * 0.32f * (0.5f + 0.5f * ease), smoke, fade * 0.38f, 0.0f, false, 2);
+        const float sparkT = Smooth(t * 1.05f);
+        if ( sparkT >= 1.0f )
+            continue;
+        for (int k = 0; k < 10; ++k)
+        {
+            const uint32_t bits = (impact.seed + uint32_t(k) * 3266489917u) * 668265263u;
+            const float angle = float(bits & 511u) * (TAU / 512.0f);
+            const float reach = radius * (0.55f + 0.80f * float((bits >> 9) & 255u) / 255.0f) * sparkT;
+            const float arc = radius * (0.35f + 0.55f * float((bits >> 17) & 127u) / 127.0f);
+            const float height = -arc * 4.0f * sparkT * (1.0f - sparkT);
+            const vec3f head(local.x + std::cos(angle) * reach, local.y + height,
+                             local.z + std::sin(angle) * reach);
+            const float trail = radius * 0.16f * (1.0f - 0.45f * sparkT);
+            const vec3f tail = head - vec3f(std::cos(angle) * trail, trail * 0.30f, std::sin(angle) * trail);
+            const TColorF hue = k % 3 == 0 ? ember : (k % 3 == 1 ? magenta : violet);
+            const float alpha = fade * (1.0f - sparkT);
+            AddBeamSegment(light, tail, head, std::max(2.2f, radius * 0.025f * (1.0f - 0.40f * sparkT)), hue,
+                           alpha * 0.30f, alpha * 0.95f, additive, 2);
+        }
+    }
 }
 
 // One joint of a tapered limb; `first` starts a new limb.
@@ -1577,10 +1907,16 @@ void NC_STACK_ypaworld::RenderAirRaid(baseRender_msg *arg, TSpecialAbilityCast &
         mesh->Vertexes.clear();
         mesh->Indixes.clear();
     }
+    const bool scrap = ability.mode == World::SpecialAbilityMode::ScrapRain;
     if ( opacity * farFade > 0.003f )
-        BuildSkyGate(cast.vortexCore, cast.vortexLight, ability.AreaRadius() * 0.5f * size, time,
-                     opacity * farFade, glow, ability.mode == World::SpecialAbilityMode::ScrapRain,
-                     view->CalcPos.y > emitter.y, additive);
+    {
+        if ( scrap )
+            BuildScrapRainGate(cast.vortexCore, cast.vortexLight, ability.AreaRadius() * 0.5f * size, time,
+                               opacity * farFade, glow, view->CalcPos.y > emitter.y, additive);
+        else
+            BuildSkyGate(cast.vortexCore, cast.vortexLight, ability.AreaRadius() * 0.5f * size, time,
+                         opacity * farFade, glow, view->CalcPos.y > emitter.y, additive);
+    }
 
     const auto drawModel = [&](NC_STACK_base *model, const vec3d &pos, const mat3x3 &rot, const vec3d &scale)
     {
@@ -1610,9 +1946,10 @@ void NC_STACK_ypaworld::RenderAirRaid(baseRender_msg *arg, TSpecialAbilityCast &
     }
     arg->vpFadeFactor = inheritedFade;
 
-    // Ribbon behind a raid missile or a falling wreck: fire at the head, then `tail`.
+    // Ribbon behind a raid missile or a falling wreck: `headColor` at the head, then `tail`.
     // `pointBack` gives the point `step` pieces behind the head, false past the start.
-    const auto drawTrail = [&](const vec3d &head, float width, const TColorF &tail, const auto &pointBack)
+    const auto drawTrail = [&](TMesh &mesh, const vec3d &head, float width, const TColorF &headColor,
+                               const TColorF &tail, const auto &pointBack, float strength, bool glow)
     {
         constexpr int TRAIL_STEPS = 7;
         vec3f from(head - emitter);
@@ -1623,8 +1960,8 @@ void NC_STACK_ypaworld::RenderAirRaid(baseRender_msg *arg, TSpecialAbilityCast &
                 break;
             const vec3f to(back - emitter);
             const float near = 1.0f - (step - 1.0f) / TRAIL_STEPS, far = 1.0f - static_cast<float>(step) / TRAIL_STEPS;
-            AddBeamSegment(cast.worldLight, from, to, width * (1.0f + step * 0.25f), step < 3 ? fire : tail,
-                           near * 0.75f * farFade, far * 0.75f * farFade, additive, 2);
+            AddBeamSegment(mesh, from, to, width * (1.0f + step * 0.25f), step < 3 ? headColor : tail,
+                           near * strength * farFade, far * strength * farFade, glow, 2);
             from = to;
         }
     };
@@ -1637,16 +1974,19 @@ void NC_STACK_ypaworld::RenderAirRaid(baseRender_msg *arg, TSpecialAbilityCast &
             if ( missile->_abilityStrikeSerial != cast.serial || missile->_status == BACT_STATUS_DEAD )
                 continue;
             const float flown = static_cast<float>((missile->_position - missile->_abilityStrikeFrom).length());
-            drawTrail(missile->_position, 7.0f, azure, [&](int step, vec3d *back)
+            drawTrail(cast.worldLight, missile->_position, 7.0f, fire, azure, [&](int step, vec3d *back)
             {
                 *back = missile->_position - missile->_fly_dir * (step * 40.0);
                 return step * 40.0f <= flown;
-            });
+            }, 0.75f, additive);
         }
     }
 
     // The falling wrecks of the scrap rain are not units: all of them is drawn here.
-    const TColorF scrapTail(0.62f, 0.20f, 0.42f);
+    const TColorF scrapSmoke(0.14f, 0.10f, 0.16f);
+    const TColorF scrapFire(1.0f, 0.56f, 0.18f);
+    const TColorF scrapMagenta(0.86f, 0.24f, 0.62f);
+    const TColorF scrapViolet(0.54f, 0.20f, 0.94f);
     for (const Cast::TLaserStrike &strike : cast.laserStrikes)
     {
         const float t = std::min(1.0f, static_cast<float>(strike.age) / std::max(1, strike.life));
@@ -1656,21 +1996,47 @@ void NC_STACK_ypaworld::RenderAirRaid(baseRender_msg *arg, TSpecialAbilityCast &
         const float turn = TAU * static_cast<float>(strike.seed % 1024) / 1024.0f;
         const float spin = turn + strike.age * (0.0022f + 0.0025f * static_cast<float>(strike.seed / 1024 % 32) / 32.0f);
         const float grown = Smooth(t * 5.0f);
-        const auto tint = arg->tint;
-        arg->tint = GFX::TColorF(0.52f, 0.46f, 0.48f, 1.0f);
-        drawModel(ResolveVisualModel(wreck.vp_normal, wreck.visual_3ds.normal, wreck.visual_base.normal), pos,
-                  mat3x3::RotateY(turn) * mat3x3::RotateX(spin) * mat3x3::RotateZ(spin * 0.63f),
-                  wreck.visual_scale * grown);
-        arg->tint = tint;
-        const float width = std::clamp(static_cast<float>(wreck.radius) * 0.55f, 9.0f, 34.0f) * grown;
+        const float wreckRadius = std::clamp(static_cast<float>(wreck.radius), 18.0f, 120.0f);
+        const vec3f startLocal = strike.start - emitter;
+        const vec3f endLocal = strike.end - emitter;
+        const float riftR = std::clamp(wreckRadius * 0.95f + 22.0f, 38.0f, 105.0f) * (0.55f + 0.45f * grown);
 
-        drawTrail(pos, width, scrapTail, [&](int step, vec3d *back)
+        AddWreckDropRift(cast.vortexCore, cast.worldLight, startLocal, riftR, t, strike.seed, time,
+                         farFade * (0.62f + 0.38f * glow), additive);
+
+        const auto pointBack = [&](int step, vec3d *back)
         {
             const float before = t - step * 0.05f;
             *back = MissilePoint(strike, before);
             return before > 0.0f;
-        });
+        };
+        const float width = std::clamp(wreckRadius * 0.62f, 13.0f, 42.0f) * grown;
+        drawTrail(cast.vortexCore, pos, width * 1.85f, scrapSmoke, scrapSmoke, pointBack, 0.32f, false);
+        drawTrail(cast.worldLight, pos, width, scrapFire, scrapMagenta, pointBack, 0.82f, additive);
+        drawTrail(cast.worldLight, pos, width * 0.45f, TColorF(0.95f, 0.80f, 1.0f), scrapViolet,
+                  pointBack, 0.48f, additive);
+
+        const auto tint = arg->tint;
+        arg->tint = GFX::TColorF(0.44f, 0.37f, 0.45f, 1.0f);
+        drawModel(ResolveVisualModel(wreck.vp_normal, wreck.visual_3ds.normal, wreck.visual_base.normal), pos,
+                  mat3x3::RotateY(turn) * mat3x3::RotateX(spin) * mat3x3::RotateZ(spin * 0.63f),
+                  wreck.visual_scale * grown);
+        arg->tint = tint;
+
+        const vec3f posLocal = pos - emitter;
+        AddBeamSegment(cast.worldLight, startLocal, posLocal, 3.5f, scrapViolet,
+                       farFade * 0.10f, farFade * 0.04f, additive, 2);
+
+        const float ringR = std::clamp(ability.BlastRadius() * 0.36f, 34.0f, 112.0f) * (0.48f + 0.52f * t);
+        const vec3f mark = endLocal + vec3f(0.0f, -7.0f, 0.0f);
+        const float markAlpha = farFade * (0.16f + 0.42f * t) * (1.0f - Smooth((t - 0.90f) / 0.10f));
+        AddLaserRing(cast.worldLight, mark, ringR, 4.5f, 24, 0.4f + t * 1.8f,
+                     0.0f, 0.0f, scrapViolet, markAlpha, additive, 1.0f);
+        AddLaserRing(cast.worldLight, mark, ringR * 0.55f, 3.0f, 12, -t * 2.4f,
+                     0.0f, 0.0f, scrapFire, markAlpha * 0.85f, additive);
     }
+    if ( !cast.scrapImpacts.empty() )
+        BuildScrapImpacts(cast.vortexCore, cast.worldLight, cast, emitter, time, farFade, additive);
 
     mat4x4 transform(view->CalcSclRot);
     transform.m03 = anchor.x;
