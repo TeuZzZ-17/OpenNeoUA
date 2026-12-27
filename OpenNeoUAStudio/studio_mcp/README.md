@@ -75,8 +75,8 @@ Ground-decal effects need an explicit `effect_mode` (`ground_pulse` or `rise`) a
 | `studio_set_undo` / `studio_set_redo` / `studio_set_history` | Undo snapshots of SET.SDF, override.lst and every file an edit wrote (new files are removed) |
 
 `install_model` brings a loose model from `Data/Models` into a set: BASE to `Objects/<name>.bas` (loaded through
-`Scripts/override.lst`), skeleton to `Loose/SKLT` (Set1-Set7) or `Skeleton/*.skl` (later sets), missing textures re-mapped to the set palette into `Loose/ILBM`
-(Set1-Set7) or the set root. New skeleton, texture and model names must not exist in the set's SET.BAS.
+`Scripts/override.lst`), skeleton to `Loose/SKLT` (Set1-Set8) or `Skeleton/*.skl` (later sets), missing textures re-mapped to the set palette into `Loose/ILBM`
+(Set1-Set8) or the set root. New skeleton, texture and model names must not exist in the set's SET.BAS.
 Copying a set with Loose resources to Set8 or later is refused: the engine cannot load those overrides there.
 
 **Textures** (`textures.py`; help: `studio_help('textures')`)

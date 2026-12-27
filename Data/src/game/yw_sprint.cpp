@@ -155,6 +155,29 @@ float NC_STACK_ypaworld::GetPlayerSprintPitchScale(const NC_STACK_ypabact *bact)
     return config.pitchUpPercent * 0.01f * _playerSprintFactor;
 }
 
+// HP per second that Sprint asks for, before the shield.
+static float yw_PlayerSprintRawHpPerSecond(const PlayerSprintConfig &config,
+                                           const NC_STACK_ypabact *unit, float factor)
+{
+    const float perSecond = config.energyCost.percent
+        ? (float)std::max(unit->_energy_max, 0) * config.energyCost.value * 0.01f
+        : config.energyCost.value;
+    return perSecond * std::max(0.0f, std::min(factor, 1.0f));
+}
+
+float NC_STACK_ypaworld::GetPlayerSprintHpPerSecond(const NC_STACK_ypabact *bact) const
+{
+    if ( !IsPlayerSprintActiveFor(bact) || bact->IsInvulnerableToDamage() )
+        return 0.0f;
+
+    const PlayerSprintConfig config = yw_GetPlayerSprintConfig();
+    if ( !(config.energyCost.value > 0.0f) )
+        return 0.0f;
+
+    return bact->CalcShieldedActionEnergyCost(
+        yw_PlayerSprintRawHpPerSecond(config, bact, _playerSprintFactor));
+}
+
 bool NC_STACK_ypaworld::IsPlayerSprintActiveFor(const NC_STACK_ypabact *bact) const
 {
     return IsPlayerSprintEnabledFor(bact) && bact == _playerSprintUnit &&
@@ -304,13 +327,9 @@ void NC_STACK_ypaworld::UpdatePlayerSprint(TInputState *inpt, int32_t frameTime)
     {
         if ( !_playerSprintUnit->IsInvulnerableToDamage() )
         {
-            const float sprintFactor = std::max(0.0f, std::min(_playerSprintFactor, 1.0f));
-            const float configuredCostPerSecond = sprintConfig.energyCost.percent
-                ? (float)std::max(_playerSprintUnit->_energy_max, 0) *
-                  sprintConfig.energyCost.value * 0.01f
-                : sprintConfig.energyCost.value;
-            const float rawEnergyCost = configuredCostPerSecond *
-                                        ((float)frameTime / 1000.0f) * sprintFactor;
+            const float rawEnergyCost =
+                yw_PlayerSprintRawHpPerSecond(sprintConfig, _playerSprintUnit, _playerSprintFactor) *
+                ((float)frameTime / 1000.0f);
             _playerSprintEnergyRemainder +=
                 _playerSprintUnit->CalcShieldedActionEnergyCost(rawEnergyCost);
             _playerSprintEnergyDrainElapsedMs += frameTime;

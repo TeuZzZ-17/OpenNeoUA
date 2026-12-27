@@ -11,6 +11,7 @@
 #include "common/includes.h"
 #include "game/yw_internal.h"
 #include "game/yw.h"
+#include "world/horizon.h"
 #include "game/yw_net.h"
 #include "nucleus/loaders.h"
 #include "gui/font.h"
@@ -430,7 +431,7 @@ void NC_STACK_ypaworld::RenderGroundAreaMarkers(baseRender_msg *arg)
             return;
 
         const vec3d viewPos = view->CalcSclRot.Transform(pos - view->CalcPos);
-        if ( viewPos.length() - radius > GetEffectDrawDistance() ||
+        if ( World::HorizonDistance(pos - view->CalcPos, viewPos.length(), arg->flags) - radius > GetEffectDrawDistance() ||
              !GFX::Engine.IsViewSphereVisible(viewPos, radius * 1.5f) )
             return;
 

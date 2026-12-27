@@ -190,6 +190,9 @@ class TechPanel(QWidget):
                      f'{FACTIONS[faction]} · {"Enabled" if key in active else "Disabled"}'
                      + ('\nDefinition missing from scripts' if definition is None else ''),
                      self.colors.get(faction, (180, 180, 180)), (kind, key))
+            description = getattr(definition, 'description', '') if kind == 'ability' else ''
+            if description:
+                item.setToolTip(f'{item.toolTip()}\n{description}')
             item.setCheckState(Qt.CheckState.Checked if key in active else Qt.CheckState.Unchecked)
         enabled = self.permissions(kind)
         self.status.setText(f'Enabled {self.kind.currentText()} ({len(enabled)})')

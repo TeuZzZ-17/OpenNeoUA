@@ -15,6 +15,7 @@
 #include "common/includes.h"
 #include "game/yw_internal.h"
 #include "game/yw.h"
+#include "world/horizon.h"
 #include "game/yw_net.h"
 #include "platform/windp.h"
 #include "nucleus/loaders.h"
@@ -897,8 +898,8 @@ void yw_RenderTransientVPs(NC_STACK_ypaworld *world, std::list<NC_STACK_ypaworld
         // _normalVizLimit is only a CPU-side budget (diamond window plus hidden
         // safety sectors), several times larger than the horizon.
         const float vizLimit = world->GetEffectDrawDistance();
-        const float distance = arg->particleSystem ? 0.0f
-            : (it->pos - TF::Engine.GetViewPoint()->CalcPos).length();
+        const vec3d relative = arg->particleSystem ? vec3d(0, 0, 0) : it->pos - TF::Engine.GetViewPoint()->CalcPos;
+        const float distance = World::HorizonDistance(relative, relative.length(), arg->flags);
         const float fadeLength = std::max(0, world->_normalFadeLength);
         const float fadeStart = std::max(0.0f, vizLimit - fadeLength);
         const float distanceFade = arg->particleSystem ? 1.0f

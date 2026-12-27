@@ -47,6 +47,7 @@ Common::Ini::Key IniConf::GfxSkyHeight("gfx.sky_height", Common::Ini::KT_WORD, s
 Common::Ini::Key IniConf::GfxSkyRender("gfx.sky_render", Common::Ini::KT_WORD, std::string());
 Common::Ini::Key IniConf::GameBuildingVisualGenesis("game.building_visual_genesis", Common::Ini::KT_BOOL, false);
 Common::Ini::Key IniConf::GfxHideMapBorderWalls("gfx.hide_map_border_walls", Common::Ini::KT_BOOL, false);
+Common::Ini::Key IniConf::GfxMapBorderFade("gfx.map_border_fade", Common::Ini::KT_BOOL, false);
 Common::Ini::Key IniConf::GfxDynamicLights("gfx.dynamic_lights", Common::Ini::KT_BOOL, false);
 Common::Ini::Key IniConf::GfxShadowDistance("gfx.shadow_distance", Common::Ini::KT_DIGIT, (int32_t)0);
 Common::Ini::Key IniConf::GfxShadowAngle("gfx.shadow_angle", Common::Ini::KT_DIGIT, (int32_t)130);
@@ -123,6 +124,14 @@ Common::Ini::Key IniConf::UiGenesisListOpacity("ui.genesis_list_opacity", Common
 // OpenNeoUA: Genesis list order. Code default classic keeps vanilla sorting;
 // OpenNeoUA.ini is the global user override. Unknown values fall back to classic.
 Common::Ini::Key IniConf::UiGenesisListOrder("ui.genesis_list_order", Common::Ini::KT_STRING, std::string("classic"));
+// Optional fine tuning; -1/unset keeps inheriting the Genesis value (see inivals.h).
+Common::Ini::Key IniConf::UiAbilityListX("ui.ability_list_x", Common::Ini::KT_DIGIT, (int32_t)-1);
+Common::Ini::Key IniConf::UiAbilityListWidth("ui.ability_list_width", Common::Ini::KT_DIGIT, (int32_t)-1);
+Common::Ini::Key IniConf::UiAbilityListHeight("ui.ability_list_height", Common::Ini::KT_DIGIT, (int32_t)-1);
+Common::Ini::Key IniConf::UiAbilityListOpacity("ui.ability_list_opacity", Common::Ini::KT_DIGIT, (int32_t)-1);
+Common::Ini::Key IniConf::UiAbilityDescriptionOpacity("ui.ability_description_opacity", Common::Ini::KT_DIGIT, (int32_t)-1);
+Common::Ini::Key IniConf::UiGenesisVsInfoOpacity("ui.genesis_vs_info_opacity", Common::Ini::KT_DIGIT, (int32_t)IniConf::UiGenesisListDefaultOpacity);
+Common::Ini::Key IniConf::UiAbilityListOrder("ui.ability_list_order", Common::Ini::KT_STRING, std::string("classic"));
 Common::Ini::Key IniConf::UiMapOpacity("ui.map_opacity", Common::Ini::KT_DIGIT, (int32_t)IniConf::UiMapDefaultOpacity);
 Common::Ini::Key IniConf::UiSquadronManagerOpacity("ui.squadron_manager_opacity", Common::Ini::KT_DIGIT, (int32_t)IniConf::UiSquadronManagerDefaultOpacity);
 
@@ -333,6 +342,8 @@ Common::Ini::Key IniConf::GameUnitFriendlyCollisionEnergy("game.unit_friendly_co
 // OpenNeoUA custom: multiplier for the vanilla power-station sector energy effect.
 // game.powerstation_energy_multiplier = 1.0 keeps existing power-energy behaviour; higher values scale static and mobile recharge/drain.
 Common::Ini::Key IniConf::GamePowerStationEnergyMultiplier("game.powerstation_energy_multiplier", Common::Ini::KT_WORD, std::string("1.0"));
+Common::Ini::Key IniConf::GameEnergyFlowDynamic("game.energy_flow_dynamic", Common::Ini::KT_BOOL);
+Common::Ini::Key IniConf::UiEnergyFlowLevels("ui.energy_flow_levels", Common::Ini::KT_WORD, std::string("1|3"));
 // OpenNeoUA custom: when explicitly present, replaces vanilla fall damage. Explicit
 // % uses maximum energy; a bare value is absolute raw damage. Missing/invalid keeps
 // the vanilla fall-damage calculation.
@@ -409,6 +420,10 @@ Common::Ini::Key IniConf::GameAiTargetAcquisitionRange("game.ai_target_acquisiti
 // OpenNeoUA custom: global MGUN hitscan and AI engagement range. 1000 is vanilla.
 Common::Ini::Key IniConf::GameMgunRange("game.mgun_range", Common::Ini::KT_WORD, std::string("1000"));
 Common::Ini::Key IniConf::GameMgunAiFireAlignment("game.ai_mgun_fire_alignment", Common::Ini::KT_WORD, std::string("0.85"));
+// OpenNeoUA: Player Control shortens the player's shot_time and salve_delay
+// by this percentage. Absent or invalid keeps the 20% default; 0 disables it.
+Common::Ini::Key IniConf::GamePlayerControlShotTimeBonus("game.player_control_shot_time_bonus", Common::Ini::KT_WORD, std::string("20%"));
+Common::Ini::Key IniConf::GamePlayerControlSalveDelayBonus("game.player_control_salve_delay_bonus", Common::Ini::KT_WORD, std::string("20%"));
 // OpenNeoUA: power-based smooth distance attenuation for SHK, PAL and SND
 // effects. Disabled by default so vanilla legacy attenuation stays unchanged.
 Common::Ini::Key IniConf::GameSmartEffectFalloff("game.smart_effect_falloff", Common::Ini::KT_BOOL, false);
@@ -493,6 +508,9 @@ Common::Ini::Key IniConf::GfxParticlesLimit("gfx.particles.limit", Common::Ini::
 Common::Ini::Key IniConf::GfxGroundDecalLimit("gfx.ground_decal_limit", Common::Ini::KT_LIMIT, (int32_t)256);
 // OpenNeoUA custom: global cap of ground decals that smoke at the same time (smoke is set per decal block).
 Common::Ini::Key IniConf::GfxGroundDecalEffectLimit("gfx.ground_decal_effect_limit", Common::Ini::KT_LIMIT, (int32_t)256);
+// Only limits drawing: every emitter stays alive. Default no_limit.
+Common::Ini::Key IniConf::GfxGroundDecalEffectDrawLimit("gfx.ground_decal_effect_draw_limit", Common::Ini::KT_LIMIT,
+    std::numeric_limits<int32_t>::max());
 
 Common::Ini::Key IniConf::MenuWindowed("menu.windowed", Common::Ini::KT_BOOL, false);
 
@@ -535,6 +553,7 @@ void IniConf::Init()
         , &GfxSkyRender
         , &GameBuildingVisualGenesis
         , &GfxHideMapBorderWalls
+        , &GfxMapBorderFade
         , &GfxDynamicLights
         , &GfxShadowDistance
         , &GfxShadowAngle
@@ -721,6 +740,8 @@ void IniConf::Init()
         , &GameUnitEnemyCollisionEnergy
         , &GameUnitFriendlyCollisionEnergy
         , &GamePowerStationEnergyMultiplier
+        , &GameEnergyFlowDynamic
+        , &UiEnergyFlowLevels
         , &GameFallEnergy
         , &GamePushAtDeathMultiplier
         , &GameGunFallTolerance
@@ -759,6 +780,8 @@ void IniConf::Init()
         , &GameAiTargetAcquisitionRange
         , &GameMgunRange
         , &GameMgunAiFireAlignment
+        , &GamePlayerControlShotTimeBonus
+        , &GamePlayerControlSalveDelayBonus
         , &GameSmartEffectFalloff
         , &GameSmartFalloffScale
         , &GfxWorldNewHpBarEnable
@@ -828,6 +851,7 @@ void IniConf::Init()
         , &GfxParticlesLimit
         , &GfxGroundDecalLimit
         , &GfxGroundDecalEffectLimit
+        , &GfxGroundDecalEffectDrawLimit
 
         , &MenuWindowed
 
@@ -854,6 +878,13 @@ void IniConf::Init()
         , &UiGenesisListHeight
         , &UiGenesisListOpacity
         , &UiGenesisListOrder
+        , &UiAbilityListX
+        , &UiAbilityListWidth
+        , &UiAbilityListHeight
+        , &UiAbilityListOpacity
+        , &UiAbilityDescriptionOpacity
+        , &UiGenesisVsInfoOpacity
+        , &UiAbilityListOrder
         , &UiMapOpacity
         , &UiSquadronManagerOpacity
     };

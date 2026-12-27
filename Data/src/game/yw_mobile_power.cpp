@@ -479,6 +479,7 @@ uint8_t NC_STACK_ypaworld::GetUnitEnergyVisualState(NC_STACK_ypabact *target)
     {
         target->_energy_visual_state_time = _timeStamp;
         target->_energy_visual_state = UNIT_ENERGY_VISUAL_NONE;
+        target->_energy_visual_level = EnergyFlow::LEVEL_NONE;
         return UNIT_ENERGY_VISUAL_NONE;
     }
 
@@ -489,6 +490,26 @@ uint8_t NC_STACK_ypaworld::GetUnitEnergyVisualState(NC_STACK_ypabact *target)
         return target->_energy_visual_state;
 
     uint8_t state = UNIT_ENERGY_VISUAL_NONE;
+
+    // Dynamic flow: the icon follows the same rates that move the energy bar.
+    if ( NC_STACK_ypabact::EnergyFlowDynamicEnabled() )
+    {
+        const EnergyFlow::State flow = EnergyFlow::Evaluate(
+            target->GetEnergyFlow(), target->_energy_max,
+            EnergyFlow::ParseThresholds(System::IniConf::UiEnergyFlowLevels.Get<std::string>()));
+
+        if ( flow.direction > 0 )
+            state = UNIT_ENERGY_VISUAL_REGEN;
+        else if ( flow.direction < 0 )
+            state = UNIT_ENERGY_VISUAL_DRAIN;
+
+        target->_energy_visual_state_time = _timeStamp;
+        target->_energy_visual_state = state;
+        target->_energy_visual_level = flow.level;
+        return state;
+    }
+
+    target->_energy_visual_level = EnergyFlow::LEVEL_NONE;
 
     // Preserve the exact power-station condition previously used by the Status
     // Icon renderer: a powered station owned by the sector must be within the

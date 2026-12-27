@@ -42,7 +42,7 @@ bool NC_STACK_ypaworld::CreateAtmosphereControls()
 {
     // Layout: title, renderer notice, preset and atmosphere selectors side by side,
     // then the sliders in two columns of themed sections, the on/off options on
-    // one row and the actions. Button ids stay those of the input handler.
+    // a grid and the actions. Button ids stay those of the input handler.
     enum { SECTION_COLOR = -1, SECTION_LIGHTING = -2, SECTION_SKY_FOG = -3, SECTION_PERFORMANCE = -4 };
     constexpr int columnRows = 12;
     const std::array<std::array<int, columnRows>, 2> columns =
@@ -142,7 +142,8 @@ bool NC_STACK_ypaworld::CreateAtmosphereControls()
         Locale::Text::OpenUA(Locale::OUA_ORIGINAL_VIDEO),
         Locale::Text::OpenUA(Locale::OUA_DYNAMIC_LIGHTS),
         Locale::Text::OpenUA(Locale::OUA_MIPMAPS),
-        Locale::Text::OpenUA(Locale::OUA_ANTIALIASING)
+        Locale::Text::OpenUA(Locale::OUA_ANTIALIASING),
+        Locale::Text::OpenUA(Locale::OUA_MAP_BORDER_FADE)
     }};
 
     NC_STACK_button::button_64_arg btn;

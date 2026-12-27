@@ -50,6 +50,7 @@ public:
     static Common::Ini::Key GfxSkyRender;
     static Common::Ini::Key GameBuildingVisualGenesis; // Optional animated construction plasma over plain ground; default false.
     static Common::Ini::Key GfxHideMapBorderWalls; // OpenNeoUA: visual-only map boundary wall toggle; default false
+    static Common::Ini::Key GfxMapBorderFade;
     static Common::Ini::Key GfxDynamicLights;    // OpenNeoUA: explosion, weapon, rocket and base lights; default false
     static Common::Ini::Key GfxShadowDistance;   // OpenNeoUA: reach of shadows from the camera (0 = off); default 0
     static Common::Ini::Key GfxShadowAngle;      // OpenNeoUA: horizontal shadow angle in degrees (0..360); default 130
@@ -261,6 +262,8 @@ public:
     static Common::Ini::Key GameUnitEnemyCollisionEnergy;
     static Common::Ini::Key GameUnitFriendlyCollisionEnergy;
     static Common::Ini::Key GamePowerStationEnergyMultiplier;
+    static Common::Ini::Key GameEnergyFlowDynamic;
+    static Common::Ini::Key UiEnergyFlowLevels;
     static Common::Ini::Key GameFallEnergy;
     static Common::Ini::Key GamePushAtDeathMultiplier;
     static Common::Ini::Key GameGunFallTolerance;
@@ -299,6 +302,8 @@ public:
     static Common::Ini::Key GameAiTargetAcquisitionRange;
     static Common::Ini::Key GameMgunRange;
     static Common::Ini::Key GameMgunAiFireAlignment;
+    static Common::Ini::Key GamePlayerControlShotTimeBonus; // OpenNeoUA: player-control shot_time reduction percentage; default 20%
+    static Common::Ini::Key GamePlayerControlSalveDelayBonus; // OpenNeoUA: player-control salve_delay reduction percentage; default 20%
     static Common::Ini::Key GameSmartEffectFalloff;
     static Common::Ini::Key GameSmartFalloffScale;
 
@@ -369,6 +374,7 @@ public:
     static Common::Ini::Key GfxParticlesLimit; // OpenNeoUA: maximum active particles; default 9000, matching the OpenNeoUA graphics profile
     static Common::Ini::Key GfxGroundDecalLimit;
     static Common::Ini::Key GfxGroundDecalEffectLimit; // gfx.ground_decal_effect_limit: maximum smoking ground decals
+    static Common::Ini::Key GfxGroundDecalEffectDrawLimit; // gfx.ground_decal_effect_draw_limit: nearest ones drawn per frame
     static Common::Ini::Key MenuWindowed;
 
     static Common::Ini::Key UiMenuFont; // OpenNeoUA: ui.menu_font (default Default) - menu/interface TTF face selector
@@ -395,6 +401,14 @@ public:
     static Common::Ini::Key UiGenesisListHeight; // OpenNeoUA: Genesis/Creation list maximum height in pixels; default 220
     static Common::Ini::Key UiGenesisListOpacity; // OpenNeoUA: Genesis/Creation list background opacity 0..255; default 220
     static Common::Ini::Key UiGenesisListOrder; // OpenNeoUA: Genesis list order classic/energy; code default classic preserves vanilla
+    // Optional per-panel fine tuning: unset/invalid inherits the Genesis value.
+    static Common::Ini::Key UiAbilityListX; // OpenNeoUA: Special Ability list X; absent/invalid inherits UiGenesisListX
+    static Common::Ini::Key UiAbilityListWidth; // OpenNeoUA: Special Ability list width; absent/invalid/<=0 inherits UiGenesisListWidth
+    static Common::Ini::Key UiAbilityListHeight; // OpenNeoUA: Special Ability list height; absent/invalid/<=0 inherits UiGenesisListHeight
+    static Common::Ini::Key UiAbilityListOpacity; // OpenNeoUA: Special Ability list opacity 0..255; absent/invalid inherits UiGenesisListOpacity
+    static Common::Ini::Key UiAbilityDescriptionOpacity; // OpenNeoUA: ability description opacity 0..255; absent/invalid inherits UiGenesisListOpacity
+    static Common::Ini::Key UiGenesisVsInfoOpacity; // OpenNeoUA: Genesis VS info panel opacity 0..255; default 220
+    static Common::Ini::Key UiAbilityListOrder; // OpenNeoUA: ability list order classic/energy/alpha; absent/invalid inherits UiGenesisListOrder
     static Common::Ini::Key UiMapOpacity; // OpenNeoUA: in-mission strategic Map background opacity 0..255; default 70
     static Common::Ini::Key UiSquadronManagerOpacity; // OpenNeoUA: in-mission Squadron Manager background opacity 0..255; default 180
 

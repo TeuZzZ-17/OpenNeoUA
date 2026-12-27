@@ -183,6 +183,8 @@ void gui_update_create_btn__sub0(NC_STACK_ypaworld *yw)
     gui_lstvw.numEntries = bzda.field_8E8;
     gui_lstvw.selectedEntry = bzda.field_8F8;
 
+    const int desiredGenesisX = yw_ApplyGenesisListSettings(yw, false) + bzda.x;
+
     if ( gui_lstvw.maxShownEntries >= bzda.field_8E8 )
         gui_lstvw.shownEntries = bzda.field_8E8;
     else
@@ -195,7 +197,6 @@ void gui_update_create_btn__sub0(NC_STACK_ypaworld *yw)
 
     gui_lstvw.SetRect(yw, -2, -2);
 
-    const int desiredGenesisX = bzda.field_904 + bzda.x;
     gui_lstvw.x = std::max(0, std::min(desiredGenesisX,
                                       std::max(0, yw->_screenSize.x - gui_lstvw.w)));
     gui_lstvw.y = bzda.field_918 + bzda.y - gui_lstvw.h;
@@ -660,9 +661,12 @@ void sub_449970(NC_STACK_ypaworld *yw, CmdStream *cur, int a4, int a3, const std
 
 void ypaworld_func64__sub7__sub2__sub1__sub0(NC_STACK_ypaworld *yw, CmdStream *cur)
 {
+    const int detailsLeft = 4 * yw->_screenSize.x / 7;
+    if ( yw_DrawSpecialAbilityDescription(yw, cur, detailsLeft) )
+        return;
     if ( bzda.field_1D0 & 6 )
     {
-        if ( bzda.field_8EC != -1 && !yw->_playerInHSGun )
+        if ( bzda.field_8EC != -1 && yw_IsGenesisRoboView(yw) )
         {
             World::TVhclProto *v4 = &yw->_vhclProtos[ bzda.field_2DC[ bzda.field_8EC ] ];
 
@@ -721,13 +725,37 @@ void ypaworld_func64__sub7__sub2__sub1__sub0(NC_STACK_ypaworld *yw, CmdStream *c
             for (const JobRow &row : rows)
                 rowCount += row.shown ? 1 : 0;
 
-            int v29_4 = 4 * yw->_screenSize.x / 7;
+            int v29_4 = detailsLeft;
             int v6 = yw->_screenSize.x - v29_4;
             int v30 = -(yw->_downScreenBorder + (rowCount + 1) * yw->_fontH);
 
             const SDL_Color factionTextColor = yw_GetFactionUiTextColor(yw);
             FontUA::set_txtColor(cur, factionTextColor.r,
                                  factionTextColor.g, factionTextColor.b);
+
+            // Borderless Genesis fill, sized to the text: the labels are
+            // right-aligned ending at the text column edge (same reserve as
+            // sub_449970), so the panel starts at the longest shown label.
+            const int inset = yw_GetGenesisPanelTextInset(yw);
+            const int textColumnW = yw->_screenSize.x >= 512 ? v6 - 72 : v6 - 56;
+            int longestLabelW = 0;
+            if ( yw->_guiTiles[15] )
+            {
+                for (const JobRow &jobRow : rows)
+                {
+                    if ( !jobRow.shown )
+                        continue;
+                    longestLabelW = std::max({longestLabelW,
+                        GFX::Engine.MeasureScreenTextWidth(jobRow.label),
+                        yw->_guiTiles[15]->GetWidth(jobRow.label)});
+                }
+            }
+            const int panelLeft = std::max(0, v29_4 + textColumnW - longestLabelW - inset);
+            const int panelRight = std::max(panelLeft, yw->_screenSize.x - 4);
+            yw_DrawGenesisPanelBackground(yw, cur, panelLeft, v30,
+                                          panelRight - panelLeft, rowCount,
+                                          System::IniConf::GetUiOpacity(System::IniConf::UiGenesisVsInfoOpacity,
+                                                                        System::IniConf::UiGenesisListDefaultOpacity));
 
             for (const JobRow &row : rows)
             {

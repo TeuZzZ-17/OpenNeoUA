@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 import copy
+from functools import lru_cache
 import hashlib
 import json
 import re
@@ -28,7 +29,9 @@ from studio.formats.animation import parse_anm_file, VanmData
 from studio.formats.base_format import (
     AmeshBlock, AttsEntry, BaseAsset, BaseObject, TextureRef, parse_base_file,
 )
-from studio.formats.images import IlbmImage, Palette, parse_ilbm_file, parse_pal_file
+from studio.formats.images import (
+    IlbmImage, Palette, _qimage_to_indices, parse_ilbm_file, parse_pal_file,
+)
 from studio.formats.setbas import (
     decode_animation,
     decode_skeleton,
@@ -407,6 +410,50 @@ def _applies_external_texture_order(family: AssetFamily, name: str, manual: Reso
             and name.casefold() not in SET_INDEPENDENT_TEXTURES)
 
 
+# Runtime Loose overrides are read only for these sets (IFFile setLooseCurrentSetId).
+LOOSE_SETS = range(1, 10)
+
+
+@lru_cache(maxsize=256)
+def _png_in_palette(path: Path, _mtime: int, palette_path: Path, _palette_mtime: int):
+    """PNG pixels as indices of the set palette, with their size and that palette."""
+
+    from PySide6.QtGui import QImage
+    image = QImage(str(path))
+    if image.isNull():
+        raise ValueError("cannot be read as an image")
+    palette = parse_pal_file(palette_path)
+    return image.width(), image.height(), palette, _qimage_to_indices(image, palette)[0]
+
+
+def _set_loose_png(family: AssetFamily, name: str) -> tuple[Path, IlbmImage] | None:
+    """SetN/Loose/ILBM/<name>.png, which the engine reads in place of a SET.BAS texture.
+
+    It wins over a loose ILBM too (IFFile::FindSetLooseEmrsPngOverride).
+    """
+
+    if (family.setbas_path is None or name.casefold() in SET_INDEPENDENT_TEXTURES
+            or not _setbas_matches(family, name, "ilbm.class")):
+        return None
+    folder = Path(family.setbas_path).parent.parent
+    number = folder.name[3:]
+    if not (folder.name.casefold().startswith("set") and number.isdigit() and int(number) in LOOSE_SETS):
+        return None
+    filename = Path(normalize_logical_name(name)).with_suffix(".png").name
+    path = find_existing_path(folder, "Loose", "ILBM", filename)
+    palette_path = find_existing_path(folder, "Palette", "STANDARD.PAL")
+    if path is None or not path.is_file() or palette_path is None:
+        return None
+    try:
+        width, height, palette, pixels = _png_in_palette(
+            path, path.stat().st_mtime_ns, palette_path, palette_path.stat().st_mtime_ns)
+    except (OSError, ValueError) as exc:
+        family.warnings.append(f"Texture {name} ({path}) failed to decode: {exc}")
+        return None
+    return path, IlbmImage(source_name=str(path), kind="ILBM", width=width, height=height,
+                           palette=list(palette), pixels=pixels)
+
+
 def _load_external_texture(family: AssetFamily, resolver: AssetResolver, name: str) -> None:
     """Texture of a loose BASE: the one order shared with the engine, see _external_texture_files.
 
@@ -457,8 +504,9 @@ def _load_external_texture(family: AssetFamily, resolver: AssetResolver, name: s
         ref.embedded_available = True
         ref.embedded_candidates = [f"{family.setbas_archive.path.name}:{embedded.resource_name}"]
         family.texture_refs[name] = ref
+        loose_png = _set_loose_png(family, name)
         try:
-            img = decode_texture(family.setbas_archive, embedded)
+            img = loose_png[1] if loose_png else decode_texture(family.setbas_archive, embedded)
             family.textures[name] = img
             family.warnings.extend(f"{name}: {w}" for w in img.warnings)
         except Exception as exc:
@@ -495,6 +543,14 @@ def _load_texture(family: AssetFamily, resolver: AssetResolver, name: str) -> No
 
     ref = _resolve_with_setbas(family, resolver, name, "texture", "ilbm.class")
     family.texture_refs[name] = ref
+
+    loose_png = (None if ref.status.startswith("manual") or not _is_setbas_family(family)
+                 else _set_loose_png(family, name))
+    if loose_png:
+        ref.path, family.textures[name] = loose_png
+        ref.status, ref.source = "found", "loose"
+        ref.resolution_rule = "PNG in the set's Loose/ILBM folder (engine order)"
+        return
 
     if ref.status in ("setbas", "manual (SET.BAS)"):
         embedded = _setbas_find(family, name, "ilbm.class")

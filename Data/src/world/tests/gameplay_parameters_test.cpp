@@ -40,6 +40,7 @@ struct Unit : NC_STACK_ypabact {
     bool HasDebuffShake() {
         return !_debuff_soundcarrier.Sounds.empty() && _debuff_soundcarrier.Sounds[0].IsShk();
     }
+    const std::string &LastDebuffDescription() const { return _debuff_list.back().description; }
     size_t DebuffCount() const { return _debuff_list.size(); }
     float CombinedForceMalus() const { return _active_debuff.force_malus; }
     size_t BuffCount() const { return _buff_list.size(); }
@@ -245,12 +246,66 @@ void CheckArtilleryRules()
     shell.ApplyBlastToSectors();
     Check(world.damagePositions.size() == 2, "friendly ordinary sectors still take direct and blast damage");
 }
+
+void CheckDodgeChance()
+{
+    auto fixture = std::make_unique<TestWorld>();
+    auto &world = *fixture;
+    auto read = [&](const char *line) {
+        Engine::StringList lines {"new_vehicle 9", "model = tank"};
+        if (line) lines.push_back(line);
+        lines.push_back("end");
+        Check(Parse(world, lines), "dodge_chance vehicle parses");
+        return world._vhclProtos[9].dodge_chance;
+    };
+    Check(read(nullptr) == 0.0f, "absent vehicle dodge_chance is zero");
+    Check(read("dodge_chance = 25%") == 0.25f, "vehicle dodge_chance reads a percentage");
+    Check(read("dodge_chance = 0.5") == 0.5f, "vehicle dodge_chance reads a fraction");
+    Check(read("dodge_chance = 150%") == 1.0f, "vehicle dodge_chance caps at 100%");
+    Check(read("dodge_chance = -10%") == 0.0f, "negative vehicle dodge_chance is zero");
+    Check(read("dodge_chance = invalid") == 0.0f, "invalid vehicle dodge_chance is zero");
+
+    Unit target;
+    target.Bind(world, 1, 30, World::SectorIDToCenterPos3({2, 3}));
+    target._dodgeChance = 0.25f;
+    Check(target.GetDodgeChance() == 0.25f, "vehicle dodge_chance applies without buffs");
+    World::TVehicleBuffConfig buff;
+    buff.valid = true;
+    buff.profile_id = 9;
+    buff.dodge_chance = 0.10f;
+    target.ApplyBuff(buff);
+    Check(std::fabs(target.GetDodgeChance() - 0.35f) < 0.001f,
+          "buff dodge_chance adds points to vehicle dodge_chance");
+    buff.profile_id = 10;
+    buff.dodge_chance = 0.90f;
+    target.ApplyBuff(buff);
+    Check(target.GetDodgeChance() == 1.0f, "vehicle and buff dodge_chance total caps at 100%");
+}
 }
 
 int main() {
     System::IniConf::Init();
     CheckEnergyAll();
+    {
+        std::map<int32_t, World::TVehicleBuffConfig> buffs;
+        std::map<int32_t, World::TWeaponDebuffConfig> debuffs;
+        ScriptParser::HandlersList handlers {
+            new World::Parsers::BuffProfileParser(&buffs),
+            new World::Parsers::DebuffProfileParser(&debuffs)
+        };
+        Check(ScriptParser::ParseStringList({
+            "new_buff 1", "description = Adds 10% thrust. ; comment", "end",
+            "new_debuff 1", "description = Drains HP over time.", "end",
+            "new_buff 2", "name = Silent", "end",
+            "new_debuff 2", "description =   ", "end"
+        }, handlers, 0), "status description syntax");
+        Check(buffs.at(1).description == "Adds 10% thrust." &&
+              debuffs.at(1).description == "Drains HP over time.", "status descriptions preserve sentences");
+        Check(buffs.at(2).description.empty() && debuffs.at(2).description.empty(),
+              "missing and blank descriptions stay empty");
+    }
     CheckArtilleryRules();
+    CheckDodgeChance();
     TestWorld world;
     Check(Parse(world, {"new_weapon 1", "model = rocket", "energy = 100", "Blast_radius = 1500",
         "Blast_energy = 200", "Blast_Push = 3", "Blast_falloff = 1", "end"}), "shared blast parser");
@@ -309,7 +364,10 @@ int main() {
     World::TWeaponDebuffConfig slow, burn;
     slow.valid=burn.valid=true; slow.duration=burn.duration=10000;
     slow.profile_id=1; burn.profile_id=2; slow.force_malus=0.5f; burn.force_malus=0.5f;
+    slow.description = "Reduces thrust.";
     enemy.ApplyDebuff(slow,&source);
+    Check(enemy.DebuffCount() == 1 && enemy.LastDebuffDescription() == slow.description,
+          "active debuff keeps the profile description");
     Check(!enemy.HasDebuffShake(), "Debuff without shake parameters leaves camera shake disabled");
     burn.tick_snd.sndPrm_shk.ApplyLegacySlot(1);
     enemy.ApplyDebuff(burn,&source);

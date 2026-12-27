@@ -139,9 +139,11 @@ bool SaveRoboParser::RoboParser(ScriptParser::Parser &parser, const std::string 
 
         if ( _o._userRobo == _r )
         {
-            if ( _r->_energy_max < _o._maxRoboEnergy )
+            const int effectiveMinimum = static_cast<int>(std::lround(std::min(
+                double(_o._maxRoboEnergy) * _r->_buff.hp_multiplier, double(INT32_MAX))));
+            if ( _r->_energy_max < effectiveMinimum )
             {
-                _r->_energy_max = _o._maxRoboEnergy;
+                _r->_energy_max = effectiveMinimum;
                 _r->_reload_const = _o._maxReloadConst;
             }
         }
@@ -301,7 +303,11 @@ bool SaveBact::SaveBactParser(ScriptParser::Parser &parser, NC_STACK_ypabact *b,
         {
             const auto profile = world->_buffProfiles.find(id);
             if ( profile != world->_buffProfiles.end() )
+            {
+                const int savedEnergy = b->_energy;
                 b->ApplyBuff(profile->second);
+                b->_energy = savedEnergy;
+            }
         }
     }
     else if ( !StriCmp(p1, "buff_deflect_charges") )
@@ -536,6 +542,7 @@ int SaveRoboParser::Handle(ScriptParser::Parser &parser, const std::string &p1, 
 {
     if ( !StriCmp(p1, "end") )
     {
+        _r->ApplyBirthBuffs(_r->_owner);
         if ( !_r->_reload_const )
             _r->_reload_const = _r->_energy_max;
 

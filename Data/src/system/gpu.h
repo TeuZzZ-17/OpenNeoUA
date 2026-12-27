@@ -149,6 +149,11 @@ void Draw(const DrawState &state, const Streams &streams, BufferId indexBuffer, 
           uint32_t indexCount, uint32_t firstIndex,
           const Sampler *samplers, uint32_t numSamplers,
           const void *vsUniforms, uint32_t vsSize, const void *fsUniforms, uint32_t fsSize);
+// Builds ahead the pipeline a later Draw with this state needs, so that its first
+// use does not stall the frame. Cheap when it exists already. The first form is
+// for the current targets, the second for targets that are not there yet.
+void PreparePipeline(const DrawState &state);
+void PreparePipeline(const DrawState &state, Format colorFormat, bool hasDepth);
 // Copies src into dst (same size and kind) at this point of the frame.
 void CopyTexture(TextureId src, TextureId dst);
 

@@ -1000,6 +1000,14 @@ void NC_STACK_ypagun::EnergyInteract(update_msg *arg)
 {
     if ( _status != BACT_STATUS_DEAD )
     {
+        if ( EnergyFlowDynamicEnabled() )
+        {
+            const int step = EnergyFlow::Step(_energyFlowRemainder, GetPowerFlow().Net(), arg->frameTime);
+            if ( step )
+                _energy = std::max(0, std::min(_energy + step, _energy_max));
+            return;
+        }
+
         const float powerEnergyMultiplier = ReadPowerStationEnergyMultiplier();
 
         // OpenNeoUA rule: every GUN actor (Host Station Robo-Guns, building

@@ -151,7 +151,7 @@ void ypabact_ApplyDamagedRuntime(NC_STACK_ypabact *bact, bool active)
         maxrotMult *= ypabact_DebuffMalusToMult(bact->_active_debuff.maxrot_malus);
     }
 
-    bact->_force = bact->_base_force * forceMult;
+    bact->_force = bact->_base_force * forceMult * bact->_buff.force_multiplier;
     bact->_maxrot = bact->_base_maxrot * maxrotMult;
 }
 
@@ -364,6 +364,7 @@ void NC_STACK_ypabact::ApplyDebuff(World::TWeaponDebuffConfig &debuff, NC_STACK_
     entry.active = true;
     entry.allow_on_children = debuff.allow_on_children;
     entry.name = debuff.name.empty() ? "debuff" : debuff.name;
+    entry.description = debuff.description;
     entry.icon = debuff.icon;
     entry.energy = debuff.energy;
     entry.energy_per_second = debuff.energy_per_second;
@@ -728,6 +729,11 @@ void NC_STACK_ypabact::RebuildActiveBuffAggregate()
 
         combined.valid = true;
         combined.deflect_charges += config.deflect_charges;
+        combined.hp_multiplier *= config.hp_multiplier;
+        combined.shield_multiplier *= config.shield_multiplier;
+        combined.force_multiplier *= config.force_multiplier;
+        combined.shot_time_multiplier *= config.shot_time_multiplier;
+        combined.dodge_chance += config.dodge_chance;
         combined.invulnerable = combined.invulnerable || config.invulnerable;
         deflectMax += entry.deflect_max;
 
@@ -751,7 +757,21 @@ void NC_STACK_ypabact::RebuildActiveBuffAggregate()
     }
 
     combined.invisible = invisibleEntry != nullptr;
+    combined.hp_multiplier = std::clamp(combined.hp_multiplier, 0.1f, 4.0f);
+    if ( combined.hp_multiplier != _buff.hp_multiplier )
+    {
+        const double ratio = static_cast<double>(combined.hp_multiplier) / _buff.hp_multiplier;
+        auto scale = [ratio](int energy) {
+            return static_cast<int>(std::round(std::clamp(energy * ratio,
+                double(INT32_MIN), double(INT32_MAX))));
+        };
+        _energy_max = scale(_energy_max);
+        _energy = scale(_energy);
+    }
+    const bool forceChanged = combined.force_multiplier != _buff.force_multiplier;
     _buff = combined;
+    if ( forceChanged )
+        ypabact_ApplyDamagedRuntime(this, _damaged_fx_active);
     _buff_deflect_charges_max = deflectMax;
 
     if ( combined.invulnerable != wasInvulnerable )
@@ -833,8 +853,23 @@ void NC_STACK_ypabact::InheritActiveBuffFromParent(NC_STACK_ypabact *parent)
     }
 }
 
+void NC_STACK_ypabact::ApplyBirthBuffs(int owner)
+{
+    if ( _birthBuffsApplied || owner <= 0 || !_world || _vehicleID < 0 ||
+         _bact_type == BACT_TYPES_MISSLE )
+        return;
+    _birthBuffsApplied = true;
+    for ( const auto &[id, buff] : _world->_buffProfiles )
+        if ( buff.born_owner == owner &&
+             std::none_of(_buff_list.begin(), _buff_list.end(), [id](const TActiveBuffState &entry) {
+                 return entry.config.profile_id == id;
+             }) )
+            ApplyBuff(buff);
+}
+
 void NC_STACK_ypabact::UpdateActiveBuff(update_msg *)
 {
+    ApplyBirthBuffs(_owner);
     bool changed = false;
 
     for (size_t i = 0; i < _buff_list.size(); )
@@ -1162,7 +1197,12 @@ void ypabact_UpdateEnergyStatusFXProfile(NC_STACK_ypabact *bact,
     }
 
     NC_STACK_ypaworld *world = bact->getBACT_pWorld();
-    if ( !world || !world->UpdateRandomFXTimer(config.interval_min, config.interval_max, nextTime) )
+    // Dynamic flow: a stronger flow spawns particles more often. Level 0 (flow
+    // switched off) keeps the configured interval untouched.
+    const float scale = EnergyFlow::IntervalScale((EnergyFlow::Level)bact->_energy_visual_level);
+    const int intervalMin = config.interval_min > 0 ? std::max(1, (int)(config.interval_min * scale)) : config.interval_min;
+    const int intervalMax = config.interval_max > 0 ? std::max(1, (int)(config.interval_max * scale)) : config.interval_max;
+    if ( !world || !world->UpdateRandomFXTimer(intervalMin, intervalMax, nextTime) )
         return;
 
     ypabact_SpawnEnergyStatusFXEvent(bact, config, plusSymbol);

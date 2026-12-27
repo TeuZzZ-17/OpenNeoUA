@@ -768,7 +768,7 @@ def studio_set_create(number: int, from_set: str = "set1", keep_sectors: bool = 
     """Create a new set SetN under Data/Sets. Default: a full copy of from_set (its SET.BAS with vehicles,
     textures and installed models) with no sectors, ready for new sectors. keep_sectors=true keeps them (a set
     variant). folders = take single folders from other sets, e.g. {'Palette': 'set3', 'HI': 'set3'} (Sector
-    Editor New Set). Sets 1-7 also read Loose/ overrides in game; higher numbers do not."""
+    Editor New Set). Sets 1-9 also read Loose/ overrides in game; higher numbers do not."""
     return _guard(sets.create, number, from_set, keep_sectors, folders)
 
 

@@ -7,6 +7,7 @@
 #include <array>
 #include <algorithm>
 #include <map>
+#include <sstream>
 #include <vector>
 #include "common/env.h"
 #include "common/glyph_key.h"
@@ -25,6 +26,7 @@
 
 namespace
 {
+constexpr const char *PlayerControlIcon = "Graphics/StatusIcons/OpenNeoUA/player_control.svg";
 // Icon bitmaps and resolved icon paths, cached by configured path.
 std::map<std::string, StatusIconCacheEntry> g_statusIconCache;
 std::map<std::string, std::string> g_statusIconConfiguredPathCache;
@@ -302,91 +304,59 @@ static void StatusIconApplyBadges(const NC_STACK_ypabact *bact, StatusIconBlinkR
     }
 }
 
-int StatusIconBuildBlinkRenderList(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact,
-                                   const StatusIconList &desiredIcons, int desiredCount,
-                                   StatusIconBlinkRenderList &renderIcons)
+static StatusIconBlinkState &StatusIconTouchBlinkState(NC_STACK_ypaworld *world,
+                                                        NC_STACK_ypabact *unit, uint32_t now)
 {
-    if ( !yw || !bact )
-        return 0;
-
-    const int blinkCount = StatusIconGetBlinkCount();
-    if ( blinkCount <= 0 )
-    {
-        g_statusIconBlinkStates.erase(bact);
-
-        for (int i = 0; i < desiredCount; i++)
-        {
-            renderIcons[i].path = desiredIcons[i];
-            renderIcons[i].visible = true;
-        }
-        StatusIconApplyBadges(bact, renderIcons, desiredCount);
-        return desiredCount;
-    }
-
-    // Status-icon transitions and GEM notification lifetime both belong to the
-    // master gameplay clock, so global F5/F6 can never leave UI animation
-    // advancing on a separate real-time domain.
-    const uint32_t now = yw->_timeStamp;
-    StatusIconPrepareBlinkStates(yw, now);
-
-    auto stateIt = g_statusIconBlinkStates.find(bact);
-    if ( stateIt == g_statusIconBlinkStates.end() )
-    {
-        if ( desiredCount <= 0 )
-            return 0;
-
-        StatusIconBlinkState state;
-        state.world = yw;
-        state.gid = bact->_gid;
-        state.lastTouched = now;
-        stateIt = g_statusIconBlinkStates.emplace(bact, state).first;
-    }
-
-    StatusIconBlinkState &state = stateIt->second;
-    if ( state.world != yw || state.gid != bact->_gid )
+    StatusIconBlinkState &state = g_statusIconBlinkStates[unit];
+    if ( state.world != world || state.gid != unit->_gid )
     {
         state = StatusIconBlinkState();
-        state.world = yw;
-        state.gid = bact->_gid;
+        state.world = world;
+        state.gid = unit->_gid;
     }
-
     state.lastTouched = now;
+    return state;
+}
 
-    for (StatusIconBlinkEntry &entry : state.entries)
+static void StatusIconUpdateBlinkEntries(std::vector<StatusIconBlinkEntry> &entries,
+                                         const StatusIconList &desiredIcons, int desiredCount,
+                                         int blinkCount, uint32_t now)
+{
+    for (StatusIconBlinkEntry &entry : entries)
         entry.desired = false;
 
     for (int i = 0; i < desiredCount; i++)
     {
-        int entryIndex = StatusIconFindBlinkEntry(state.entries, desiredIcons[i]);
+        int entryIndex = StatusIconFindBlinkEntry(entries, desiredIcons[i]);
         if ( entryIndex < 0 )
         {
-            if ( state.entries.size() >= (size_t)STATUS_ICON_MAX_COUNT )
+            if ( entries.size() >= (size_t)STATUS_ICON_MAX_COUNT )
             {
-                for (auto it = state.entries.begin(); it != state.entries.end(); ++it)
+                for (auto it = entries.begin(); it != entries.end(); ++it)
                 {
                     if ( !StatusIconListContains(desiredIcons, desiredCount, it->path) )
                     {
-                        state.entries.erase(it);
+                        entries.erase(it);
                         break;
                     }
                 }
             }
 
-            if ( state.entries.size() < (size_t)STATUS_ICON_MAX_COUNT )
+            if ( entries.size() < (size_t)STATUS_ICON_MAX_COUNT )
             {
                 StatusIconBlinkEntry entry;
                 entry.path = desiredIcons[i];
                 entry.mode = STATUS_ICON_BLINK_IN;
                 entry.transitionStart = now;
                 entry.desired = true;
-                state.entries.push_back(entry);
-                entryIndex = (int)state.entries.size() - 1;
+                entries.push_back(std::move(entry));
+                entryIndex = (int)entries.size() - 1;
             }
         }
 
         if ( entryIndex >= 0 )
         {
-            StatusIconBlinkEntry &entry = state.entries[entryIndex];
+            StatusIconBlinkEntry &entry = entries[entryIndex];
             entry.desired = true;
 
             if ( entry.mode == STATUS_ICON_BLINK_OUT )
@@ -397,7 +367,7 @@ int StatusIconBuildBlinkRenderList(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact
         }
     }
 
-    for (StatusIconBlinkEntry &entry : state.entries)
+    for (StatusIconBlinkEntry &entry : entries)
     {
         if ( !entry.desired && entry.mode != STATUS_ICON_BLINK_OUT )
         {
@@ -410,44 +380,61 @@ int StatusIconBuildBlinkRenderList(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact
             entry.mode = STATUS_ICON_BLINK_STEADY;
     }
 
-    std::vector<StatusIconBlinkEntry> ordered;
-    ordered.reserve(STATUS_ICON_MAX_COUNT);
+    std::erase_if(entries, [blinkCount, now](const StatusIconBlinkEntry &entry) {
+        return entry.mode == STATUS_ICON_BLINK_OUT &&
+               StatusIconBlinkTransitionComplete(entry, blinkCount, now);
+    });
+}
 
+// Dynamic energy flow: while Regen/Drain stays on, its icon keeps blinking and the
+// pace tells the strength. blink_count = 0 keeps every icon fixed.
+static bool StatusIconEnergyFlowVisible(const NC_STACK_ypabact *unit, const std::string &path,
+                                        uint32_t now, bool visible)
+{
+    const uint32_t phase = EnergyFlow::BlinkPhaseMs((EnergyFlow::Level)unit->_energy_visual_level);
+    if ( !phase || StatusIconGetBlinkCount() <= 0 ||
+         (StriCmp(path, StatusIconRegenPath()) && StriCmp(path, StatusIconDrainPath())) )
+        return visible;
+
+    return ((now / phase) & 1U) == 0U;
+}
+
+static int StatusIconRenderEntries(const NC_STACK_ypabact *unit,
+                                   const std::vector<StatusIconBlinkEntry> *entries,
+                                   const StatusIconList &desiredIcons, int desiredCount,
+                                   uint32_t now, StatusIconBlinkRenderList &renderIcons)
+{
+    int renderCount = 0;
     for (int i = 0; i < desiredCount; i++)
     {
-        int entryIndex = StatusIconFindBlinkEntry(state.entries, desiredIcons[i]);
-        if ( entryIndex >= 0 )
-            ordered.push_back(state.entries[entryIndex]);
+        const int index = entries ? StatusIconFindBlinkEntry(*entries, desiredIcons[i]) : -1;
+        const bool visible = index < 0 || StatusIconBlinkPhaseVisible((*entries)[index], now);
+        renderIcons[renderCount++] = {desiredIcons[i],
+                                      StatusIconEnergyFlowVisible(unit, desiredIcons[i], now, visible), 0};
     }
 
-    for (const StatusIconBlinkEntry &entry : state.entries)
+    if ( entries )
     {
-        if ( ordered.size() >= (size_t)STATUS_ICON_MAX_COUNT )
-            break;
-
-        if ( entry.desired )
-            continue;
-
-        if ( entry.mode == STATUS_ICON_BLINK_OUT &&
-             !StatusIconBlinkTransitionComplete(entry, blinkCount, now) )
-            ordered.push_back(entry);
+        for (const StatusIconBlinkEntry &entry : *entries)
+        {
+            if ( renderCount >= STATUS_ICON_MAX_COUNT )
+                break;
+            if ( entry.mode == STATUS_ICON_BLINK_OUT &&
+                 !StatusIconListContains(desiredIcons, desiredCount, entry.path) )
+                renderIcons[renderCount++] = {entry.path, StatusIconBlinkPhaseVisible(entry, now), 0};
+        }
     }
-
-    state.entries.swap(ordered);
-
-    int renderCount = 0;
-    for (const StatusIconBlinkEntry &entry : state.entries)
-    {
-        renderIcons[renderCount].path = entry.path;
-        renderIcons[renderCount].visible = StatusIconBlinkPhaseVisible(entry, now);
-        renderCount++;
-    }
-
-    if ( state.entries.empty() )
-        g_statusIconBlinkStates.erase(stateIt);
-
-    StatusIconApplyBadges(bact, renderIcons, renderCount);
+    StatusIconApplyBadges(unit, renderIcons, renderCount);
     return renderCount;
+}
+
+int StatusIconBuildRenderList(const NC_STACK_ypabact &unit, const StatusIconList &desiredIcons,
+                                   int desiredCount, uint32_t now, StatusIconBlinkRenderList &renderIcons)
+{
+    const auto it = g_statusIconBlinkStates.find(&unit);
+    const auto *entries = StatusIconGetBlinkCount() > 0 && it != g_statusIconBlinkStates.end() &&
+                          it->second.gid == unit._gid ? &it->second.entries : nullptr;
+    return StatusIconRenderEntries(&unit, entries, desiredIcons, desiredCount, now, renderIcons);
 }
 
 uint8_t ApplyWireframeTintComponent(uint8_t value, float tint)
@@ -646,13 +633,13 @@ int StatusIconCollect(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, World::TVhc
 
     int iconCount = 0;
 
-    for (const TActiveDebuffState &debuff : bact->_debuff_list)
+    for ( const auto &debuff : bact->_debuff_list )
         StatusIconAdd(icons, iconCount, debuff.icon);
 
     if ( bact->_damaged_fx_active )
         StatusIconAdd(icons, iconCount, StatusIconDamagedPath());
 
-    for ( const TActiveBuffState &buff : bact->_buff_list )
+    for ( const auto &buff : bact->_buff_list )
     {
         if ( bact->IsBuffEntryActive(buff) )
             StatusIconAdd(icons, iconCount, buff.config.icon);
@@ -694,6 +681,45 @@ int StatusIconCollect(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, World::TVhc
         StatusIconAdd(icons, iconCount, StatusIconDrainPath());
 
     return iconCount;
+}
+
+// Update the world timeline independently of the unit under the pointer.
+static void StatusIconSyncWorldEntries(NC_STACK_ypaworld *world, const World::RefBactList &units,
+                                       int blinkCount, uint32_t now)
+{
+    for ( NC_STACK_ypabact *unit : units )
+    {
+        if ( unit->_bact_type == BACT_TYPES_MISSLE )
+            continue;
+
+        if ( unit->_status != BACT_STATUS_DEAD && unit->_owner != World::OWNER_0 )
+        {
+            StatusIconList desiredIcons;
+            auto *proto = world->FindVhclProto(unit->GetRuntimeVehicleID());
+            const int count = StatusIconCollect(world, unit, proto, desiredIcons);
+            const auto it = g_statusIconBlinkStates.find(unit);
+            const bool tracked = it != g_statusIconBlinkStates.end() && !it->second.entries.empty();
+            if ( tracked || count > 0 )
+            {
+                auto &state = StatusIconTouchBlinkState(world, unit, now);
+                StatusIconUpdateBlinkEntries(state.entries, desiredIcons, count, blinkCount, now);
+                if ( state.entries.empty() )
+                    g_statusIconBlinkStates.erase(unit);
+            }
+        }
+
+        if ( !unit->_kidList.empty() )
+            StatusIconSyncWorldEntries(world, unit->_kidList, blinkCount, now);
+    }
+}
+
+void yw_UpdateWorldStatusIconBlinks(NC_STACK_ypaworld *world)
+{
+    const uint32_t now = world->_timeStamp;
+    StatusIconPrepareBlinkStates(world, now);
+    const int blinkCount = StatusIconGetBlinkCount();
+    if ( blinkCount > 0 )
+        StatusIconSyncWorldEntries(world, world->_unitsList, blinkCount, now);
 }
 
 // 3x5 digits, one row per 3 bits (bit 2 = left pixel). Drawn with solid rects so the
@@ -813,6 +839,8 @@ void StatusIconRenderBlinkList(NC_STACK_ypaworld *yw, const StatusIconBlinkRende
 
 void StatusIconRenderWorld(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, World::TVhclProto *vhcl, int barLeft, int barTop, int barWidth, int barHeight, uint8_t opacity, int bottomReserve, int *markerCenterX)
 {
+    if ( !bact )
+        return;
     if ( markerCenterX )
         *markerCenterX = barLeft + barWidth / 2 - yw->_screenSize.x / 2;
 
@@ -820,10 +848,9 @@ void StatusIconRenderWorld(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, World:
     // status presentation. Keep the Gun's normal world HP UI, but do not draw
     // a second Buff/Debuff/status row above it. Vehicle unit_gun children track
     // their own HP, buffs, debuffs and weapon overheat.
-    if ( bact && bact->_bact_type == BACT_TYPES_GUN &&
+    if ( bact->_bact_type == BACT_TYPES_GUN &&
          !bact->_isUnitGunChild && !StatusIconIsNonRoboGun(bact) )
     {
-        g_statusIconBlinkStates.erase(bact);
         return;
     }
 
@@ -831,7 +858,8 @@ void StatusIconRenderWorld(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, World:
     int desiredCount = StatusIconCollect(yw, bact, vhcl, desiredIcons);
 
     StatusIconBlinkRenderList icons;
-    int iconCount = StatusIconBuildBlinkRenderList(yw, bact, desiredIcons, desiredCount, icons);
+    const int iconCount = StatusIconBuildRenderList(*bact, desiredIcons, desiredCount,
+                                                         yw->_timeStamp, icons);
 
     if ( iconCount <= 0 )
         return;
@@ -1122,6 +1150,122 @@ bool StatusIconCanRenderCockpitUnit(NC_STACK_ypabact *bact)
     return bact->_energy_max > 0;
 }
 
+namespace
+{
+// Script names use underscores as separators: the info box shows spaces.
+std::string StatusText(std::string text)
+{
+    std::replace(text.begin(), text.end(), '_', ' ');
+    return text;
+}
+
+std::string StatusDetailRow(const std::string &key, const std::string &value)
+{
+    return StatusText(key) + " = " + value;
+}
+
+std::vector<std::string> StatusDetails(NC_STACK_ypaworld &world, const NC_STACK_ypabact &unit,
+                                       const std::string &path)
+{
+    std::vector<std::string> rows;
+    const auto *font = world._guiTiles[15].get();
+    const int width = std::min(world._screenSize.x - 8 - 2 * yw_GetGenesisPanelTextInset(&world),
+                               std::max(280, world._screenSize.x / 4));
+    if ( !font || width <= 0 )
+        return rows;
+
+    auto append = [&](const auto &effect, const char *fallback) {
+        if ( effect.description.empty() || StriCmp(effect.icon, path) )
+            return;
+        rows.push_back(effect.name.empty() ? fallback : StatusText(effect.name));
+        std::istringstream words(effect.description);
+        std::string row;
+        for ( std::string word; words >> word; )
+        {
+            std::string next = row.empty() ? word : row + " " + word;
+            if ( !row.empty() && std::max(font->GetWidth(next), GFX::Engine.MeasureScreenTextWidth(next)) > width )
+            {
+                rows.push_back(std::move(row));
+                row = std::move(word);
+            }
+            else
+                row = std::move(next);
+        }
+        if ( !row.empty() )
+            rows.push_back(std::move(row));
+    };
+    for ( const auto &entry : unit._buff_list )
+        if ( unit.IsBuffEntryActive(entry) )
+            append(entry.config, "Buff");
+    for ( const auto &debuff : unit._debuff_list )
+        append(debuff, "Debuff");
+    return rows;
+}
+
+void DrawStatusDetails(NC_STACK_ypaworld &world, const std::vector<std::string> &rows,
+                       int anchorX, int anchorY)
+{
+    SDL_Surface *screen = GFX::Engine.Screen();
+    auto *font = world._guiTiles[15].get();
+    if ( rows.empty() || !GFX::Engine.IsVirtualUIPass() || !screen || !font || font->h <= 0 )
+        return;
+    constexpr int margin = 4;
+    // Genesis plate geometry: thin top/bottom borders outside the text rows,
+    // with the side border plus the inside padding within the panel width.
+    const int borderH = std::max(1, world._fontBorderH);
+    const int padX = yw_GetGenesisPanelTextInset(&world);
+    const int fitHeight = world._screenSize.y - 2 * margin - 2 * borderH;
+    const int count = fitHeight > 0
+        ? std::min<int>(rows.size(), fitHeight / font->h) : 0;
+    if ( count <= 0 )
+        return;
+    int width = 0;
+    for ( int i = 0; i < count; ++i )
+        width = std::max({width, GFX::Engine.MeasureScreenTextWidth(rows[i]), font->GetWidth(rows[i])});
+    width = std::min(width + 2 * padX, world._screenSize.x - 2 * margin);
+    if ( width <= 2 * padX )
+        return;
+    const int height = count * font->h + 2 * borderH;
+    const int left = std::clamp(anchorX, margin, world._screenSize.x - width - margin);
+    const int top = std::clamp(anchorY, margin, world._screenSize.y - height - margin);
+    SDL_Rect savedClip;
+    SDL_GetSurfaceClipRect(screen, &savedClip);
+    SDL_SetSurfaceClipRect(screen, nullptr);
+    // Let the terrain show through the panel without exposing the HUD layers below it.
+    SDL_Rect panel{left, top, width, height};
+    SDL_FillSurfaceRect(screen, &panel, SDL_MapSurfaceRGBA(screen, 0, 0, 0, 0));
+
+    CmdStream text;
+    // Same Genesis plate and list opacity as the list panels; the faction
+    // accent pass below tints the tileset like the Genesis list.
+    yw_DrawGenesisPanelBackground(&world, &text, left, top + borderH, width, count,
+                                  yw_GetGenesisPanelOpacity(System::IniConf::UiGenesisListOpacity));
+    FontUA::select_tileset(&text, 15);
+    FontUA::set_txtColor(&text, 244, 249, 250);
+    for ( int i = 0; i < count; ++i )
+    {
+        FontUA::set_xpos(&text, left + padX);
+        FontUA::set_ypos(&text, top + borderH + i * font->h);
+        FontUA::copy_position(&text);
+        FontUA::add_txt(&text, width - 2 * padX, 1, rows[i]);
+    }
+    FontUA::set_end(&text);
+    SDL_Color uiAccentColor;
+    GFX::Engine.ProcessDrawSeq(text, nullptr, yw_GetFactionUiAccent(&world, &uiAccentColor));
+    SDL_SetSurfaceClipRect(screen, &savedClip);
+}
+}
+
+void yw_RenderCockpitStatusTooltip(NC_STACK_ypaworld &world)
+{
+    auto &tooltip = world._cockpitStatusTooltip;
+    if ( tooltip.rows.empty() )
+        return;
+
+    DrawStatusDetails(world, tooltip.rows, tooltip.anchor.x, tooltip.anchor.y);
+    tooltip.rows.clear();
+}
+
 void StatusIconRenderCockpit(NC_STACK_ypaworld *yw, sklt_wis *wis, NC_STACK_ypabact *bact, World::TVhclProto *vhcl, float hudX, float hudY)
 {
     if ( !yw || !wis )
@@ -1153,9 +1297,11 @@ void StatusIconRenderCockpit(NC_STACK_ypaworld *yw, sklt_wis *wis, NC_STACK_ypab
 
     StatusIconList desiredIcons;
     int desiredCount = StatusIconCollect(yw, statusBact, statusVhcl, desiredIcons);
+    if ( bact->getBACT_inputting() )
+        StatusIconAdd(desiredIcons, desiredCount, PlayerControlIcon);
 
     StatusIconBlinkRenderList icons;
-    int iconCount = StatusIconBuildBlinkRenderList(yw, statusBact, desiredIcons, desiredCount, icons);
+    int iconCount = StatusIconBuildRenderList(*statusBact, desiredIcons, desiredCount, yw->_timeStamp, icons);
     if ( iconCount <= 0 )
         return;
 
@@ -1175,4 +1321,38 @@ void StatusIconRenderCockpit(NC_STACK_ypaworld *yw, sklt_wis *wis, NC_STACK_ypab
         top = yw->_screenSize.y - STATUS_ICON_SIZE - 4;
 
     StatusIconRenderBlinkList(yw, icons, iconCount, left, top, STATUS_ICON_SIZE);
+    const int tooltipX = left + iconBlockWidth + 6;
+    SDL_Window *window = SDL_GetMouseFocus();
+    int windowWidth = 0, windowHeight = 0;
+    if ( yw->_mouseGrabbed || !window || !SDL_GetWindowSize(window, &windowWidth, &windowHeight) ||
+         windowWidth <= 0 || windowHeight <= 0 )
+        return;
+    float mouseX = 0.0f, mouseY = 0.0f;
+    SDL_GetMouseState(&mouseX, &mouseY);
+    const Common::Point mouse(static_cast<int>(mouseX * yw->_screenSize.x / windowWidth),
+                              static_cast<int>(mouseY * yw->_screenSize.y / windowHeight));
+    if ( mouse.y < top || mouse.y >= top + STATUS_ICON_SIZE )
+        return;
+    for ( int i = 0; i < iconCount; ++i )
+    {
+        const int width = StatusIconSlotWidth(icons[i].path, STATUS_ICON_SIZE);
+        if ( mouse.x >= left && mouse.x < left + width && icons[i].visible )
+        {
+            auto &tooltip = yw->_cockpitStatusTooltip;
+            tooltip.anchor = Common::Point(tooltipX, top);
+            if ( !StriCmp(icons[i].path, PlayerControlIcon) )
+            {
+                auto reduction = [](int bonusPercent) {
+                    return bonusPercent > 0 ? "-" + std::to_string(bonusPercent) + "%" : std::string("0%");
+                };
+                tooltip.rows = {"Player Control",
+                                StatusDetailRow("shot_time", reduction(World::PlayerControlShotTimeBonusPercent())),
+                                StatusDetailRow("salve_delay", reduction(World::PlayerControlSalveDelayBonusPercent()))};
+            }
+            else
+                tooltip.rows = StatusDetails(*yw, *statusBact, icons[i].path);
+            break;
+        }
+        left += width + STATUS_ICON_SPACING;
+    }
 }

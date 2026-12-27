@@ -298,7 +298,7 @@ private:
             if (!Valid(model.weapons, slot.weapon)) continue;
             const auto &w = model.weapons[slot.weapon];
             if (w.orbiter) continue;
-            const double interval = Cadence(w, mult);
+            const double interval = Cadence(w, mult) * (w.laser ? 1.0 : u.buffShotTimeMultiplier);
             if (interval <= 0) continue;
             const double rate = u.disposable ? 1.0 / StrikeWindow :
                 (1.0 - (w.laser ? 0.0 : UnitFraction(u.damagedFraction) * UnitFraction(u.damagedPrimary))) / interval;
@@ -358,6 +358,7 @@ private:
         // Buffs are bounded expected mitigation, not an infinite HP value or an unrelated support bonus.
         if (u.invulnerable || shield >= 100) raw.durability = std::max(raw.durability, ReferenceHP * 4.0);
         if (u.invisible) raw.durability *= 1.15;
+        raw.durability /= 1.0 - 0.6 * UnitFraction(u.dodgeChance);
         // Modest stability credit for resisting forced movement, matching the
         // runtime squared attenuation. It does not change effective shields.
         const double pushTaken = 1.0 - UnitFraction(u.pushResistance);
@@ -411,7 +412,7 @@ private:
         });
         const double activeFraction = (u.disposable || suicide) ? .35 : 1.0;
         const double mgunRate = u.mgunInterval > 0 ? attackMult *
-            (1.0 - UnitFraction(u.damagedFraction) * UnitFraction(u.damagedMgun)) / std::max(.02, u.mgunInterval) : 0;
+            (1.0 - UnitFraction(u.damagedFraction) * UnitFraction(u.damagedMgun)) / std::max(.02, u.mgunInterval * u.buffShotTimeMultiplier) : 0;
         const double mgun = (u.mgunDamage > 0 ? Pos(u.mgunDamage) * mgunRate : Pos(u.mgunDps)) * attackMult * activeFraction;
         for (auto &value : attack.damage) value = Pos(value + mgun);
         attack.cost += Pos(u.mgunEnergyCost) * mgunRate * activeFraction;

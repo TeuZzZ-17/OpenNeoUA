@@ -167,20 +167,20 @@ class SetToolTests(unittest.TestCase):
         self.assertTrue(result["results"][0]["replaced"])
 
     def test_create_set_keeps_border_sectors_and_writes_textures_at_the_root(self):
-        result = sets.create(9, "set1")
+        result = sets.create(12, "set1")
         self.assertEqual(result["sectors"], 8)
-        self.assertEqual(sorted(sets.open_document("set9").sdf.sectors), list(range(248, 256)))
+        self.assertEqual(sorted(sets.open_document("set12").sdf.sectors), list(range(248, 256)))
         made = core.export_model(core.resolve_source("set3:ST_CITY1"), "Models/Base/New/Test_Set9",
                                  "S9_CITY1", "S9_CITY1")
-        sets.run("set9", [{"op": "install_model", "model": made["base_file"], "like": "ST_CITY1"}])
-        self.assertTrue((sets.set_folder("set9") / "Skeleton" / "S9_CITY1.skl").is_file())
-        out = sets.run("set9", [{"op": "add_texture", "name": "NXGRD.ILBM", "source": "set3:BODEN2.ILBM"},
+        sets.run("set12", [{"op": "install_model", "model": made["base_file"], "like": "ST_CITY1"}])
+        self.assertTrue((sets.set_folder("set12") / "Skeleton" / "S9_CITY1.skl").is_file())
+        out = sets.run("set12", [{"op": "add_texture", "name": "NXGRD.ILBM", "source": "set3:BODEN2.ILBM"},
                                 {"op": "new_sector", "models": "ST_CITY1", "ground": 1, "symbol": 7}])
-        self.assertEqual(Path(out["results"][0]["file"]).parent, sets.set_folder("set9"))
-        with self.assertRaises(core.McpToolError):   # repainting needs a Loose folder: Set1-Set7 only
-            sets.run("set9", [{"op": "add_texture", "name": "BODEN2.ILBM", "replace": True}])
+        self.assertEqual(Path(out["results"][0]["file"]).parent, sets.set_folder("set12"))
+        with self.assertRaises(core.McpToolError):   # repainting needs a Loose folder: Set1-Set9 only
+            sets.run("set12", [{"op": "add_texture", "name": "BODEN2.ILBM", "replace": True}])
         with self.assertRaises(core.McpToolError):
-            sets.create(9, "set3")
+            sets.create(12, "set3")
 
     def test_create_refuses_loose_resources_in_later_sets_before_copying(self):
         loose = sets.set_folder("set1") / "Loose" / "SKLT"

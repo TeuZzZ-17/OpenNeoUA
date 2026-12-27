@@ -66,7 +66,9 @@ def _family_problems(path: Path) -> list[str]:
     from studio.assets.family import load_asset_family
     from studio.formats.setbas import read_setbas
     try:
-        family = load_asset_family(path, setbas=read_setbas(path), isolated_root=path.parent)
+        # A loose BASE is not its own archive: its textures follow the engine's external order (PNG included).
+        archive = None if path.suffix.casefold() == '.base' else read_setbas(path)
+        family = load_asset_family(path, setbas=archive, isolated_root=path.parent)
     except Exception as exc:
         return [f'The sky cannot be loaded: {exc}']
     # Palette and remap tables belong to the map's set, not to the sky family.

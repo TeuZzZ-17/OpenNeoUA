@@ -13,6 +13,7 @@
 #include <vector>
 #include "common/includes.h"
 #include "game/yw.h"
+#include "world/horizon.h"
 #include "game/yw_internal.h"
 #include "game/yw_game_impl.h"
 #include "game/ypagun.h"
@@ -116,6 +117,11 @@ void NC_STACK_ypaworld::PrepareFrameLighting()
             vec3d(std::cos(rad) * 0.7106335201775948, 1.0, std::sin(rad) * 0.7106335201775948));
         effects.WorldToView = view->CalcSclRot;
         effects.ViewPos = view->CalcPos;
+        if (_skyRender && _skyObject)
+        {
+            effects.HorizonRadius = GetEffectDrawDistance();
+            effects.ShadowDistance = std::min(effects.ShadowDistance, effects.HorizonRadius);
+        }
     }
     GFX::Engine.SetFrameEffects(effects);
 
@@ -141,7 +147,7 @@ void NC_STACK_ypaworld::PrepareFrameLighting()
     {
         const vec3d relative = pos - view->CalcPos;
         const float distance = relative.length();
-        if ( distance - radius > drawLimit )
+        if ( World::HorizonDistance(relative, distance, effects.HorizonRadius > 0 ? GFX::RFLAGS_ALPHA_FOG : 0) - radius > drawLimit )
             return;
 
         TCandidate candidate;

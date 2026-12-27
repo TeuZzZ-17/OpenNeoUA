@@ -7,6 +7,7 @@
 #include "grounddecal_smoke.h"
 #include "../system/inivals.h"
 #include "game/yw.h"
+#include "world/horizon.h"
 
 namespace
 {
@@ -326,7 +327,8 @@ void NC_STACK_ypaworld::RenderGroundDecalSmoke(baseRender_msg *arg)
 
         const vec3d viewPos = view->CalcSclRot.Transform(worldPos - view->CalcPos);
         const float distance = viewPos.length();
-        if ( distance >= drawLimit )
+        const float range = World::HorizonDistance(worldPos - view->CalcPos, distance, arg->flags);
+        if ( range >= drawLimit )
             return;
 
         if ( !GFX::Engine.IsViewSphereVisible(viewPos, size * 0.5f) )
@@ -334,7 +336,7 @@ void NC_STACK_ypaworld::RenderGroundDecalSmoke(baseRender_msg *arg)
         if ( GFX::Engine.ProjectedPixelSize(size, (float)viewPos.z, scrSz.y) < 1.5f )
             return;
 
-        alpha = GroundDecalSmokeClampUnit(alpha * World::ComputeSpatialFalloff(distance - fadeStart, fadeLength));
+        alpha = GroundDecalSmokeClampUnit(alpha * World::ComputeSpatialFalloff(range - fadeStart, fadeLength));
         if ( alpha <= 0.004f )
             return;
         mat4x4 transform(mat3x3::Scale(vec3d(size / meshUnit, size / meshUnit, 1.0f)));
@@ -363,6 +365,10 @@ void NC_STACK_ypaworld::RenderGroundDecalSmoke(baseRender_msg *arg)
         arg->adeCount += mesh->Indixes.size() / 3;
         GFX::Engine.QueueRenderMesh(&render);
     };
+
+    const size_t drawBudget = (size_t)std::max<int32_t>(0,
+        System::IniConf::GfxGroundDecalEffectDrawLimit.Get<int32_t>());
+    _groundDecalSmokeDistances.clear();
 
     // Decal emitters and vehicle particle_fx emitters share the same puff path.
     const auto renderList = [&](std::vector<GDS::Emitter> &list)
@@ -403,17 +409,9 @@ void NC_STACK_ypaworld::RenderGroundDecalSmoke(baseRender_msg *arg)
                 }
             }
 
-            // The crater may be spawned after its decal, overlap another hit
-            // or expire while smoke is still active.
             float margin = it->radius * 4.0f;
             if (&list == &_groundDecalSmoke)
             {
-                const uint32_t version = TerrainCraterRegionVersion(it->restPos, 0);
-                if (version != it->surfaceVersion)
-                {
-                    it->pos = TerrainCraterSurfacePoint(it->restPos);
-                    it->surfaceVersion = version;
-                }
                 // Long-lived plumes may still be visible with their source
                 // off screen. Bound the same travel and growth as Evaluate.
                 const auto &p = it->params;
@@ -431,7 +429,7 @@ void NC_STACK_ypaworld::RenderGroundDecalSmoke(baseRender_msg *arg)
             // wider than the decal radius.
             const vec3d centerView = view->CalcSclRot.Transform(it->pos - view->CalcPos);
             const float centerDist = (float)centerView.length();
-            if ( centerDist <= drawLimit + margin )
+            if ( World::HorizonDistance(it->pos - view->CalcPos, centerDist, arg->flags) <= drawLimit + margin )
             {
                 const float cullR = std::max(margin, 120.0f);
                 if ( !GFX::Engine.IsViewSphereVisible(centerView, cullR) )
@@ -440,8 +438,34 @@ void NC_STACK_ypaworld::RenderGroundDecalSmoke(baseRender_msg *arg)
                     continue;
                 }
 
+                // Only decal plumes pile up with the match: unit effects are never budgeted.
+                float budgetFade = 1.0f;
+                if ( &list == &_groundDecalSmoke )
+                {
+                    _groundDecalSmokeDistances.push_back(centerDist);
+                    budgetFade = GDS::DrawRangeFade(centerDist, _groundDecalSmokeDrawRange);
+                    if ( budgetFade <= 0.0f )
+                    {
+                        ++it;
+                        continue;
+                    }
+                }
+
+                // The crater may be spawned after its decal, overlap another hit
+                // or expire while smoke is still active. Sampling the dug surface
+                // is costly, so only plumes about to be drawn do it.
+                if ( &list == &_groundDecalSmoke )
+                {
+                    const uint32_t version = TerrainCraterRegionVersion(it->restPos, 0);
+                    if ( version != it->surfaceVersion )
+                    {
+                        it->pos = TerrainCraterSurfacePoint(it->restPos);
+                        it->surfaceVersion = version;
+                    }
+                }
+
                 const World::TGroundDecalSmoke &params = it->params;
-                const float gain = params.intensity * 0.01f;
+                const float gain = params.intensity * 0.01f * budgetFade;
                 if ( params.mode == World::TGroundDecalSmoke::MODE_GROUND_PULSE )
                 {
                     // Each pulse starts when the previous interval ends. The length is
@@ -532,7 +556,7 @@ void NC_STACK_ypaworld::RenderGroundDecalSmoke(baseRender_msg *arg)
                             continue;
 
                         const vec3d viewPos = view->CalcSclRot.Transform(puff.pos - view->CalcPos);
-                        const float distance = viewPos.length();
+                        const float distance = World::HorizonDistance(puff.pos - view->CalcPos, viewPos.length(), arg->flags);
                         if ( distance >= drawLimit )
                             continue;
                         alpha = GroundDecalSmokeClampUnit(alpha * World::ComputeSpatialFalloff(distance - fadeStart, fadeLength));
@@ -564,6 +588,7 @@ void NC_STACK_ypaworld::RenderGroundDecalSmoke(baseRender_msg *arg)
     };
 
     renderList(_groundDecalSmoke);
+    _groundDecalSmokeDrawRange = GDS::DrawRange(_groundDecalSmokeDistances, drawBudget);
     renderList(_unitParticleFX);
 }
 
@@ -571,4 +596,5 @@ void NC_STACK_ypaworld::ClearGroundDecalSmoke()
 {
     _groundDecalSmoke.clear();
     _unitParticleFX.clear();
+    _groundDecalSmokeDrawRange = std::numeric_limits<float>::max();
 }

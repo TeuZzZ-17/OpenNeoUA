@@ -99,6 +99,8 @@ void GFXEngine::BeginVirtualUI(const Common::Point &logicalSize)
 
     _virtualUiResolution = logicalSize;
     _virtualUiPending = false;
+    _physicalHairlines.clear();
+    _physicalHairlinePending = false;
     _virtualUiPass = true;
 
     _clip = logicalSize - Common::Point(1, 1);
@@ -292,6 +294,133 @@ void GFXEngine::DrawVirtualUISolidRect(float left, float top, float right, float
         DrawLine(VirtualUISurface, Common::Line(x0, y, x1 - 1, y),
                  r, g, b, a, true);
     }
+}
+
+void GFXEngine::QueuePhysicalHairline(const Common::Line &logicalLine, SDL_Color color)
+{
+    if ( !_virtualUiPass || !VirtualUISurface ||
+         _virtualUiResolution.x <= 0 || _virtualUiResolution.y <= 0 )
+    {
+        raster_func217(color);
+        raster_func201(logicalLine);
+        return;
+    }
+
+    // Same input space as raster_func201: relative to the screen centre,
+    // while _clip is in absolute surface coordinates.
+    Common::Line clipped(_field_54c + logicalLine.x1, _field_550 + logicalLine.y1,
+                         _field_54c + logicalLine.x2, _field_550 + logicalLine.y2);
+    if ( !clipped.ClipBy(_clip) )
+        return;
+
+    const double scaleX = (double)_resolution.x / (double)_virtualUiResolution.x;
+    const double scaleY = (double)_resolution.y / (double)_virtualUiResolution.y;
+    PhysicalHairline hairline;
+    hairline.line = Common::Line(
+        (int32_t)std::lround(clipped.x1 * scaleX),
+        (int32_t)std::lround(clipped.y1 * scaleY),
+        (int32_t)std::lround(clipped.x2 * scaleX),
+        (int32_t)std::lround(clipped.y2 * scaleY));
+    hairline.color = color;
+    _physicalHairlines.push_back(hairline);
+    _physicalHairlinePending = true;
+}
+
+void GFXEngine::DrawPhysicalHairlines()
+{
+    if ( !_physicalHairlinePending || !ScreenSurface || _physicalHairlines.empty() )
+    {
+        _physicalHairlines.clear();
+        _physicalHairlinePending = false;
+        return;
+    }
+
+    const Common::Point surfaceSize(_resolution.x, _resolution.y);
+    if ( !physicalHairlineSurface ||
+         physicalHairlineSurface->w != surfaceSize.x ||
+         physicalHairlineSurface->h != surfaceSize.y ||
+         physicalHairlineSurface->format != ScreenSurface->format )
+    {
+        if ( physicalHairlineSurface )
+            SDL_DestroySurface(physicalHairlineSurface);
+
+        physicalHairlineSurface = SDL_CreateSurface(
+            surfaceSize.x, surfaceSize.y,
+            SDL_GetPixelFormatForMasks(SDL_BITSPERPIXEL(ScreenSurface->format),
+                                       SDL_GetPixelFormatDetails(ScreenSurface->format)->Rmask,
+                                       SDL_GetPixelFormatDetails(ScreenSurface->format)->Gmask,
+                                       SDL_GetPixelFormatDetails(ScreenSurface->format)->Bmask,
+                                       SDL_GetPixelFormatDetails(ScreenSurface->format)->Amask));
+        if ( !physicalHairlineSurface )
+        {
+            _physicalHairlines.clear();
+            _physicalHairlinePending = false;
+            return;
+        }
+
+        SDL_SetSurfaceBlendMode(physicalHairlineSurface, SDL_BLENDMODE_BLEND);
+        _physicalHairlineTextureSize = Common::Point();
+    }
+
+    SDL_FillSurfaceRect(physicalHairlineSurface, nullptr,
+                        SDL_MapSurfaceRGBA(physicalHairlineSurface, 0, 0, 0, 0));
+
+    for ( const PhysicalHairline &hairline : _physicalHairlines )
+    {
+        DrawLine(physicalHairlineSurface, hairline.line,
+                 hairline.color.r, hairline.color.g, hairline.color.b, hairline.color.a, true);
+    }
+
+    if ( !physicalHairlineTex || _physicalHairlineTextureSize != surfaceSize )
+    {
+        GPU::DestroyTexture(physicalHairlineTex);
+        physicalHairlineTex = GPU::CreateTexture(surfaceSize.x, surfaceSize.y, _texFormat,
+                                                 GPU::USAGE_SAMPLED);
+        _physicalHairlineTextureSize = surfaceSize;
+    }
+    if ( !physicalHairlineTex )
+    {
+        _physicalHairlines.clear();
+        _physicalHairlinePending = false;
+        return;
+    }
+
+    GfxStates save = _states;
+    Common::Point scrSz = System::GetResolution();
+    GPU::SetViewport(0, 0, scrSz.x, scrSz.y);
+
+    SetProjectionMatrix(mat4x4f());
+    SetModelViewMatrix(mat4x4f());
+
+    _states.DepthTest = false;
+    _states.Zwrite = false;
+    _states.AlphaBlend = true;
+    _states.SrcBlend = GPU::Blend::SrcAlpha;
+    _states.DstBlend = GPU::Blend::OneMinusSrcAlpha;
+    _states.Prog = _stdShaderProg;
+    _states.AlphaTest = false;
+    _states.Shaded = true;
+    _states.LinearFilter = false;
+    _states.Tex = physicalHairlineTex;
+    SetRenderStates(0);
+
+    SDL_LockSurface(physicalHairlineSurface);
+    GPU::UploadTexture(physicalHairlineTex, physicalHairlineSurface->pixels,
+                       physicalHairlineSurface->pitch);
+    SDL_UnlockSurface(physicalHairlineSurface);
+
+    static std::array<TVertex, 4> vtx = {
+        GFX::TVertex(vec3f(-1.0,  1.0, 0.0), tUtV(0.0, 0.0)),
+        GFX::TVertex(vec3f(-1.0, -1.0, 0.0), tUtV(0.0, 1.0)),
+        GFX::TVertex(vec3f( 1.0, -1.0, 0.0), tUtV(1.0, 1.0)),
+        GFX::TVertex(vec3f( 1.0,  1.0, 0.0), tUtV(1.0, 0.0))
+    };
+
+    DrawVtxQuad(vtx);
+
+    _states = save;
+    _physicalHairlines.clear();
+    _physicalHairlinePending = false;
 }
 
 void GFXEngine::DrawVirtualUISurface()

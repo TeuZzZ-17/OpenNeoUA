@@ -111,6 +111,8 @@ void NC_STACK_ypaworld::DeleteLevel()
     _screenShotSeq = false;
     _replayRecorder->do_record = 0;
 
+    GFX::Engine.SetLevelVisualFilter("");
+
     NC_STACK_bitmap *disk = loadDisk_screen(this);
 
     if ( disk )

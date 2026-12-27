@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 
 from map_editor import bootstrap
+from studio.assets.family import LOOSE_SETS
 from studio.formats.images import (
     IlbmImage, TextureConvertError, _qimage_to_indices, parse_ilbm_file,
     parse_pal_file, write_image_as_ilbm,
@@ -17,8 +18,6 @@ ILBM_SUFFIXES = {".ilbm", ".ilb", ".iff"}
 IMAGE_SUFFIXES = {".png", ".bmp", ".jpg", ".jpeg", ".tga", ".tif", ".tiff"}
 # The engine remaps these HI effect sheets per sky; they are not set textures.
 SKIPPED_NAMES = {"fx1", "fx2", "fx3"}
-# Runtime Loose overrides are read only for these sets (IFFile setLooseCurrentSetId).
-LOOSE_SETS = range(1, 8)
 
 
 def set_textures(archive):

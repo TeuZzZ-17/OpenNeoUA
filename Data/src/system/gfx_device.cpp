@@ -167,6 +167,7 @@ void GFXEngine::draw2DandFlush()
         DrawScreenSurface();
         DrawVirtualUISurface();
     }
+    DrawPhysicalHairlines();
     Gui::Root::Instance.HwCompose();
 
     SDL_FillSurfaceRect(Screen(), nullptr, SDL_MapSurfaceRGBA(Screen(), 0, 0, 0, 0) );

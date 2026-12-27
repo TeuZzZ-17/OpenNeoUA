@@ -275,18 +275,13 @@ size_t NC_STACK_ypabact::LaunchMissile(bact_arg79 *arg)
 
     if ( _weapon_time )
     {
-        int v4;
-
-        if ( _oflags & BACT_OFLAG_USERINPT )
-            v4 = cooldownProto.shot_time_user;
-        else
-            v4 = cooldownProto.shot_time;
+        int v4 = cooldownProto.ShotTime(getBACT_inputting());
 
         if ( salveCooldown )
         {
             // salve_delay is a separate burst-pattern cooldown. Entering it
             // resets Progressive Fire Rate to the authored base shot time.
-            v4 = UpgradedInterval(cooldownProto.salve_delay);
+            v4 = UpgradedInterval(cooldownProto.SalveDelay(getBACT_inputting()));
         }
         else
         {
@@ -1238,9 +1233,7 @@ size_t NC_STACK_ypabact::FireMinigun(bact_arg105 *arg)
         }
         else
         {
-            const int configuredShotTime = v88
-                ? mgunProto->shot_time_user
-                : mgunProto->shot_time;
+            const int configuredShotTime = mgunProto->ShotTime(v88);
             mgunPulseInterval = std::max(frameDeltaMs,
                                          GetEffectiveShotTime(configuredShotTime, true));
         }

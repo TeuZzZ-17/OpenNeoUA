@@ -148,6 +148,10 @@ int main()
     m.units[1].deflectThreshold=1;
     check(near(m.Vehicle(1).damage[Tank],noReturn.damage[Tank]),"no eligible incoming projectile means no reflected offense");
     m.units[1].deflectCharges=0;m.units[1].deflectReturns=false;m.units[1].deflectWeapon=-1;
+    auto noDodge=m.Vehicle(1).durability;m.units[1].dodgeChance=.25;
+    check(m.Vehicle(1).durability>noDodge&&near(m.Vehicle(1).durability,noDodge/(1.0-0.6*.25)),
+          "dodge chance raises effective durability");
+    m.units[1].dodgeChance=0;
     m.units[1].damagedFraction=.5;m.units[1].damagedPrimary=.5;
     check(near(m.Vehicle(1).damage[Tank],3750),"damaged primary fire rate weighted by threshold");
     m.units[1].damagedFraction=0;

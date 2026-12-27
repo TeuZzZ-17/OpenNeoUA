@@ -310,7 +310,7 @@ void yw_RenderInfoReloadbar(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur
         {
 
             bool laserLike = wpn->IsLaser();
-            int v10 = laserLike ? wpn->laser_energy_tick_time_user : wpn->shot_time_user;
+            int v10 = laserLike ? wpn->laser_energy_tick_time_user : wpn->ShotTime(true);
             if ( v10 <= 0 )
                 v10 = laserLike ? 150 : 1000;
 
@@ -319,7 +319,7 @@ void yw_RenderInfoReloadbar(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur
             {
                 if ( bact->_salve_counter >= wpn->salve_shots )
                 {
-                    v10 = wpn->salve_delay;
+                    v10 = bact->UpgradedInterval(wpn->SalveDelay(true));
                     usingSalveDelay = true;
                 }
             }
@@ -382,7 +382,7 @@ void yw_RenderInfoMagazineBar(NC_STACK_ypaworld *yw, sklt_wis *wis,
             if ( wpn->salve_delay > 0 )
             {
                 const int elapsed = std::max(0, bact->_clock - bact->_weapon_time);
-                magazine = 100 * elapsed / wpn->salve_delay;
+                magazine = 100 * elapsed / std::max(1, bact->UpgradedInterval(wpn->SalveDelay(true)));
                 magazine = std::max(0, std::min(100, magazine));
             }
             else

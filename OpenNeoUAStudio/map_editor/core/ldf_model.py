@@ -145,7 +145,7 @@ def new_gem() -> dict:
 def new_lvl_info() -> dict:
     return {'title': "Untitled Map", 'sky': "objects/x7.bas", 'mbmap': "",
             'dbmap': "", 'briefing_text': "", 'music': "None", 'movie': "None",
-            'field_id': -1, 'ambient_sound': ""}
+            'field_id': -1, 'ambient_sound': "", 'filter': ""}
 
 
 def field_id_value(value) -> int:
@@ -630,8 +630,8 @@ def loads_ldf(raw_text: str, encoding: str = DEFAULT_LDF_ENCODING) -> LdfDocumen
     doc.lvl_info = new_lvl_info()
     doc.lvl_info["briefing_text"] = briefing_text
     # Read as a whole line: unlike the other level values, a path may contain spaces.
-    doc.lvl_info["ambient_sound"] = ambient_sound_value(
-        (_level_line_value(parse_text, 'ambient_sound') or '').split(';', 1)[0])
+    for key in ('ambient_sound', 'filter'):
+        doc.lvl_info[key] = ambient_sound_value((_level_line_value(parse_text, key) or '').split(';', 1)[0])
     doc.tech = new_tech()
     doc.tech_abilities = {}
     doc.encoding, doc.newline = encoding, newline
@@ -834,7 +834,7 @@ def loads_ldf(raw_text: str, encoding: str = DEFAULT_LDF_ENCODING) -> LdfDocumen
                     doc.lvl_info['movie'] = movie_filename(get_val()) or "None"
                 elif t == 'field_id':
                     doc.lvl_info['field_id'] = field_id_value(get_val())
-                elif t == 'ambient_sound':
+                elif t in ('ambient_sound', 'filter'):
                     get_val()
             elif reading_mb:
                 if t == 'name':
@@ -1008,6 +1008,8 @@ def _dumps_generated(doc: LdfDocument, defs: dict | None = None) -> str:
     w("begin_level")
     w(f"   set = {doc.set_number}")
     w(f"   sky = {info['sky']}")
+    if ambient_sound_value(info.get('filter')):
+        w(f"   filter = {ambient_sound_value(info.get('filter'))}")
     for i, pal in enumerate(("standard", "red", "blau", "gruen", "inverse",
                              "invdark", "sw", "invtuerk")):
         w(f"   slot{i}        = palette/{pal}.pal")

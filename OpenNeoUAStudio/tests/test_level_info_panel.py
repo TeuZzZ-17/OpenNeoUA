@@ -16,6 +16,8 @@ from map_editor.ui import dialogs
 class _Installation:
     """Game folders of the fake catalog: nothing exists, so no field profile is found."""
 
+    data = Path("missing-game")
+
     @staticmethod
     def folder(name):
         return Path("missing-game") / name

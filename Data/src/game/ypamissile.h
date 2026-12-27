@@ -197,6 +197,7 @@ protected:
     int ApplyEnergyToBact(NC_STACK_ypabact *bct, int baseEnergy, float damageMultiplier = 1.0f, bool applyDebuff = true);
     bool IsArtilleryAlly(NC_STACK_ypabact *bct) const;
     void ApplyDirectHitToBact(NC_STACK_ypabact *bct, bool applyDamage = true, float damageMultiplier = 1.0f);
+    bool TargetDodges(const NC_STACK_ypabact &target) const;
     bool HasConfiguredPush() const;
     void DeflectFromUnitCollision(NC_STACK_ypabact *target,
                                   const vec3d &targetCenter, float targetRadius,

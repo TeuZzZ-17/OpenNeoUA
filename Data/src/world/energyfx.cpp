@@ -13,6 +13,7 @@
 #include "common/log.h"
 #include "../system/inivals.h"
 #include "game/yw.h"
+#include "world/horizon.h"
 
 namespace World
 {
@@ -427,7 +428,7 @@ void NC_STACK_ypaworld::RenderProceduralEnergyFX(baseRender_msg *arg)
         const vec3d viewPos = view->CalcSclRot.Transform(worldPos - view->CalcPos);
         const float distance = viewPos.length();
 
-        if ( distance <= GetEffectDrawDistance() + it->size &&
+        if ( World::HorizonDistance(worldPos - view->CalcPos, distance, arg->flags) <= GetEffectDrawDistance() + it->size &&
              GFX::Engine.IsViewSphereVisible(viewPos, std::max(it->size, 40.0f)) )
         {
             const float fade = World::ComputeVPFadeEnvelope((double)age,

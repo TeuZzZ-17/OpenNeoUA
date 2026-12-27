@@ -1,5 +1,6 @@
 // Weapon tracer visuals (mesh tracers).
 #include "game/yw.h"
+#include "world/horizon.h"
 #include "nucleus/loaders.h"
 #include "common/log.h"
 #include "common/env.h"
@@ -248,7 +249,7 @@ static void WeaponTracerQueueSegment(baseRender_msg *arg, GFX::TMesh *mesh,
     mat4x4 transform = view->CalcSclRot;
     transform *= (worldForm - view->CalcPos);
     const float distance = transform.getTranslate().length();
-    if ( distance > vizLimit + segmentLength )
+    if ( World::HorizonDistance(center - view->CalcPos, distance, arg->flags) > vizLimit + segmentLength )
         return;
 
     const float clampedAlpha = WeaponTracerClamp01(alpha);

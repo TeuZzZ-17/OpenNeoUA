@@ -1,6 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <circle cx="256" cy="256" r="220" fill="none" stroke="#fff" stroke-width="2" opacity=".38"/>
-  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="92 30" opacity=".82"/>
-  <path d="M256 50L272 75L256 68L240 75ZM434 153L421 180L419 162L405 151ZM434 359L405 361L419 350L421 332ZM256 462L240 437L256 444L272 437ZM78 359L91 332L93 350L107 361ZM78 153L107 151L93 162L91 180Z" fill="#fff" opacity=".85"/>
-  <path d="M242 197L293 197L281 225L318 228L227 316L213 311L240 270L198 261L196 249Z" fill="#fff" fill-opacity=".22" stroke="#fff" stroke-width="3" stroke-linejoin="round" opacity=".7"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M15 46a53 53 0 0 1 98 0M15 82a53 53 0 0 0 98 0" stroke-width="3" stroke-opacity=".48"/>
+    <path d="m27 48 10 10M47 29l13 13M70 25l11 11m3 8 11 11" stroke-width="4" stroke-opacity=".74"/>
+    <path d="m30 94 13-5 15 7m-2 10 11-6 15 5m9-14 10-4 7 3" stroke-width="3.5" stroke-opacity=".74"/>
+  </g>
+  <g fill="#fff">
+    <path d="m41 60 8-2 8 9-5 11-11-5-3-6z"/>
+    <path d="m63 45 12 4 9 13-5 17-11-5-10-13z"/>
+    <path d="m94 57 13 8 2 10-10 7-10-10z"/>
+  </g>
 </svg>

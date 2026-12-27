@@ -204,7 +204,7 @@ static void ypamissile_UpdateOrbiterRadiusAttack(NC_STACK_ypabact *carrier, cons
         launched = true;
     }
 
-    const int cadence = carrier->getBACT_inputting() ? proto.shot_time_user : proto.shot_time;
+    const int cadence = carrier->GetEffectiveShotTime(proto.ShotTime(carrier->getBACT_inputting()));
     carrier->_orbiter_next_launch_time = carrier->_clock + (launched && oneByOne ? std::max(1, cadence) : 250);
 }
 
@@ -237,7 +237,7 @@ static void ypamissile_UpdateOrbiterAttack(NC_STACK_ypabact *carrier, const Worl
             NC_STACK_ypamissile *nearest = ypamissile_NearestReadyOrbiter(carrier, enemy);
             if ( nearest && nearest->LaunchOrbiter(enemy) )
             {
-                const int cadence = carrier->getBACT_inputting() ? proto.shot_time_user : proto.shot_time;
+                const int cadence = carrier->GetEffectiveShotTime(proto.ShotTime(carrier->getBACT_inputting()));
                 carrier->_orbiter_next_launch_time = carrier->_clock + std::max(1, cadence);
                 return;
             }
@@ -635,6 +635,13 @@ void NC_STACK_ypamissile::OrbiterStrike(NC_STACK_ypabact *target, bool final, bo
     if ( advance )
         _orbiterStrikeIndex++;
     _mislDirectHitUnits.clear();
+
+    if ( TargetDodges(*target) )
+    {
+        if ( final )
+            OrbiterDetonate();
+        return;
+    }
 
     // Same Deflect Buff rule as a normal projectile hit.
     float multiplier = 1.0f;

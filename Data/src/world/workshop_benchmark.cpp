@@ -411,13 +411,13 @@ struct OffenseSimulation
             ++burst;
             if (weapon->salve_shots > 0 && weapon->salve_delay > 0 && burst >= weapon->salve_shots)
             {
-                time += Interval(weapon->salve_delay);
+                time += Interval(weapon->SalveDelay(true));
                 burst = 0;
                 rampStart = time;
             }
             else
             {
-                double interval = std::max(1, weapon->shot_time);
+                double interval = std::max(1, weapon->ShotTime(true));
                 if (weapon->ramp_up_time > 0 && weapon->ramp_up_max_shot_time > 0 &&
                     weapon->ramp_up_max_shot_time < interval)
                 {
@@ -459,7 +459,8 @@ struct OffenseSimulation
             if (v.mgun_energy_set)
             {
                 const auto *gun = Weapon(v.mgun);
-                const int cadence = v.mgun_set && gun ? gun->shot_time : v.mgun_shot_time;
+                const int cadence = v.mgun_set && gun ? gun->ShotTime(true) :
+                    (v.mgun_shot_time_user > 0 ? v.mgun_shot_time_user : v.mgun_shot_time);
                 // MGUN uses a strict greater-than interval on 20 ms frames.
                 const int interval = std::max(TickMs, static_cast<int>(std::floor(std::max(1, cadence) / speedMultiplier + 0.5)));
                 const int ticks = durationMs / ((interval / TickMs + 1) * TickMs);

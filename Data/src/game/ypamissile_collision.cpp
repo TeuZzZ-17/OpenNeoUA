@@ -238,6 +238,20 @@ void NC_STACK_ypamissile::ApplyDeflectExtras(NC_STACK_ypabact *deflector)
         _arcGrenadeVelocity = dir * _fly_dir_length;
 }
 
+bool NC_STACK_ypamissile::TargetDodges(const NC_STACK_ypabact &target) const
+{
+    const double chance = target.GetDodgeChance();
+    if ( chance <= 0.0 )
+        return false;
+
+    // Keep the result stable as the round crosses multiple shapes or frames.
+    uint32_t roll = static_cast<uint32_t>(_gid) ^ (static_cast<uint32_t>(target._gid) * 0x9e3779b9u);
+    roll ^= roll >> 16;
+    roll *= 0x85ebca6bu;
+    roll ^= roll >> 13;
+    return roll < chance * 4294967296.0;
+}
+
 bool NC_STACK_ypamissile::TubeCollisionTest(bool applyDirectDamage, NC_STACK_ypabact **hitTarget,
                                            bool *deflected, std::optional<vec3d> *visualContact)
 {
@@ -483,6 +497,8 @@ bool NC_STACK_ypamissile::TubeCollisionTest(bool applyDirectDamage, NC_STACK_ypa
             obstruction.flags = 0;
             _world->ypaworld_func149(&obstruction);
             if (obstruction.isect && obstruction.tVal <= contact.fraction) continue;
+            if ( TargetDodges(*bct) )
+                continue;
             const bool armorPenetrates = ShouldArmorPenetrateTarget(bct);
             float multiplier = 1.0f;
             if (bct->HasDeflectBuff())
@@ -590,6 +606,8 @@ bool NC_STACK_ypamissile::TubeCollisionTest(bool applyDirectDamage, NC_STACK_ypa
                             &compoundHitPosition,
                             &compoundHitTravel);
 
+                    if ( TargetDodges(*bct) )
+                        continue;
                     const bool armorPenetrates = ShouldArmorPenetrateTarget(bct);
                     float deflectEndDamageMultiplier = 1.0f;
                     if ( collisionCount == 0 && bct->HasDeflectBuff() )
@@ -739,6 +757,8 @@ bool NC_STACK_ypamissile::TubeCollisionTest(bool applyDirectDamage, NC_STACK_ypa
                 if ( !hitDetected )
                     continue;
 
+                if ( TargetDodges(*bct) )
+                    continue;
                 const bool armorPenetrates = ShouldArmorPenetrateTarget(bct);
                 float deflectEndDamageMultiplier = 1.0f;
                 if ( collisionCount == 0 && bct->HasDeflectBuff() )

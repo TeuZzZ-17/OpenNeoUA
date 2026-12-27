@@ -125,8 +125,12 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
                 a.enable_mask &= ~(1u << faction);
         }
     }
+    else if ( !StriCmp(p1, "faction") )
+        a.faction = std::max(0, ParseFactionIndex(p1, p2));
     else if ( !StriCmp(p1, "name") )
         a.name = p2;
+    else if ( !StriCmp(p1, "description") )
+        a.description = parser.FullLineValue();
     else if ( !StriCmp(p1, "icon") )
         a.icon = p2;
     else if ( !StriCmp(p1, "marker_path") )
@@ -208,6 +212,9 @@ int SpecialAbilityProfileParser::Handle(ScriptParser::Parser &parser,
     {
         // Repeating an id raises its odds; invalid entries are skipped.
         a.spawn_vehicles.clear();
+        a.spawn_all_vehicles = !StriCmp(p2, "all");
+        if ( a.spawn_all_vehicles )
+            return ScriptParser::RESULT_OK;
         for (const std::string &item : SplitList(p2))
         {
             const long id = parser.stol(item, nullptr, 0);

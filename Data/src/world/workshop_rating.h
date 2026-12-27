@@ -55,6 +55,7 @@ struct Unit
     bool valid = false, mobile = false, invulnerable = false, invisible = false;
     bool disposable = false, smart = false, host = false;
     double hp = 0, shield = 0, force = 0, mass = 0, drag = 0, turn = 0;
+    double dodgeChance = 0, buffShotTimeMultiplier = 1;
     double verticalForceMult = 1;
     double damagedFraction = 0, damagedPrimary = 0, damagedMgun = 0;
     int radar = 0, power = 0;

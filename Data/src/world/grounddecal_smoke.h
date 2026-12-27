@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include "building_piece.h"
@@ -29,6 +30,28 @@ constexpr size_t kTrailSamples = 64;
 constexpr size_t kStartPoints = 64;
 constexpr int32_t kWholeLife = 0x3fffffff; // Vehicle emitter without effect_active_time.
 constexpr int32_t kUnitFeedTimeout = 1000; // Unit not seen for this long = emitter stops.
+
+// Per-frame draw budget: how far from the camera the `keep` nearest decal
+// emitters reach (max = all fit). Farther ones stay alive, just not drawn.
+// Reorders `distances`.
+inline float DrawRange(std::vector<float> &distances, size_t keep)
+{
+    if ( keep == 0 )
+        return 0.0f;
+    if ( distances.size() <= keep )
+        return std::numeric_limits<float>::max();
+    std::nth_element(distances.begin(), distances.begin() + (keep - 1), distances.end());
+    return distances[keep - 1];
+}
+
+// Opacity inside that range: fades out on its outer fifth, so no plume pops off.
+inline float DrawRangeFade(float distance, float range)
+{
+    if ( range == std::numeric_limits<float>::max() )
+        return 1.0f;
+    const float band = std::max(1.0f, range * 0.2f);
+    return std::max(0.0f, std::min(1.0f, (range - distance) / band));
+}
 
 // What the world keeps for one smoking decal. Puffs are not stored: each one
 // is recomputed from the age every frame (see Evaluate below).

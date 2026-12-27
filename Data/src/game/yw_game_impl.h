@@ -36,7 +36,6 @@
 // ---- constants shared by the parts ----
 static constexpr int kMapBorderWallFirstLego = 210;
 static constexpr int kMapBorderWallLastLego = 213;
-static constexpr float kMapBorderWallVanillaHeight = 2700.0f;
 
 // ---- globals defined in the core file ----
 extern uint32_t bact_id;

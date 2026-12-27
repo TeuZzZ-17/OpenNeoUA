@@ -1,5 +1,6 @@
 import shutil
 import pytest
+from PIL import Image
 
 from PySide6.QtWidgets import QApplication
 
@@ -7,7 +8,7 @@ from map_editor import bootstrap
 from map_editor.core.custom_sky import inspect_custom_sky, install_custom_sky
 from map_editor.core.game_installation import GameInstallation
 from map_editor.core.ldf_model import LdfDocument, dumps_ldf, loads_ldf
-from map_editor.core.resource_catalog import SkyResource, preview_image
+from map_editor.core.resource_catalog import SkyResource, palette_for_set, preview_image
 from map_editor.ui.dialogs import LevelInfoPanel
 
 
@@ -70,6 +71,7 @@ def test_custom_sky_rejects_directory_selection(tmp_path):
 def test_extracted_sky_requires_every_referenced_file(tmp_path):
     from studio.formats.images import iff_chunk, read_iff_file
     from studio.formats.setbas import read_setbas
+    from studio.exchange.portable import DirectoryIndex
     source = bootstrap.game_data_dir() / 'Objects' / 'x7.bas'
     archive = read_setbas(source)
     tree = read_iff_file(source)
@@ -95,6 +97,16 @@ def test_extracted_sky_requires_every_referenced_file(tmp_path):
     assert not preview_image(SkyResource('Sky', base)).isNull()
     (folder / 'NEWSKY1.ILBM').unlink()
     assert not inspect_custom_sky(base, data, data / 'Objects').valid
+    # Like the engine: truecolor PNGs with the same names stand in for the ILBMs and keep their own colours.
+    DirectoryIndex.clear_cache()  # the files change after the first scan of this folder
+    Image.new('RGB', (64, 64), (12, 200, 90)).save(folder / 'newsky1.png')
+    for texture in [path for path in folder.iterdir() if path.suffix.casefold() == '.ilbm']:
+        texture.unlink()
+        Image.new('RGB', (64, 64), (12, 200, 90)).save(texture.with_suffix('.png'))
+    sky = inspect_custom_sky(base, data, data / 'Objects')
+    assert sky.valid, sky.problems
+    image = preview_image(SkyResource('Sky', base), palette_for_set(1))
+    assert image.pixelColor(5, 5).getRgb()[:3] == (12, 200, 90)
 
 
 @pytest.mark.parametrize('filename', ['grau.bas', 'x7.bas'])

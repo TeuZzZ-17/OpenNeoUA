@@ -1124,6 +1124,9 @@ void CollisionWithBact__sub0(NC_STACK_ypabact *bact, NC_STACK_ypabact *a2)
 
         int v10 = v3 - (bact->_energy_max - bact->_energy);
 
+        const float markScale = 1000.0f / EnergyFlow::MARK_HOLD_MS;
+        bact->MarkEnergyGain((bact->_energy_max - bact->_energy) * markScale);
+
         bact->_energy = bact->_energy_max;
 
         // A Host Station is its own plasma overflow receiver. Detached/orphaned
@@ -1131,6 +1134,11 @@ void CollisionWithBact__sub0(NC_STACK_ypabact *bact, NC_STACK_ypabact *a2)
         // energy clamp and discard only the excess instead of dereferencing NULL.
         if ( !robo )
             return;
+
+        const int roboRoom = std::max(0, robo->_energy_max - robo->_energy) +
+                             std::max(0, robo->_energy_max - robo->_roboEnergyLife) +
+                             std::max(0, robo->_energy_max - robo->_roboEnergyMove);
+        robo->MarkEnergyGain(std::min(v10, roboRoom) * markScale);
 
         if ( robo->_energy + v10 > robo->_energy_max )
         {
@@ -1159,6 +1167,7 @@ void CollisionWithBact__sub0(NC_STACK_ypabact *bact, NC_STACK_ypabact *a2)
     }
     else
     {
+        bact->MarkEnergyGain(v3 * 1000.0f / EnergyFlow::MARK_HOLD_MS);
         bact->_energy += v3;
     }
 }

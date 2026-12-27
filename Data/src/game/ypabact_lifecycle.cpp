@@ -463,6 +463,10 @@ void NC_STACK_ypabact::Renew()
     _supportWanderTime = 0;
     _energy_visual_state_time = -1;
     _energy_visual_state = UNIT_ENERGY_VISUAL_NONE;
+    _energy_visual_level = 0;
+    _energyFlowRemainder = 0.0;
+    _energyGainMark = EnergyFlow::Mark();
+    _energyLossMark = EnergyFlow::Mark();
     ClearActiveDebuff();
     _fe_time = -45000;
     _salve_counter = 0;

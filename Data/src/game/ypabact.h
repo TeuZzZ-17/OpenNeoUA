@@ -13,6 +13,7 @@
 #include "common/types.h"
 #include "world/protos.h"
 #include "world/collision_shape.h"
+#include "game/energy_flow.h"
 
 // !!!! if period is small, then this never happen
 inline constexpr double BACT_MIN_ANGLE = 0.0002;
@@ -75,6 +76,7 @@ struct TActiveDebuffState
     bool active = false;
     bool allow_on_children = false;
     std::string name;
+    std::string description;
     std::string icon;
     World::TAbsoluteOrPercent energy;
     World::TAbsoluteOrPercent energy_per_second;
@@ -122,6 +124,7 @@ struct TActiveDebuffState
         active = false;
         allow_on_children = false;
         name.clear();
+        description.clear();
         icon.clear();
         energy.Clear();
         energy_per_second.Clear();
@@ -575,6 +578,15 @@ public:
     virtual size_t SetPosition(bact_arg80 *arg);
     virtual void GetSummary(bact_arg81 *arg);
     virtual void EnergyInteract(update_msg *arg);
+    // Regen/Drain (game/energy_flow.h), rates in HP per second. GetPowerFlow = power stations
+    // and mobile generators; GetEnergyFlow = every continuous source, for icon and particles.
+    virtual EnergyFlow::Rates GetPowerFlow();
+    EnergyFlow::Rates GetEnergyFlow();
+    virtual bool IsEnergyFlowFull(float lossPerSecond) const;
+    bool EnergyFlowDamageReaches();
+    void MarkEnergyGain(float hpPerSecond); // instant refills (plasma)
+    void MarkEnergyLoss(float hpPerSecond); // zones that damage while standing in them
+    static bool EnergyFlowDynamicEnabled();
     virtual void BeforeSoundCarrierUpdate();
     void ClearPlayerSprintPitchExtra();
     void UpdateCarrierSpawn(update_msg *arg);
@@ -663,8 +675,12 @@ public:
     // invisible/invulnerable) rebuilt by RebuildActiveBuffAggregate(); never write it directly.
     void ApplyBuff(const World::TVehicleBuffConfig &buff, int duration = 0);
     void UpdateActiveBuff(update_msg *arg);
+    void ApplyBirthBuffs(int owner);
+    float GetDodgeChance() const { return std::clamp(_dodgeChance + _buff.dodge_chance, 0.0f, 1.0f); }
+    float _dodgeChance = 0.0f;
+    bool _birthBuffsApplied = false;
     void RebuildActiveBuffAggregate();
-    void ResetBuffState() { _buff = World::TVehicleBuffConfig(); _buff_list.clear(); _buff_deflect_charges_max = 0; }
+    void ResetBuffState() { _buff = World::TVehicleBuffConfig(); _buff_list.clear(); _buff_deflect_charges_max = 0; _dodgeChance = 0.0f; _birthBuffsApplied = false; }
     void SetBuffDeflectChargesRemaining(int remaining);
     // A Buff entry shows its icon and glow while something it provides is working: Deflect
     // with charges, invisibility while cloaked, invulnerability; a Buff with only a look is always on.
@@ -1304,6 +1320,10 @@ public:
     int32_t _supportWanderTime = 0;
     int32_t _energy_visual_state_time = -1;
     uint8_t _energy_visual_state = 0;
+    uint8_t _energy_visual_level = 0; // EnergyFlow::Level of the state above
+    double _energyFlowRemainder = 0.0;
+    EnergyFlow::Mark _energyGainMark;
+    EnergyFlow::Mark _energyLossMark;
     float _damaged_force_malus = 0.0f;
     float _damaged_maxrot_malus = 0.0f;
     float _damaged_mgun_shot_time_malus = 0.0f;

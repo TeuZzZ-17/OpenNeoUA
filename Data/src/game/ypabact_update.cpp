@@ -1,5 +1,6 @@
 // Per-frame unit update and rendering.
 #include "game/ypabact_internal.h"
+#include "world/horizon.h"
 #include "system/gametime.h"
 #include "game/ypabact_parts.h"
 
@@ -74,6 +75,11 @@ void NC_STACK_ypabact::UpdateUnitBodyMotion(int frameTime)
         _unitBodyTwist -= ypabact_Heading(_rotation);
         _unitTwistMode = BodyTwist::OFFSET;
     }
+
+    // A save written while this unit was being squashed still holds the bad
+    // matrix: stand it up again, keeping its heading.
+    if ( _unitTwistStrength > 0.0f && std::fabs(_rotation.AxisY().square() - 1.0) > 0.01 )
+        _rotation = mat3x3::RotateY(std::atan2(-_rotation.m20, _rotation.m22));
 
     // Stopping only freezes the pose: angle and bob phase are never cleared here,
     // so the body neither snaps back nor jumps when it moves again.
@@ -524,7 +530,7 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
     if ( IsInvisibleUnrevealed() )
         return;
 
-    // Nothing is drawn beyond the visible-world sphere or outside the camera frustum
+    // Nothing is drawn beyond the visible horizon or outside the camera frustum
     // (performance): gameplay/combat/AI/physics keep running elsewhere, only the visual
     // body is skipped (except sun-shadow casters within gfx.shadow_distance).
     bool frustumShadowOnly = false;
@@ -533,9 +539,11 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
         TF::TForm3D *view = TF::Engine.GetViewPoint();
         if ( view )
         {
-            const vec3d viewPos = view->CalcSclRot.Transform(_position - view->CalcPos);
+            const vec3d relative = _position - view->CalcPos;
+            const vec3d viewPos = view->CalcSclRot.Transform(relative);
             const float distance = (float)viewPos.length();
-            if ( distance - _radius > _world->GetEffectDrawDistance() )
+            const bool horizon = (arg->flags & GFX::RFLAGS_ALPHA_FOG) != 0;
+            if ( !horizon && distance - _radius > _world->GetEffectDrawDistance() )
                 return;
 
             if ( this != _world->_viewerBact && !(_oflags & BACT_OFLAG_VIEWER) )
@@ -548,10 +556,12 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
                 auto *shown = (_spawn_visual.vp && HasSpawningChild()) ? _spawn_visual.vp.get() : _current_vp.get();
                 if ( shown && shown->Bas )
                     cullRadius = std::max(cullRadius, shown->Bas->GetVisualReach() * maxScale);
+                if ( horizon && World::HorizonDistance(relative, distance, arg->flags) - cullRadius > _world->GetEffectDrawDistance() )
+                    return;
                 if ( !GFX::Engine.IsViewSphereVisible(viewPos, cullRadius) )
                 {
                     const float shadowDist = (float)System::IniConf::GfxShadowDistance.Get<int32_t>();
-                    if ( shadowDist <= 0.0f || distance - cullRadius > shadowDist )
+                    if ( shadowDist <= 0.0f || World::HorizonDistance(relative, distance, arg->flags) - cullRadius > shadowDist )
                         return;
                     frustumShadowOnly = true;
                 }

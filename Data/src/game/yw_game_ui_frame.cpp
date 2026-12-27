@@ -97,7 +97,7 @@ void sub_451714_with_yoffset(TileMap *, CmdStream *cur, const std::string &txt, 
             v6 -= 255;
         }
 
-        FontUA::add_txt(cur, a2, 4 | FontUA::FitText, txt);
+        FontUA::add_txt(cur, a2, 4, txt);
     }
 }
 
@@ -981,6 +981,12 @@ bool yw_IsGenesisEnergyOrder()
     return !StriCmp(System::IniConf::UiGenesisListOrder.Get<std::string>(), "energy");
 }
 
+bool yw_IsGenesisAlphaOrder()
+{
+    const std::string value = System::IniConf::UiGenesisListOrder.Get<std::string>();
+    return !StriCmp(value, "alpha") || !StriCmp(value, "alphabetical");
+}
+
 // Group order of the vanilla Genesis vehicle list.
 static int yw_VhclListGroup(const World::TVhclProto &proto)
 {
@@ -1013,7 +1019,7 @@ static int yw_VhclListGroup(const World::TVhclProto &proto)
 // OpenNeoUA: Genesis list order follows ui.genesis_list_order.
 // Energy sorts by final production cost only; missing or unknown
 // values keep the vanilla type-grouped order.
-static bool yw_VhclListLess(const World::TVhclProto &a, const World::TVhclProto &b)
+static bool yw_VhclListLess(NC_STACK_ypaworld *yw, const World::TVhclProto &a, const World::TVhclProto &b)
 {
     if ( yw_IsGenesisEnergyOrder() )
     {
@@ -1026,6 +1032,8 @@ static bool yw_VhclListLess(const World::TVhclProto &a, const World::TVhclProto 
         };
         return sortCost(a) < sortCost(b);
     }
+    if ( yw_IsGenesisAlphaOrder() )
+        return StriCmp(yw->GetVehicleName(a), yw->GetVehicleName(b)) < 0;
 
     const int groupA = yw_VhclListGroup(a);
     const int groupB = yw_VhclListGroup(b);
@@ -1056,7 +1064,7 @@ void ypaworld_func64__sub16(NC_STACK_ypaworld *yw)
     // The IDs are already in order: a stable sort keeps it for equal entries.
     std::stable_sort(bzda.field_2DC, bzda.field_2DC + v3, [yw](uint8_t a, uint8_t b)
     {
-        return yw_VhclListLess(yw->_vhclProtos[a], yw->_vhclProtos[b]);
+        return yw_VhclListLess(yw, yw->_vhclProtos[a], yw->_vhclProtos[b]);
     });
 
     if ( !v3 )
@@ -1092,10 +1100,13 @@ static int yw_BuildListGroup(const World::TBuildingProto &proto)
 }
 
 // OpenNeoUA: same ui.genesis_list_order switch as the vehicle list.
-static bool yw_BuildListLess(const World::TBuildingProto &a, const World::TBuildingProto &b)
+static bool yw_BuildListLess(NC_STACK_ypaworld *yw, const World::TBuildingProto &a, const World::TBuildingProto &b)
 {
     if ( yw_IsGenesisEnergyOrder() )
         return a.GetProductionCost() < b.GetProductionCost();
+    if ( yw_IsGenesisAlphaOrder() )
+        return StriCmp(yw->GetBuildingName(a, yw->_isNetGame),
+                       yw->GetBuildingName(b, yw->_isNetGame)) < 0;
 
     const int groupA = yw_BuildListGroup(a);
     const int groupB = yw_BuildListGroup(b);
@@ -1127,7 +1138,7 @@ void ypaworld_func64__sub17(NC_STACK_ypaworld *yw)
     // The IDs are already in order: a stable sort keeps it for equal entries.
     std::stable_sort(bzda.field_3DC, bzda.field_3DC + v3, [yw](uint8_t a, uint8_t b)
     {
-        return yw_BuildListLess(yw->_buildProtos[a], yw->_buildProtos[b]);
+        return yw_BuildListLess(yw, yw->_buildProtos[a], yw->_buildProtos[b]);
     });
 
     if ( !v3 )

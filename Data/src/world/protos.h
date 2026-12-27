@@ -21,6 +21,10 @@ namespace World
 {
 struct TRoboProto;
 
+constexpr int DefaultPlayerControlBonusPercent = 20;
+int PlayerControlShotTimeBonusPercent();
+int PlayerControlSalveDelayBonusPercent();
+
 // OpenNeoUA custom: gameplay-facing Vehicle class used only by the extended
 // energy/job systems. This deliberately does not add or alter BACT_TYPES, so
 // physics, movement and legacy actor dispatch remain untouched.
@@ -658,7 +662,15 @@ struct TVehicleBuffConfig
     int32_t profile_id = -1;
     uint32_t revision = 0;
     std::string name;
+    std::string description;
     std::string icon;
+
+    int born_owner = 0;
+    float hp_multiplier = 1.0f;
+    float shield_multiplier = 1.0f;
+    float force_multiplier = 1.0f;
+    float shot_time_multiplier = 1.0f;
+    float dodge_chance = 0.0f;
 
     bool invisible = false;
     int16_t invisible_reveal_vp = 0;
@@ -707,6 +719,7 @@ struct TWeaponDebuffConfig
     // Max layers: each re-hit by this profile adds one layer of every malus. 0 = no stacking.
     int stack_max = 0;
     std::string name;
+    std::string description;
     std::string icon;
     TAbsoluteOrPercent energy;
     // OpenNeoUA custom: continuous energy drained per second while active.
@@ -1046,6 +1059,7 @@ struct TVhclProto
     // OpenNeoUA custom: optional player-only override for vehicle-level MGUN
     // cadence. Zero/unset inherits mgun_shot_time, preserving old data exactly.
     int mgun_shot_time_user = 0;
+    float dodge_chance = 0.0f;
     bool mgun_decal_enable = false;
     TChainFXConfig mgun_decal;
     int16_t mgun_vp_dead = 0;
@@ -1141,7 +1155,7 @@ struct TVhclProto
     float radial_shot_vertical_angle_min = -10.0;
     float radial_shot_vertical_angle_max = 45.0;
     int max_active_at_once = 0;
-    int max_active_at_once_ai = 0;
+    int ai_max_active_once_ai = 0;
     std::vector<DestFX> dest_fx;      // dest_fx
     std::vector<DestFX>    ExtDestroyFX; // ext_dest_fx
     std::array<TVhclSound, SND_MAX> sndFX;
@@ -1665,7 +1679,22 @@ struct TWeapProto
     float adistSector = 0;
     float adistBact = 0;
     int shot_time = 0;
-    int shot_time_user = 0;
+    int shot_time_user = -1;
+    int ShotTime(bool playerControlled) const
+    {
+        if (!playerControlled)
+            return shot_time;
+        if (shot_time_user >= 0)
+            return shot_time_user;
+        return PlayerInterval(shot_time, true, PlayerControlShotTimeBonusPercent());
+    }
+    static int PlayerInterval(int interval, bool playerControlled, int bonusPercent)
+    {
+        if (!playerControlled || interval <= 0 || bonusPercent <= 0)
+            return interval;
+        const int keepPercent = std::max(0, 100 - std::min(bonusPercent, 100));
+        return static_cast<int>((int64_t(interval) * keepPercent + 50) / 100);
+    }
     // OpenNeoUA custom: optional per-Weapon percentage of maximum energy charged
     // once per successful normal Weapon firing event, regardless of num_weapons.
     // Presence is tracked separately so 0% can explicitly disable the legacy
@@ -1687,6 +1716,7 @@ struct TWeapProto
     std::string ramp_up_overheat_icon;
     int salve_shots = 0;
     int salve_delay = 0;
+    int SalveDelay(bool playerControlled) const { return PlayerInterval(salve_delay, playerControlled, PlayerControlSalveDelayBonusPercent()); }
     int homing_time = 0; // ms of guidance for missile/anti_air_missile/bomb/vertical_bomb; explicit 0 on missiles disables tracking
     bool homing_time_explicit = false;
     // OpenNeoUA custom: extra turn speed (rad/s) toward a live target for missile/bomb/vertical_bomb,

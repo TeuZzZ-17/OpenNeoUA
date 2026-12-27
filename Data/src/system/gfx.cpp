@@ -843,6 +843,8 @@ void GFXEngine::BeginFrame()
 {
     ReportGraphicsChip();
 
+    _physicalHairlines.clear();
+    _physicalHairlinePending = false;
     setViewZoom(1.0f);
     SDL_FillSurfaceRect(Screen(), nullptr, SDL_MapSurfaceRGBA(Screen(), 0, 0, 0, 0) );
 
@@ -885,6 +887,7 @@ void GFXEngine::EndFrame()
         Gui::Root::Instance.Draw(Screen());
         DrawScreenSurface();
         DrawVirtualUISurface();
+        DrawPhysicalHairlines();
         Gui::Root::Instance.HwCompose();
 
         if (_colorEffects == 1 && !_atmosphereActive)
@@ -922,6 +925,7 @@ void GFXEngine::EndFrame()
     Gui::Root::Instance.Draw(Screen());
     DrawScreenSurface();
     DrawVirtualUISurface();
+    DrawPhysicalHairlines();
     Gui::Root::Instance.HwCompose();
 
     if (_colorEffects == 1 && !_vhsFilterActive && !_atmosphereActive)

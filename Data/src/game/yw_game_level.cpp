@@ -234,6 +234,7 @@ int NC_STACK_ypaworld::LevelCommonLoader(TLevelDescription *mapp, int levelID, i
 
     if ( ok )
     {
+        GFX::Engine.SetLevelVisualFilter(mapp->FilterStr);
         StartAmbientLevelSound(*mapp);
         LoadAtmosphericFXProfile(*mapp);
     }
@@ -403,7 +404,7 @@ bool NC_STACK_ypaworld::LoadHightMap(const std::string &mapName)
             if ( !cell.IsBorder() || corner )
                 continue;
 
-            const float vanillaTopY = cell.height - kMapBorderWallVanillaHeight;
+            const float vanillaTopY = cell.height - World::CVMapBorderWallHeight;
             if ( !_borderWallTopReady || vanillaTopY < _borderWallTopY )
             {
                 _borderWallTopY = vanillaTopY;

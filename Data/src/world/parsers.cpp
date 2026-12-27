@@ -24,6 +24,27 @@
 
 namespace World
 {
+
+static int ParsePlayerControlBonusPercent(Common::Ini::Key &key)
+{
+    TAuthoredScalar parsed;
+    if ( !ParseAuthoredScalar(key.Get<std::string>(), parsed) ||
+         !std::isfinite(parsed.value) || parsed.value < 0.0f )
+        return DefaultPlayerControlBonusPercent;
+
+    return (int)std::lround(std::min(parsed.value, 100.0f));
+}
+
+int PlayerControlShotTimeBonusPercent()
+{
+    return ParsePlayerControlBonusPercent(System::IniConf::GamePlayerControlShotTimeBonus);
+}
+
+int PlayerControlSalveDelayBonusPercent()
+{
+    return ParsePlayerControlBonusPercent(System::IniConf::GamePlayerControlSalveDelayBonus);
+}
+
 namespace Parsers
 {
 

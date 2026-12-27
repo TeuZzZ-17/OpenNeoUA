@@ -920,6 +920,18 @@ void SetScissor(const Rect *rect)
         g_scissor = {rect->x, rect->y, rect->w, rect->h};
 }
 
+void PreparePipeline(const DrawState &state)
+{
+    if ( const TextureRec *colorTarget = FindTexture(g_targetColor) )
+        PreparePipeline(state, colorTarget->format, FindTexture(g_targetDepth) != nullptr);
+}
+
+void PreparePipeline(const DrawState &state, Format colorFormat, bool hasDepth)
+{
+    if ( g_device )
+        FindPipeline(state, NativeFormat(colorFormat), hasDepth);
+}
+
 void Draw(const DrawState &state, const Streams &streams, BufferId indexBuffer, bool index16,
           uint32_t indexCount, uint32_t firstIndex,
           const Sampler *samplers, uint32_t numSamplers,

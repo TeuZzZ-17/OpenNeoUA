@@ -18,6 +18,7 @@ public:
     void Die() override;
     size_t SetPosition(bact_arg80 *arg) override;
     void EnergyInteract(update_msg *arg) override;
+    EnergyFlow::Rates GetPowerFlow() override;
     void Renew() override;
     bool TestTargetSector(const NC_STACK_ypabact *) const override;
     void ApplyMountAngles(const World::TRoboGun &mount);

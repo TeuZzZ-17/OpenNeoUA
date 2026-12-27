@@ -1,5 +1,6 @@
 // Special Ability visuals in the world: spore vortex, laser storm, Sancta Crux portal, electric storm.
 #include "game/yw.h"
+#include "world/horizon.h"
 #include "game/ypabact_internal.h"
 #include "game/yw_internal.h"
 #include "game/ypamissile.h"
@@ -21,6 +22,12 @@ using GFX::TMesh;
 constexpr float TAU = 6.28318530718f;
 constexpr float PORTAL_RADIUS = 345.0f;
 constexpr float WAVE_SECONDS = 1.15f;
+// Sancta Crux holy pyre, as fractions of the ability area radius.
+constexpr float SANCTA_PYRE_RADIUS = 0.21f;
+constexpr float SANCTA_PYRE_HEIGHT = 0.48f;
+// Shared Black Sect crest radius for Scrap Rain, Signal Hijack and Phantom Muster:
+// about 40% of the effect radius, so the emblem reads the same on all three.
+constexpr float BLACK_SECT_CREST_SCALE = 0.40f;
 
 float Smooth(float x)
 {
@@ -1051,7 +1058,8 @@ void BuildScrapRainGate(TMesh &core, TMesh &light, float R, float time, float op
     }
 
     // The whole crest scales with the ring, so emblem and ring span the same area.
-    BuildBlackSectCrest(core, light, R * 0.56f, opacity, 0.35f + 0.55f * glow, time * 0.22f, below, additive);
+    BuildBlackSectCrest(core, light, R * BLACK_SECT_CREST_SCALE, opacity, 0.35f + 0.55f * glow,
+                        time * 0.22f, below, additive);
 }
 
 // Point of a wreck's fall. The start, bend and end share their x/z, so the
@@ -1556,6 +1564,188 @@ void DrapeLightOnTerrain(TMesh &mesh, NC_STACK_ypaworld &world, const vec3d &anc
     }
 }
 
+// Ground-level holy pyre at the centre of Sancta Crux: a burning ember bed and
+// layered flame tongues that receive the central beam and the long light shafts.
+void AddSanctaCruxGroundPyre(TMesh &mesh, float zoneR, float beam, float time, bool additive)
+{
+    const TColorF whiteHot(1.0f, 0.98f, 0.86f);
+    const TColorF ivory(1.0f, 0.92f, 0.66f);
+    const TColorF gold(1.0f, 0.72f, 0.22f);
+    const TColorF amber(1.0f, 0.40f, 0.07f);
+    const TColorF ember(1.0f, 0.24f, 0.04f);
+    const float pyreR = zoneR * SANCTA_PYRE_RADIUS;
+    const float pyreH = zoneR * SANCTA_PYRE_HEIGHT;
+    const float baseY = -5.0f;
+    const vec3f base(0.0f, baseY, 0.0f);
+
+    // Ember bed: a warm pool, a hot inner core and two turning rings.
+    AddLightCone(mesh, base, pyreR * 1.12f, base + vec3f(0.0f, 1.0f, 0.0f), pyreR * 0.86f,
+                 48, time * 0.10f, amber, 0.0f, beam * 0.16f, additive);
+    AddLightCone(mesh, base + vec3f(0.0f, 0.5f, 0.0f), pyreR * 0.88f,
+                 base + vec3f(0.0f, 1.5f, 0.0f), pyreR * 0.10f,
+                 40, -time * 0.08f, gold, beam * 0.17f, beam * 0.26f, additive);
+    AddLightCone(mesh, base + vec3f(0.0f, 1.0f, 0.0f), pyreR * 0.42f,
+                 base + vec3f(0.0f, 2.0f, 0.0f), pyreR * 0.06f,
+                 32, time * 0.16f, ivory, beam * 0.20f, beam * 0.30f, additive);
+    AddLaserRing(mesh, base + vec3f(0.0f, 2.0f, 0.0f), pyreR * 0.98f, 20.0f, 48,
+                 time * 0.22f, 0.0f, 0.0f, gold, beam * 0.74f, additive, 1.0f);
+    AddLaserRing(mesh, base + vec3f(0.0f, 3.0f, 0.0f), pyreR * 0.70f, 12.0f, 36,
+                 -time * 0.38f, 0.0f, 0.0f, ivory, beam * 0.58f, additive, 1.0f);
+
+    const auto tongue = [&](float angle, float baseRadius, float height, float width, float flare,
+                            float swirl, float phase, const TColorF &outer, const TColorF &body,
+                            const TColorF &core)
+    {
+        constexpr int POINTS = 5;
+        const float flicker = 0.74f + 0.18f * std::sin(time * 8.7f + phase * 1.9f)
+                                   + 0.08f * std::sin(time * 15.1f + phase * 0.7f);
+        vec3f points[POINTS];
+        for (int p = 0; p < POINTS; ++p)
+        {
+            const float s = float(p) / (POINTS - 1);
+            const float curl = std::sin(time * 4.1f + phase * 1.7f + s * 4.6f) * (0.05f + 0.16f * s);
+            const float a = angle + swirl * s + curl;
+            const float r = baseRadius + flare * (0.28f * s + 0.72f * s * s)
+                          + std::sin(time * 5.3f + phase * 2.3f + s * 5.2f) * flare * 0.14f * s;
+            const float y = baseY - height * flicker * s
+                          - 5.0f * s * std::sin(time * 7.1f + phase + s * 3.0f);
+            points[p] = vec3f(std::cos(a) * r, y, std::sin(a) * r);
+        }
+        const auto envelope = [](float s)
+        {
+            return (1.0f - Smooth(s)) * (0.55f + 0.45f * Smooth(std::min(1.0f, s * 3.0f)));
+        };
+        for (int p = 0; p + 1 < POINTS; ++p)
+        {
+            const float s0 = float(p) / (POINTS - 1), s1 = float(p + 1) / (POINTS - 1);
+            const float a0 = beam * flicker * envelope(s0);
+            const float a1 = beam * flicker * envelope(s1);
+            const float w0 = width * (1.0f - 0.70f * s0);
+            const float w1 = width * (1.0f - 0.70f * s1);
+            const float hw = 0.5f * (w0 + w1);
+            AddBeamSegment(mesh, points[p], points[p + 1], hw * 2.15f, outer,
+                           a0 * 0.20f, a1 * 0.20f, additive, 2);
+            AddBeamSegment(mesh, points[p], points[p + 1], hw * 0.95f, body,
+                           a0 * 0.50f, a1 * 0.50f, additive, 2);
+            AddBeamSegment(mesh, points[p], points[p + 1], hw * 0.37f, core,
+                           a0 * 0.78f, a1 * 0.78f, additive, 2);
+        }
+    };
+
+    // Outer crown: low broad tongues flaring out from the ember bed.
+    constexpr int OUTER_TONGUES = 18;
+    for (int i = 0; i < OUTER_TONGUES; ++i)
+    {
+        const float f = float(i);
+        const float lane = float(i % 3) / 2.0f;
+        const float angle = TAU * f / OUTER_TONGUES + 0.24f * std::sin(f * 1.9f) + time * 0.10f;
+        tongue(angle, pyreR * (0.78f + 0.18f * lane), pyreH * (0.34f + 0.16f * lane),
+               pyreR * (0.105f + 0.025f * lane), pyreR * (0.24f + 0.20f * lane),
+               (i % 2 == 0 ? 1.0f : -1.0f) * (0.10f + 0.10f * lane), f * 1.37f + 0.4f,
+               i % 3 == 0 ? amber : ember, i % 3 == 1 ? gold : amber,
+               i % 2 == 0 ? ivory : gold);
+    }
+
+    // Middle ring: the body of the bonfire.
+    constexpr int MID_TONGUES = 12;
+    for (int i = 0; i < MID_TONGUES; ++i)
+    {
+        const float f = float(i);
+        const float lane = float(i % 4) / 3.0f;
+        const float angle = TAU * f / MID_TONGUES + 0.35f * std::sin(f * 2.7f + 1.3f) - time * 0.15f;
+        tongue(angle, pyreR * (0.38f + 0.26f * lane), pyreH * (0.62f + 0.24f * lane),
+               pyreR * (0.145f + 0.030f * lane), pyreR * (0.08f + 0.15f * lane),
+               (i % 2 == 0 ? 1.0f : -1.0f) * (0.12f + 0.18f * lane), f * 1.91f + 2.2f,
+               amber, i % 3 == 0 ? gold : amber, i % 2 == 0 ? ivory : gold);
+    }
+
+    // Core: tall white-hot tongues wrapping the lower end of the central beam.
+    constexpr int CORE_TONGUES = 7;
+    for (int i = 0; i < CORE_TONGUES; ++i)
+    {
+        const float f = float(i);
+        const float lane = f / (CORE_TONGUES - 1);
+        const float angle = TAU * f / CORE_TONGUES + 0.20f * std::sin(f * 2.3f) + time * 0.22f;
+        tongue(angle, pyreR * (0.08f + 0.16f * lane), pyreH * (0.84f + 0.16f * lane),
+               pyreR * (0.17f + 0.03f * lane), pyreR * (0.02f + 0.08f * lane),
+               (i % 2 == 0 ? 1.0f : -1.0f) * (0.18f + 0.20f * lane), f * 2.41f + 4.1f,
+               gold, ivory, whiteHot);
+    }
+}
+
+// Sacred fire wrapping the central Sancta Crux beam: dancing flame ribbons and
+// rising embers that all end in the ground pyre.
+void AddSanctaCruxHolyFire(TMesh &mesh, float skyH, float zoneR, float beam, float time, bool additive)
+{
+    const TColorF whiteHot(1.0f, 0.98f, 0.86f);
+    const TColorF ivory(1.0f, 0.92f, 0.66f);
+    const TColorF gold(1.0f, 0.72f, 0.22f);
+    const TColorF amber(1.0f, 0.40f, 0.07f);
+    const TColorF ember(1.0f, 0.24f, 0.04f);
+    const float pyreH = zoneR * SANCTA_PYRE_HEIGHT;
+    const float bottomY = -pyreH * 0.72f;
+    const float topY = -skyH + 8.0f;
+
+    // Flame ribbons twist around the whole beam and sink into the pyre crown.
+    constexpr int TONGUES = 8;
+    for (int i = 0; i < TONGUES; ++i)
+    {
+        const float f = float(i);
+        const float dir = (i % 2 == 0) ? 1.0f : -1.0f;
+        const float baseAngle = f * TAU / TONGUES + time * dir * 0.38f;
+        const TColorF outerHue = i % 3 == 0 ? amber : (i % 3 == 1 ? gold : ember);
+        constexpr int STEPS = 14;
+        vec3f prev;
+        for (int s = 0; s <= STEPS; ++s)
+        {
+            const float u = float(s) / STEPS;
+            const float y = bottomY + (topY - bottomY) * u;
+            const float wave = std::sin(time * 4.2f + u * 10.0f + f * 1.7f);
+            const float wave2 = std::cos(time * 2.8f - u * 7.0f + f * 0.9f);
+            const float radius = zoneR * (0.055f + 0.035f * std::sin(u * 8.0f - time * 5.0f + f * 2.3f))
+                               * (1.25f - 0.55f * u);
+            const float angle = baseAngle + dir * (0.55f * u * wave + 0.25f * wave2);
+            const vec3f point(std::cos(angle) * radius, y, std::sin(angle) * radius);
+            if ( s > 0 )
+            {
+                const float mid = (s - 0.5f) / STEPS;
+                const float envelope = 0.55f + 0.45f * std::sin(3.14159265f * mid);
+                const float flicker = 0.72f + 0.20f * std::sin(time * 9.0f + f * 2.1f + mid * 8.0f)
+                                          + 0.08f * std::sin(time * 17.0f + f + mid * 13.0f);
+                const float intensity = beam * envelope * std::max(0.0f, flicker);
+                const float width = zoneR * (0.024f - 0.008f * mid);
+                AddBeamSegment(mesh, prev, point, width * 2.20f, outerHue,
+                               intensity * 0.16f, intensity * 0.16f, additive, 2);
+                AddBeamSegment(mesh, prev, point, width * 0.90f, gold,
+                               intensity * 0.30f, intensity * 0.30f, additive, 2);
+                AddBeamSegment(mesh, prev, point, width * 0.38f, ivory,
+                               intensity * 0.46f, intensity * 0.46f, additive, 2);
+            }
+            prev = point;
+        }
+    }
+
+    // Bright embers rise through the sacred flame.
+    for (int i = 0; i < 42; ++i)
+    {
+        const float f = float(i);
+        const float lane = float(i % 7) / 6.0f;
+        const float clock = time * (0.30f + 0.12f * lane) + f * 0.618034f;
+        const float age = clock - std::floor(clock);
+        const float angle = f * 2.399963f + time * 0.65f + age * 2.6f;
+        const float radius = zoneR * (0.035f + 0.10f * std::fabs(std::sin(f * 1.9f + 0.4f)))
+                           * (0.70f + 0.80f * age);
+        const float y = bottomY - skyH * 0.85f * age - 10.0f * std::sin(f * 1.4f + time * 2.0f);
+        const vec3f head(std::cos(angle) * radius, y, std::sin(angle) * radius);
+        const float length = 14.0f + 22.0f * (1.0f - age);
+        const vec3f tail = head + vec3f(0.0f, length, 0.0f);
+        const float alpha = beam * std::sin(3.14159265f * age) * 0.72f;
+        const TColorF hue = i % 3 == 0 ? whiteHot : (i % 3 == 1 ? gold : amber);
+        AddBeamSegment(mesh, tail, head, 2.6f + 2.2f * (1.0f - age), hue, 0.0f, alpha, additive, 2);
+    }
+    AddSanctaCruxGroundPyre(mesh, zoneR, beam, time, additive);
+}
+
 void BuildSanctaCruxWorldLight(TMesh &mesh,
                                const World::TSpecialAbilityProfile &ability,
                                float beamPower, float wavePulse,
@@ -1564,11 +1754,15 @@ void BuildSanctaCruxWorldLight(TMesh &mesh,
     const TColorF gold(1.0f, 0.78f, 0.30f);
     const TColorF ivory(1.0f, 0.96f, 0.82f);
     const TColorF amber(1.0f, 0.54f, 0.15f);
+    const TColorF whiteHot(1.0f, 0.99f, 0.90f);
 
     const float skyH = ability.EmitterHeight();
     const float zoneR = ability.AreaRadius();
+    const float pyreR = zoneR * SANCTA_PYRE_RADIUS;
+    const float pyreH = zoneR * SANCTA_PYRE_HEIGHT;
     const vec3f sky(0.0f, -skyH, 0.0f);
     const vec3f ground(0.0f, -4.0f, 0.0f);
+    const vec3f fireCore(0.0f, -pyreH * 0.48f, 0.0f);
 
     if ( beamPower > 0.001f && opacity > 0.001f )
     {
@@ -1581,9 +1775,12 @@ void BuildSanctaCruxWorldLight(TMesh &mesh,
                      beam * 0.05f, beam * 0.11f, additive);
         AddLightCone(mesh, sky, zoneR * 0.12f, ground, zoneR * 0.62f, 40, -time * 0.14f, gold,
                      beam * 0.04f, beam * 0.05f, additive);
-        // A slim bright core keeps the beam recognisable without hiding the ground.
-        AddBeamSegment(mesh, sky, ground, zoneR * 0.070f, gold, beam * 0.16f, beam * 0.12f, additive, 3);
-        AddBeamSegment(mesh, sky, ground, zoneR * 0.022f, ivory, beam * 0.55f, beam * 0.42f, additive, 3);
+        // The slim bright core ends inside the holy pyre instead of touching the ground.
+        AddBeamSegment(mesh, sky, fireCore, zoneR * 0.135f, amber, beam * 0.06f, beam * 0.04f, additive, 3);
+        AddBeamSegment(mesh, sky, fireCore, zoneR * 0.070f, gold, beam * 0.16f, beam * 0.12f, additive, 3);
+        AddBeamSegment(mesh, sky, fireCore, zoneR * 0.022f, ivory, beam * 0.55f, beam * 0.42f, additive, 3);
+        AddBeamSegment(mesh, sky, fireCore, zoneR * 0.009f, whiteHot, beam * 0.42f, beam * 0.32f, additive, 3);
+        AddSanctaCruxHolyFire(mesh, skyH, zoneR, beam, time, additive);
         // The lit ground is the same cone, flattened; in bands, to follow a crater.
         constexpr int BANDS = 10;
         for (int i = 0; i < BANDS; ++i)
@@ -1593,12 +1790,15 @@ void BuildSanctaCruxWorldLight(TMesh &mesh,
                          beam * (0.14f - 0.07f * in), beam * (0.14f - 0.07f * out), additive);
         }
 
-        // Twelve long light shafts turning across the area.
+        // Twelve long light shafts turning across the area, all ending in the pyre.
         for (int i = 0; i < 12; ++i)
         {
             const float a = time * (i % 2 == 0 ? 0.12f : -0.09f) + TAU * i / 12.0f;
-            const float r = zoneR * (0.35f + 0.62f * ((i * 5) % 4) / 3.0f);
-            const vec3f hit(ground.x + std::cos(a) * r, ground.y, ground.z + std::sin(a) * r);
+            const float lane = ((i * 5) % 4) / 3.0f;
+            const float r = pyreR * (0.12f + 0.44f * lane);
+            const float y = ground.y - pyreH * (0.20f + 0.34f * lane
+                              + 0.03f * std::sin(time * 2.4f + i * 1.7f));
+            const vec3f hit(ground.x + std::cos(a) * r, y, ground.z + std::sin(a) * r);
             const vec3f start(sky.x + std::cos(a) * zoneR * 0.11f, sky.y,
                               sky.z + std::sin(a) * zoneR * 0.11f);
             const float shaftA = beam * (0.15f + 0.08f * std::sin(time * 3.0f + i * 1.9f));
@@ -1831,6 +2031,242 @@ void BuildElectricStormLight(TMesh &mesh, const Cast &cast, const World::TSpecia
     }
 }
 
+// Black Sect Phantom Muster: a high summoning field at the ability height,
+// with the broken-bolt crest floating at its centre and spectral trails
+// reaching all the way down the column.
+void BuildPhantomMusterField(TMesh &core, TMesh &light, float R, float height,
+                             float time, float opacity, float glow,
+                             float pulse, float pulsePhase, float collapse, bool below, bool additive)
+{
+    const TColorF shade(0.022f, 0.010f, 0.052f);
+    const TColorF mist(0.075f, 0.032f, 0.150f);
+    const TColorF violet(0.52f, 0.18f, 0.95f);
+    const TColorF magenta(0.86f, 0.26f, 0.72f);
+    const TColorF lavender(0.78f, 0.58f, 1.00f);
+    const TColorF ice(0.94f, 0.88f, 1.00f);
+    const TColorF steel(0.38f, 0.32f, 0.58f);
+    const float lit = opacity * (0.42f + 0.58f * glow);
+    const float crestR = R * BLACK_SECT_CREST_SCALE;
+    const float crestHeight = 38.0f + 8.0f * std::sin(time * 1.35f) + 16.0f * collapse;
+    const float span = std::max(0.0f, height);
+
+    AddHorizontalDisc(core, vec3f(0.0f, -6.0f, 0.0f), R * 0.98f, 56,
+                      WithAlpha(shade, opacity * 0.34f), WithAlpha(shade, 0.0f));
+    AddHorizontalDisc(core, vec3f(0.0f, -10.0f, 0.0f), R * 0.44f, 40,
+                      WithAlpha(mist, opacity * 0.50f), WithAlpha(mist, 0.0f));
+
+    // Slow dark mist petals turning under the summoning rings.
+    constexpr int MIST_ARMS = 22;
+    for (int i = 0; i < MIST_ARMS; ++i)
+    {
+        const float f = float(i);
+        const float base = f * TAU / MIST_ARMS - time * 0.24f + 0.08f * std::sin(time * 0.5f + f * 1.7f);
+        const float w0 = TAU / MIST_ARMS * (0.34f + 0.10f * std::sin(f * 2.3f + time * 0.55f));
+        const float w1 = w0 * (1.15f + 0.45f * std::sin(f * 1.3f + time * 0.31f));
+        const float r0 = R * (0.54f + 0.10f * std::sin(f * 1.9f + time * 0.42f));
+        const float r1 = R * (0.92f + 0.08f * std::sin(f * 2.7f + time * 0.35f));
+        const float y0 = -22.0f + 12.0f * std::sin(f * 1.7f + time * 0.55f);
+        const float y1 = -7.0f + 9.0f * std::cos(f * 1.3f - time * 0.40f);
+        const vec3f inA(std::cos(base - w0) * r0, y0, std::sin(base - w0) * r0);
+        const vec3f inB(std::cos(base + w0) * r0, y0, std::sin(base + w0) * r0);
+        const vec3f outB(std::cos(base + w1) * r1, y1, std::sin(base + w1) * r1);
+        const vec3f outA(std::cos(base - w1) * r1, y1, std::sin(base - w1) * r1);
+        const TColorF inner = WithAlpha(mist, opacity * (0.22f + 0.06f * pulse));
+        const TColorF outer = WithAlpha(mist, 0.0f);
+        AddGradQuad(core, inA, inB, outB, outA, inner, inner, outer, outer);
+    }
+
+    // Boundary ring floats at height and spans the full ability radius.
+    const float tiltA = 0.030f * std::sin(time * 1.1f);
+    const float tiltB = 0.030f * std::cos(time * 0.9f);
+    AddLaserRing(light, vec3f(0.0f, -2.0f, 0.0f), R * 0.982f, R * 0.018f, 72, time * 0.16f,
+                 tiltA, tiltB, violet, lit * 0.82f, additive);
+    AddLaserRing(light, vec3f(0.0f, -2.0f, 0.0f), R * 0.982f, R * 0.006f, 72, time * 0.16f,
+                 tiltA, tiltB, ice, lit * 0.92f, additive);
+    AddLaserRing(light, vec3f(0.0f, -10.0f, 0.0f), R * 0.72f, R * 0.014f, 48, -time * 0.38f,
+                 -tiltB, tiltA, magenta, lit * 0.58f, additive, 1.0f);
+    AddLaserRing(light, vec3f(0.0f, -14.0f, 0.0f), R * 0.56f, R * 0.010f, 36, time * 0.30f,
+                 tiltA, -tiltB, steel, lit * 0.42f, additive, 1.0f);
+    AddLaserRing(light, vec3f(0.0f, -12.0f, 0.0f), R * 0.42f, R * 0.012f, 36, time * 0.48f,
+                 0.0f, 0.0f, lavender, lit * 0.48f, additive, 1.0f);
+
+    // Small broken-bolt runes circling inside the boundary ring.
+    static const float rune[][2] = {
+        {-0.36f, 0.55f}, {0.38f, 0.55f}, {0.16f, 0.12f}, {0.50f, 0.05f},
+        {0.04f, -0.58f}, {-0.20f, -0.48f}, {-0.04f, -0.04f}, {-0.48f, 0.02f}
+    };
+    constexpr int RUNES = 10;
+    for (int i = 0; i < RUNES; ++i)
+    {
+        const float angle = time * 0.11f + TAU * i / RUNES;
+        const vec3f anchor(std::cos(angle) * R * 0.84f,
+                           -18.0f + 5.0f * std::sin(time * 1.7f + i * 0.9f),
+                           std::sin(angle) * R * 0.84f);
+        const vec3f tangent(-std::sin(angle), 0.0f, std::cos(angle));
+        const vec3f radial(std::cos(angle), 0.0f, std::sin(angle));
+        const float scale = R * 0.065f * (0.85f + 0.15f * (1.0f - collapse));
+        const float alpha = lit * (0.34f + 0.18f * std::sin(time * 2.6f + i * 1.7f)) * (0.62f + 0.38f * pulse);
+        if ( alpha <= 0.01f )
+            continue;
+        const TColorF hue = (i % 2) ? lavender : ice;
+        for (size_t s = 1; s < std::size(rune); ++s)
+        {
+            const vec3f from = anchor + tangent * (rune[s - 1][0] * scale) + radial * (rune[s - 1][1] * scale);
+            const vec3f to = anchor + tangent * (rune[s][0] * scale) + radial * (rune[s][1] * scale);
+            AddBeamSegment(light, from, to, scale * 0.11f, hue, alpha * 0.58f, alpha * 0.58f, additive, 2);
+        }
+    }
+
+    // Souls spiral from the outer field inward and climb toward the crest.
+    constexpr int ARMS = 6;
+    for (int i = 0; i < ARMS; ++i)
+    {
+        const float f = float(i);
+        const float dir = (i % 2 == 0) ? 1.0f : -1.0f;
+        const float start = f * 2.399963f + time * dir * (0.48f + 0.04f * float(i % 3));
+        const float sweep = 1.55f + 0.35f * float(i % 4) / 3.0f;
+        const float r0 = R * (0.94f - 0.04f * std::sin(f * 1.7f + time * 0.6f));
+        const float r1 = R * (0.14f + 0.04f * std::cos(f * 2.3f - time * 0.4f));
+        const float y0 = -6.0f + 10.0f * std::sin(f * 1.9f + time * 0.5f);
+        const float topY = -(108.0f + 24.0f * std::cos(f * 1.4f - time * 0.45f) + 22.0f * collapse);
+        const TColorF hue = i % 3 == 0 ? magenta : (i % 3 == 1 ? violet : lavender);
+        constexpr int STEPS = 14;
+        vec3f prev;
+        for (int s = 0; s <= STEPS; ++s)
+        {
+            const float u = float(s) / STEPS;
+            const float angle = start + dir * sweep * u;
+            const float radius = r0 + (r1 - r0) * u;
+            const float y = y0 + (topY - y0) * Smooth(u);
+            const vec3f point(std::cos(angle) * radius, y, std::sin(angle) * radius);
+            if ( s > 0 )
+            {
+                const float mid = (s - 0.5f) / STEPS;
+                const float envelope = std::sin(3.14159265f * mid);
+                const float flicker = 0.72f + 0.20f * std::sin(time * 7.2f + f * 2.1f + mid * 5.0f)
+                                          + 0.08f * std::sin(time * 15.0f + f + mid * 11.0f);
+                const float intensity = lit * envelope * (0.62f + 0.38f * pulse) * std::max(0.0f, flicker);
+                const float width = R * (0.018f - 0.007f * mid);
+                AddBeamSegment(light, prev, point, width * 2.0f, hue, intensity * 0.22f,
+                               intensity * 0.22f, additive, 2);
+                AddBeamSegment(light, prev, point, width * 0.48f, ice, intensity * 0.62f,
+                               intensity * 0.62f, additive, 2);
+            }
+            prev = point;
+        }
+    }
+
+    // Ghost wisps climb through the whole height of the column.
+    for (int i = 0; i < 30 && span > 1.0f; ++i)
+    {
+        const float f = float(i);
+        const float lane = float(i % 6) / 5.0f;
+        const float clock = time * (0.40f + 0.15f * lane) + f * 0.618034f;
+        const float age = clock - std::floor(clock);
+        const float angle = f * 2.399963f + time * 0.18f + 0.28f * std::sin(f * 1.3f + time * 0.6f);
+        const float radius = R * (0.12f + 0.80f * std::fabs(std::sin(f * 1.93f + 0.4f)));
+        const float y = span * (1.0f - age);
+        const float len = std::min(std::max(24.0f, span * 0.22f), 96.0f);
+        const float sway = std::sin(time * 2.1f + f * 1.9f) * R * 0.016f * (0.4f + age);
+        const float side = std::cos(time * 1.7f + f) * R * 0.010f * age;
+        const float c = std::cos(angle), s = std::sin(angle);
+        const vec3f head(c * radius + sway, y, s * radius + side);
+        const vec3f tail(c * (radius + R * 0.020f) + sway * 0.7f, std::min(span, y + len),
+                         s * (radius + R * 0.020f) + side * 0.7f);
+        const float alpha = lit * std::sin(3.14159265f * age) * 0.58f;
+        const TColorF hue = i % 3 == 0 ? magenta : (i % 3 == 1 ? violet : lavender);
+        AddBeamSegment(light, tail, head, R * 0.007f + 1.6f, hue, 0.0f, alpha, additive, 2);
+    }
+
+    // Motes drawn inward toward the crest.
+    for (int i = 0; i < 20; ++i)
+    {
+        const float f = float(i);
+        const float lane = float(i % 5) / 4.0f;
+        const float clock = time * (0.50f + 0.16f * lane) + f * 0.618034f;
+        const float age = clock - std::floor(clock);
+        const float angle = f * 2.399963f + time * 0.75f + age * 2.4f;
+        const float radius = R * (0.96f - 0.76f * age);
+        const float lift = 22.0f + 74.0f * age + 18.0f * lane;
+        const vec3f head(std::cos(angle) * radius, -16.0f - lift, std::sin(angle) * radius);
+        const vec3f tangent(-std::sin(angle), 0.0f, std::cos(angle));
+        const vec3f tail = head - tangent * (R * 0.025f * (0.5f + 0.5f * age)) + vec3f(0.0f, R * 0.018f, 0.0f);
+        const float alpha = lit * std::sin(3.14159265f * age) * 0.55f;
+        const TColorF hue = i % 3 == 0 ? ice : (i % 3 == 1 ? lavender : magenta);
+        AddBeamSegment(light, tail, head, R * 0.006f + 1.4f, hue, 0.0f, alpha, additive, 2);
+    }
+
+    // Violet discharges crackle between the rings.
+    const auto hash = [](uint32_t value)
+    {
+        value ^= value >> 16;
+        value *= 2246822519u;
+        value ^= value >> 13;
+        value *= 3266489917u;
+        value ^= value >> 16;
+        return float(value & 0xFFFFu) / 65535.0f;
+    };
+    constexpr int BOLTS = 8;
+    for (int i = 0; i < BOLTS; ++i)
+    {
+        const float f = float(i);
+        const float cycle = time * (0.86f + 0.10f * float(i % 4)) + f * 0.371f;
+        const float phase = cycle - std::floor(cycle);
+        const float flash = Smooth(phase / 0.045f) * (1.0f - Smooth((phase - 0.10f) / 0.26f));
+        const float alpha = lit * flash * (0.52f + 0.30f * glow) * (0.65f + 0.35f * pulse);
+        if ( alpha <= 0.008f )
+            continue;
+        const uint32_t seed = static_cast<uint32_t>(cycle * 977.0f) * 2246822519u
+                            ^ (static_cast<uint32_t>(i) * 3266489917u) ^ 0x9E3779B9u;
+        const float a0 = hash(seed) * TAU;
+        const float a1 = a0 + (0.45f + 0.55f * hash(seed + 1u)) * (i % 2 ? -1.0f : 1.0f);
+        const float r0 = R * (0.48f + 0.20f * hash(seed + 2u));
+        const float r1 = R * (0.76f + 0.18f * hash(seed + 3u));
+        const vec3f from(std::cos(a0) * r0, -12.0f - 22.0f * hash(seed + 4u), std::sin(a0) * r0);
+        const vec3f to(std::cos(a1) * r1, -12.0f - 22.0f * hash(seed + 5u), std::sin(a1) * r1);
+        AddVioletArc(light, from, to, seed, 4, R * 0.075f, R * 0.014f, alpha, additive);
+    }
+
+    // Each successful wave sends a wide shockwave through the muster field.
+    if ( pulse > 0.006f )
+    {
+        const float ease = 1.0f - (1.0f - pulsePhase) * (1.0f - pulsePhase);
+        const float ringW = R * (0.026f * (1.0f - 0.55f * pulsePhase) + 0.006f);
+        AddLaserRing(light, vec3f(0.0f, -4.0f, 0.0f), R * (0.18f + 0.84f * ease), ringW, 56, 0.0f,
+                     0.0f, 0.0f, lavender, opacity * pulse * 0.78f, additive);
+        AddLaserRing(light, vec3f(0.0f, -4.0f, 0.0f), R * (0.12f + 0.72f * ease), ringW * 0.55f, 40, 0.0f,
+                     0.0f, 0.0f, ice, opacity * pulse * 0.58f, additive, 1.0f);
+        AddLaserRing(light, vec3f(0.0f, -16.0f, 0.0f), R * (0.10f + 0.28f * ease),
+                     5.0f * (1.0f - pulsePhase) + 2.0f, 20, time * 2.2f, 0.0f, 0.0f,
+                     magenta, opacity * pulse * 0.60f, additive);
+    }
+
+    // Central spectral column spans the full height and rises above the crest.
+    const float pillarH = 220.0f - 70.0f * collapse;
+    if ( span > 1.0f )
+    {
+        AddBeamSegment(light, vec3f(0.0f, span, 0.0f), vec3f(0.0f, -4.0f, 0.0f), R * 0.038f, violet,
+                       lit * 0.05f, lit * (0.26f + 0.22f * pulse), additive, 2);
+        AddBeamSegment(light, vec3f(0.0f, span, 0.0f), vec3f(0.0f, -4.0f, 0.0f), R * 0.014f, ice,
+                       0.0f, lit * (0.20f + 0.16f * pulse), additive, 2);
+    }
+    AddBeamSegment(light, vec3f(0.0f, -6.0f, 0.0f), vec3f(0.0f, -pillarH, 0.0f), R * 0.045f, violet,
+                   lit * (0.28f + 0.26f * pulse), lit * 0.05f, additive, 2);
+    AddBeamSegment(light, vec3f(0.0f, -12.0f, 0.0f), vec3f(0.0f, -pillarH * 0.82f, 0.0f), R * 0.018f, ice,
+                   lit * (0.32f + 0.24f * pulse), 0.0f, additive, 2);
+
+    // The Black Sect crest floats above the centre of the field.
+    const size_t coreFirst = core.Vertexes.size();
+    const size_t lightFirst = light.Vertexes.size();
+    BuildBlackSectCrest(core, light, crestR, opacity,
+                        std::min(1.15f, 0.42f + 0.50f * glow + 0.22f * pulse), time * 0.16f,
+                        below, additive);
+    for (size_t i = coreFirst; i < core.Vertexes.size(); ++i)
+        core.Vertexes[i].Pos.y -= crestHeight;
+    for (size_t i = lightFirst; i < light.Vertexes.size(); ++i)
+        light.Vertexes[i].Pos.y -= crestHeight;
+}
+
 void QueueVortexMesh(TMesh &mesh, baseRender_msg &arg, const mat4x4 &transform, float distance,
                      bool additive, NC_STACK_bitmap *texture = nullptr)
 {
@@ -1859,6 +2295,17 @@ void QueueVortexMesh(TMesh &mesh, baseRender_msg &arg, const mat4x4 &transform, 
     arg.adeCount += mesh.Indixes.size() / 3;
     GFX::Engine.QueueRenderMesh(&node);
 }
+
+// The upright column between the emitter and the ground, as three spheres. One
+// sphere around all of a tall column also holds a camera with its back to it,
+// and then the column is never skipped.
+bool IsAbilityColumnVisible(const TF::TForm3D &view, const vec3d &emitter, const vec3d &ground, float radius)
+{
+    for ( const vec3d &center : {emitter, (emitter + ground) * 0.5, ground} )
+        if ( GFX::Engine.IsViewSphereVisible(view.CalcSclRot.Transform(center - view.CalcPos), radius) )
+            return true;
+    return false;
+}
 }
 
 void NC_STACK_ypaworld::RenderAirRaid(baseRender_msg *arg, TSpecialAbilityCast &cast,
@@ -1869,8 +2316,10 @@ void NC_STACK_ypaworld::RenderAirRaid(baseRender_msg *arg, TSpecialAbilityCast &
     const vec3d emitter = ability.EmitterPosition(cast.pos);
     const vec3d anchor = view->CalcSclRot.Transform(emitter - view->CalcPos);
     const float distance = anchor.length();
-    const float reach = ability.AreaRadius() + ability.EmitterHeight() + 400.0f;
-    if ( distance >= limit || !GFX::Engine.IsViewSphereVisible(anchor, reach) )
+    const float range = World::HorizonDistance(emitter - view->CalcPos, distance, arg->flags);
+    // The portal is up to a fifth wider than the area; the margin holds the craft.
+    const float reach = ability.AreaRadius() * 1.2f + 400.0f;
+    if ( range >= limit || !IsAbilityColumnVisible(*view, emitter, cast.pos, reach) )
         return;
 
     const int craftCount = GetAbilityCraftCount(ability);
@@ -1900,7 +2349,7 @@ void NC_STACK_ypaworld::RenderAirRaid(baseRender_msg *arg, TSpecialAbilityCast &
         opacity = 1.0f - collapse * collapse;
         glow = 1.0f - 0.5f * collapse;
     }
-    const float farFade = Smooth((limit - distance) / std::max(1.0f, static_cast<float>(_normalFadeLength)));
+    const float farFade = Smooth((limit - range) / std::max(1.0f, static_cast<float>(_normalFadeLength)));
     const float time = age / 1024.0f + cast.serial % 17;
     const bool additive = GFX::Engine.can_destblend != 0;
 
@@ -2049,6 +2498,104 @@ void NC_STACK_ypaworld::RenderAirRaid(baseRender_msg *arg, TSpecialAbilityCast &
     QueueVortexMesh(cast.worldLight, *arg, transform, distance, additive);
 }
 
+void NC_STACK_ypaworld::RenderPhantomMuster(baseRender_msg *arg, TSpecialAbilityCast &cast,
+                                            const World::TSpecialAbilityProfile &ability)
+{
+    const auto *view = TF::Engine.GetViewPoint();
+    const float limit = GetEffectDrawDistance();
+    const vec3d center = ability.EmitterPosition(cast.pos);
+    const vec3d anchor = view->CalcSclRot.Transform(center - view->CalcPos);
+    const float distance = anchor.length();
+    const float range = World::HorizonDistance(center - view->CalcPos, distance, arg->flags);
+    const float reach = ability.AreaRadius() + ability.EmitterHeight() + 420.0f;
+    if ( range >= limit || !GFX::Engine.IsViewSphereVisible(anchor, reach) )
+        return;
+
+    float age = 0.0f;
+    float opacity = 1.0f;
+    float glow = 1.0f;
+    float size = 1.0f;
+    float pulse = 0.0f;
+    float pulsePhase = 1.0f;
+    float collapse = 0.0f;
+    if ( cast.phase == Cast::PHASE_COUNTDOWN )
+    {
+        age = static_cast<float>(ability.countdown - cast.timer);
+        const float charge = Smooth(1.0f - static_cast<float>(cast.timer) / std::max(1, ability.countdown));
+        size = 0.28f + 0.72f * charge;
+        opacity = Smooth(age / 520.0f) * (0.46f + 0.54f * charge);
+        glow = 0.25f + 0.75f * charge;
+    }
+    else if ( cast.phase == Cast::PHASE_OPEN )
+    {
+        age = static_cast<float>(ability.countdown) + cast.timer;
+        if ( cast.lastSpawnWave >= 0 )
+        {
+            pulsePhase = std::clamp(static_cast<float>(cast.timer - cast.lastSpawnWave) / 850.0f, 0.0f, 1.0f);
+            pulse = 1.0f - Smooth(pulsePhase);
+        }
+        else
+        {
+            pulsePhase = std::clamp(static_cast<float>(cast.timer) / 420.0f, 0.0f, 1.0f);
+            pulse = 1.0f - Smooth(pulsePhase);
+        }
+    }
+    else
+    {
+        if ( cast.vortexCloseFrom < 0 )
+            return;
+        const float closingAge = static_cast<float>(Cast::CLOSING_TAIL - cast.timer);
+        if ( closingAge >= 1500.0f )
+            return;
+        collapse = Smooth(closingAge / 1500.0f);
+        age = static_cast<float>(ability.countdown) + cast.vortexCloseFrom + closingAge;
+        size = 1.0f - 0.86f * collapse;
+        opacity = 1.0f - collapse * collapse;
+        glow = 1.0f - 0.45f * collapse;
+    }
+    const float farFade = Smooth((limit - range) / std::max(1.0f, static_cast<float>(_normalFadeLength)));
+    opacity *= farFade;
+    if ( opacity <= 0.002f )
+        return;
+
+    const float time = age / 1024.0f + static_cast<float>(cast.serial % 17);
+    const bool additive = GFX::Engine.can_destblend != 0;
+    const float R = ability.AreaRadius() * size;
+    for (TMesh *mesh : {&cast.vortexCore, &cast.vortexLight, &cast.worldLight})
+    {
+        mesh->Vertexes.clear();
+        mesh->Indixes.clear();
+    }
+    BuildPhantomMusterField(cast.vortexCore, cast.vortexLight, R, ability.EmitterHeight() * size,
+                            time, opacity, glow, pulse, pulsePhase, collapse,
+                            view->CalcPos.y > center.y, additive);
+
+    // Phantom auras around the live recruits, wherever their spawn height is.
+    const TColorF violet(0.54f, 0.22f, 0.92f);
+    const TColorF lavender(0.78f, 0.58f, 1.0f);
+    for (int32_t gid : cast.unitGids)
+    {
+        NC_STACK_ypabact *unit = FindLiveBactByGid(gid);
+        if ( !unit || unit->_status == BACT_STATUS_DEAD )
+            continue;
+        const vec3f relative = unit->_position - center;
+        const float haloR = 36.0f + 6.0f * std::sin(time * 4.2f + static_cast<float>(gid) * 0.7f);
+        AddLaserRing(cast.worldLight, relative, haloR, 4.0f, 18,
+                     time * 0.9f + static_cast<float>(gid), 0.0f, 0.0f, violet,
+                     opacity * 0.34f, additive, 1.0f);
+        AddBeamSegment(cast.worldLight, relative, relative + vec3f(0.0f, -58.0f, 0.0f), 4.5f, lavender,
+                       opacity * 0.22f, 0.0f, additive, 2);
+    }
+
+    mat4x4 transform(view->CalcSclRot);
+    transform.m03 = anchor.x;
+    transform.m13 = anchor.y;
+    transform.m23 = anchor.z;
+    QueueVortexMesh(cast.vortexCore, *arg, transform, distance, false);
+    QueueVortexMesh(cast.vortexLight, *arg, transform, distance, additive);
+    QueueVortexMesh(cast.worldLight, *arg, transform, distance, additive);
+}
+
 void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
 {
     const auto *view = TF::Engine.GetViewPoint();
@@ -2067,8 +2614,9 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
             const vec3d center = ability->EmitterPosition(cast.pos);
             const vec3d viewPos = view->CalcSclRot.Transform(center - view->CalcPos);
             const float distance = viewPos.length();
+            const float range = World::HorizonDistance(center - view->CalcPos, distance, arg->flags);
             const float reach = PORTAL_RADIUS * 2.2f;
-            if ( distance >= limit || !GFX::Engine.IsViewSphereVisible(viewPos, reach) )
+            if ( range >= limit || !GFX::Engine.IsViewSphereVisible(viewPos, reach) )
                 continue;
 
             float size;
@@ -2104,7 +2652,7 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
                 opacity = (0.68f + 0.32f * opening) * (1.0f - collapse * collapse);
             }
             // The portal lets the battle show through a little.
-            opacity *= 0.8f * Smooth((limit - distance) / std::max(1.0f, static_cast<float>(_normalFadeLength)));
+            opacity *= 0.8f * Smooth((limit - range) / std::max(1.0f, static_cast<float>(_normalFadeLength)));
             if ( opacity <= 0.0f )
                 continue;
 
@@ -2135,8 +2683,9 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
             const vec3d cullCenter = cast.pos - vec3d::OY(skyH * 0.45f);
             const vec3d cullViewPos = view->CalcSclRot.Transform(cullCenter - view->CalcPos);
             const float distance = cullViewPos.length();
+            const float range = World::HorizonDistance(cullCenter - view->CalcPos, distance, arg->flags);
             const float reach = std::max(zoneR, skyH) * 1.45f;
-            if ( distance >= limit || !GFX::Engine.IsViewSphereVisible(cullViewPos, reach) )
+            if ( range >= limit || !GFX::Engine.IsViewSphereVisible(cullViewPos, reach) )
                 continue;
 
             float charge = 0.0f;
@@ -2165,7 +2714,7 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
                 age = static_cast<float>(ability->countdown) + cast.vortexCloseFrom + closingAge;
                 opacity = 1.0f - collapse * collapse;
             }
-            opacity *= Smooth((limit - distance) / std::max(1.0f, static_cast<float>(_normalFadeLength)));
+            opacity *= Smooth((limit - range) / std::max(1.0f, static_cast<float>(_normalFadeLength)));
             if ( opacity <= 0.0f )
                 continue;
 
@@ -2223,7 +2772,8 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
             const vec3d emitter = ability->EmitterPosition(cast.pos);
             const vec3d anchor = view->CalcSclRot.Transform(emitter - view->CalcPos);
             const float distance = anchor.length();
-            if ( distance >= limit || !GFX::Engine.IsViewSphereVisible(anchor, radius + ability->EmitterHeight()) )
+            const float range = World::HorizonDistance(emitter - view->CalcPos, distance, arg->flags);
+            if ( range >= limit + ((arg->flags & GFX::RFLAGS_ALPHA_FOG) ? radius : 0.0f) || !GFX::Engine.IsViewSphereVisible(anchor, radius + ability->EmitterHeight()) )
                 continue;
 
             const bool charging = cast.phase == Cast::PHASE_COUNTDOWN;
@@ -2245,7 +2795,8 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
             const vec3f origin(0.0f, 0.0f, 0.0f);
             cast.vortexCore.Vertexes.clear();
             cast.vortexCore.Indixes.clear();
-            BuildBlackSectCrest(cast.vortexCore, mesh, radius * 0.42f * (0.55f + 0.45f * charge), fade,
+            BuildBlackSectCrest(cast.vortexCore, mesh,
+                                 radius * BLACK_SECT_CREST_SCALE * (0.55f + 0.45f * charge), fade,
                                 0.45f + 0.40f * charge, spin * 0.11f, view->CalcPos.y > emitter.y, additive);
             if ( charging )
                 AddLaserRing(mesh, origin, radius, 10.0f, 72, 0.0f, 0.0f, 0.0f,
@@ -2322,6 +2873,9 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
             if ( !mesh.Indixes.empty() )
                 QueueVortexMesh(mesh, *arg, transform, distance, additive);
         }
+        else if ( ability->mode == World::SpecialAbilityMode::Spawn && ability->spawn_all_vehicles &&
+                  ability->faction == 5 )
+            RenderPhantomMuster(arg, cast, *ability);
         else if ( ability->mode == World::SpecialAbilityMode::AirRaid ||
                   ability->mode == World::SpecialAbilityMode::ScrapRain )
             RenderAirRaid(arg, cast, *ability);
@@ -2333,8 +2887,9 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
             const vec3d cullCenter = cast.pos - vec3d::OY(skyH * 0.45f);
             const vec3d cullViewPos = view->CalcSclRot.Transform(cullCenter - view->CalcPos);
             const float distance = cullViewPos.length();
+            const float range = World::HorizonDistance(cullCenter - view->CalcPos, distance, arg->flags);
             const float reach = std::max(zoneR, skyH + 320.0f) * 1.45f;
-            if ( distance >= limit || !GFX::Engine.IsViewSphereVisible(cullViewPos, reach) )
+            if ( range >= limit || !GFX::Engine.IsViewSphereVisible(cullViewPos, reach) )
                 continue;
 
             float charge = 0.0f;
@@ -2380,7 +2935,7 @@ void NC_STACK_ypaworld::RenderSpecialAbilityVortices(baseRender_msg *arg)
                 portalOpacity = closingAge >= 1750.0f ? 0.0f : (1.0f - collapse * collapse);
                 beamPower = 1.0f - collapse;
             }
-            const float distanceFade = Smooth((limit - distance) / std::max(1.0f, static_cast<float>(_normalFadeLength)));
+            const float distanceFade = Smooth((limit - range) / std::max(1.0f, static_cast<float>(_normalFadeLength)));
             portalOpacity *= distanceFade;
             const float worldOpacity = distanceFade;
             if ( portalOpacity <= 0.001f && beamPower * worldOpacity <= 0.001f )

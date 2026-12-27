@@ -200,7 +200,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 
 - 🟢 `max_active_at_once = 15` — Maximum number of active units of this type, not counting units placed by the level. GEM unlocks can raise it. 0 or absent = no limit (vanilla). The classic GEM popup shows a MAX row only when a limit is set (not in network games). With Plasma enabled, the first two Workshop Deployable Units purchases each add 10; the third removes the limit.
 - 🟢 `add_max_active_at_once = 3` — GEM upgrade value used inside modify_vehicle to increase and persist max_active_at_once.
-- 🟢 `max_active_at_once_ai = 3` — Same limit for AI factions: maximum active units of this type per AI owner, not counting units placed by the level. 0 or absent = no limit. GEMs, Workshop upgrades and the F11 cheat do not change it. Not applied in network games.
+- 🟢 `ai_max_active_once_ai = 3` — Same limit for AI factions: maximum active units of this type per AI owner, not counting units placed by the level. 0 or absent = no limit. GEMs, Workshop upgrades and the F11 cheat do not change it. Not applied in network games.
 - 🟢 `production_cost = 150` — Displayed Genesis price for this vehicle. Overrides the vanilla energy-derived price (energy x 2 / 100) without changing hit points. The Genesis list is sorted by this final price. 0 or absent = vanilla behavior.
 - 🟢 `building_time = 4.4` — Construction time in real seconds, 0-100, dot decimals; 0 = done on the first update; absent, negative, above 100 or invalid = vanilla timing. Vehicles: Genesis and production wait; the Genesis sound pitch follows it (4.4 = pitch of cost 440, 10 = cost 1000, above 10 only the duration grows). A vehicle's Genesis always grows from 10% to full size over the whole Genesis time. Buildings: time to emerge and become operational, no pitch. `disable_genesis = 1` and preplaced scripted buildings stay instant. Cost, hit points and death plasma unchanged.
 - 🟢 `vehicle_description = Heavy assault unit` — Optional vehicle description shown in the Database. If absent, the Description row is not shown.
@@ -214,6 +214,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 
 - 🔵 `energy = 1000` — Hit points (energy) of the Vehicle. In vanilla this value is also the Genesis cost of the unit; production_cost overrides the price without touching the hit points.
 - 🔵 `shield = 20` — Armor as a percentage from 0 to 100: it reduces incoming damage. 100 makes the unit immune to the regular damage formula.
+- 🟢 `dodge_chance = 10%` — Chance for a physical projectile to pass through the unit. Accepts 0..1 or 0..100%; absent or invalid = 0. Buff bonuses add percentage points. Applies once per projectile and target.
 - 🔵 `mass = 400` — Mass of the Vehicle. Together with force and airconst it decides acceleration and how hard the unit is to push around.
 - 🔵 `force = 20000` — Engine thrust. Higher values accelerate the unit faster and raise its top speed together with airconst.
 - 🔵🟢 `maxrot = 1.0` — Maximum turn rate. For `gun_type = radar` and `gun_type = spawner`: continuous rotation around the mount axis in radians per second; zero, negative or non-finite = no rotation. If maxrot is missing, `spawner` stays still and `radar` keeps the vanilla default.
@@ -794,11 +795,11 @@ Spiral and Chaos are alternative projectile-motion modifiers. If both are config
 ### Rate of fire and bursts
 
 - 🔵 `shot_time = 500` — Time in milliseconds between two shots (used by AI-controlled units).
-- 🔵 `shot_time_user = 400` — Same as shot_time, used when the player controls the unit.
+- 🔵🟢 `shot_time_user = 400` — Explicit shot interval for a player-controlled unit. Absent or negative uses `shot_time` reduced by `game.player_control_shot_time_bonus` (default 20%), rounded to milliseconds. An explicit 0 keeps a zero interval. The Player Control icon shows the active bonuses in the first-person HUD.
 - 🔵 `salve_shots = 3` — Number of shots in one burst before the salve_delay pause starts.
-- 🔵 `salve_delay = 2000` — Pause in milliseconds between bursts. It replaces shot_time once a burst is complete.
+- 🔵🟢 `salve_delay = 2000` — Pause in milliseconds between bursts. It replaces the regular shot interval once a burst is complete. A player-controlled unit uses this delay reduced by `game.player_control_salve_delay_bonus` (default 20%), rounded to milliseconds.
 - 🔵 `add_shot_time = -50` — Upgrade-only: adds the value to shot_time (negative values fire faster).
-- 🔵 `add_shot_time_user = -50` — Upgrade-only: adds the value to shot_time_user.
+- 🔵🟢 `add_shot_time_user = -50` — Upgrade-only: adds to the current player interval, including the automatic interval when no override exists, and stores the result as an override. Minimum 0.
 - 🟢 `fire_time_scale = 0.35` — Kamikaze, player only: time-scale intensity applied while FIRE is pressed.
 - 🟢 `fire_time_scale_hp_drain = 12%` — Kamikaze, player only: HP drained per second during slow motion. With %, uses maximum HP; without %, uses fixed HP. 0 or absent = disabled.
 
@@ -1175,7 +1176,10 @@ A unit can carry any number of different Buffs at once and they never replace ea
 
 - 🟢 `new_buff 1` — Starts reusable Buff profile ID 1. Multiple Vehicles may reference the same ID through buff_id.
 - 🟢 `name = armored` — Internal Buff name. This identifier does not change gameplay by itself; it labels the reusable Buff profile.
+- 🟢 `description = Deflects incoming shots.` — Text shown under the name when hovering over the cockpit icon. Use one line with spaces. Text wraps automatically. Missing or blank hides the tooltip for this effect and leaves the icon unchanged.
 - 🟢 `icon = Graphics/StatusIcons/OpenNeoUA/deflect.svg` — Data-relative Status Icon selected directly by this Vehicle's Buff. Empty/invalid = no Buff icon.
+
+When several effects share an icon, the tooltip lists only those with a description. In either view, the icon blinks when the Buff or Debuff is applied or removed. Entering the cockpit and hovering over a unit only reveal the current phase.
 - 🟢 `glow_intensity = 0.20` — Full-model Buff glow intensity, range 0..1, while at least one Buff property remains active. 0 or absent = no glow.
 - 🟢 `glow_tint = 100|180|255|255` — RGBA tint of the Buff glow. Visual only: does not modify materials or gameplay values.
 - 🟢 `glow_pulse_seconds = 1.25` — Duration in seconds of one complete Buff-glow pulse. 0 or absent = steady glow. Runtime maximum: 60 seconds.
@@ -1195,6 +1199,13 @@ A unit can carry any number of different Buffs at once and they never replace ea
 - 🟢 `deflect_3ds = Data/Models/3ds/FX/deflect.3ds` — 3DS effect generated when Deflect redirects a projectile; takes priority over BASE and VP.
 - 🟢 `end` — Ends the new_buff profile.
 
+- 🟢 `born_owner = 5` — Gives the permanent Buff to all units born on this side. Uses faction IDs 1..7; absent, 0 or invalid = off.
+- 🟢 `hp_multiplier = -10%` — Signed change to hull capacity and current HP. Absent or invalid = 0% change.
+- 🟢 `shield_multiplier = -10%` — Signed change to shield strength. Absent or invalid = 0% change.
+- 🟢 `shot_time_multiplier = +10%` — Signed change to firing intervals. Positive values add time between shots. Absent or invalid = 0% change.
+- 🟢 `force_multiplier = +10%` — Signed change to engine force. Absent or invalid = 0% change.
+- 🟢 `dodge_chance = 10%` — Adds points to the Vehicle's projectile dodge chance, capped at 100%.
+
 ## Debuffs (Debuffs.cfg)
 
 Debuffs are reusable profiles linked from a Weapon with `debuff_id`, a SuperItem with its own `debuff_id`, or a Special Ability with `debuff_id`. `new_debuff` may appear in any script under Data/Scripts (Debuffs.cfg is the recommended file) and never inside `new_weapon`. Host Stations stay protected from mind control and stun even when Debuffs may affect Host Stations.
@@ -1207,6 +1218,7 @@ A unit can carry any number of different Debuffs at once and they never cancel o
 - 🟢 `stacks = 5` — Maximum layers, 1-99. Each new hit of this same profile on a unit already carrying it adds one layer of every malus (`force_malus`, `maxrot_malus`, `shield_malus`, `mgun_shot_time_malus`, `shot_time_malus`, `damage_malus`, `regen_malus`): two layers of `shield_malus = -15%` = -30%, each malus capped at -100%. Every hit renews `duration`. The layer count shows at the bottom-right of the status icon. Other Debuffs unaffected. 0, absent or invalid = no stacking, no number.
 - 🟢 `icon = Graphics/StatusIcons/OpenNeoUA/electrified.svg` — Data-relative icon shown while the unit is debuffed and beside Weapon damage for direct, delayed, blast or cluster-child Debuffs. Repeated icons appear once. Empty/invalid = no icon.
 - 🟢 `name = electrified` — Name of the debuff. debuff_id and blast_debuff_id can use it in place of the ID, so it must start with a letter.
+- 🟢 `description = Drains HP every second.` — Text shown under the name when hovering over the cockpit icon. Use one line with spaces. Text wraps automatically. Missing or blank hides the tooltip for this effect and leaves the icon unchanged.
 - 🟢 `mindcontrol = 1` — Converts the affected unit to the source faction. Does not apply to Host Stations; an inapplicable mind-control effect does not cancel the other Debuff effects.
 - 🟢 `stun = 1` — Enables unit stun during the debuff. Does not apply to Host Stations.
 - 🟢 `stun_motion_level = 50%` — Strength of altered movement during stun: 0% = disabled, 100% = maximum.
@@ -1350,6 +1362,7 @@ After a cast every side gets a message, the countdown appears under the SuperIte
 - 🟢 `modify_ability 1` — Reopens an existing Special Ability so that only the listed values change. Typical use is the `begin_action` block of a tech upgrade gem. An unknown ID is skipped with a warning.
 - 🟢 `enable = 1` / `disable = 1` — Gives the ability to a faction, or takes it away (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghor, 7 neutral). One line per faction. Inside a gem the unlock shows the icon and name on screen, is listed in the debriefing and stays in savegames.
 - 🟢 `name = Spore_Portal` — Name shown in the list, messages and countdown; `_` is shown as a space. Absent = `#<id>`.
+- 🟢 `description = Opens a portal that sends friendly units into the area.` — Plain text shown beside the selected ability in a narrow framed Genesis panel at the right edge (about a quarter of the screen wide), on the same Genesis panel as the VS info. Keep it short. The HUD wraps it to fit and shows up to twelve lines. Absent or empty = no description panel text.
 - 🟢 `icon = Graphics/Abilities/spore_portal.svg` — SVG or PNG list icon. Absent or missing = no icon.
 - 🟢 `marker_path = Data/Graphics/Map/Markers/ability_vortex.svg` — SVG or PNG area marker (grey = aiming, not placed yet; red = cannot cast there; green = cast in progress; `ui.faction_marker_border` adds the owner-colour frame): under the cursor on the map or 3D world while aiming, then on the map after the cast. Same path rules and 3D look as the weapon key `artillery_shell_marker_path`. Absent or invalid = no marker.
 - 🟢 `energy_cost = 1500` — Cost in Genesis list units (the player pays from the Host Station battery, the AI from its energy). 0 or absent = free.
@@ -1366,25 +1379,26 @@ After a cast every side gets a message, the countdown appears under the SuperIte
   - `air_raid` takes models, sounds and weapon from `spawn_vehicle`. The craft are visual only, never units: they dive from the portal in about 2.4 s, circle at 80% of `radius` above the highest terrain, fire in turn and fly home before the portal shuts.
   - `air_raid` missiles are real projectiles with a drawn trail: they explode on the first roof, slope or unit they meet and the ability's damage lands there, on a struck building at any height. The weapon's own damage, blast, ground marks, `chaos_factor` and `chaos_radius` are not used.
   - `scrap_rain` picks every wreck at random among all loaded vehicles, mods included. Empty slots, Host Stations, guns, missiles, hidden vehicles, Mimics and vehicles without a model never fall. The optional `spawn_vehicle` list narrows the choice.
-  - `scrap_rain` wrecks are visual only, never units; the ring and crest span `radius`, wrecks fall vertically from their sky rift and each hits when it lands with the `megadeth` visual of its vehicle.
+  - `scrap_rain` wrecks are visual only, never units; the storm ring spans `radius` with the crest centred inside, wrecks fall vertically from their sky rift and each hits when it lands with the `megadeth` visual of its vehicle.
 - 🟢 `count = 2~4` — Fixed count or range picked once per wave. Counts units for spawn modes, or simultaneous damaging strikes in storm modes, missiles in `air_raid` and wrecks in `scrap_rain`. Zero = no units or strikes. Not used by `sancta_crux` and `signal_hijack`.
 - 🟢 `interval = 600` — Milliseconds between waves, volleys or pulses. Minimum 50 for Laser Storm and 100 for the other modes. Missing or zero = one wave for spawning, 120 for Laser Storm, 300 for `air_raid` and `scrap_rain`, 500 for Sancta Crux.
 - 🟢 `energy = 4000` — Raw enemy unit damage per storm strike or beam pulse. Falls to 45% at the edge of `blast_radius` for strikes, of `radius` for `sancta_crux`. Missing or zero = no unit damage. Debuffs can still apply.
 - 🟢 `energy_per_second = 5000` — Continuous energy removed from every live enemy unit inside `radius` every second while the ability is open, in the same scale as `energy` (`5000` = `50/s`). Replaces `energy` strike or pulse damage; strikes and beam pulses keep debuffs, buffs and `energy_building`. Absent, 0 or invalid = legacy strike damage.
 - 🟢 `energy_building = 12500` — Raw structure damage per ground strike or beam pulse, reduced with distance and structure shield. Friendly sectors and buildings under construction are skipped. Zero or absent disables building damage.
 - 🟢 `blast_radius = 165` — Spherical splash around an individual Laser Storm or Electric Storm strike, `air_raid` missile or `scrap_rain` wreck. Falls from full damage at the impact point to 45% at the edge. Zero or absent = 135.
-- 🟢 `height = 1250` — Height above the target of the ability emitter or spawn origin. Missing or zero = 1350 for Laser Storm, 1250 for Sancta Crux, Electric Storm, Signal Hijack, `air_raid` and `scrap_rain`, 0 for spawn modes.
+- 🟢 `height = 1250` — Height above the target of the ability emitter or spawn origin. Missing or zero = 1350 for Laser Storm, 1250 for Sancta Crux, Electric Storm, Signal Hijack, `air_raid` and `scrap_rain`, 0 for spawn modes. In Black Sect `spawn` with `spawn_vehicle = all`, it raises the spectral muster field and crest and spans the aerial recruit column.
 - 🟢 `host_damage_mult = 0.15` — Direct damage multiplier for enemy Host Stations. Zero = no direct damage. Missing = 0.25.
 - 🟢 `ground_decal_id = 3` — Optional `new_decal` ID. Laser Storm, `air_raid` and `scrap_rain` mark every world hit. Electric Storm has a 40% chance per world hit, Sancta Crux leaves one mark at the centre with its first pulse. Direct air hits leave no mark. Missing or invalid ID disables the decal.
 - 🟢 `ground_decal_size = 100~155` — Diameter or `min~max` override for impact decals. Vertical strikes on buildings use the visible roof when the collision surface spans multiple steps.
 - 🟢 `crater_radius = 55~78` / `crater_depth = 18~27` / `crater_rim = 8~14` — Laser Storm, `air_raid` and `scrap_rain` dig at every world hit. Sancta Crux digs one central crater with its first pulse; its beam and light follow the dug surface. Electric Storm rolls 30% per world hit. Air hits never dig. Requires valid radius and depth. Limits and defaults match weapon craters.
-- 🟢 `spawn_vehicle = 92|51|97` — Vehicles released by the effect; each unit picks one at random, repeat an ID to raise its odds. Invalid IDs are skipped; none valid = no units. In `air_raid` the craft take the IDs in order. In `scrap_rain` absent = every vehicle can fall.
+- 🟢 `faction = 5` — Native access for this faction in every level with special abilities enabled. Absent, 0 or invalid = use normal level grants only.
+- 🟢 `spawn_vehicle = 92|51|97` — Vehicles released by the effect; each unit picks one at random, repeat an ID to raise its odds. Invalid IDs are skipped; none valid = no units. In `air_raid` the craft take the IDs in order. In `scrap_rain` absent = every vehicle can fall. In `spawn`, `all` selects valid loaded combat vehicles except Host Stations, guns and projectiles; Black Sect (`faction = 5`) draws its high spectral muster field and crest at `height` over `radius`, and aerial recruits spawn across the full height. Waves join the same squad when its leader survives.
 - 🟢 `spawn_total = 150` — Total units for the whole effect; when reached the waves stop. 0 or absent = no limit. In `air_raid` = number of craft, up to 16, default 6. In `scrap_rain` = number of wrecks.
 - 🟢 `spawn_max_active = 30` — Maximum units of this cast alive at once; waves wait while it is reached. 0 or absent = no limit.
 - 🟢 `spawn_random_pos = 115` — Horizontal scatter radius around the spawn point. 0 or absent = exact horizontal point.
 - 🟢 `spawn_instant = 0` — 1 = units appear without the Genesis build-up. 0 or absent = normal Genesis appearance.
 - 🟢 `voice_cast = 21111` / `voice_open` / `voice_close` — Speech clips played at the cast, opening and closing, one after the other when the Host Station voice is free; join several with `|`. A plain name uses the installed speech language. Relative paths load from Data, and absolute paths load external files. Missing clips are skipped.
-- Sounds use `snd_<event>_*`, with the events `cast`, `open`, `loop`, `pulse` and `close`. An event needs its `snd_<event>_sample` to play. The cast event plays once when the target is confirmed and the cast is accepted, before the countdown if configured. Open plays when the countdown ends. The loop stays active until the ability closes. Each sound event supports matching palette (`pal_<event>_*`) and camera shake (`shk_<event>_*`) settings. Both use `time`, `fade_inout` (milliseconds, `in|out`), `mag0` and `mag1`. Palette uses `slot`. Shake also accepts `slot`, `mute`, `x`, `y` and `z`. The shipped profiles configure all three together for each sound event.
+- Sounds use `snd_<event>_*`, with the events `cast`, `open`, `loop`, `pulse` and `close`. Each event can play sound, palette and shake independently. Missing or invalid audio skips only the sound. The cast event plays once when the target is confirmed and the cast is accepted, before the countdown if configured. Open plays when the countdown ends. The loop stays active until the ability closes. Each sound event supports matching palette (`pal_<event>_*`) and camera shake (`shk_<event>_*`) settings. Both use `time`, `fade_inout` (milliseconds, `in|out`), `mag0` and `mag1`. Palette uses `slot`. Shake also accepts `slot`, `mute`, `x`, `y` and `z`. The shipped profiles configure all three together for each sound event.
 - 🟢 `begin_fx` — Visual effect block (`mode = visual` only) with the triggers `cast` (target marker during the countdown), `open`, `pulse` (every wave) and `close`. It accepts `count`, `offset_xyz`, the timed sizes, `duration`, `fade_inout`, `spin_xyz`, `tint` and VP/BASE/3DS models.
 
 ```
@@ -1581,6 +1595,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 - 🟢 `game.recoil_hold_time = 0` — Global time in milliseconds to remain at maximum recoil before returning. 0 = no hold. Range: 0-5000.
 - 🟢 `game.recoil_return_time = 420` — Global time in milliseconds for recoil to return to neutral. Runtime default: 420. Range: 0-5000.
 - 🟢 `game.powerstation_energy_multiplier = 2.0` — Multiplies energy recharge and drain at Power Stations, Host Stations and mobile power sources. 1.0 = vanilla behavior. GUN actors (Host Station Robo-Guns, building turrets, flak and radar modules) never regenerate: no sector or mobile power heals them and they never show the Regen icon or particles; enemy drain still applies.
+- 🟢 `game.energy_flow_dynamic = yes` — Power stations and mobile generators move HP every frame, not every 1.5 s. Regen/Drain icons and particles show only while HP really rise or fall: stations, generators, plasma, damage over time, damage areas, sprint, kamikaze fire (not hits or shot costs). Engine default no. In multiplayer, other players' units may miss some.
 - 🟢 `game.fall_energy = 2%` — Energy removed by real fall/crash damage. With %, uses a percentage of maximum HP; without %, uses a fixed amount. Shield reduces the energy loss. Absent = vanilla damage. In single-player, falling tanks and cars can bounce downhill up to four times before settling. These hops count as one impact.
   - In single-player, a tank or car that keeps bouncing off obstacles or other vehicles without landing is destroyed on the first failed contact at least 15 seconds after the first bounce. Stable ground resets the timer. Free fall alone never starts it. This rule is independent of `game.fall_energy`.
   - AI tanks and cars check support even while waiting. On building surfaces more than 50 units above the sector base, they check their footprint before driving over a drop. Manual driving is unchanged. If a roof disappears or the vehicle is pushed clear of its edge, normal falling physics resume.
@@ -1609,6 +1624,8 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 - 🟢 `game.sprint_pitch_up = 20%` — Maximum engine-pitch increase during Sprint. This value must be written as a percentage.
 - 🟢 `game.sprint_ramp_time = 3000` — Ramp-up and ramp-down duration of Sprint in milliseconds.
 - 🟢 `game.player_max_altitude_above_ground = 1600` — Maximum altitude above ground for player-controlled airborne units. 1600.0 = vanilla behavior.
+- 🟢 `game.player_control_shot_time_bonus = 20%` — Percentage reduction applied by Player Control to a Weapon's `shot_time` when `shot_time_user` is absent. 0 disables it; above 100 clamps; absent or invalid = 20%. Explicit `shot_time_user` overrides it.
+- 🟢 `game.player_control_salve_delay_bonus = 20%` — Percentage reduction applied by Player Control to a Weapon's `salve_delay`. 0 disables it; above 100 clamps; absent or invalid = 20%.
 
 ### Host Station
 
@@ -1658,6 +1675,7 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 - 🟢 `gfx.windowed = yes` — Runs the entire game (menus, briefing and gameplay) in windowed mode. no, absent or invalid = uses the player profile setting. Also synchronized with the launcher and in-game Options menu.
 - 🟢 `gfx.ground_decal_limit = 256` — Maximum number of active Ground Decals. 0 disables them; negative/invalid = 256; values above 10000 are clamped to 10000; `no_limit` = no limit.
 - 🟢 `gfx.ground_decal_effect_limit = 256` — Maximum number of simultaneous decal effects (the `effect_*` profile keys); the oldest stops first. 0 disables them. The effective maximum never exceeds `gfx.ground_decal_limit`, also when either key uses `no_limit`. Default 256.
+- 🟢 `gfx.ground_decal_effect_draw_limit = 96` — Maximum number of decal effects drawn in one frame, nearest to the camera first; the farthest fade out. None is removed: they come back when the camera gets close. Unit and building `particle_fx` are not counted. 0 draws none; `no_limit` or missing draws all. Default `no_limit`.
 - 🟢 `gfx.sky_render = yes` — Enables or disables sky rendering. yes = enabled, no = disabled.
 - 🟢 `gfx.horizon_fog_enable = yes` — Enables transparent horizon fog independently from horizon darkening.
 - 🟢 `gfx.horizon_fog_color = 150|155|160` — Transparent horizon-fog color in `R|G|B` format. `150|155|160` is a light gray.
@@ -1670,7 +1688,7 @@ Post shaders (`res/clreff.ps`, `res/atmosphere.ps`, `res/original_video.ps` and 
 - The engine adds in front: the samplers `uTexture` (image being processed) and `uAux` (filter ramp, or the VHS image), the `PostParams` block (`normclr`, `invclr`, `filterStrength`, `vhsStrength`, `screenSize`, `randval`, `millisecs`, `atmosphere*`), the input `texCoords` (0,0 = bottom-left) and `sampleScreen(image, uv)` to read a screen image at a `texCoords` position.
 - A leading `#version` line is ignored; OpenGL-only shaders (`gl_FragColor`, `varying`, `uniform` outside the block) do not compile.
 - 🟢 `gfx.atmosphere_fx = yes` — Enables the world Atmosphere pass. no = vanilla rendering; missing shader = vanilla fallback.
-- 🟢 `gfx.hide_map_border_walls = yes` — Allows the blue map-border walls to be hidden.
+- 🟢 `gfx.hide_map_border_walls = yes` — Hides the energy walls without changing the ground or the playable area. Overrides `gfx.map_border_fade`. Defaults to `no`.
 
 ### Regen and Drain effects
 
@@ -1719,11 +1737,12 @@ Regen and Drain feedback can use external VP/BASE/3DS visuals; without one, Open
 - 🟢 `ui.menu_font = Xolonium_Regular` — Selects the in-game UI font. Long names and labels in fixed-width cells, including the HUD and Genesis list, use smaller glyphs to fit. Exceptionally narrow cells can also downscale the rendered text.
 - 🟢 `ui.retro_interface = yes` — Enables the rougher retro-style interface presentation.
 - 🟢 `ui.retro_cursors = yes` — yes = the alpha/beta cursor set, no = the release set (default, vanilla). The Windows executable uses embedded cursors when built with local cursor sources; loose Data/Res/Retro or Data/Res files remain valid fallbacks. Also the Retro Cursors checkbox of the Options menu, which saves this key.
-- 🟢 `ui.status_icon_blink_count = 3` — Number of complete on/off blink cycles used when dynamic Status Icons appear/disappear. 0 = immediate appearance; runtime range 0..10. Plasma popup behavior is handled separately.
+- 🟢 `ui.status_icon_blink_count = 3` — Number of complete on/off blink cycles when a status icon appears or disappears. Third-person transitions follow the unit's status independently of hover. 0 = immediate change; runtime range 0..10. Plasma popup behavior is handled separately. With `game.energy_flow_dynamic`, Regen/Drain keep blinking while active.
 - 🟢 Faction graphics — The map toolbar (`Graphics/Map/Buttons`), the Squad compact button (`Graphics/Squad/Buttons`), Special Ability buttons (`Graphics/Abilities`) and the plasma popup (`Graphics/Plasma`) load `<faction>_<name>` files, with `<faction>` = `neutral`, `resistance`, `sulgogar`, `mykonian`, `taerkasten`, `blacksect`, `ghor` or `drones` (owner 0-7), e.g. `ghor_zoom_in_active.svg`. Missing file = that element keeps its default look.
 - 🟢 `ui.wireframe_tints_owner_<0..7> = 50|150|255|255` — RGBA tint of the in-game wireframe silhouettes (vehicle, projectile, MGUN) in the info panel, per owner 0-7. 0 or absent = original colors. Reticles, lock markers, visor overlays, text and notifications are not tinted. `ui.wireframe_tints_owner_01` equals `ui.wireframe_tints_owner_1`.
 - 🟢 `ui.status_icon_regen = Graphics/StatusIcons/OpenNeoUA/regen.svg` — Data-relative Regen icon path. Empty/invalid = disables only this icon.
 - 🟢 `ui.status_icon_drain = Graphics/StatusIcons/OpenNeoUA/drain.svg` — Data-relative Drain icon path. Empty/invalid = disables only this icon.
+- 🟢 `ui.energy_flow_levels = 1|3` — With `game.energy_flow_dynamic`: medium|strong thresholds, % of max HP per second (slow starts at 0.1). Icon blink phase 0.4 s slow, 0.2 s medium, 0.1 s strong; particles half as often when slow, twice when strong. `ui.status_icon_blink_count = 0` keeps the icon fixed. Missing or invalid = 1|3.
 - 🟢 `ui.status_icon_damaged = Graphics/StatusIcons/OpenNeoUA/damaged.svg` — Data-relative damaged-state icon path. Empty/invalid = disables only this icon.
 - 🟢 `ui.status_icon_sprint = Graphics/StatusIcons/OpenNeoUA/sprint.svg` — Data-relative Sprint icon path. Empty/invalid = disables only this icon.
 - 🟢 `ui.status_icon_handbrake = Graphics/StatusIcons/OpenNeoUA/handbrake.svg` — Data-relative Handbrake icon path. Empty/invalid = disables only this icon.
@@ -1739,8 +1758,15 @@ Regen and Drain feedback can use external VP/BASE/3DS visuals; without one, Open
 - 🟢 `ui.genesis_list_x = 0` — X position of the Genesis/Creation list. 0 = attached to the left edge; absent/invalid = legacy position.
 - 🟢 `ui.genesis_list_width = 180` — Width of the Genesis/Creation list. Absent/invalid/`<= 0` = legacy width.
 - 🟢 `ui.genesis_list_height = 220` — Height of the Genesis/Creation list. Absent/invalid/`<= 0` = legacy height.
-- 🟢 `ui.genesis_list_opacity = 220` — Genesis/Creation list background opacity. 0 = fully transparent, 255 = fully opaque. Icons, text and numbers are unaffected. Absent/invalid = 220.
-- 🟢 `ui.genesis_list_order = energy` — Genesis/Creation list order: classic = vanilla type groups then final cost; energy = final Genesis Energy cost only (a Mimic uses the minimum of its `mimic_energy_cost` range; equal costs keep ID order, so the list never shifts after a build). Options menu Classic/Energy saves it in OpenNeoUA.ini. price is not supported; missing/unknown = classic.
+- 🟢 `ui.genesis_list_opacity = 220` — Genesis/Creation list background opacity and fallback for the ability list, VS info, ability description and buff/debuff tooltip panel opacities. 0 = fully transparent, 255 = fully opaque. Icons, text and numbers are unaffected. Absent/invalid = 220.
+- 🟢 `ui.genesis_list_order = energy` — Genesis/Creation list order: classic = vanilla type groups then final cost; energy = final Genesis Energy cost only (a Mimic uses the minimum of its `mimic_energy_cost` range; equal costs keep ID order, so the list never shifts after a build); alpha = display name alphabetical (equal names keep ID order). Options menu Classic/Energy/Alphabetical saves it in OpenNeoUA.ini. price is not supported; missing/unknown = classic.
+- 🟢 `ui.ability_list_x = 0` — X position of the Special Ability list. Absent/invalid/`< 0` = `ui.genesis_list_x`.
+- 🟢 `ui.ability_list_width = 180` — Width of the Special Ability list, minimum 60. Absent/invalid/`<= 0` = `ui.genesis_list_width`.
+- 🟢 `ui.ability_list_height = 220` — Maximum height of the Special Ability list in pixels. Absent/invalid/`<= 0` = `ui.genesis_list_height`.
+- 🟢 `ui.ability_list_opacity = 220` — Special Ability list background opacity. 0 = fully transparent, 255 = fully opaque. Absent/invalid/out of range = `ui.genesis_list_opacity`.
+- 🟢 `ui.ability_description_opacity = 220` — Ability description panel background opacity. Absent/invalid/out of range = `ui.genesis_list_opacity`.
+- 🟢 `ui.genesis_vs_info_opacity = 220` — Genesis VS info panel background opacity. 0 = fully transparent, 255 = fully opaque. Absent/invalid/out of range = 220 (does not follow `ui.genesis_list_opacity`).
+- 🟢 `ui.ability_list_order = classic` — Special Ability list order: `classic` = script order (ID), `energy` = energy cost ascending (equal cost keeps ID order), `alpha` = display name alphabetical. Absent/invalid = `ui.genesis_list_order` (`classic`, `energy` or `alpha`).
 - 🟢 `ui.map_opacity = 70` — Map background opacity. 0 = fully transparent, 255 = fully opaque. The top bar, icons, grid and markers are unaffected. Absent/invalid = 70.
 - 🟢 `ui.squadron_manager_opacity = 180` — Squadron Manager background opacity. 0 = fully transparent, 255 = fully opaque. The top bar, icons, text and numbers are unaffected. Absent/invalid = 180.
 - 🟢 `ui.weapon_name = no` — Shows the full Weapon name in the vehicle Wireless interface, scaling long names to fit. `yes`/`1` = visible. `no`/`0` or absent = hidden.
@@ -2058,7 +2084,7 @@ These values are saved per user profile rather than used as global mod settings.
 
 Graphic Profiles are editable .cfg files in Data/Scripts/Graphic_Profiles/ (legacy .txt profiles are still accepted). The file name is the preset name shown in Advanced Graphics Settings. The parameters below belong in Graphic Profile files, not in OpenNeoUA.ini; changing one of them manually in the menu switches the active preset to Custom.
 
-In the menu the on/off keys (`gfx.video_filter_mode`, `gfx.dynamic_lights`, `gfx.mipmaps` and `gfx.antialias`) are checkboxes under the sliders. Profiles also store `gfx.antialias`, which the menu saves in Nucleus.ini (see Nucleus.ini, Graphics). The lighting and filtering options change only the image, never gameplay, saves or netplay.
+In the menu the on/off keys (`gfx.video_filter_mode`, `gfx.dynamic_lights`, `gfx.mipmaps`, `gfx.antialias` and `gfx.map_border_fade`) are checkboxes under the sliders. Profiles also store `gfx.antialias`, which the menu saves in Nucleus.ini (see Nucleus.ini, Graphics). The lighting and filtering options change only the image, never gameplay, saves or netplay.
 
 Classic Low-Res (`gfx.video_filter_mode = 1`) reduces the final composed frame, UI included, keeping the display resolution and aspect ratio: a 4:3 frame uses 320x240 and other aspect ratios adjust the width. Menu saves go to OpenNeoUA.ini while the editable preset values stay in the .cfg files. An older preset without `video_filter_mode` selects VHS mode.
 
@@ -2069,7 +2095,8 @@ Classic Low-Res (`gfx.video_filter_mode = 1`) reduces the final composed frame, 
 - 🟢 `gfx.atmosphere_contrast = 0.95` — Image contrast used by the atmosphere pass.
 - 🟢 `gfx.atmosphere_saturation = 0.80` — Color saturation used by the atmosphere pass.
 - 🟢 `gfx.atmosphere_vignette = 0.60` — Dark-edge vignette strength.
-- 🟢 `gfx.skydistance = 60000` — Horizontal radius of the player-centered sky horizon. Lower values bring the dome closer and automatically prepare fewer world sectors; higher values move it farther away and prepare more. Menu range: 1200-60000. Sector coverage is derived automatically.
+- 🟢 `gfx.map_border_fade = yes` — Fade Map Border softens the upper 45% of visible energy walls and fades them out over three sectors. Does not change draw distance. Defaults to `no`. Older profiles without this key keep the current setting.
+- 🟢 `gfx.skydistance = 60000` — Horizontal radius of the sky horizon (1200–60000). Scales the sky and adjusts sector coverage automatically. With a sky active, the 3D world, including terrain, buildings, units, projectiles and effects, is clipped per pixel at this radius from the camera. Individual effects can fade sooner. Does not limit the HUD.
 - 🟢 `gfx.sky_height = -400` — Vertical sky-dome offset relative to the player. More negative values lower the dome; higher values raise it. Menu range: -3000..3000.
 - 🟢 `gfx.horizon_fog_start = 4000` — Distance at which transparent horizon fog begins.
 - 🟢 `gfx.horizon_fog_length = 2000` — Length of the horizon-fog transition. Higher values produce a softer fade.
@@ -2081,7 +2108,8 @@ Classic Low-Res (`gfx.video_filter_mode = 1`) reduces the final composed frame, 
 - 🟢 `gfx.video_filter_mode = 0` — Final-frame filter: 0 = existing VHS, 1 = Classic Low-Res (240-line reduction with bilinear enlargement, without VHS noise or distortion). Missing/invalid values use 0. Classic selects 1.
 - 🟢 `gfx.vhs_filter_strength = 0.60` — Selected video-filter strength: 0.00 bypasses it; 1.00 applies it fully. Classic uses 1.00. The legacy key name is retained for compatibility.
 - 🟢 `gfx.particles.limit = 9000` — Maximum active-particle limit stored by the profile. The menu supports values up to 20000.
-- 🟢 `gfx.shadow_distance = 0` — Real-time shadow reach from the camera in world units, `0~12000` (clamped); `0` disables shadows. Shadows fade over the last fifth; the shadow map keeps its size, so a longer reach gives softer edges and costs more. Heaviest lighting option: the world is drawn again from the light. Shadows fade as a surface turns away from the sun. Units and buildings cast; the sector ground only receives (hills and craters cast none). A building shadow fades on surfaces more than 100~300 units below its sector (no strips past cliffs); unit shadows have no such limit. Missing = 0.
+- 🟢 `gfx.shadow_distance = 0` — Shadow reach in world units, clamped to `0~12000`. Missing or `0` disables shadows. At or above `gfx.skydistance`, shadows use the same horizontal cutoff as their casters. Shorter ranges fade over the last fifth of caster distance. Without a sky, fading follows view depth. Longer reach softens edges and can cost more.
+  - Units and buildings cast shadows. Terrain only receives them. Shadows fade on surfaces facing away from the sun. Building shadows also fade on surfaces `100~300` units below their sector.
 - 🟢 `gfx.shadow_angle = 130` — Horizontal angle of the shadows in degrees, `0~360` (values outside are clamped); controls which direction shadows are cast across the map. Missing = 130.
 - 🟢 `gfx.dynamic_lights = yes` — Point lights over the normal shading of world and units: explosions, destroyed units, muzzle flashes, flying rockets (not bombs or grenades), a steady glow under host stations and a slow pulse over power stations. Up to 8 per frame, brightest and nearest first; fire, smoke, particles and sky are not lit. Missing = no.
 - 🟢 `gfx.bloom = 0.00` — Strength of the soft glow around the light of the additive layers (explosions, lasers, engine fire, glowing parts), `0.00~1.00`; `0.00` disables bloom, higher values make the glow stronger. The rest of the image does not glow. Missing = 0.00.
@@ -2095,6 +2123,7 @@ Classic Low-Res (`gfx.video_filter_mode = 1`) reduces the final composed frame, 
 - 🔵 `title_default = My_Level` — Level title. A language line such as `title_italian` wins when that language is active; `title_default` is the fallback.
 - 🔵 `set = 1` — Graphic set number (sectors and textures). Write it before anything else; changing it after building the sectors breaks the map.
 - 🔵 `sky = objects/sky1.base` — Sky object of the level (a .base file).
+- 🟢 `filter = Filters/test.pal` — Visual filter of the level, a `.pal` file inside Data (`/` or `\`). It replaces the player's `gfx.palette_filter` until the level ends; the strength stays `gfx.palette_filter_strength`, and `gfx.color_effects = 0` hides it. Absent, or file not found = the player's filter.
 - 🔵 `typ = typ1.iff` — Original format: file name of the image holding the sector types. Used instead of the begin_maps block.
 - 🔵 `own = own1.iff` — Original format: file name of the image holding the sector owners.
 - 🔵 `hgt = hgt1.iff` — Original format: file name of the image holding the heights.
@@ -2393,6 +2422,6 @@ OpenNeoUA Studio resolves Bruch IDs for entity and sector effect previews using 
 
 ### Levels
 
-- **Level Info:** Ambient sound, Fields (with an animated map preview) and Briefing text edit `ambient_sound`, `field_id` and `begin_briefing_text`. Studio escapes a briefing line that is only `end`.
+- **Level Info:** Ambient sound, Fields (with an animated map preview), Filter and Briefing text edit `ambient_sound`, `field_id`, `filter` and `begin_briefing_text`. Studio escapes a briefing line that is only `end`.
 - **Locations tab:** red OpenNeoUA-only marker, polygon editing with the chosen map color, text color, Undo/Redo and an animated/audio preview.
 - **Launcher integration (`ONUA_DATA`):** when started from the OpenNeoUA Launcher (or with `ONUA_DATA` set), Studio opens that `Data` folder automatically ahead of the remembered installation, falling back to `../Data` next to `OpenNeoUAStudio/` when no installation is saved.

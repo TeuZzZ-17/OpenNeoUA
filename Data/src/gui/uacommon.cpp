@@ -74,8 +74,8 @@ void UA::DrawText(SDL_Surface *srf, const std::string &text, int flag, const SDL
 
     int cx = 0, cy = 0;
 
-    if ( flag & (TXTFLAG_RIGHTALIGN | TXTFLAG_CENTER | TXTFLAG_RELWIDTH) )
-        TTF_GetStringSize(_UATTF, text.c_str(), 0, &cx, &cy);
+    TTF_Font *font = (flag & TXTFLAG_RELWIDTH) ? _UATTF : System::FitFont(_UATTF, text, area.w);
+    TTF_GetStringSize(font, text.c_str(), 0, &cx, &cy);
 
     Common::PointRect pp = area;
     if ( flag & TXTFLAG_RELWIDTH )
@@ -115,6 +115,7 @@ void UA::DrawText(SDL_Surface *srf, const std::string &text, int flag, const SDL
     SDL_SetSurfaceClipRect(srf, &clipRect);
 
     int dy = pp.y + ((pp.h - _UAFontH) / 2) - 2;
+    dy += (TTF_GetFontHeight(_UATTF) - TTF_GetFontHeight(font)) / 2;
     if ( flag & TXTFLAG_PRESSED )
     {
         dy++;
@@ -131,12 +132,12 @@ void UA::DrawText(SDL_Surface *srf, const std::string &text, int flag, const SDL
 
     if (System::IniConf::GfxSolidFont.Get<bool>())
     {
-        tmp = TTF_RenderText_Solid(_UATTF, text.c_str(), 0, clr);
+        tmp = TTF_RenderText_Solid(font, text.c_str(), 0, clr);
         SDL_SetSurfaceBlendMode(tmp, SDL_BLENDMODE_NONE);
     }
     else
     {
-        tmp = TTF_RenderText_Blended(_UATTF, text.c_str(), 0, clr);
+        tmp = TTF_RenderText_Blended(font, text.c_str(), 0, clr);
         SDL_SetSurfaceBlendMode(tmp, SDL_BLENDMODE_BLEND);
     }
 
@@ -157,7 +158,7 @@ void UA::DrawText(SDL_Surface *srf, const std::string &text, int flag, const SDL
     else
     {
         SDL_DestroySurface(tmp);
-        tmp = TTF_RenderText_Blended(_UATTF, text.c_str(), 0, clr);
+        tmp = TTF_RenderText_Blended(font, text.c_str(), 0, clr);
         SDL_SetSurfaceBlendMode(tmp, SDL_BLENDMODE_BLEND);
     }
 

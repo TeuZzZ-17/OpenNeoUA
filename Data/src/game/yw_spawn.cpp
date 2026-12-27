@@ -252,8 +252,12 @@ void Workshop::ApplyCombatLevels(NC_STACK_ypabact &unit, const VehicleLevels &le
 void NC_STACK_ypaworld::ApplyWorkshopUpgrades(NC_STACK_ypabact *unit, int owner,
                                              const Workshop::VehicleLevels *inherited)
 {
-    if ( !unit || unit->_workshopApplied || (!_workshopBenchmark && !IsPlasmaCurrencyEnabled()) ||
-         !IsWorkshopPlayerOwner(owner < 0 ? unit->_owner : owner) )
+    if ( !unit )
+        return;
+    const int faction = owner < 0 ? unit->_owner : owner;
+    unit->ApplyBirthBuffs(faction);
+    if ( unit->_workshopApplied || (!_workshopBenchmark && !IsPlasmaCurrencyEnabled()) ||
+         !IsWorkshopPlayerOwner(faction) )
         return;
     unit->_workshopApplied = true;
     Workshop::ApplyCombatLevels(*unit, inherited ? *inherited : GetVehicleLevels(unit->_vehicleID));
@@ -360,6 +364,7 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnVehiclePrototype(ypaworld_arg146 *vhcl
         // Born Buffs are permanent entries; invulnerability and the invisibility seed
         // (cloaked until the first real attack) come from the same Buff list.
         bacto->ResetBuffState();
+        bacto->_dodgeChance = vhcl.dodge_chance;
         for ( const World::TVehicleBuffConfig &bornBuff : vhcl.buffs )
             bacto->ApplyBuff(bornBuff);
         bacto->_shield = vhcl.shield;

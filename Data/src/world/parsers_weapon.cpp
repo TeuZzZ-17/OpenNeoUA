@@ -251,7 +251,7 @@ bool WeaponProtoParser::IsScope(ScriptParser::Parser &parser, const std::string 
         _wpn->drive_time = 7000;
         _wpn->drive_time_explicit = false;
         _wpn->shot_time = 3000;
-        _wpn->shot_time_user = 1000;
+        _wpn->shot_time_user = -1;
         _wpn->ramp_up_time = 0;
         _wpn->ramp_up_max_shot_time = 0;
         _wpn->ramp_up_max_weapon_spread_x = 0.0f;
@@ -1285,7 +1285,7 @@ int WeaponProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "add_shot_time_user") )
     {
-        _wpn->shot_time_user += parser.stol(p2, nullptr, 0);
+        _wpn->shot_time_user = std::max(0L, _wpn->ShotTime(true) + parser.stol(p2, nullptr, 0));
     }
     else if ( !StriCmp(p1, "vp_normal") )
     {

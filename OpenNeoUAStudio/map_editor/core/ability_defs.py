@@ -25,6 +25,7 @@ class AbilityDef:
     script_name: str = ""
     icon: str = ""
     enabled_factions: set[int] = field(default_factory=set)
+    description: str = ""
 
     @property
     def name(self) -> str:
@@ -56,6 +57,8 @@ def parse_ability_text(text: str, merged: dict[int, AbilityDef] | None = None) -
             key, value = assign[1].casefold(), assign[2].strip().strip('"')
             if key == "name":
                 current.script_name = value
+            elif key == "description":
+                current.description = value
             elif key == "icon":
                 current.icon = value
             elif key in ("enable", "disable") and value.isdecimal():

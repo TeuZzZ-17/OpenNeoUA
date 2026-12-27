@@ -38,6 +38,9 @@ void sb_0x4d7c08__sub0__sub1(NC_STACK_ypaworld *yw, const SDL_Color *uiAccent)
 
 void sb_0x4d7c08__sub0(NC_STACK_ypaworld *yw)
 {
+    yw->_cockpitStatusTooltip.rows.clear();
+    // Sample real effect changes even while no unit is hovered or the HUD is hidden.
+    yw_UpdateWorldStatusIconBlinks(yw);
     SDL_Color uiAccentColor;
     const SDL_Color *uiAccent = yw_GetFactionUiAccent(yw, &uiAccentColor);
 
@@ -287,7 +290,7 @@ void sub_4E4F80(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, float x, f
             FontUA::set_center_ypos(cur, v50 - (yw->_fontH / 2));
 
             FontUA::copy_position(cur);
-            FontUA::add_txt(cur, wis->field_96 + labelBarGap, 1 | FontUA::FitText, txt1);
+            FontUA::add_txt(cur, wis->field_96 + labelBarGap, 1, txt1);
         }
     }
 
@@ -356,7 +359,7 @@ void sub_4E4F80(NC_STACK_ypaworld *yw, sklt_wis *wis, CmdStream *cur, float x, f
             FontUA::set_center_ypos(cur, v50 - (yw->_fontH / 2));
 
             FontUA::copy_position(cur);
-            FontUA::add_txt(cur, textWidth, 2 | FontUA::FitText, txt2);
+            FontUA::add_txt(cur, textWidth, 2, txt2);
         }
     }
 }
@@ -556,6 +559,9 @@ void sb_0x4d7c08__sub0__sub4(NC_STACK_ypaworld *yw)
 {
     CmdStream buf;
     buf.reserve(1024);
+    const bool showCockpit = yw->_userUnit->_status != BACT_STATUS_DEAD &&
+                             yw->_userUnit != yw->_userRobo && yw->_hud.field_0 &&
+                             !yw->IsSpectatorControlled();
 
     if ( yw->_userUnit->_status == BACT_STATUS_DEAD )
     {
@@ -580,7 +586,7 @@ void sb_0x4d7c08__sub0__sub4(NC_STACK_ypaworld *yw)
             FontUA::FormateCenteredSkipableItem(yw->_guiTiles[15].get(), &buf, msg, yw->_screenSize.x);
         }
     }
-    else if ( yw->_userUnit != yw->_userRobo && yw->_hud.field_0 && !yw->IsSpectatorControlled() )
+    else if ( showCockpit )
     {
         yw_RenderHUDRadare(yw);
 
@@ -662,6 +668,13 @@ void sb_0x4d7c08__sub0__sub4(NC_STACK_ypaworld *yw)
 
     GFX::Engine.ProcessDrawSeq(buf);
 
+    // Keep the cockpit status tooltip above the completed world and cockpit HUD.
+    if ( showCockpit )
+    {
+        auto *proto = yw->FindVhclProto(yw->_userUnit->GetRuntimeVehicleID());
+        StatusIconRenderCockpit(yw, &yw->_hud, yw->_userUnit, proto, -0.7f, 0.3f);
+    }
+
     yw->_guiVisor.field_18 = nullptr;
 }
 
@@ -741,6 +754,7 @@ void sb_0x4d7c08__sub0__sub4__sub2__sub0(NC_STACK_ypaworld *yw)
     GFX::Engine.raster_func211(drect);
     yw->RenderArtilleryShellMapMarkers();
     yw->RenderLaserMapBeams(61);
+    yw->RenderMobilePowerMapAreas(false);
 
     int v14 = dround(robo_map.field_1F0 * robo_map.field_1E0) / World::CVSectorLength;
     int v29 = dround(robo_map.field_1F4 * robo_map.field_1E4) / World::CVSectorLength;

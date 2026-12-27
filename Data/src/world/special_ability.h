@@ -30,8 +30,10 @@ struct TSpecialAbilityProfile
 {
     int32_t id = -1;            // new_ability <id>, 1..255
     std::string name;           // display name; underscores are shown as spaces
+    std::string description;    // shown beside the ability list
     std::string icon;           // SVG/PNG under Graphics/Abilities, tinted with the owner colour
     std::string marker_path;    // SVG/PNG area marker (map and 3D), like artillery_shell_marker_path
+    int faction = 0;           // native faction access, independent of level grants
     uint32_t enable_mask = 0;   // owners enabled by the level (begin_enable <owner> / ability = <id>)
 
     int energy_cost = 0;        // Host Station energy, in the units shown by the Genesis list
@@ -106,6 +108,7 @@ struct TSpecialAbilityProfile
 
     // Units released by the spawn modes. Each wave picks from spawn_vehicles.
     std::vector<int16_t> spawn_vehicles;
+    bool spawn_all_vehicles = false;
     int spawn_total = 0;
     int spawn_max_active = 0;   // live units of this effect at once, 0 = no cap
     float spawn_random_pos = 0.0f;
@@ -142,7 +145,7 @@ struct TSpecialAbilityProfile
 
     bool EnabledFor(int owner) const
     {
-        return owner > 0 && owner < 8 && (enable_mask & (1u << owner));
+        return owner > 0 && owner < 8 && (owner == faction || (enable_mask & (1u << owner)));
     }
 };
 

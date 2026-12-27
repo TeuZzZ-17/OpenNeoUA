@@ -381,6 +381,76 @@ TTF_Font *LoadFont(const std::string &fontname, int height)
     return fnt;
 }
 
+// Copy of a font with another size or horizontal resolution, kept in the font's own properties.
+static TTF_Font *GetFontVariant(TTF_Font *font, int size, int hdpi, int vdpi)
+{
+    const std::string key = fmt::sprintf("openneoua.fit.%d.%d", size, hdpi);
+    const SDL_PropertiesID props = TTF_GetFontProperties(font);
+    if (void *known = SDL_GetPointerProperty(props, key.c_str(), nullptr))
+        return static_cast<TTF_Font *>(known);
+
+    TTF_Font *variant = TTF_CopyFont(font);
+    if (!variant)
+        return nullptr;
+
+    // Light hinting snaps only vertically: narrow glyphs keep their shape and stay sharp.
+    const bool monochrome = TTF_GetFontHinting(font) == TTF_HINTING_MONO;
+    TTF_SetFontHinting(variant, monochrome ? TTF_HINTING_MONO : TTF_HINTING_LIGHT);
+    if (!TTF_SetFontSizeDPI(variant, size, hdpi, vdpi))
+    {
+        TTF_CloseFont(variant);
+        return nullptr;
+    }
+
+    const auto release = [](void *, void *value) { TTF_CloseFont(static_cast<TTF_Font *>(value)); };
+    // On failure SDL runs the cleanup itself.
+    if (!SDL_SetPointerPropertyWithCleanup(props, key.c_str(), variant, release, nullptr))
+        return nullptr;
+    return variant;
+}
+
+TTF_Font *FitFont(TTF_Font *font, const std::string &text, int width, int height)
+{
+    constexpr double narrowest = 0.5; // Below half width the letters merge: reduce the size too.
+    constexpr int minSize = 8;        // Smaller glyphs lose their holes.
+    constexpr int hdpiStep = 2;       // Few shared variants instead of one per text.
+
+    int textWidth = 0, textHeight = 0, baseDpi = 0, vdpi = 0;
+    if (!font || !TTF_GetStringSize(font, text.c_str(), 0, &textWidth, &textHeight) ||
+        !TTF_GetFontDPI(font, &baseDpi, &vdpi))
+        return font;
+
+    width = std::max(1, width);
+    const bool tooTall = height > 0 && textHeight > height;
+    if (textWidth <= width && !tooTall)
+        return font;
+
+    const int baseSize = static_cast<int>(TTF_GetFontSize(font));
+    const double ratio = double(width) / std::max(1, textWidth);
+    double size = baseSize;
+    if (tooTall)
+        size = size * height / textHeight;
+    size = std::min(size, baseSize * ratio / narrowest);
+    const int fitSize = std::max(static_cast<int>(size), std::min(minSize, baseSize));
+
+    int hdpi = std::min(baseDpi, static_cast<int>(baseDpi * ratio * baseSize / fitSize));
+    if (hdpi < baseDpi)
+        hdpi -= hdpi % hdpiStep;
+
+    // Rounded letter advances can still exceed the width by a few pixels.
+    TTF_Font *fitted = font;
+    for (hdpi = std::max(hdpi, hdpiStep); hdpi > 0; hdpi -= hdpiStep)
+    {
+        TTF_Font *variant = GetFontVariant(font, fitSize, hdpi, vdpi);
+        if (!variant || !TTF_GetStringSize(variant, text.c_str(), 0, &textWidth, &textHeight))
+            break;
+        fitted = variant;
+        if (textWidth <= width)
+            break;
+    }
+    return fitted;
+}
+
 
 
 // Resizable game window centred on the primary display.

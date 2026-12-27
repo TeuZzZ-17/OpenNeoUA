@@ -38,36 +38,6 @@ void out_yes_no_status(const char *filename, int val)
     }
 }
 
-static TTF_Font *FindSmallerScreenFont(ScreenFont &font, const std::string &text,
-                                       int availableWidth, int availableHeight)
-{
-    // Below 6 pt the outlines often collapse. Keep the scaled fallback for
-    // cells that cannot hold a complete raster even at this size.
-    constexpr int minPointSize = 6;
-    for (int size = static_cast<int>(std::ceil(TTF_GetFontSize(font.ttfFont))) - 1;
-         size >= minPointSize; --size)
-    {
-        auto entry = font.smallerFonts.find(size);
-        if (entry == font.smallerFonts.end())
-        {
-            ScreenFont::FontPtr smaller{TTF_CopyFont(font.ttfFont), TTF_CloseFont};
-            if (!smaller || !TTF_SetFontSize(smaller.get(), size))
-                return nullptr;
-            const bool monochrome = TTF_GetFontHinting(font.ttfFont) == TTF_HINTING_MONO;
-            TTF_SetFontHinting(smaller.get(), monochrome ? TTF_HINTING_MONO : TTF_HINTING_NORMAL);
-            entry = font.smallerFonts.emplace(size, std::move(smaller)).first;
-        }
-
-        TTF_Font *candidate = entry->second.get();
-        int width = 0, height = 0;
-        if (TTF_GetStringSize(candidate, text.c_str(), 0, &width, &height) &&
-            width <= availableWidth && height <= availableHeight)
-            return candidate;
-    }
-
-    return nullptr;
-}
-
 void GFXEngine::DrawTextEntry(const ScreenText *txt)
 {
     if ( _font.ttfFont )
@@ -85,14 +55,15 @@ void GFXEngine::DrawTextEntry(const ScreenText *txt)
 
                 int cx = 0, cy = 0;
 
-                const bool fixedCell = (txt->flag & FontUA::FitText) && !(txt->flag & 8);
+                // Cells with a relative width reveal the text gradually; every other
+                // text is narrowed when it does not fit its cell.
+                const bool fixedCell = !(txt->flag & 8);
                 if (fixedCell && (txt->p3 <= 0 || txt->p4 <= 0))
                     return;
 
-                if ( fixedCell || (txt->flag & 0xE) )
-                {
-                    TTF_GetStringSize(_font.ttfFont, txt->string.c_str(), 0, &cx, &cy);
-                }
+                TTF_Font *drawFont = fixedCell ? System::FitFont(_font.ttfFont, txt->string, txt->p3)
+                                               : _font.ttfFont;
+                TTF_GetStringSize(drawFont, txt->string.c_str(), 0, &cx, &cy);
 
                 int p1 = txt->p1;
                 int p2 = txt->p2;
@@ -101,15 +72,6 @@ void GFXEngine::DrawTextEntry(const ScreenText *txt)
 
                 if ( txt->flag & 8 )
                     p3 = cx * p3 / 100;
-
-                const bool fit = fixedCell && cx > p3 - 2;
-                const int inset = p3 >= 4 ? 1 : 0;
-                const int availableWidth = std::max(1, p3 - inset * 2 - 1);
-                const int availableHeight = std::max(1, p4 - 1);
-                TTF_Font *drawFont = fit ? FindSmallerScreenFont(_font, txt->string, availableWidth, availableHeight)
-                                         : _font.ttfFont;
-                if (!drawFont)
-                    drawFont = _font.ttfFont;
 
                 SDL_Rect clipRect;
 
@@ -146,6 +108,7 @@ void GFXEngine::DrawTextEntry(const ScreenText *txt)
                 }
 
                 int v10 = ((p4 - _font.height) / 2) - 2 + p2;
+                v10 += (TTF_GetFontHeight(_font.ttfFont) - TTF_GetFontHeight(drawFont)) / 2;
                 if ( txt->flag & 0x10 )
                 {
                     v10++;
@@ -176,38 +139,10 @@ void GFXEngine::DrawTextEntry(const ScreenText *txt)
                     _solidFont ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND);
 
                 SDL_Rect want{p1 + 1, v10, tmp->w, tmp->h};
-                const bool needsResampling = fit && (tmp->w > availableWidth || tmp->h > availableHeight);
-                if (fit)
-                {
-                    // Keep the entire glyph run, including its shadow, within the cell.
-                    if (needsResampling)
-                    {
-                        const double scale = std::min(double(availableWidth) / tmp->w,
-                                                      double(availableHeight) / tmp->h);
-                        want.w = std::max(1, int(tmp->w * scale));
-                        want.h = std::max(1, int(tmp->h * scale));
-                    }
-                    const int space = p3 - want.w;
-                    const int offset = (txt->flag & 2) ? std::max(0, space - inset - 1)
-                                     : (txt->flag & 4) ? space / 2 : inset;
-                    want.x = txt->p1 + offset;
-                    want.y = p2 + (p4 - want.h) / 2;
-                    clipRect = {txt->p1, p2, p3, p4};
-                }
+                SDL_Rect shadow{p1 + 2, v10 + 1, tmp->w, tmp->h};
 
                 SDL_SetSurfaceClipRect(Screen(), &clipRect);
-                const auto blit = [&](SDL_Rect dest)
-                {
-                    if (needsResampling)
-                        SDL_BlitSurfaceScaled(tmp, nullptr, Screen(), &dest,
-                                              _solidFont ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
-                    else
-                        SDL_BlitSurface(tmp, nullptr, Screen(), &dest);
-                };
-                SDL_Rect shadow = want;
-                shadow.x += !fit || shadow.x + shadow.w < clipRect.x + clipRect.w;
-                shadow.y += !fit || shadow.y + shadow.h < clipRect.y + clipRect.h;
-                blit(shadow);
+                SDL_BlitSurface(tmp, nullptr, Screen(), &shadow);
 
                 clr.a = 255;
                 clr.r = _font.r;
@@ -231,7 +166,7 @@ void GFXEngine::DrawTextEntry(const ScreenText *txt)
                     SDL_SetSurfaceBlendMode(tmp, SDL_BLENDMODE_BLEND);
                 }
 
-                blit(want);
+                SDL_BlitSurface(tmp, nullptr, Screen(), &want);
                 SDL_DestroySurface(tmp);
 
                 SDL_SetSurfaceClipRect(Screen(), nullptr);
@@ -291,17 +226,10 @@ void GFXEngine::DrawLocationTitle(const std::string &name, const SDL_Color &colo
         _locationCanvasWidth=canvas->w; _locationCanvasHeight=canvas->h;
         const std::string display=World::LocationDisplayName(name);
         const int available=std::max(1,canvas->w-48);
-        int size=std::max(14,int(canvas->h*.076));
         // Cache a fitted glyph surface; animation only changes its opacity.
-        for (;size>=6;--size) {
-            _locationFont=System::LoadFont("xolonium bold",size);
-            if (!_locationFont) break;
-            int width=0, height=0;
-            if (TTF_GetStringSize(_locationFont, display.c_str(), 0, &width, &height) && width<=available) break;
-            TTF_CloseFont(_locationFont); _locationFont=nullptr;
-        }
+        _locationFont=System::LoadFont("xolonium bold",std::max(14,int(canvas->h*.076)));
         _locationLabelFont=System::LoadFont("xolonium bold",std::max(10,int(canvas->h*.023)));
-        TTF_Font *titleFont=_locationFont ? _locationFont : _font.ttfFont;
+        TTF_Font *titleFont=System::FitFont(_locationFont ? _locationFont : _font.ttfFont, display, available);
         TTF_Font *labelFont=_locationLabelFont ? _locationLabelFont : _font.ttfFont;
         if (titleFont) _locationTitle=TTF_RenderText_Blended(titleFont, display.c_str(), 0, color);
         if (labelFont) _locationLabel=TTF_RenderText_Blended(labelFont, "LOCATION", 0, SDL_Color{144,185,194,255});
@@ -311,19 +239,17 @@ void GFXEngine::DrawLocationTitle(const std::string &name, const SDL_Color &colo
     auto blit=[&](SDL_Surface *surface,int y,bool shadow) {
         if (!surface) return;
         SDL_SetSurfaceBlendMode(surface,SDL_BLENDMODE_BLEND);
-        const float scale=std::min(1.f,float(std::max(1,canvas->w-48))/surface->w);
-        const int width=std::max(1,int(surface->w*scale)), height=std::max(1,int(surface->h*scale));
-        SDL_Rect target{(canvas->w-width)/2,y,width,height};
+        SDL_Rect target{(canvas->w-surface->w)/2,y,surface->w,surface->h};
         if (shadow) {
             SDL_SetSurfaceColorMod(surface,0,0,0);
             SDL_SetSurfaceAlphaMod(surface,uint8_t(alpha*.63f));
             ++target.x; target.y+=2;
-            SDL_BlitSurfaceScaled(surface, nullptr, canvas, &target, SDL_SCALEMODE_NEAREST);
+            SDL_BlitSurface(surface, nullptr, canvas, &target);
             --target.x; target.y-=2;
             SDL_SetSurfaceColorMod(surface,255,255,255);
         }
         SDL_SetSurfaceAlphaMod(surface,alpha);
-        SDL_BlitSurfaceScaled(surface, nullptr, canvas, &target, SDL_SCALEMODE_NEAREST);
+        SDL_BlitSurface(surface, nullptr, canvas, &target);
     };
     blit(_locationLabel,top,false);
     blit(_locationTitle,top+28,true);
@@ -375,7 +301,6 @@ int GFXEngine::LoadFontByDescr(const std::string &fontname)
         facename = "MS Sans Serif";
     }
 
-    _font.smallerFonts.clear();
     if ( _font.ttfFont )
     {
         TTF_CloseFont(_font.ttfFont);

@@ -1186,16 +1186,12 @@ void yw_RenderBriefingLocations(NC_STACK_ypaworld *yw, TBriefengScreen *brf, boo
         const uint8_t cr = rgb.r, cg = rgb.g, cb = rgb.b;
         const std::string displayName = World::LocationDisplayName(item.area->name);
 
-        SDL_Surface *textSurf = TTF_RenderText_Blended(font, displayName.c_str(), 0, SDL_Color{cr, cg, cb, 255});
+        const int maxTextW = std::max(20, (clipRight - clipLeft) - 16);
+        SDL_Surface *textSurf = TTF_RenderText_Blended(System::FitFont(font, displayName, maxTextW), displayName.c_str(), 0, SDL_Color{cr, cg, cb, 255});
         if (!textSurf) continue;
 
         int textW = textSurf->w;
         int textH = textSurf->h;
-        const int maxTextW = std::max(20, (clipRight - clipLeft) - 16);
-        if (textW > maxTextW) {
-            textH = std::max(8, int(textH * float(maxTextW) / float(textW)));
-            textW = maxTextW;
-        }
         // While the map is still scaling up, shrink the label in proportion to the map.
         if (labelScale < 1.0f) {
             textW = int(textW * labelScale);

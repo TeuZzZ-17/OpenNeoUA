@@ -1,5 +1,6 @@
 // ParticleSystem: particle simulation used by effects.
 #include "nparticle.h"
+#include "world/horizon.h"
 #include "../system/inivals.h"
 #include "nucleus/skeleton.h"
 #include "nucleus/ade.h"
@@ -104,9 +105,10 @@ void ParticleSystem::Render(Frak *p, const vec3d &scale, area_arg_65 *rndrParams
         return;
 
     const float distance = pos.length();
-    if (rndrParams->maxZ > 0.0f && distance >= rndrParams->maxZ)
+    const float range = HorizonDistance(p->Pos - view->CalcPos, distance, rndrParams->flags);
+    if (rndrParams->maxZ > 0.0f && range >= rndrParams->maxZ)
         return;
-    const float distanceFade = ComputeSpatialFalloff(distance - rndrParams->fadeStart,
+    const float distanceFade = ComputeSpatialFalloff(range - rndrParams->fadeStart,
                                                     rndrParams->fadeLength);
 
     // Calculate projection position and W parameter for NDC
@@ -142,7 +144,7 @@ void ParticleSystem::Render(Frak *p, const vec3d &scale, area_arg_65 *rndrParams
             rend = GFX::TRenderNode( GFX::TRenderNode::TYPE_PARTICLE );
 
             rend.Distance = distance;
-            rend.Flags = mesh.Mat.Flags | rndrParams->flags;
+            rend.Flags = mesh.Mat.Flags | (rndrParams->flags & ~GFX::RFLAGS_ALPHA_FOG);
             rend.Color = mesh.Mat.Color;
             rend.ColorMul = p->Tint;
             rend.ColorMul.a *= distanceFade;

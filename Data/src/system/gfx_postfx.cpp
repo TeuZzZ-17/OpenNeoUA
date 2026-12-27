@@ -71,8 +71,18 @@ static float ReadVisualFilterStrength()
 // filterName == "Standard"/"None"/"Original"/empty disables the filter (no visual change).
 // Otherwise loads Data/Filters/<name>.pal as a 256-entry RGB LUT (read with the normal
 // ILBM/CMAP loader) and uploads it to a 256x1 GL texture used by the post-process shader.
+// A level filter, when set, always wins over the requested one.
 void GFXEngine::SetVisualFilter(const std::string &filterName)
 {
+    if ( !_levelVisualFilter.empty() )
+    {
+        if ( LoadVisualFilter(_levelVisualFilter, _levelVisualFilter) )
+            return;
+
+        ypa_log_out("WARNING: Level visual filter ignored, the player's filter is used.\n");
+        _levelVisualFilter.clear();
+    }
+
     // Trim whitespace
     std::string name = filterName;
     size_t a = name.find_first_not_of(" \t\r\n");
@@ -84,28 +94,29 @@ void GFXEngine::SetVisualFilter(const std::string &filterName)
         name = name.substr(a, b - a + 1);
     }
 
-    float strength = ReadVisualFilterStrength();
-
     bool disable = name.empty()
                 || !StriCmp(name, "Standard")
                 || !StriCmp(name, "Original")
                 || !StriCmp(name, "None");
 
-    if (disable)
+    if (disable || !LoadVisualFilter(name, "Filters/" + name))
     {
         _visualFilterActive = false;
         _visualFilterStrength = 0.0f;
         _visualFilterName = "Standard";
         ypa_log_out("Visual filter: disabled (Standard / no fullscreen filter, rendering unchanged)\n");
-        return;
     }
+}
 
+// Load a filter palette (path inside Data) and make it the active filter.
+// On failure the current filter state is left untouched.
+bool GFXEngine::LoadVisualFilter(const std::string &name, std::string loadPath)
+{
     // Ensure ".pal" extension
-    std::string file = name;
-    if (file.size() < 4 || StriCmp(file.substr(file.size() - 4), ".pal"))
-        file += ".pal";
+    if (loadPath.size() < 4 || StriCmp(loadPath.substr(loadPath.size() - 4), ".pal"))
+        loadPath += ".pal";
 
-    const std::string loadPath = "Filters/" + file;
+    const float strength = ReadVisualFilterStrength();
 
     std::string oldRsrc = Common::Env.SetPrefix("rsrc", "data:");
 
@@ -118,14 +129,11 @@ void GFXEngine::SetVisualFilter(const std::string &filterName)
     UA_PALETTE *pal = ilbm ? ilbm->getBMD_palette() : nullptr;
     if (!pal)
     {
-        ypa_log_out("WARNING: Visual filter [%s] could not be loaded from [data:%s]; filter disabled.\n",
+        ypa_log_out("WARNING: Visual filter [%s] could not be loaded from [data:%s].\n",
                     name.c_str(), loadPath.c_str());
         if (ilbm)
             ilbm->Delete();
-        _visualFilterActive = false;
-        _visualFilterStrength = 0.0f;
-        _visualFilterName = "Standard";
-        return;
+        return false;
     }
 
     // OpenNeoUA: build a SMOOTH luminance grade from the palette.
@@ -242,6 +250,7 @@ void GFXEngine::SetVisualFilter(const std::string &filterName)
                 name.c_str(), loadPath.c_str(), strength,
                 postFxOn ? "on" : "off",
                 postFxOn ? "" : " (WARNING: gfx.color_effects=0 -> post-process pass disabled, filter not visible)");
+    return true;
 }
 
 void GFXEngine::SetVisualFilterStrength(float strength)
@@ -257,6 +266,15 @@ void GFXEngine::SetVisualFilterStrength(float strength)
 void GFXEngine::ApplyVisualFilterFromConfig()
 {
     SetVisualFilter(System::IniConf::GfxVisualFilter.Get<std::string>());
+}
+
+void GFXEngine::SetLevelVisualFilter(const std::string &path)
+{
+    if ( path == _levelVisualFilter )
+        return;
+
+    _levelVisualFilter = path;
+    ApplyVisualFilterFromConfig();
 }
 
 static float ParseVhsFilterStrength(std::string s, float fallback)

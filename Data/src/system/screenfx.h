@@ -24,6 +24,8 @@ struct TSunShadowParams
     float Sun[4];         // xyz = direction the sunlight travels, camera space; w = ground drop fade length
     float Down[4];        // xyz = world down, camera space; w = ground drop where the fade starts
     float Shadow[16];     // camera space -> shadow map clip space, column-major
+    float HorizonX[4];    // view-to-world row, w = sunlight travel per depth unit
+    float HorizonZ[4];
 };
 
 // Bloom passes (std140, fragment set 3).
@@ -100,6 +102,8 @@ layout(set = 3, binding = 0, std140) uniform SunParams
     vec4 uSun;       // xyz = direction the sunlight travels, w = ground drop fade length
     vec4 uDown;      // xyz = world down, w = ground drop where the fade starts
     mat4 uShadow;
+    vec4 uHorizonX;
+    vec4 uHorizonZ;
 };
 layout(location = 0) out vec4 fragColor;
 )GLSL") + ScreenDepthHelpersText() + R"GLSL(
@@ -111,7 +115,9 @@ void main()
         discard;
 
     vec3 p = viewAt(frag);
-    float fade = 1.0 - clamp((p.z - uFade.x) / max(uFade.y, 1.0), 0.0, 1.0);
+    bool casterFade = uFade.y > 0.0 && dot(uHorizonX.xyz, uHorizonX.xyz) > 0.0;
+    float fade = uFade.y > 0.0 && !casterFade
+        ? 1.0 - clamp((p.z - uFade.x) / uFade.y, 0.0, 1.0) : 1.0;
     if (p.z <= 0.0 || fade <= 0.0)
         discard;
 
@@ -153,6 +159,7 @@ void main()
     // its caster: each covering texel fades where this surface lies lower than that
     // ground (past a cliff it would be a strip cut off from the rest).
     float height = dot(uDown.xyz, p);
+    vec2 groundXZ = vec2(dot(uHorizonX.xyz, q), dot(uHorizonZ.xyz, q));
     float covered = 0.0;
     for (int y = 0; y < 3; y++)
     {
@@ -163,7 +170,15 @@ void main()
             if (depth > blocker)
             {
                 float drop = height - texelFetch(uCasterGround, texelPos, 0).r;
-                covered += wx[x] * wy[y] * (1.0 - smoothstep(uDown.w, uDown.w + uSun.w, drop));
+                float weight = wx[x] * wy[y] * (1.0 - smoothstep(uDown.w, uDown.w + uSun.w, drop));
+                if (casterFade)
+                {
+                    // Follow the light ray back to the caster, not the offset footprint.
+                    float dz = (c.z + 1.0) * 0.5 - blocker;
+                    vec2 caster = groundXZ - dz * vec2(uHorizonX.w, uHorizonZ.w);
+                    weight *= 1.0 - clamp((length(caster) - uFade.x) / uFade.y, 0.0, 1.0);
+                }
+                covered += weight;
             }
         }
     }

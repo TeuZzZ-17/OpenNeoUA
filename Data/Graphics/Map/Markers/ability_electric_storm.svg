@@ -1,8 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <circle cx="256" cy="256" r="220" fill="none" stroke="#fff" stroke-width="2" opacity=".38"/>
-  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="54 38" opacity=".82"/>
-  <g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity=".9">
-    <path d="M253 24l-14 32h20l-12 30M488 253l-32-14v20l-30-12M259 488l14-32h-20l12-30M24 259l32 14v-20l30 12"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="64" cy="64" r="55" stroke-width="2.5" stroke-opacity=".38"/>
+    <path d="M56 10 60 17 64 10 68 17 72 10
+             M118 56 111 60 118 64 111 68 118 72
+             M72 118 68 111 64 118 60 111 56 118
+             M10 72 17 68 10 64 17 60 10 56" stroke-width="4" stroke-opacity=".82"/>
+    <path d="M33 43 26 52 33 53 24 65M95 85 102 76 95 75 104 63"
+          stroke-width="4.5" stroke-opacity=".78"/>
   </g>
-  <path d="M268 232l-29 28h16l-11 20 29-29h-16z" fill="#fff" opacity=".6"/>
+  <path d="M66 24 41 68h21l-5 36 31-48H68l9-32z" fill="#fff"/>
 </svg>

@@ -110,7 +110,7 @@ int32_t currentResourceSetId()
 int32_t setLooseCurrentSetId()
 {
     const int32_t setId = currentResourceSetId();
-    return setId <= 7 ? setId : 0;
+    return setId <= 9 ? setId : 0;
 }
 
 std::string setLooseAssetFromRequest(const std::string &filename, int32_t setId)

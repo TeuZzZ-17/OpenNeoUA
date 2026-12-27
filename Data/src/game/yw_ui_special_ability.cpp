@@ -5,6 +5,7 @@
 // the player no ability.
 #include <algorithm>
 #include <cmath>
+#include <sstream>
 #include <string>
 #include <vector>
 #include "common/includes.h"
@@ -26,6 +27,22 @@ std::vector<int32_t> g_listIds;
 int PlayerOwner(NC_STACK_ypaworld *yw)
 {
     return yw->_userRobo ? yw->_userRobo->_owner : 0;
+}
+
+std::string AbilityListOrder()
+{
+    if ( System::IniConf::UiAbilityListOrder.WasSet )
+    {
+        const std::string value = System::IniConf::UiAbilityListOrder.Get<std::string>();
+        if ( !StriCmp(value, "energy") )
+            return "energy";
+        if ( !StriCmp(value, "alpha") || !StriCmp(value, "alphabetical") )
+            return "alpha";
+        if ( !StriCmp(value, "classic") )
+            return "classic";
+    }
+    return !StriCmp(System::IniConf::UiGenesisListOrder.Get<std::string>(), "energy")
+        ? "energy" : "classic";
 }
 
 std::string RowLabel(NC_STACK_ypaworld *yw, const World::TSpecialAbilityProfile &ability)
@@ -137,7 +154,7 @@ void yw_UpdateSpecialAbilityToolbar(NC_STACK_ypaworld *yw)
     if ( gui_lstvw.IsClosed() )
         return;
 
-    const auto list = yw->GetSpecialAbilitiesFor(PlayerOwner(yw));
+    auto list = yw->GetSpecialAbilitiesFor(PlayerOwner(yw));
     if ( list.empty() )
     {
         bzda.field_1D0 = bzda.field_1CC & 1;
@@ -145,6 +162,21 @@ void yw_UpdateSpecialAbilityToolbar(NC_STACK_ypaworld *yw)
         DisarmAbility(yw);
         return;
     }
+
+    const std::string order = AbilityListOrder();
+    std::stable_sort(list.begin(), list.end(),
+        [&order](const World::TSpecialAbilityProfile *a, const World::TSpecialAbilityProfile *b)
+    {
+        if ( order == "energy" )
+            return a->energy_cost != b->energy_cost
+                ? a->energy_cost < b->energy_cost : a->id < b->id;
+        if ( order == "alpha" )
+        {
+            const int cmp = StriCmp(a->DisplayName(), b->DisplayName());
+            return cmp != 0 ? cmp < 0 : a->id < b->id;
+        }
+        return a->id < b->id;
+    });
 
     g_listIds.clear();
     int selected = -1;
@@ -166,12 +198,12 @@ void yw_UpdateSpecialAbilityToolbar(NC_STACK_ypaworld *yw)
 
     gui_lstvw.numEntries = (int)g_listIds.size();
     gui_lstvw.selectedEntry = selected;
+    const int desiredX = yw_ApplyGenesisListSettings(yw, true) + bzda.x;
     gui_lstvw.shownEntries = std::min((int)gui_lstvw.maxShownEntries, (int)gui_lstvw.numEntries);
     if ( gui_lstvw.firstShownEntries + gui_lstvw.shownEntries > gui_lstvw.numEntries )
         gui_lstvw.firstShownEntries = std::max(0, gui_lstvw.numEntries - gui_lstvw.shownEntries);
 
     gui_lstvw.SetRect(yw, -2, -2);
-    const int desiredX = bzda.field_904 + bzda.x;
     gui_lstvw.x = std::max(0, std::min(desiredX, std::max(0, yw->_screenSize.x - gui_lstvw.w)));
     gui_lstvw.y = bzda.field_918 + bzda.y - gui_lstvw.h;
 
@@ -326,6 +358,87 @@ void yw_RenderSpecialAbilityListIcons(NC_STACK_ypaworld *yw)
         StatusIconRenderBitmap(yw, bitmap, left, top + i * gui_lstvw.entryHeight +
                                (gui_lstvw.entryHeight - size) / 2, size, ready ? 255 : 110);
     }
+}
+
+bool yw_DrawSpecialAbilityDescription(NC_STACK_ypaworld *yw, CmdStream *commands, int left)
+{
+    if ( bzda.field_1D0 != ABILITY_MODE )
+        return false;
+    // Same visibility as the Genesis VS info: only in Host Station robot
+    // view, hidden while controlling one of its guns. Still consumes ability
+    // mode so the VS info never appears there.
+    if ( !yw_IsGenesisRoboView(yw) )
+        return true;
+
+    const auto *ability = yw->FindSpecialAbility(yw->_specialAbilityArmed);
+    const auto *font = yw->_guiTiles[15].get();
+    // Narrow vertical column at the right edge (about a quarter of the
+    // screen wide): the long horizontal lines used to run into the central
+    // cast tooltip text. The caller left edge is kept for signature
+    // compatibility; the panel anchors to the right margin instead.
+    (void)left;
+    const int inset = yw_GetGenesisPanelTextInset(yw);
+    const int panelRight = std::max(inset, yw->_screenSize.x - 12);
+    const int panelWidth = std::min(yw->_screenSize.x / 4, panelRight);
+    const int panelLeft = panelRight - panelWidth;
+    const int textLeft = panelLeft + inset;
+    const int width = panelWidth - 2 * inset;
+    if ( !ability || ability->description.empty() || !font || yw->_fontH <= 0 || width <= 0 )
+        return true;
+
+    // Same right-hand details fascia as the VS info, up to twelve wrapped
+    // rows (the screen height caps the count so the panel stays on screen).
+    constexpr int absoluteMaxRows = 12;
+    const int fitRows = yw->_fontH > 0
+        ? (yw->_screenSize.y - yw->_downScreenBorder - yw->_upScreenBorder) / yw->_fontH - 1
+        : 6;
+    const int maxRows = std::min(absoluteMaxRows, std::max(1, fitRows));
+
+    std::vector<std::string> lines;
+    std::istringstream words(ability->description);
+    std::string word;
+    std::string row;
+    for (int i = 0; i < maxRows; ++i)
+    {
+        while ( words >> word )
+        {
+            std::string next = row.empty() ? word : row + " " + word;
+            if ( !row.empty() && std::max(font->GetWidth(next), GFX::Engine.MeasureScreenTextWidth(next)) > width )
+                break;
+            row = std::move(next);
+            word.clear();
+        }
+        if ( row.empty() )
+            break;
+        if ( i == maxRows - 1 && !word.empty() )
+            row += "...";
+        lines.push_back(row);
+        row = std::move(word);
+    }
+    if ( lines.empty() )
+        return true;
+
+    // Bottom-anchored on the actual wrapped rows, like the VS info panel:
+    // short descriptions stay put, long ones grow upwards row by row.
+    const int firstY = -(yw->_downScreenBorder + ((int)lines.size() + 1) * yw->_fontH);
+    yw_DrawGenesisPanelBackground(yw, commands, panelLeft, firstY,
+                                  panelWidth, (int)lines.size(),
+                                  yw_GetGenesisPanelOpacity(System::IniConf::UiAbilityDescriptionOpacity));
+
+    const SDL_Color color = yw_GetFactionUiTextColor(yw);
+    FontUA::set_txtColor(commands, color.r, color.g, color.b);
+    FontUA::select_tileset(commands, 15);
+
+    int y = firstY;
+    for (const std::string &line : lines)
+    {
+        FontUA::set_xpos(commands, textLeft);
+        FontUA::set_ypos(commands, y);
+        FontUA::copy_position(commands);
+        FontUA::add_txt(commands, width, 1, line);
+        y += yw->_fontH;
+    }
+    return true;
 }
 
 void yw_RenderSpecialAbilityHud(NC_STACK_ypaworld *yw)

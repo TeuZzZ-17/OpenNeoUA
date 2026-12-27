@@ -19,6 +19,7 @@ from map_editor.core.set_sdf_parser import (
     parse_set_sdf_text, serialize_set_sdf,
 )
 from studio.exchange.portable import commit_verified_files
+from studio.assets.family import LOOSE_SETS
 from studio.assets.original_copies import is_original_path
 from studio.formats.sector_file import (
     MODEL_ICON_ZOOMS, SECTOR_ICON_ZOOMS, SECTORS_FOLDER, SectorFile, SectorModel, SectorPiece,
@@ -793,7 +794,7 @@ class SetDocument:
                 set_match = re.fullmatch(r"set(\d+)", tex_path.parent.name, re.IGNORECASE)
                 if set_match and tex_path.parent.parent.name.casefold() == "textures":
                     rel = f"Textures/Set{int(set_match[1])}/{tex_path.name}"
-                elif 1 <= self.number <= 7:
+                elif self.number in LOOSE_SETS:
                     rel = f"Textures/Set{self.number}/{tex_path.name}"
                 else:
                     rel = f"Textures/{tex_path.name}"
@@ -1287,11 +1288,11 @@ class SetDocument:
                 if path is not None and path.is_file():
                     return path
         # Direct rsrc reads use the legacy three-letter extension. For
-        # Set1-Set7 the engine first searches canonical and legacy Loose
+        # LOOSE_SETS the engine first searches canonical and legacy Loose
         # paths, where the original .sklt spelling is also accepted.
         legacy = logical.with_suffix(".skl") if logical.suffix.casefold() == ".sklt" else logical
         candidates = [legacy.as_posix()]
-        if 1 <= self.number <= 7:
+        if self.number in LOOSE_SETS:
             for part in (logical.name, legacy.name):
                 candidates.extend((f"Loose/SKLT/{part}", f"Loose/Skeleton/{part}"))
         return next((path for relative in candidates
@@ -1481,14 +1482,14 @@ class SetDocument:
         match = re.fullmatch(r"Set(\d+)", target.name, re.IGNORECASE)
         if not match or not 1 <= int(match[1]) <= 255:
             raise ValueError("The destination must be named Set1 … Set255.")
-        # A direct copy cannot preserve Loose overrides in Set8 or later;
-        # the engine enables that resolver only for Set1-Set7.
-        if 1 <= self.number <= 7 and int(match[1]) > 7:
+        # A direct copy cannot preserve Loose overrides outside LOOSE_SETS:
+        # the engine enables that resolver only there.
+        if self.number in LOOSE_SETS and int(match[1]) not in LOOSE_SETS:
             loose = bootstrap.find_ci(self.folder, "Loose")
             if loose is not None and any(path.is_file() for path in loose.rglob("*")):
                 raise ValueError(
                     f"Cannot copy {self.folder.name} with Loose resources to {target.name}: "
-                    "the engine only reads Loose overrides in Set1-Set7. Choose a Set1-Set7 destination."
+                    f"the engine only reads Loose overrides in Set1-Set{LOOSE_SETS[-1]}. Choose one of those sets."
                 )
         outputs = self.output_files()
         files = list(self._resource_files())

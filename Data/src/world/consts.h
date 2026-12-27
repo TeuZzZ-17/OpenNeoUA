@@ -5,6 +5,7 @@
 namespace World {
 // Constant values
 constexpr float CVSectorLength = 1200.0;
+constexpr float CVMapBorderWallHeight = 2700.0f; // unscaled RAND wall
 constexpr float CVSectorHalfLength = CVSectorLength / 2.0;
 constexpr size_t CVLocaleStringsNumber = 4096;
 constexpr size_t CVFractionsCount = 8;

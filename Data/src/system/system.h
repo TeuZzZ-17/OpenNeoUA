@@ -42,6 +42,10 @@ namespace System
     void SetReleativeMouse(bool mode);
 
     TTF_Font *LoadFont(const std::string &fontname, int height);
+    // Returns the variant of font that draws text within width (and height, when given):
+    // the font itself when the text fits, otherwise a narrower redraw of its glyphs.
+    // Variants belong to font and are released with it.
+    TTF_Font *FitFont(TTF_Font *font, const std::string &text, int width, int height = 0);
     void RescanFonts();
     std::vector<std::string> GetScannedFontNames();
     bool IsFontAvailable(const std::string &fontname);

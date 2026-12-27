@@ -45,23 +45,31 @@ std::string BlendingLabel(int v)
 
 int CycleBlending(int v)   { return (v == 0) ? 1 : (v == 1) ? 2 : 0; }
 
-// OpenNeoUA: Genesis list order is stored as classic/energy text.
+// OpenNeoUA: Genesis list order is stored as classic/energy/alpha text.
 // Anything else normalizes to classic so vanilla sorting is preserved.
 std::string NormalizeGenesisListOrder(const std::string &v)
 {
-    return !StriCmp(v, "energy") ? "energy" : "classic";
+    if ( !StriCmp(v, "energy") )
+        return "energy";
+    if ( !StriCmp(v, "alpha") || !StriCmp(v, "alphabetical") )
+        return "alpha";
+    return "classic";
 }
 
 std::string CycleGenesisListOrder(const std::string &v)
 {
-    return NormalizeGenesisListOrder(v) == "energy" ? "classic" : "energy";
+    const std::string mode = NormalizeGenesisListOrder(v);
+    return mode == "classic" ? "energy" : mode == "energy" ? "alpha" : "classic";
 }
 
 std::string GenesisListOrderLabel(const std::string &v)
 {
-    return Locale::Text::OpenUA(NormalizeGenesisListOrder(v) == "energy"
-        ? Locale::OUA_GENESIS_ORDER_ENERGY
-        : Locale::OUA_GENESIS_ORDER_CLASSIC);
+    const std::string mode = NormalizeGenesisListOrder(v);
+    if ( mode == "energy" )
+        return Locale::Text::OpenUA(Locale::OUA_GENESIS_ORDER_ENERGY);
+    if ( mode == "alpha" )
+        return Locale::Text::OpenUA(Locale::OUA_GENESIS_ORDER_ALPHA);
+    return Locale::Text::OpenUA(Locale::OUA_GENESIS_ORDER_CLASSIC);
 }
 
 int NormalizeGraphicsMode(int value)
@@ -615,7 +623,7 @@ const std::array<const char *, UserData::ATMOPT_COUNT> &AtmosphereOptionKeys()
         "gfx.horizon_dark_start", "gfx.horizon_dark_length", "gfx.horizon_dark_strength",
         "game.world_ui_max_distance", "gfx.vhs_filter_strength", "gfx.particles.limit",
         "gfx.shadow_distance", "gfx.shadow_angle", "gfx.bloom",
-        "gfx.video_filter_mode", "gfx.dynamic_lights", "gfx.mipmaps", "gfx.antialias"
+        "gfx.video_filter_mode", "gfx.dynamic_lights", "gfx.mipmaps", "gfx.antialias", "gfx.map_border_fade"
     }};
     return keys;
 }
@@ -637,6 +645,7 @@ std::string AtmosphereOptionStorageValue(int option, int value)
     case UserData::ATMOPT_VIDEO_FILTER_MODE:
         return std::to_string(NormalizeGraphicsMode(value));
     case UserData::ATMOPT_DYNAMIC_LIGHTS: case UserData::ATMOPT_MIPMAPS: case UserData::ATMOPT_ANTIALIAS:
+    case UserData::ATMOPT_MAP_BORDER_FADE:
         return value ? "yes" : "no";
     default:
         return std::to_string(value);
@@ -715,6 +724,7 @@ void UserData::AtmosphereOptionsLoad(bool saveSnapshot)
     atmosphereValues[ATMOPT_DYNAMIC_LIGHTS] = System::IniConf::GfxDynamicLights.Get<bool>() ? 1 : 0;
     atmosphereValues[ATMOPT_MIPMAPS] = System::IniConf::GfxMipmaps.Get<bool>() ? 1 : 0;
     atmosphereValues[ATMOPT_ANTIALIAS] = System::IniConf::GfxAntialias.Get<bool>() ? 1 : 0;
+    atmosphereValues[ATMOPT_MAP_BORDER_FADE] = System::IniConf::GfxMapBorderFade.Get<bool>() ? 1 : 0;
 
     if (p_YW)
         p_YW->UpdateSkyHorizonRenderSectors();
@@ -868,6 +878,7 @@ void UserData::AtmosphereOptionsToConfig()
     System::IniConf::GfxDynamicLights.Value = v[ATMOPT_DYNAMIC_LIGHTS] != 0;
     System::IniConf::GfxMipmaps.Value = v[ATMOPT_MIPMAPS] != 0;
     System::IniConf::GfxAntialias.Value = v[ATMOPT_ANTIALIAS] != 0;
+    System::IniConf::GfxMapBorderFade.Value = v[ATMOPT_MAP_BORDER_FADE] != 0;
 
     GFX::Engine.SetVisualFilterStrength(v[ATMOPT_VISUAL_FILTER_STRENGTH] / 100.0f);
     GFX::Engine.ApplyAtmosphereFromConfig();
@@ -1217,6 +1228,7 @@ void UserData::DetectMatchingGraphicProfile()
         Common::Ini::Key dynamicLights("gfx.dynamic_lights", Common::Ini::KT_BOOL, false);
         Common::Ini::Key mipmaps("gfx.mipmaps", Common::Ini::KT_BOOL, false);
         Common::Ini::Key antialias("gfx.antialias", Common::Ini::KT_BOOL, false);
+        Common::Ini::Key borderFade("gfx.map_border_fade", Common::Ini::KT_BOOL, System::IniConf::GfxMapBorderFade.Get<bool>());
 
         Common::Ini::PKeyList keys =
         {
@@ -1226,7 +1238,7 @@ void UserData::DetectMatchingGraphicProfile()
             &darkStart, &darkLength, &darkStrength,
             &worldUiMaxDistance, &vhsStrength, &particleLimit,
             &shadowDistance, &shadowAngle, &bloom,
-            &videoFilterMode, &dynamicLights, &mipmaps, &antialias
+            &videoFilterMode, &dynamicLights, &mipmaps, &antialias, &borderFade
         };
 
         if (!Common::Ini::ParseIniFileOverlay(profile.Path, &keys))
@@ -1267,7 +1279,8 @@ void UserData::DetectMatchingGraphicProfile()
             NormalizeVideoFilterMode(videoFilterMode.Get<int32_t>()),
             dynamicLights.Get<bool>() ? 1 : 0,
             mipmaps.Get<bool>() ? 1 : 0,
-            antialias.Get<bool>() ? 1 : 0
+            antialias.Get<bool>() ? 1 : 0,
+            borderFade.Get<bool>() ? 1 : 0
         }};
 
         return profileValues == atmosphereValues;
@@ -1350,7 +1363,8 @@ bool UserData::ApplyGraphicProfile(const TGraphicProfile &profile)
         &System::IniConf::GfxDynamicLights,
         &System::IniConf::GfxBloom,
         &System::IniConf::GfxMipmaps,
-        &System::IniConf::GfxAntialias
+        &System::IniConf::GfxAntialias,
+        &System::IniConf::GfxMapBorderFade
     };
 
     Common::Ini::Key videoFilterMode("gfx.video_filter_mode", Common::Ini::KT_DIGIT, (int32_t)0);

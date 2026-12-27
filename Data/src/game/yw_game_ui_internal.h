@@ -215,7 +215,8 @@ int StatusIconGetBlinkCount();
 void StatusIconPrepareBlinkStates(NC_STACK_ypaworld *yw, uint32_t now);
 bool StatusIconBlinkTransitionComplete(const StatusIconBlinkEntry &entry, int blinkCount, uint32_t now);
 bool StatusIconBlinkPhaseVisible(const StatusIconBlinkEntry &entry, uint32_t now);
-int StatusIconBuildBlinkRenderList(NC_STACK_ypaworld *yw, NC_STACK_ypabact *bact, const StatusIconList &desiredIcons, int desiredCount, StatusIconBlinkRenderList &renderIcons);
+int StatusIconBuildRenderList(const NC_STACK_ypabact &unit, const StatusIconList &desiredIcons,
+                                   int desiredCount, uint32_t now, StatusIconBlinkRenderList &renderIcons);
 uint8_t ApplyWireframeTintComponent(uint8_t value, float tint);
 SDL_Color ApplyWireframeTint(SDL_Color color, const World::TVisualTint *tint);
 int ResolveUnitDisplayVehicleProtoId(NC_STACK_ypaworld *yw, const NC_STACK_ypabact *bact);
@@ -245,6 +246,8 @@ bool yw_ShouldRenderArtilleryShellCooldownBar(NC_STACK_ypaworld *yw, NC_STACK_yp
 bool yw_RenderArtilleryShellCooldownBar(NC_STACK_ypaworld *yw, CmdStream *cur, NC_STACK_ypabact *bact, int left, int top, int squareCount);
 bool StatusIconCanRenderCockpitUnit(NC_STACK_ypabact *bact);
 void StatusIconRenderCockpit(NC_STACK_ypaworld *yw, sklt_wis *wis, NC_STACK_ypabact *bact, World::TVhclProto *vhcl, float hudX, float hudY);
+void yw_RenderCockpitStatusTooltip(NC_STACK_ypaworld &world);
+void yw_UpdateWorldStatusIconBlinks(NC_STACK_ypaworld *world);
 void create_squad_man(NC_STACK_ypaworld *yw);
 void sub_4C3A54(NC_STACK_ypaworld *yw);
 void sb_0x451034__sub8(NC_STACK_ypaworld *yw);
@@ -376,6 +379,24 @@ void sb_0x4d7c08__sub0(NC_STACK_ypaworld *yw);
 void yw_SetGuiListBackgroundOpacity(CmdStream *cur, uint8_t opacity);
 int yw_GetGuiListScrollbarGapFillWidth(const GuiList *lstvw, NC_STACK_ypaworld *yw);
 void yw_StoreGuiListRowBackground(const GuiList *lstvw, CmdStream *cur, int fillTileset, int fillWidth, int opacityOverride = -1);
+// Genesis-style framed panel background (tileset 0 plate):
+// thin top/bottom borders plus one background row per text row. firstRowY uses
+// FontUA set_ypos coordinates (negative = from the bottom). Draw before text.
+// Shared by the VS info, the ability description and the buff/debuff tooltip.
+int yw_GetGenesisPanelTextInset(NC_STACK_ypaworld *yw);
+// True in Host Station robot view (not while controlling one of its guns):
+// the VS info and ability description panels are drawn only then.
+bool yw_IsGenesisRoboView(NC_STACK_ypaworld *yw);
+// Opacity of a panel key: its own 0..255 value when authored, otherwise the
+// Genesis list opacity (the shared fallback for every fine-tuning key).
+int yw_GetGenesisPanelOpacity(Common::Ini::Key &specific);
+// Applies the Genesis (abilityMode=false) or Special Ability list settings
+// (geometry, height rows, opacity, X offset) to the shared gui_lstvw and
+// returns the resolved list X offset. Each mode re-applies its own settings
+// before layout, so the shared widget never leaks one mode's values into
+// the other.
+int yw_ApplyGenesisListSettings(NC_STACK_ypaworld *yw, bool abilityMode);
+void yw_DrawGenesisPanelBackground(NC_STACK_ypaworld *yw, CmdStream *cur, int left, int firstRowY, int width, int rowCount, int opacity);
 int yw_GetGenesisScreenTextWidth(NC_STACK_ypaworld *yw, const std::string &text);
 void buy_list_update_sub(NC_STACK_ypaworld *yw, int a2, GuiList *lstvw, CmdStream *cur, uint32_t a5, const std::string &a6, int a7, int remaining, bool greyed = false);
 // Special Abilities HUD (yw_ui_special_ability.cpp).
@@ -387,6 +408,7 @@ void yw_CancelSpecialAbilityOnArtilleryPick(NC_STACK_ypaworld *yw, const TInputS
 bool yw_CancelSpecialAbilityOnRmb(NC_STACK_ypaworld *yw, TInputState *arg);
 void yw_RenderSpecialAbilityToolbarButton(NC_STACK_ypaworld *yw);
 void yw_RenderSpecialAbilityListIcons(NC_STACK_ypaworld *yw);
+bool yw_DrawSpecialAbilityDescription(NC_STACK_ypaworld *yw, CmdStream *commands, int left);
 void yw_RenderSpecialAbilityHud(NC_STACK_ypaworld *yw);
 void yw_RememberGenesisListScroll();
 void yw_OpenGenesisList(NC_STACK_ypaworld *yw);
@@ -515,6 +537,7 @@ bool sub_4C3E34(NC_STACK_ypabact* const &a1, NC_STACK_ypabact* const &a2);
 void ypaworld_func64__sub14(NC_STACK_ypaworld *yw);
 void ypaworld_func64__sub8(NC_STACK_ypaworld *yw);
 bool yw_IsGenesisEnergyOrder();
+bool yw_IsGenesisAlphaOrder();
 void ypaworld_func64__sub16(NC_STACK_ypaworld *yw);
 void ypaworld_func64__sub17(NC_STACK_ypaworld *yw);
 void ypaworld_func64__sub15(NC_STACK_ypaworld *yw);

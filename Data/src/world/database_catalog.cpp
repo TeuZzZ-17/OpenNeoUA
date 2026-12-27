@@ -208,9 +208,9 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
         }
         for (size_t i = 0; i < SR::TargetCount; ++i)
             out.reach[i] = Connection(w, TargetClasses[i]);
-        out.interval = Seconds(std::max(1, w.shot_time));
+        out.interval = Seconds(std::max(1, w.ShotTime(true)));
         out.burstShots = w.salve_shots;
-        out.burstDelay = Seconds(w.salve_delay);
+        out.burstDelay = Seconds(w.SalveDelay(true));
         out.rampInterval = Seconds(w.ramp_up_max_shot_time);
         out.rampTime = Seconds(w.ramp_up_time);
         if (out.laser)
@@ -278,6 +278,21 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
         out.host = v.model_id == BACT_TYPES_ROBO;
         out.hp = Positive(v.energy);
         out.shield = v.shield;
+        out.dodgeChance = v.dodge_chance;
+        double forceMultiplier = 1.0;
+        const auto addStats = [&out, &forceMultiplier](const TVehicleBuffConfig &buff) {
+            if (!buff.valid) return;
+            out.hp *= buff.hp_multiplier;
+            out.shield *= buff.shield_multiplier;
+            forceMultiplier *= buff.force_multiplier;
+            out.buffShotTimeMultiplier *= buff.shot_time_multiplier;
+            out.dodgeChance += buff.dodge_chance;
+        };
+        for (const auto &buff : v.buffs) addStats(buff);
+        for (const auto &[id, buff] : world._buffProfiles)
+            if (buff.born_owner > 0 && v.disable_enable_bitmask == (1u << buff.born_owner) &&
+                std::find(v.buff_ids.begin(), v.buff_ids.end(), id) == v.buff_ids.end())
+                addStats(buff);
         // Approximate time spent damaged by the fraction of hull below the
         // runtime threshold. The actual damage history is encounter-dependent.
         if (v.damaged_fx.threshold.defined && out.hp > 0)
@@ -285,7 +300,7 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
                                            v.damaged_fx.threshold.value / out.hp);
         out.damagedPrimary = v.damaged_shot_time_malus;
         out.damagedMgun = v.damaged_mgun_shot_time_malus;
-        out.force = v.force; out.mass = v.mass; out.drag = v.airconst; out.turn = v.maxrot;
+        out.force = v.force * forceMultiplier; out.mass = v.mass; out.drag = v.airconst; out.turn = v.maxrot;
         if (v.model_id == BACT_TYPES_BACT || v.model_id == BACT_TYPES_FLYER || v.model_id == BACT_TYPES_UFO)
             out.verticalForceMult = v.vertical_force_mult;
         out.radar = static_cast<uint8_t>(v.radar); // same type as runtime _radar
@@ -331,7 +346,8 @@ SR::Model BuildRatingModel(const NC_STACK_ypaworld &world)
         {
             if (v.mgun_energy_set) out.mgunDamage = Positive(v.mgun_energy);
             else out.mgunDps = Positive(v.gun_power);
-            const int cadence = v.mgun_set && Valid(v.mgun, weapons.size()) ? weapons[v.mgun].shot_time : v.mgun_shot_time;
+            const int cadence = v.mgun_set && Valid(v.mgun, weapons.size()) ? weapons[v.mgun].ShotTime(true) :
+                (v.mgun_shot_time_user > 0 ? v.mgun_shot_time_user : v.mgun_shot_time);
             out.mgunInterval = Seconds(std::max(20, cadence));
             out.mgunEnergyCost = v.mgun_fire_energy_cost_defined ? Positive(v.mgun_fire_energy_cost) / 100.0 : 0;
         }

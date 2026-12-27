@@ -630,15 +630,4 @@ void yw_RenderHUDVectorGFX(NC_STACK_ypaworld *yw, CmdStream *cur)
     if ( robo_map.IsOpen() )
         GFX::Engine.raster_func221(Common::Rect());
 
-    World::TVhclProto *cockpitProto =
-        yw->_userUnit && yw->FindVhclProto(yw->_userUnit->_vehicleID)
-            ? yw->FindVhclProto(yw->_userUnit->GetRuntimeVehicleID()) : nullptr;
-    if ( cockpitProto )
-    {
-        constexpr float hudX = -0.7f;
-        constexpr float hudY = 0.3f;
-        StatusIconRenderCockpit(yw, wis, yw->_userUnit,
-                                cockpitProto, hudX, hudY);
-
-    }
 }

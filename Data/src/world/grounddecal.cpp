@@ -16,6 +16,7 @@
 #include "nucleus/loaders.h"
 #include "nucleus/nucleas.h"
 #include "game/yw_internal.h"
+#include "world/horizon.h"
 #include "../system/inivals.h"
 
 namespace
@@ -592,7 +593,8 @@ bool NC_STACK_ypaworld::SpawnGroundDecal(const World::TChainFXConfig &config,
     const World::BuildingPiece building = ImpactBuildingPiece(hit, placed, normal);
     World::VisibleRoofContact(*this, hit, building, placed, normal);
 
-    const auto addDecal = [&](const vec3d &position, const vec3d &surfaceNormal)
+    const auto addDecal = [&](const vec3d &position, const vec3d &surfaceNormal,
+                              const World::BuildingPiece &owner)
     {
         while ( _groundDecals.size() >= (size_t)limit )
             _groundDecals.pop_front();
@@ -600,7 +602,7 @@ bool NC_STACK_ypaworld::SpawnGroundDecal(const World::TChainFXConfig &config,
         _groundDecals.emplace_back();
         TGroundDecal &decal = _groundDecals.back();
         decal.pos = position;
-        decal.building = building;
+        decal.building = owner;
         decal.axisN = surfaceNormal;
         GroundDecalAxes(surfaceNormal, angle, &decal.axisT, &decal.axisB);
         decal.sizeT = decalSizeX;
@@ -626,7 +628,7 @@ bool NC_STACK_ypaworld::SpawnGroundDecal(const World::TChainFXConfig &config,
         decal.tint.Clamp();
     };
 
-    addDecal(placed, normal);
+    addDecal(placed, normal, building);
 
     // A decal follows the surfaces, so from a roof it would use up its size going
     // down the walls. When the ground is well within reach, a big impact also
@@ -634,7 +636,9 @@ bool NC_STACK_ypaworld::SpawnGroundDecal(const World::TChainFXConfig &config,
     const double aboveGround = _cells(hit.hitCell).height - placed.y;
     if ( normal.y < -0.7 && aboveGround > GROUND_DECAL_SAME_SURFACE_MAX &&
          aboveGround < decalRadius * GROUND_DECAL_GROUND_REACH )
-        addDecal(vec3d(placed.x, _cells(hit.hitCell).height, placed.z), vec3d(0.0, -1.0, 0.0));
+        // It belongs to the terrain, so it stays when the building falls.
+        addDecal(vec3d(placed.x, _cells(hit.hitCell).height, placed.z),
+                 vec3d(0.0, -1.0, 0.0), World::BuildingPiece());
 
     // Optional smoke rising from the fresh decal (off unless the block has smoke = 1).
     // A retriggered effect stops with the decal, not at the end of one activation.
@@ -685,7 +689,7 @@ void NC_STACK_ypaworld::RenderGroundDecals(baseRender_msg *arg)
 
         const vec3d relative = it->pos - view->CalcPos;
         const vec3d viewPos = view->CalcSclRot.Transform(relative);
-        const float distance = (float)viewPos.length();
+        const float distance = World::HorizonDistance(relative, viewPos.length(), arg->flags);
 
         // The shader accepts both lateral reach and height. Include both
         // before adding the displacement of the surface towards the camera.

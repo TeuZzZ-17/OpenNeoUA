@@ -115,6 +115,10 @@ int LevelDataParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         _m.SkyStr = p2;
         _m.ReadedPartsBits |= TLevelDescription::BIT_SKY;
     }
+    else if ( !StriCmp(p1, "filter") )
+    {
+        _m.FilterStr = parser.FullLineValue();
+    }
     else if ( !StriCmp(p1, "typ") )
     {
         _m.TypStr = p2;

@@ -956,7 +956,8 @@ size_t NC_STACK_ypaworld::SaveGame(const std::string &saveFile)
 
     if ( isfin_save )
     {
-        _maxRoboEnergy = _userRobo->_energy_max;
+        const double baseEnergy = _userRobo->_energy_max / double(_userRobo->_buff.hp_multiplier);
+        _maxRoboEnergy = static_cast<int>(std::lround(std::min(baseEnergy, double(INT32_MAX))));
         write_modifers = 0;
         write_user = 0;
         write_level_statuses = 0;

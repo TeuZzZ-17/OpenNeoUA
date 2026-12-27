@@ -181,6 +181,8 @@ int NC_STACK_ypabact::GetEffectiveShotTime(int baseShotTime, bool minigun) const
 
     float multiplier = 1.0f;
 
+    multiplier *= _buff.shot_time_multiplier;
+
     // Workshop Attack Speed of a player unit (1.0 = vanilla).
     if ( _upgradeAttackSpeed > 0.0f )
         multiplier /= _upgradeAttackSpeed;
@@ -268,7 +270,7 @@ int NC_STACK_ypabact::UpgradedInterval(int ms) const
 float NC_STACK_ypabact::GetEffectiveShieldWithAdditionalMalus(float additionalMalus) const
 {
     float shield = (float)_shield;
-    float mult = 1.0f;
+    float mult = _buff.shield_multiplier;
 
     if ( _active_debuff.active )
         mult *= ypabact_DebuffMalusToMult(_active_debuff.shield_malus);

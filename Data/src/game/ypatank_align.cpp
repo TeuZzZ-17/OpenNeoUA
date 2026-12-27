@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <string>
 #include "game/yw.h"
+#include "world/horizon.h"
 #include "game/ypatank.h"
 #include "game/yparobo.h"
 #include "game/yw_impl.h"
@@ -877,7 +878,8 @@ void NC_STACK_ypatank::UpdateGroundSuspension(float dt)
         {
             const vec3d viewPos = view->CalcSclRot.Transform(_position - view->CalcPos);
             const float visualMargin = std::max(_radius * 4.0f, 400.0f);
-            if ( (float)viewPos.length() - visualMargin > _world->GetEffectDrawDistance() ||
+            const auto flags = _world->_skyRender && _world->_skyObject ? GFX::RFLAGS_ALPHA_FOG : 0;
+            if ( World::HorizonDistance(_position - view->CalcPos, viewPos.length(), flags) - visualMargin > _world->GetEffectDrawDistance() ||
                  !GFX::Engine.IsViewSphereVisible(viewPos, visualMargin) )
             {
                 _groundVisualPoseActive = false;

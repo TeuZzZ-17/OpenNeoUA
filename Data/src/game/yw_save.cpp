@@ -453,7 +453,8 @@ int yw_write_item_modifers(NC_STACK_ypaworld *yw, FSMgr::FileHandle *fil)
             }
 
             fil->printf("    shot_time      = %d\n", proto.shot_time);
-            fil->printf("    shot_time_user = %d\n", proto.shot_time_user);
+            if ( proto.shot_time_user >= 0 )
+                fil->printf("    shot_time_user = %d\n", proto.shot_time_user);
             fil->printf("    energy         = %d\n", proto.energy);
             if ( proto.debuff_id >= 0 )
                 fil->printf("    ;#!debuff_id       = %d\n", proto.debuff_id);

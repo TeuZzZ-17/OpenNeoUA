@@ -1,4 +1,5 @@
 import os
+import shutil
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 import numpy as np
@@ -7,12 +8,15 @@ from studio.ui.cursor_themes import cursor_kind
 from PySide6.QtCore import Qt, QPoint
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QPushButton
+from map_editor import bootstrap
+from map_editor.core.game_installation import GameInstallation
 from map_editor.core.ldf_model import LdfDocument, HGT_MIN, dumps_ldf, load_ldf, loads_ldf
 from map_editor.render.squad_scene import squad_members, ground_height
 from map_editor.render.gpu_scene import WorldScene
 from map_editor.render.map_scene import scene_polygons, render_scene
 from map_editor.render.terrain_mesh import TerrainMesh
 from map_editor.render.camera import IsoCamera
+from map_editor.ui.dialogs import NewMapDialog
 from map_editor.ui.main_window import MainWindow
 
 
@@ -369,3 +373,81 @@ def test_slope_preview_places_each_member_on_its_own_ground_point(win):
         surface = ground_height(doc, terrain, lib, member.position[0], member.position[2])
         assert np.isclose(member.position[1] + mesh_bottom, surface)
     assert len({round(member.position[1], 4) for member in members}) > 1
+
+
+def test_custom_set_opens_in_the_editor_and_builds_a_map(app, tmp_path):
+    """A set the game never shipped (Set9 here) works like a vanilla one."""
+    data = tmp_path / 'Data'
+    shutil.copytree(bootstrap.set_dir(1), data / 'Sets' / 'Set9')
+    (data / 'Objects').mkdir()
+    old = bootstrap.installation()
+    window = None
+    try:
+        bootstrap.set_installation(GameInstallation.suggest(data))
+        assert bootstrap.installation().available_sets() == [9]
+        dialog = NewMapDialog(None, sets=[9])
+        dialog.width_box.setValue(12)
+        dialog.height_box.setValue(12)
+        width, height, number = dialog.values()
+        assert (width, height, number) == (12, 12, 9)
+        window = MainWindow(LdfDocument(mw=width, mh=height, set_number=number))
+        window._icons.stop()
+        library = window._lib()
+        assert library.assets.set_dir == data / 'Sets' / 'Set9'
+        sectors = [slot for slot in library.assets.sdf.sectors if slot < 248]
+        assert window.sector_list.count() > 0
+        assert sectors and all(library.mesh(slot, 0).faces for slot in sectors)
+        cells = [(row, col) for row in range(1, height - 1) for col in range(1, width - 1)]
+        for index, (row, col) in enumerate(cells):
+            window.doc.grids['type'][row][col] = f'{sectors[index % len(sectors)]:02X}'
+        sky = 'Data/Objects/OpenNeoUA/My_Sky/My_Sky.base'
+        window.doc.lvl_info['sky'] = sky
+        saved = tmp_path / 'L9999.LDF'
+        window._save_to(str(saved))
+        reopened = load_ldf(str(saved))
+        assert reopened.set_number == 9
+        assert reopened.grids['type'] == window.doc.grids['type']
+        assert reopened.lvl_info['sky'] == sky
+    finally:
+        if window is not None:
+            window.dirty = False
+            window.close()
+            window.view._pool.waitForDone(10000)
+        bootstrap.set_installation(old)
+
+
+def test_set_png_overrides_are_shown_like_in_the_game(tmp_path):
+    """SetN/Loose/ILBM/<name>.png replaces the SET.BAS texture, in the set palette, for sets 1-8 only."""
+    from PIL import Image
+    from map_editor.core.asset_bridge import SetAssets
+    from studio.assets.family import load_asset_family
+    from studio.formats.images import parse_pal_file
+
+    folder = tmp_path / 'Data' / 'Sets' / 'Set8'
+    shutil.copytree(bootstrap.set_dir(1), folder)
+    vanilla = SetAssets(8, set_dir=folder)
+    vanilla.load()
+    name = next(key for key in vanilla.family.textures if key.casefold() == 'boden1.ilbm')
+    palette = parse_pal_file(bootstrap.find_ci(folder / 'Palette', 'STANDARD.PAL'))
+    loose = folder / 'Loose' / 'ILBM'
+    loose.mkdir(parents=True)
+    image = Image.new('RGB', (8, 8), palette[40])
+    image.paste((255, 255, 0), (0, 0, 8, 4))
+    image.save(loose / 'Boden1.png')
+
+    custom = SetAssets(8, set_dir=folder)
+    custom.load()
+    shown = custom.family.textures[name]
+    assert custom.family.texture_refs[name].path == loose / 'Boden1.png'
+    assert (shown.width, shown.height, shown.palette) == (8, 8, palette)
+    assert palette[shown.pixels[0]] == (255, 255, 0) and palette[shown.pixels[-1]] == palette[40]
+    others = [key for key in vanilla.family.textures if key != name]
+    assert all(custom.family.textures[key].pixels == vanilla.family.textures[key].pixels for key in others)
+    # The user's explicit choice of the SET.BAS copy still wins.
+    chosen = load_asset_family(custom.setbas_path, [], {name: 'setbas:'}, custom.archive)
+    assert chosen.textures[name].pixels == vanilla.family.textures[name].pixels
+
+    ninth = folder.rename(folder.with_name('Set9'))
+    ignored = SetAssets(9, set_dir=ninth)
+    ignored.load()
+    assert ignored.family.textures[name].pixels == vanilla.family.textures[name].pixels

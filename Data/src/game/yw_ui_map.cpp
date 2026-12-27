@@ -693,6 +693,101 @@ void NC_STACK_ypaworld::RenderLaserMapBeams(int mapTilesetId)
     }
 }
 
+// OpenNeoUA custom: one piece of a mobile generator's area ring. Returning
+// false leaves a gap, so the ring can be styled without touching the geometry.
+static bool yw_IsMobilePowerRingSegmentDrawn(int segment, bool enemy)
+{
+    // TODO(human): choose which segments to skip, e.g. to dash enemy rings.
+    // Default: every ring is a solid line.
+    return true;
+}
+
+// OpenNeoUA custom: outlines on the map and radar the area each mobile
+// generator recharges, in its faction colour.
+void NC_STACK_ypaworld::RenderMobilePowerMapAreas(bool nativeHairline)
+{
+    if ( robo_map.field_1E0 <= 0.001f || robo_map.field_1E4 <= 0.001f )
+        return;
+
+    // When the tactical map is open the compact radar sits under it. Hairlines
+    // are drawn above the whole UI, so the radar drops the segments that would
+    // cross the map window. All in centre-relative coords, like sub_4F681C.
+    const bool cutMapWindow = !nativeHairline && robo_map.IsOpen();
+    const int windowLeft = robo_map.x - _screenSize.x / 2;
+    const int windowTop = robo_map.y - _screenSize.y / 2;
+    const auto crossesMapWindow = [&](const Common::Point &a, const Common::Point &b)
+    {
+        return std::max(a.x, b.x) >= windowLeft && std::min(a.x, b.x) < windowLeft + robo_map.w &&
+               std::max(a.y, b.y) >= windowTop && std::min(a.y, b.y) < windowTop + robo_map.h;
+    };
+    constexpr int RING_SEGMENTS = 128;
+    constexpr double TWO_PI = 6.283185307179586;
+
+    // Mounted power modules live in _kidList, not in the sector unit lists.
+    std::vector<NC_STACK_ypabact *> pending;
+    for ( NC_STACK_ypabact *root : _unitsList )
+        pending.push_back(root);
+
+    while ( !pending.empty() )
+    {
+        NC_STACK_ypabact *generator = pending.back();
+        pending.pop_back();
+        if ( !generator )
+            continue;
+
+        for ( NC_STACK_ypabact *kid : generator->_kidList )
+            pending.push_back(kid);
+
+        if ( !IsValidMobilePowerGenerator(generator) )
+            continue;
+
+        // A mounted module has no icon of its own: it follows the icon rules
+        // of the vehicle or Host Station that carries it.
+        NC_STACK_ypabact *body = generator;
+        while ( body->ShouldHideFromStrategicUI() && body->_parent && body->_parent != body )
+            body = body->_parent;
+
+        if ( body->_status == BACT_STATUS_DEAD || body->ShouldHideFromStrategicUI() )
+            continue;
+        if ( !body->_pSector || !(robo_map.MapViewMask & body->_pSector->view_mask) )
+            continue;
+        if ( IsSpectatorBact(body) || body->IsInvisibleUnrevealed() )
+            continue;
+        if ( !IsSpectatorControlled() && body->IsHiddenFor(GetPlayerOwner()) )
+            continue;
+
+        const vec3d radius = _vhclProtos[generator->GetRuntimeVehicleID()].power_radius_xyz;
+        SDL_Color clr = GetColor(generator->_owner);
+        // The hairline is already one physical pixel: slightly less than opaque
+        // makes it look finer still.
+        clr.a = 200;
+        const bool enemy = generator->_owner != GetPlayerOwner();
+
+        // Same local-to-world transform as the regen crosses: the ring is the
+        // edge of the area that really heals.
+        const auto edgePoint = [&](int segment)
+        {
+            const double angle = TWO_PI * segment / RING_SEGMENTS;
+            const vec3d local(std::cos(angle) * radius.x, 0.0, std::sin(angle) * radius.z);
+            return generator->_position + generator->_rotation.Transpose().Transform(local);
+        };
+
+        vec3d from = edgePoint(0);
+        for ( int segment = 0; segment < RING_SEGMENTS; segment++ )
+        {
+            const vec3d to = edgePoint(segment + 1);
+            if ( yw_IsMobilePowerRingSegmentDrawn(segment, enemy) )
+            {
+                const Common::Point a = sub_4F681C({from.x, from.z});
+                const Common::Point b = sub_4F681C({to.x, to.z});
+                if ( !cutMapWindow || !crossesMapWindow(a, b) )
+                    GFX::Engine.QueuePhysicalHairline(Common::Line(a, b), clr);
+            }
+            from = to;
+        }
+    }
+}
+
 bool yw_IsStrategicMapCellVisible(NC_STACK_ypaworld *yw, const cellArea *cell)
 {
     if ( !yw || !cell )
@@ -781,6 +876,7 @@ void yw_RenderLegacyStrategicMap(NC_STACK_ypaworld *yw)
     sb_0x4f8f64__sub1(yw);
     yw->RenderArtilleryShellMapMarkers();
     yw->RenderLaserMapBeams(setid);
+    yw->RenderMobilePowerMapAreas(true);
 
     for (int v42 = v38; v42 <= vii; v42++)
     {

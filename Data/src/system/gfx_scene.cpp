@@ -21,6 +21,7 @@
 #include "gametime.h"
 #include "framepacer.h"
 #include "world/locations.h"
+#include "world/consts.h"
 
 #include <algorithm>
 #include <cctype>
@@ -407,6 +408,16 @@ void GFXEngine::RenderingMesh(TRenderNode *nod)
     }
 
     GPU::DrawState state = StdDrawState(layout);
+    // RAND models include opaque ground. Fade only the luminous wall, even
+    // when the renderer falls back to source-alpha blending.
+    const bool fadeBorder = (flags & RFLAGS_MAP_BORDER_FADE) && (flags & RFLAGS_LUMTRACY);
+    if (fadeBorder)
+    {
+        state.depthWrite = false;
+        _stdParams.BorderBlend = can_destblend ? 1 : 2;
+        _stdParams.BorderRange = 3.0f * World::CVSectorLength;
+        _stdParams.BorderHeight = World::CVMapBorderWallHeight;
+    }
     if (flags & RFLAGS_TWO_SIDED)
         state.cullBack = false;
     if (flags & RFLAGS_NO_DEPTH_TEST)
@@ -432,6 +443,7 @@ void GFXEngine::RenderingMesh(TRenderNode *nod)
     GPU::Draw(state, streams, mesh->gpuIndexBuf, sizeof(IndexType) == 2,
               (uint32_t)mesh->Indixes.size(), 0, &sampler, 1,
               &_stdParams, STD_VS_UNIFORM_BYTES, &_stdParams, sizeof(_stdParams));
+    _stdParams.BorderBlend = 0;
 }
 
 void GFXEngine::RenderNode(TRenderNode *node)
@@ -763,11 +775,32 @@ static mat3x3 DecalInverse(const mat3x3 &m)
     return out;
 }
 
-// Draws the dug meshes of the frame (_decalDugList) once more into the rest
-// texture: for each of their visible pixels, where its point was before the
-// craters and dents, and the normal it had (see decalshader.h). The depth
-// copied for the decals is the depth buffer of this pass, so only what is
-// really visible is written. False when nothing was written.
+// Pipeline states of the two decal draws, also used to build them ahead.
+static GPU::DrawState DecalRestState(GPU::ProgramId program)
+{
+    GPU::DrawState state;
+    state.program = program;
+    state.layout = GPU::Layout::Rest;
+    state.depthTest = true;
+    state.depthWrite = false;
+    // The same triangles were drawn by another program: a small pull toward the
+    // camera keeps them in front of their own depth.
+    state.depthBias = true;
+    return state;
+}
+
+static GPU::DrawState DecalState(GPU::ProgramId program)
+{
+    GPU::DrawState state;
+    state.program = program;
+    state.blend = true;
+    state.src = GPU::Blend::SrcAlpha;
+    state.dst = GPU::Blend::OneMinusSrcAlpha;
+    state.depthTest = false;
+    state.depthWrite = false;
+    return state;
+}
+
 // Draws the dug meshes of the frame (_decalDugList) once more into the rest
 // texture: for each of their visible pixels, where its point was before the
 // craters and dents, and the normal it had (see decalshader.h). The depth
@@ -801,14 +834,7 @@ bool GFXEngine::DrawDecalRest(const Common::Point &scrSz, const float *viewToWor
             params.ViewToWorld[column * 4 + row] = viewToWorldColumns[column * 3 + row];
     params.ViewToWorld[15] = 1.0f;
 
-    GPU::DrawState state;
-    state.program = _decalRestProg;
-    state.layout = GPU::Layout::Rest;
-    state.depthTest = true;
-    state.depthWrite = false;
-    // The same triangles were drawn by another program: a small pull toward the
-    // camera keeps them in front of their own depth.
-    state.depthBias = true;
+    const GPU::DrawState state = DecalRestState(_decalRestProg);
 
     for (TRenderNode *node : _decalDugList)
     {
@@ -888,13 +914,7 @@ void GFXEngine::DrawDecalPass()
     params.AtmosphereColor[1] = _states.AFogColor.g;
     params.AtmosphereColor[2] = _states.AFogColor.b;
 
-    GPU::DrawState state;
-    state.program = _decalProg;
-    state.blend = true;
-    state.src = GPU::Blend::SrcAlpha;
-    state.dst = GPU::Blend::OneMinusSrcAlpha;
-    state.depthTest = false;
-    state.depthWrite = false;
+    const GPU::DrawState state = DecalState(_decalProg);
 
     static const std::array<TVertex, 4> quad = {
         GFX::TVertex( vec3f(-1.0,  1.0, 0.0), tUtV(0.0, 0.0) ),
@@ -1071,8 +1091,11 @@ void GFXEngine::DrawSunShadowCasters()
     const double reachDistance = _frameEffects.ShadowDistance;
     if (!std::isfinite(reachDistance) || reachDistance <= 0.0)
         return;
-    const double ahead = std::max(reachDistance * 0.5, std::min(reachDistance, reachDistance / (2.0 * cosCorner)));
-    const double radius = std::max(ahead, std::sqrt(std::max(0.0, reachDistance * reachDistance + ahead * ahead -
+    // A horizontal horizon stays centred on the camera even when looking
+    // down. Keep its rim inside the shadow map's 15% soft border.
+    const bool horizontal = _frameEffects.HorizonRadius > 0.0f;
+    const double ahead = horizontal ? 0.0 : std::max(reachDistance * 0.5, std::min(reachDistance, reachDistance / (2.0 * cosCorner)));
+    const double radius = horizontal ? reachDistance / 0.85 : std::max(ahead, std::sqrt(std::max(0.0, reachDistance * reachDistance + ahead * ahead -
                                                                   2.0 * ahead * reachDistance * cosCorner)));
 
     // Light axes fixed in the world, map centre moved in whole texels: the shadow
@@ -1219,11 +1242,22 @@ void GFXEngine::DrawSunShadowPass()
     params.Project[1] = 1.0f / _frustum.m11;
     params.Project[2] = _frustum.m22;
     params.Project[3] = _frustum.m23;
-    const float fade = _frameEffects.ShadowDistance * SUN_SHADOW_FADE_SHARE;
+    // At matching ranges the caster itself is revealed by the world clip.
+    // A second fade on the ground would make the shadow appear late.
+    const bool synced = _frameEffects.HorizonRadius > 0.0f && _frameEffects.ShadowDistance >= _frameEffects.HorizonRadius;
+    const float fade = synced ? 0.0f : _frameEffects.ShadowDistance * SUN_SHADOW_FADE_SHARE;
     params.Fade[0] = _frameEffects.ShadowDistance - fade;
     params.Fade[1] = fade;
     params.Fade[2] = _shadowTexel;
     params.Fade[3] = 0.5f / _shadowDepthRange;
+    if (_frameEffects.HorizonRadius > 0.0f && !synced)
+    {
+        std::copy_n(_stdParams.HorizonX, 3, params.HorizonX);
+        std::copy_n(_stdParams.HorizonZ, 3, params.HorizonZ);
+        const vec3d travel = vec3d::Normalise(_frameEffects.ShadowDirection) * (2.0 * _shadowDepthRange);
+        params.HorizonX[3] = (float)travel.x;
+        params.HorizonZ[3] = (float)travel.z;
+    }
     params.Sun[0] = (float)sun.x;
     params.Sun[1] = (float)sun.y;
     params.Sun[2] = (float)sun.z;
@@ -1373,6 +1407,16 @@ void GFXEngine::Rasterize(uint32_t RasterEtapes)
 
     // Screen effects of the world frame (SetFrameEffects); other scenes have none.
     const bool worldPass = (RasterEtapes & RASTER_SOLID) && (RasterEtapes & RASTER_ZEROTR);
+    if (_frameEffects.HorizonRadius > 0.0f)
+    {
+        const mat3x3 inv = DecalInverse(_frameEffects.WorldToView);
+        _stdParams.HorizonX[0] = (float)inv.m00;
+        _stdParams.HorizonX[1] = (float)inv.m01;
+        _stdParams.HorizonX[2] = (float)inv.m02;
+        _stdParams.HorizonZ[0] = (float)inv.m20;
+        _stdParams.HorizonZ[1] = (float)inv.m21;
+        _stdParams.HorizonZ[2] = (float)inv.m22;
+    }
     const bool shadows = worldPass && _frameEffects.ShadowDistance > 0.0f && _sunShadowProg && _shadowCasterProg;
     const bool layersToo = worldPass && (RasterEtapes & RASTER_LUMATR);
     const bool bloom = layersToo && _frameEffects.BloomStrength > 0.0f && _bloomPrefilterProg && _bloomDownProg &&
@@ -1391,7 +1435,16 @@ void GFXEngine::Rasterize(uint32_t RasterEtapes)
 
     _shadowMapReady = false;
     if (shadows && skyMask)
+    {
+        // The light projection changes gl_Position, not viewPosition.
+        if (_frameEffects.HorizonRadius > 0.0f)
+            _stdParams.HorizonX[3] = _frameEffects.ShadowDistance * _frameEffects.ShadowDistance;
         DrawSunShadowCasters();
+    }
+
+    // One camera-space horizon for every visible world draw, including
+    // particles and batched smoke. Sky and sun depth use different views.
+    _stdParams.HorizonX[3] = _frameEffects.HorizonRadius * _frameEffects.HorizonRadius;
 
     // Tint alpha makes a unit translucent, but the opaque lists are ordered by texture and
     // write depth: whatever they draw first would hide the world behind it. The sun shadows
@@ -1436,6 +1489,12 @@ void GFXEngine::Rasterize(uint32_t RasterEtapes)
 
         DrawDecalPass();
         _decalDugList.clear();
+    }
+    else
+    {
+        // The first decal of a level must not stall the frame it appears in.
+        GPU::PreparePipeline(DecalState(_decalProg));
+        GPU::PreparePipeline(DecalRestState(_decalRestProg), GPU::Format::RGBA32F, true);
     }
 
     if (RasterEtapes & RASTER_SOLID)
@@ -1529,6 +1588,7 @@ void GFXEngine::Rasterize(uint32_t RasterEtapes)
             DrawBloomPass();
     }
 
+    _stdParams.HorizonX[3] = 0.0f;
     // The world image is complete: FXAA before the 2D interface goes over it.
     if (layersToo && _frameEffects.Antialias && _antialiasProg)
         DrawAntialiasPass();

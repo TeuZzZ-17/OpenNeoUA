@@ -54,7 +54,7 @@ struct DatabaseSession
     std::unique_ptr<TileMap> icons;
     TTF_Font *detailFont = nullptr;
     int detailFontSize = 0;
-    std::map<std::string, SDL_Surface *> captions;
+    std::map<std::pair<TTF_Font *, std::string>, SDL_Surface *> captions;
     std::vector<WorkshopRow> workshopRows;
     std::vector<WorkshopStatRow> statRows;
     std::string transactionMessage;

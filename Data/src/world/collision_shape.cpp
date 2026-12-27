@@ -48,6 +48,17 @@ mat3x3 Rotation(const btQuaternion &q)
     return mat3x3(b[0][0], b[1][0], b[2][0], b[0][1], b[1][1], b[2][1],
                   b[0][2], b[1][2], b[2][2]);
 }
+// Nearest true rotation: keeps the up axis first, then the heading.
+mat3x3 Orthonormal(const mat3x3 &r)
+{
+    const vec3d y = vec3d::Normalise(r.AxisY());
+    const vec3d z = vec3d::Normalise(r.AxisZ() - y * y.dot(r.AxisZ()));
+    mat3x3 out;
+    out.SetX(vec3d(y.y * z.z - y.z * z.y, y.z * z.x - y.x * z.z, y.x * z.y - y.y * z.x));
+    out.SetY(y);
+    out.SetZ(z);
+    return out;
+}
 // Ground controllers support the body vertically. A horizontal separation must
 // clear the actual convex footprints, instead of lifting one tank through another.
 std::vector<btVector3> Footprint(const btCollisionObjectWrapper *object)
@@ -1695,6 +1706,13 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
     // orthonormal, and R * R^T would then distort every ordinary unit.
     const mat3x3 untwist = a->_unitTwistMode == NC_STACK_ypabact::BodyTwist::OFF
         ? mat3x3::Ident() : a->_rotation * a->GetBodyRotation().Transpose();
+    // untwist * body squares any rounding error of _rotation back into it. Left
+    // as is, the error triples every frame until the model is squashed flat.
+    const auto commandRotation = [&](const mat3x3 &body)
+    {
+        return a->_unitTwistMode == NC_STACK_ypabact::BodyTwist::OFF
+            ? body : Orthonormal(untwist * body);
+    };
     const btTransform start = Pose(fromPosition + bodyOffset, fromBody);
     const btTransform end = self.object.getWorldTransform();
     const double radius = a->HasCollisionShape() ? a->_collisionShape->radius : a->GetCollisionBroadRadius();
@@ -1917,7 +1935,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         }
         if (!hit)
         {
-            a->_position = desiredPosition; a->_rotation = untwist * desiredRotation;
+            a->_position = desiredPosition; a->_rotation = commandRotation(desiredRotation);
             if (resumeRotation)
             {
                 safePosition = desiredPosition; safeRotation = desiredRotation;
@@ -1952,7 +1970,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         }
         a->_position = safePosition + motion * advance;
         if (GroundDrive(a) || HorizontalPair(a, first.actor)) a->_position.y = desiredPosition.y;
-        a->_rotation = untwist * Rotation(fromRotation.slerp(toRotation, advance));
+        a->_rotation = commandRotation(Rotation(fromRotation.slerp(toRotation, advance)));
         vec3d velocity = a->_fly_dir * a->_fly_dir_length;
         const double entering = velocity.dot(first.normal);
         if (first.actor)

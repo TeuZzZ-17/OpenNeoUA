@@ -1,4 +1,5 @@
 #include "game/yw_shell_menus.h"
+#include "world/horizon.h"
 #include "common/env.h"
 #include <cstdio>
 #undef main
@@ -13,7 +14,13 @@ int main(int argc, char **argv)
         ++checks;
         if (!ok) { ++failures; std::printf("FAIL %s\n", what); }
     };
+    const vec3d offset(0, 2500, 7600);
+    check(World::HorizonDistance(offset, offset.length(), GFX::RFLAGS_ALPHA_FOG) == 7600,
+          "UFO altitude does not hide a unit inside the horizontal horizon");
+    check(World::HorizonDistance(offset, offset.length(), 0) > 7700,
+          "without sky preserve the original 3D range");
     System::IniConf::Init();
+    check(!System::IniConf::GfxMapBorderFade.Get<bool>(), "missing border fade keeps vanilla walls");
     check(System::IniConf::ReadFromNucleusIni(), "startup configuration loads");
     UserData user{};
     NC_STACK_button emptyControls;
@@ -53,8 +60,17 @@ int main(int argc, char **argv)
     check(!System::IniConf::GfxHideMapBorderWalls.Get<bool>(), "startup shows walls");
     check(Locale::Text::OpenUA(Locale::OUA_PRESET_SAVED) == "Preset saved", "English save confirmation");
     check(Locale::Text::OpenUA(Locale::OUA_HS_DEATH_SLOWMO) == "HS Death Slowdown", "compact HS Death Slowdown label");
+    check(user.ApplyGraphicProfile({"OpenNeoUA", "Data/Scripts/Graphic_Profiles/OpenNeoUA.cfg"}),
+          "OpenNeoUA graphic profile applies cleanly");
+    check(System::IniConf::GfxShadowDistance.Get<int32_t>() == System::IniConf::GfxSkyDistance.Get<int32_t>() &&
+          System::IniConf::GfxShadowDistance.Get<int32_t>() > 0,
+          "OpenNeoUA starts shadows at the same horizon as unit silhouettes");
+    check(user.atmosphereValues[UserData::ATMOPT_MAP_BORDER_FADE] && System::IniConf::GfxMapBorderFade.Get<bool>(),
+          "OpenNeoUA enables the border fade checkbox");
     check(user.ApplyGraphicProfile({"Vanilla", "Data/Scripts/Graphic_Profiles/Vanilla.cfg"}),
           "Vanilla graphic profile applies cleanly");
+    check(!user.atmosphereValues[UserData::ATMOPT_MAP_BORDER_FADE] && !System::IniConf::GfxMapBorderFade.Get<bool>() &&
+          System::IniConf::GfxShadowDistance.Get<int32_t>() == 0, "Vanilla disables border fade and sun shadows");
     check(user.atmosphereValues[UserData::ATMOPT_ATMOSPHERE_STRENGTH] == 0 &&
           user.atmosphereValues[UserData::ATMOPT_VHS_STRENGTH] == 0 &&
           !System::IniConf::GfxAtmosphereFx.Get<bool>() &&

@@ -85,7 +85,8 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
     auto renderBuilding = [this, bs77, pcell](NC_STACK_base *base,
                                  NC_STACK_base::Instance *instance,
                                  const World::TVisualTint &tint,
-                                 const GFX::TMesh *genesis = nullptr, int owner = 0)
+                                 const GFX::TMesh *genesis = nullptr, int owner = 0,
+                                 bool borderWall = false)
     {
         if ( !base )
             return;
@@ -130,6 +131,8 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
         // Terrain and buildings of the sector receive decals, its units do not.
         const uint32_t oldFlags = bs77->flags;
         bs77->flags |= GFX::RFLAGS_DECAL_RECEIVER;
+        if (borderWall && System::IniConf::GfxMapBorderFade.Get<bool>())
+            bs77->flags |= GFX::RFLAGS_MAP_BORDER_FADE;
         // Its sun shadows stay on the level of this sector.
         bs77->shadowGround = pcell->height;
 
@@ -296,7 +299,7 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
                         else
                         {
                             wallScale.y = (pcell->CenterPos.y - _borderWallTopY) /
-                                          kMapBorderWallVanillaHeight;
+                                          World::CVMapBorderWallHeight;
 
                             // The target is selected from the highest vanilla wall,
                             // therefore this normally only extends shorter segments.
@@ -323,7 +326,8 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
                             : TerrainCraterPieceMeshes(*pcell, xx, zz, legoId, pos);
 
                     renderBuilding(bld, pcell->BldVPOpts.At(xx, zz).get(),
-                                   hasBuildingVisual ? buildingTint : World::TVisualTint());
+                                   hasBuildingVisual ? buildingTint : World::TVisualTint(),
+                                   nullptr, 0, borderWallModel && !hideBorderWall);
 
                     if ( pieceOpts )
                         pieceOpts->meshOverride = nullptr;
@@ -337,13 +341,6 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
             }
         }
     }
-
-    // Dynamic actors must not inherit visibility from the terrain-centered
-    // sector proxy. At high altitude that proxy can leave the frustum while an
-    // aircraft in the same sector is still visible. Each actor keeps its own
-    // VP/skeleton clipping, stealth and first-person body rules in Render().
-    for ( NC_STACK_ypabact* &bact : pcell->unitsList )
-        bact->Render(bs77);
 }
 
 void NC_STACK_ypaworld::yw_renderSky(baseRender_msg *rndr_params)
@@ -526,12 +523,12 @@ void NC_STACK_ypaworld::RenderFillers(baseRender_msg *arg)
             TRenderingSector &sct = rendering_sectors[j][i];
             TRenderingSector &sct2 = rendering_sectors[j + 1][i];
 
-            if (sct.dword4 == 1 && sct2.dword4 == 1 &&
+            if (sct.p_cell && sct2.p_cell &&
                 (sct.dword8 == 1 || sct2.dword8 == 1) &&
                 fillerVisible(sct.p_cell, sct2.p_cell))
             {
                 float h;
-                if (rendering_sectors[j + 1][i + 1].dword4 == 1)
+                if (rendering_sectors[j + 1][i + 1].p_cell)
                     h = rendering_sectors[j + 1][i + 1].p_cell->averg_height;
                 else
                     h = sct2.p_cell->averg_height;
@@ -550,12 +547,12 @@ void NC_STACK_ypaworld::RenderFillers(baseRender_msg *arg)
             TRenderingSector &sct = rendering_sectors[j][i];
             TRenderingSector &sct2 = rendering_sectors[j][i + 1];
 
-            if (sct.dword4 == 1 && sct2.dword4 == 1 &&
+            if (sct.p_cell && sct2.p_cell &&
                 (sct.dword8 == 1 || sct2.dword8 == 1) &&
                 fillerVisible(sct.p_cell, sct2.p_cell))
             {
                 float h;
-                if (rendering_sectors[j + 1][i + 1].dword4 == 1)
+                if (rendering_sectors[j + 1][i + 1].p_cell)
                     h = rendering_sectors[j + 1][i + 1].p_cell->averg_height;
                 else
                     h = sct2.p_cell->averg_height;
@@ -603,23 +600,17 @@ void NC_STACK_ypaworld::RenderGame(base_64arg *bs64, int a2)
         rndrs.maxZ = (float)_normalVizLimit + 400.0;
 
     const bool skyHorizonActive = _skyRender && _skyObject;
-    const int32_t skyHorizonDistance = GetSkyHorizonDistance();
-
-    // Keep CPU-side object preparation one sector beyond the visible horizon.
-    // The sky depth mask performs the continuous final reveal; this budget only
-    // prevents distant objects from being prepared unnecessarily early.
-    if ( skyHorizonActive )
-        rndrs.maxZ = std::min(rndrs.maxZ,
-                              (float)skyHorizonDistance + World::CVSectorLength);
+    // Keep the conservative camera-space maxZ above. A horizontal radius
+    // cannot bound view-space depth when looking down from an aircraft.
 
     int v6 = _renderSectors - 1;
 
-    for (int j = 0; j < v6; j++)
+    // Fillers also read the last row/column and their diagonal neighbour.
+    for (int j = 0; j <= _renderSectors; j++)
     {
-        for (int i = 0; i < v6; i++)
+        for (int i = 0; i <= _renderSectors; i++)
         {
-            rendering_sectors[j][i].dword4 = 0;
-            rendering_sectors[j][i].dword8 = 0;
+            rendering_sectors[j][i] = {};
         }
     }
 
@@ -630,17 +621,37 @@ void NC_STACK_ypaworld::RenderGame(base_64arg *bs64, int a2)
     // doing so exposes black gaps between the terrain and the sky.
     const int renderRadius = v29;
 
-    // Strict draw-distance sphere: a sector is only prepared and drawn when some part of it
-    // can lie inside the visible-world sphere (the diamond window of sectors is wider).
+    // Bound sector preparation horizontally. The shader clips individual pixels.
     const float drawLimit = GetEffectDrawDistance();
     const vec3d viewPos = v5 ? v5->CalcPos : _viewerBact->_position;
     const float sectorReach = World::CVSectorLength * 0.7072f; // half diagonal of a sector
-    const auto sectorInSphere = [&](const Common::Point &pt)
+    const auto renderAt = [&](int x, int y)
     {
+        TRenderingSector &sct = rendering_sectors[v29 + x][v29 + y];
+        const Common::Point pt = _viewerBact->_cellId + Common::Point(x, y);
         const vec3d center = World::SectorIDToCenterPos3(pt);
         const float dx = center.x - viewPos.x;
         const float dz = center.z - viewPos.z;
-        return std::sqrt(dx * dx + dz * dz) - sectorReach <= drawLimit;
+        const float distance = std::sqrt(dx * dx + dz * dz) - sectorReach;
+        if (distance > drawLimit)
+        {
+            // Seams and large actors can reach across the horizon before
+            // their sector. Keep the terrain itself out of the draw queue.
+            if (!skyHorizonActive || distance > drawLimit + World::CVSectorLength || !IsSector(pt))
+                return;
+            sct.p_cell = &_cells(pt);
+        }
+        else
+        {
+            RenderAdditionalBeeBox(pt, &sct, &rndrs);
+            if (!sct.dword4)
+                return;
+            RenderSector(&sct, &rndrs);
+        }
+        // Aircraft and oversized models need their own visibility test,
+        // independent of the sector's ground proxy.
+        for (NC_STACK_ypabact *bact : sct.p_cell->unitsList)
+            bact->Render(&rndrs);
     };
 
     for (int i = 0; i <= renderRadius; i++)
@@ -648,43 +659,12 @@ void NC_STACK_ypaworld::RenderGame(base_64arg *bs64, int a2)
         int v28 = renderRadius - i;
 
         for (int j = -i; j <= i; j++)
-        {
-            TRenderingSector *sct = &rendering_sectors[v29 + j][v29 - v28];
-
-            const Common::Point sectPt = _viewerBact->_cellId + Common::Point(j, -v28);
-            if ( !sectorInSphere(sectPt) )
-            {
-                sct->dword4 = 0;
-                sct->dword8 = 0;
-                continue;
-            }
-
-            RenderAdditionalBeeBox( sectPt, sct, &rndrs);
-
-            if ( sct->dword4 )
-                RenderSector(sct, &rndrs);
-
-        }
+            renderAt(j, -v28);
 
         if ( -v28 != v28 )
         {
             for (int j = -i; j <= i; j++)
-            {
-                TRenderingSector *sct = &rendering_sectors[v29 + j][v29 + v28];
-
-                const Common::Point sectPt = _viewerBact->_cellId + Common::Point(j, v28);
-                if ( !sectorInSphere(sectPt) )
-                {
-                    sct->dword4 = 0;
-                    sct->dword8 = 0;
-                    continue;
-                }
-
-                RenderAdditionalBeeBox( sectPt, sct, &rndrs);
-
-                if ( sct->dword4 )
-                    RenderSector(sct, &rndrs);
-            }
+                renderAt(j, v28);
         }
     }
 
@@ -720,7 +700,7 @@ void NC_STACK_ypaworld::RenderGame(base_64arg *bs64, int a2)
     rrg.fadeLength = (float)_normalFadeLength;
     rrg.ViewTForm = TF::Engine.GetViewPoint();
     rrg.OwnerTForm = nullptr;
-    rrg.flags = 0;
+    rrg.flags = rndrs.flags & GFX::RFLAGS_ALPHA_FOG;
 
 
     ParticleSystem().UpdateRender(&rrg, bs64->DTime);

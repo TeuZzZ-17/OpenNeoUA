@@ -726,9 +726,10 @@ public:
         ATMOPT_DYNAMIC_LIGHTS,
         ATMOPT_MIPMAPS,
         ATMOPT_ANTIALIAS,
+        ATMOPT_MAP_BORDER_FADE,
         ATMOPT_COUNT
     };
-    static constexpr int ATMOPT_TOGGLE_COLUMNS = 4;
+    static constexpr int ATMOPT_TOGGLE_COLUMNS = 3;
 
     struct TGraphicProfile
     {
@@ -1553,6 +1554,7 @@ struct TLevelDescription
     Common::Point MapSize;
     bool SlowConnection = false;
     std::string SkyStr;
+    std::string FilterStr;
     std::string TypStr;
     std::string OwnStr;
     std::string HgtStr;
@@ -2784,6 +2786,7 @@ public:
     void RenderGroundAreaMarkers(baseRender_msg *arg);
     bool GetArtilleryShellAimPreview(vec3d *target, SDL_Color *color, std::string *markerPath);
     void RenderLaserMapBeams(int mapTilesetId);
+    void RenderMobilePowerMapAreas(bool nativeHairline);
     bool HandleArtilleryShellMapClick(); // 2D-map: select an artillery shell, then click a target zone
 
     void ProfileCalcValues();
@@ -3164,6 +3167,8 @@ public:
     int32_t GetGameplayRenderTimeStamp() const;
     bool IsPlayerSprintEnabledFor(const NC_STACK_ypabact *bact) const;
     bool IsPlayerSprintActiveFor(const NC_STACK_ypabact *bact) const;
+    float GetPlayerSprintHpPerSecond(const NC_STACK_ypabact *bact) const;
+    float GetKamikazeFireHpPerSecond(const NC_STACK_ypabact *bact);
     // True only when the configured Sprint hotkey currently belongs to a
     // sprint-capable, directly controlled local unit. Shared by Sprint and the
     // legacy waypoint gate so one physical key cannot activate both systems.
@@ -3501,6 +3506,7 @@ public:
     bool GetAbilityCraftPose(const World::TSpecialAbilityProfile &ability, const TSpecialAbilityCast &cast,
                              int index, TAbilityCraftPose *pose) const;
     void RenderAirRaid(baseRender_msg *arg, TSpecialAbilityCast &cast, const World::TSpecialAbilityProfile &ability);
+    void RenderPhantomMuster(baseRender_msg *arg, TSpecialAbilityCast &cast, const World::TSpecialAbilityProfile &ability);
     // A missile of the air raid has exploded: the ability's damage happens there.
     void LandAbilityMissile(NC_STACK_ypamissile *missile);
     std::list<TSpecialAbilityCast> _specialAbilityCasts;
@@ -3560,6 +3566,9 @@ public:
     std::map<std::string, NC_STACK_bitmap *> _effectTextures;
     std::vector<World::GroundDecalSmoke::Emitter> _groundDecalSmoke;
     std::vector<World::GroundDecalSmoke::Emitter> _unitParticleFX;
+    // gfx.ground_decal_effect_draw_limit: range of the nearest emitters, from the last frame.
+    float _groundDecalSmokeDrawRange = std::numeric_limits<float>::max();
+    std::vector<float> _groundDecalSmokeDistances;
     int32_t _nextParticleEmitterId = 1;
     std::map<std::string, NC_STACK_base *> _sharedExternalMeshes;
     std::map<std::string, NC_STACK_base *> _sharedExternalBases;
@@ -3872,6 +3881,11 @@ public:
 
 
     sklt_wis _hud;
+    struct
+    {
+        std::vector<std::string> rows;
+        Common::Point anchor;
+    } _cockpitStatusTooltip;
 
     bool _shellConfIsParsed = false;
     uint32_t  _preferences = 0;

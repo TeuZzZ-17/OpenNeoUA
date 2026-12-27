@@ -246,7 +246,7 @@ d. studio_set_edit('set3', [
      ... the same for NXxSIGT1, NXySIGT1, NXzSIGT1 ...,
      {"op":"new_sector","copy_of":5,"save_as":"s"},
      {"op":"place_model","sector":{"named":"s"},"cells":[4],"model":"NX_SIGT1"}])   (the chain is automatic)
-   install_model copies the BASE to Objects/, its skeleton to Loose/SKLT (Set1-Set7) and missing textures (in the
+   install_model copies the BASE to Objects/, its skeleton to Loose/SKLT (Set1-Set9) and missing textures (in the
    set palette); like= copies shield, collision mode and explosions from a similar original.
 e. Change it later: edit the model in Data/Models, then install_model again with replace=<model id>.
 Changing an ORIGINAL set model: studio_export_model('set3:ST_CITY1', 'Models/Base/Original_Refined/
@@ -254,14 +254,14 @@ Changing an ORIGINAL set model: studio_export_model('set3:ST_CITY1', 'Models/Bas
    collision='keep' (every sector using it changes).
 
 NEW TEXTURES: studio_help('textures'). NEW SET: studio_set_create(8, from_set='set1') = full copy without sectors;
-a source with Loose resources can only be copied to Set1-Set7. A map must use the new set to show it.
+a source with Loose resources can only be copied to Set1-Set9. A map must use the new set to show it.
 
 ENGINE FACTS (OpenNeoUA source, Nov 2026) - the tools follow them:
 - override.lst 'lego <id> <file>' loads Objects/<file>; the BASE name in SET.SDF alone changes nothing visible.
-- New skeletons use SetN/Loose/SKLT in Set1-Set7; later sets use Skeleton/*.skl. New textures use
-  SetN/Loose/ILBM (Set1-Set7) or the set root.
+- New skeletons use SetN/Loose/SKLT in Set1-Set9; later sets use Skeleton/*.skl. New textures use
+  SetN/Loose/ILBM (Set1-Set9) or the set root.
 - SET.BAS names win: new skeleton, texture and model names must be new in that set (the tools refuse clashes).
-- Repainting an existing texture (add_texture replace=true) works only in Set1-Set7 (Loose overrides).
+- Repainting an existing texture (add_texture replace=true) works only in Set1-Set9 (Loose overrides).
 - Not checked by any tool: the look in game, collisions, explosions, AI behaviour. Tell the user.
 """
 
@@ -279,7 +279,7 @@ Make:   layers on a base picture: source = a set texture ('set3:CITY1.ILBM'), an
   match={"texture":"FAERROBO.ILBM","rect":[...],"area":[...],"contrast":1} measures the shift on the original
   patch our texture imitates and gives our `area` its tone and contrast. Always compare every set with the original.
 - directly in a set: {"op":"add_texture","name":"NXWALL.ILBM","layers":[...]} in studio_set_edit; replace=true
-  repaints an original (Set1-Set7 only; size kept). New names: up to 12 characters + .ILBM, unique in the set,
+  repaints an original (Set1-Set9 only; size kept). New names: up to 12 characters + .ILBM, unique in the set,
   and not longer than the texture name they replace on a model.
 Style: originals are painted, slightly noisy, mid-dark, few saturated colours; facades are window grids on
   concrete/brick, damaged versions (F-prefixed atlases like FCITY1) are darker with soot. Reuse crops of the

@@ -405,6 +405,7 @@ std::string Text::OpenUA(uint32_t id)
         case OUA_GENESIS_LIST_ORDER:          fallback = "Genesis List Order:"; break;
         case OUA_GENESIS_ORDER_CLASSIC:       fallback = "Classic"; break;
         case OUA_GENESIS_ORDER_ENERGY:        fallback = "Energy"; break;
+        case OUA_GENESIS_ORDER_ALPHA:         fallback = "Alphabetical"; break;
         case OUA_QUIT_MISSION:                fallback = "Quit Mission"; break;
         case OUA_REPLAY_BRIEFING:             fallback = "Replay Briefing"; break;
         case OUA_RESTART_MISSION:             fallback = "Restart Mission"; break;
@@ -435,6 +436,7 @@ std::string Text::OpenUA(uint32_t id)
         case OUA_BLOOM:                           fallback = "Bloom"; break;
         case OUA_MIPMAPS:                         fallback = "Mipmaps"; break;
         case OUA_ANTIALIASING:                    fallback = "Antialiasing"; break;
+        case OUA_MAP_BORDER_FADE:                 fallback = "Fade Map Border"; break;
         case OUA_SECTION_COLOR:                   fallback = "Color"; break;
         case OUA_SECTION_LIGHTING:                fallback = "Lighting"; break;
         case OUA_SECTION_SKY_FOG:                 fallback = "Sky and Fog"; break;

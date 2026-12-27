@@ -141,15 +141,18 @@ def _cached_preview(source, palette, _mtime, _size):
     if isinstance(source, SkyResource):
         if source.loose_preview is not None:
             return preview_image(source.loose_preview, palette)
-        archive = read_setbas(source.archive)
         if source.archive.suffix.casefold() == '.base':
             from studio.assets.family import load_asset_family
-            family = load_asset_family(source.archive, setbas=archive, isolated_root=source.archive.parent)
+            family = load_asset_family(source.archive, isolated_root=source.archive.parent)
             if not family.textures:
                 return QImage()
-            decoded = next(iter(family.textures.values()))
+            name, decoded = next(iter(family.textures.items()))
+            texture_file = family.texture_refs[name].path
+            if texture_file is not None and texture_file.suffix.casefold() == '.png':
+                return QImage(str(texture_file))
             rgba = decoded.to_rgba_bytes(palette_override=palette, alpha_mode='opaque')
             return QImage(rgba, decoded.width, decoded.height, decoded.width * 4, QImage.Format.Format_RGBA8888).copy()
+        archive = read_setbas(source.archive)
         candidates = archive.find("NEWSKY1.ILBM", "ilbm.class")
         if not candidates:
             candidates = [r for r in archive.resources if r.class_id.casefold() == "ilbm.class"]

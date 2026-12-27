@@ -81,17 +81,15 @@ int AvailableEnergy(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo)
     return robo->_energy / AI_BATTERY_DIVISOR;
 }
 
-void PlayPhaseSound(TSndCarrier &carrier, size_t slot, World::TVhclSound &snd, bool loop)
+void PlayPhaseFeedback(TSndCarrier &carrier, size_t slot, World::TVhclSound &snd, bool loop)
 {
-    if ( snd.MainSample.Name.empty() )
-        return;
-
-    snd.LoadSamples();
-    if ( !snd.MainSample.Sample )
+    if ( !snd.MainSample.Name.empty() )
+        snd.LoadSamples();
+    if ( !snd.MainSample.Sample && !snd.sndPrm.slot && !snd.sndPrm_shk.IsActive() )
         return;
 
     TSoundSource &sound = carrier.Sounds[slot];
-    sound.PSample = snd.MainSample.Sample->GetSampleData();
+    sound.PSample = snd.MainSample.Sample ? snd.MainSample.Sample->GetSampleData() : nullptr;
     sound.Volume = snd.volume;
     snd.ConfigureSoundSource(sound);
     sound.SetLoop(loop);
@@ -228,7 +226,7 @@ bool NC_STACK_ypaworld::CastSpecialAbility(int owner, int32_t id, const vec3d &t
             for (int i = yw_RandomInRange(chain.count_min, chain.count_max); i > 0; --i)
                 SpawnChainFX(chain, ground, mat3x3::Ident());
     }
-    PlayPhaseSound(*cast.carrier, SLOT_CAST, ability.cast_snd, false);
+    PlayPhaseFeedback(*cast.carrier, SLOT_CAST, ability.cast_snd, false);
 
     // The area stays drawn on the map (radar permitting) until the effect ends.
     AddArtilleryShellMarker(ground, ability.AreaRadius(), owner, 0xA0000000u | cast.serial,
@@ -300,10 +298,10 @@ int WaveCount(const World::TSpecialAbilityProfile &ability)
                            std::clamp(ability.count_max, 0, limit));
 }
 
-void PlayPulseSound(NC_STACK_ypaworld::TSpecialAbilityCast &cast, World::TSpecialAbilityProfile &ability)
+void PlayPulseFeedback(NC_STACK_ypaworld::TSpecialAbilityCast &cast, World::TSpecialAbilityProfile &ability)
 {
     const size_t slot = SLOT_STRIKE_0 + (cast.nextStrikeSoundSlot++ % 3);
-    PlayPhaseSound(*cast.carrier, slot, ability.pulse_snd, false);
+    PlayPhaseFeedback(*cast.carrier, slot, ability.pulse_snd, false);
 }
 
 int ScaleDamage(int energy, double scale)
@@ -408,10 +406,29 @@ void SpawnWave(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
 {
     const std::vector<World::TVhclProto> &protos = yw->GetVhclProtos();
     std::vector<int> candidates;
-    for (int16_t id : ability.spawn_vehicles)
+    if ( ability.spawn_all_vehicles )
     {
-        if ( IsUsableVehicle(protos, id) )
-            candidates.push_back(id);
+        for (size_t id = 1; id < protos.size() && id <= std::numeric_limits<int16_t>::max(); ++id)
+        {
+            const auto &proto = protos[id];
+            switch ( proto.model_id )
+            {
+            case BACT_TYPES_BACT:
+            case BACT_TYPES_TANK:
+            case BACT_TYPES_FLYER:
+            case BACT_TYPES_UFO:
+            case BACT_TYPES_CAR:
+                if ( proto.Index >= 0 && proto.energy > 0 )
+                    candidates.push_back(static_cast<int>(id));
+                break;
+            }
+        }
+    }
+    else
+    {
+        for (int16_t id : ability.spawn_vehicles)
+            if ( IsUsableVehicle(protos, id) )
+                candidates.push_back(id);
     }
     if ( candidates.empty() )
         return;
@@ -425,7 +442,17 @@ void SpawnWave(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
         return;
 
     NC_STACK_ypabact *leader = nullptr;
-    const int commandId = dword_5B1128;
+    if ( ability.spawn_all_vehicles )
+        for (const int32_t gid : cast.unitGids)
+        {
+            auto *unit = yw->FindLiveBactByGid(gid);
+            if ( IsLiveUnit(unit) && unit->_owner == cast.owner && unit->_parent == robo )
+            {
+                leader = unit;
+                break;
+            }
+        }
+    const int commandId = leader ? leader->_commandID : dword_5B1128;
     const bool vortex = ability.mode == SpecialAbilityMode::SporeVortex && ability.spawn_instant;
     const float waveAngle = vortex ? ((float)rand() / (float)RAND_MAX) * 2.0f * C_PI : 0.0f;
 
@@ -461,10 +488,34 @@ void SpawnWave(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
         sect.pos_x = pos.x;
         sect.pos_z = pos.z;
         if ( !yw->GetSectorInfo(&sect) || !sect.pcell || !sect.pcell->IsGamePlaySector() )
-            continue;
+        {
+            if ( !ability.spawn_all_vehicles )
+                continue;
+            pos = ability.EmitterPosition(cast.pos);
+        }
 
         ypaworld_arg146 arg146;
         arg146.vehicle_id = candidates[rand() % candidates.size()];
+        if ( ability.spawn_all_vehicles )
+        {
+            const int type = protos[arg146.vehicle_id].model_id;
+            const float ground = static_cast<float>(yw->GetBareTerrainHeight(pos.x, pos.z, cast.pos.y));
+            const float height = ability.EmitterHeight();
+            const bool aerial = type == BACT_TYPES_BACT || type == BACT_TYPES_FLYER || type == BACT_TYPES_UFO;
+            if ( aerial && height > 0.0f && ability.faction == 5 )
+            {
+                const int total = std::max(1, ability.spawn_total);
+                const float fraction = (static_cast<float>(cast.spawned % total) + 0.5f) / static_cast<float>(total);
+                const float altitude = std::min(height, std::max(50.0f, fraction * height));
+                pos.y = ground - altitude;
+            }
+            else
+            {
+                const float altitude = (type == BACT_TYPES_FLYER || type == BACT_TYPES_UFO)
+                    ? std::max(100.0f, height) : 0.0f;
+                pos.y = ground - altitude;
+            }
+        }
         arg146.pos = pos;
         NC_STACK_ypabact *unit = yw->ypaworld_func146(&arg146);
         if ( !unit )
@@ -513,10 +564,12 @@ void SpawnWave(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
         yw->HistoryAktCreate(unit);
         cast.unitGids.push_back(unit->_gid);
         cast.spawned++;
+        if ( ability.spawn_all_vehicles )
+            TriggerFX(yw, ability, World::TChainFXConfig::TRIGGER_ABILITY_PULSE, pos);
         yw->DebugAddBlastRing(pos, 24.0f, 90, 255, 115);
     }
 
-    if ( leader )
+    if ( leader && commandId == dword_5B1128 )
         dword_5B1128++;
 }
 
@@ -649,6 +702,8 @@ void ApplyAbilityContinuousDamage(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
             continue;
         const double hostMult = unit->_bact_type == BACT_TYPES_ROBO ? ability.host_damage_mult : 1.0;
         const double rawDamage = (double)ability.energy_per_second * (double)yw->_frameTime / 1000.0 * hostMult;
+        if ( ypabact_IsConfiguredAreaEffectTarget(robo, unit) && unit->EnergyFlowDamageReaches() )
+            unit->MarkEnergyLoss(unit->CalcShieldedActionEnergyCost((float)(ability.energy_per_second * hostMult)));
         ypabact_ApplyConfiguredContinuousDamage(robo, unit, rawDamage,
                                                 &cast.continuousDamageRemainders[unit]);
     }
@@ -698,7 +753,7 @@ void BurnBeamArea(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
 
     yw->DebugAddBlastRing(cast.pos, radius, 255, 225, 45);
     yw->AddFlashLight(cast.pos - vec3d::OY(26.0f), radius * 1.4f, 0.50f, 0.39f, 0.17f, 420);
-    PlayPulseSound(cast, ability);
+    PlayPulseFeedback(cast, ability);
 }
 
 // Everything one storm strike, wreck or missile does where it lands.
@@ -733,7 +788,7 @@ void LandWreck(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo, World::TSpecialAbi
         cast.scrapImpacts.erase(cast.scrapImpacts.begin());
     cast.scrapImpacts.push_back({hitPos, 0, 900, ability.BlastRadius(), (uint32_t)rand()});
     yw->AddFlashLight(hitPos - vec3d::OY(26.0f), 420.0f, 1.0f, 0.62f, 0.30f, 300);
-    PlayPulseSound(cast, ability);
+    PlayPulseFeedback(cast, ability);
     if ( robo )
         LandStrike(yw, robo, ability, cast, hitPos, strike.airHit, ray);
 }
@@ -991,7 +1046,7 @@ void SpawnStormVolley(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
         if (electric)
             yw->AddFlashLight(ability.EmitterPosition(cast.pos) + vec3d::OY(60.0),
                               zoneR * 1.28f, 0.19f, 0.39f, 0.82f, 155);
-        PlayPulseSound(cast, ability);
+        PlayPulseFeedback(cast, ability);
     }
 }
 
@@ -1000,7 +1055,18 @@ void OpenCast(NC_STACK_ypaworld *yw, World::TSpecialAbilityProfile &ability,
 {
     cast.phase = NC_STACK_ypaworld::TSpecialAbilityCast::PHASE_OPEN;
     cast.timer = 0;
-    if ( ability.mode == SpecialAbilityMode::SporeVortex )
+    if ( ability.mode == SpecialAbilityMode::Spawn && ability.spawn_all_vehicles )
+    {
+        cast.nextWave = ability.PulseInterval();
+        if ( ability.faction == 5 )
+        {
+            const float height = ability.EmitterHeight();
+            yw->AddFlashLight(ability.EmitterPosition(cast.pos), ability.AreaRadius() * 1.25f,
+                              0.48f, 0.24f, 0.95f, 820);
+            yw->AddFlashLight(cast.pos - vec3d::OY(height * 0.45f), 620.0f, 0.78f, 0.52f, 1.0f, 640);
+        }
+    }
+    else if ( ability.mode == SpecialAbilityMode::SporeVortex )
     {
         cast.nextWave = World::SPORE_VORTEX_OPENING;
         yw->AddFlashLight(ability.EmitterPosition(cast.pos), 880, 0.08f, 1.2f, 0.40f, 1450);
@@ -1044,8 +1110,8 @@ void OpenCast(NC_STACK_ypaworld *yw, World::TSpecialAbilityProfile &ability,
     else
         cast.nextWave = 0;
     TriggerFX(yw, ability, World::TChainFXConfig::TRIGGER_ABILITY_OPEN, cast.pos);
-    PlayPhaseSound(*cast.carrier, SLOT_OPEN, ability.open_snd, false);
-    PlayPhaseSound(*cast.carrier, SLOT_LOOP, ability.loop_snd, true);
+    PlayPhaseFeedback(*cast.carrier, SLOT_OPEN, ability.open_snd, false);
+    PlayPhaseFeedback(*cast.carrier, SLOT_LOOP, ability.loop_snd, true);
     yw->_specialAbilityVoiceQueue.insert(yw->_specialAbilityVoiceQueue.end(),
                                          ability.voice_open.begin(), ability.voice_open.end());
 }
@@ -1060,7 +1126,7 @@ void CloseCast(NC_STACK_ypaworld *yw, World::TSpecialAbilityProfile &ability,
     cast.timer = NC_STACK_ypaworld::TSpecialAbilityCast::CLOSING_TAIL;
     TriggerFX(yw, ability, World::TChainFXConfig::TRIGGER_ABILITY_CLOSE, cast.pos);
     SFXEngine::SFXe.sub_424000(cast.carrier.get(), SLOT_LOOP);
-    PlayPhaseSound(*cast.carrier, SLOT_CLOSE, ability.close_snd, false);
+    PlayPhaseFeedback(*cast.carrier, SLOT_CLOSE, ability.close_snd, false);
     yw->_specialAbilityVoiceQueue.insert(yw->_specialAbilityVoiceQueue.end(),
                                          ability.voice_close.begin(), ability.voice_close.end());
 }
@@ -1103,6 +1169,8 @@ AiTarget FindAiTarget(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
 {
     const int owner = robo->_owner;
     const bool hijack = ability.mode == SpecialAbilityMode::SignalHijack;
+    const bool reinforcements = ability.mode == SpecialAbilityMode::Spawn && ability.spawn_all_vehicles;
+    const auto hostCell = World::PositionToSectorID(robo->_position);
     const float radius = ability.AreaRadius();
     const int span = hijack ? (int)std::ceil(radius / World::CVSectorLength) : 1;
     const int width = yw->_mapSize.x;
@@ -1118,11 +1186,19 @@ AiTarget FindAiTarget(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
                 continue;
 
             int score = 0;
+            int allies = 0;
+            int enemies = 0;
             for (NC_STACK_ypabact *unit : cell.unitsList)
             {
-                if ( !IsLiveUnit(unit) || unit->_owner == owner || unit->_owner == 0 ||
-                     unit->_bact_type == BACT_TYPES_MISSLE )
+                if ( !IsLiveUnit(unit) || unit->_owner == 0 || unit->_bact_type == BACT_TYPES_MISSLE )
                     continue;
+                if ( unit->_owner == owner )
+                {
+                    if ( unit->_bact_type != BACT_TYPES_ROBO )
+                        ++allies;
+                    continue;
+                }
+                ++enemies;
                 if ( !hijack )
                     score += unit->_bact_type == BACT_TYPES_ROBO ? 15 : 1;
                 else if ( CanHijack(unit, robo) )
@@ -1141,7 +1217,14 @@ AiTarget FindAiTarget(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
                         }
             }
             if ( cell.owner != owner && cell.owner != 0 && cell.PurposeType == cellArea::PT_POWERSTATION )
-                score += 4;
+                score += reinforcements ? AI_MIN_SCORE : 4;
+            if ( reinforcements && enemies > 0 )
+            {
+                if ( std::max(std::abs(x - hostCell.x), std::abs(y - hostCell.y)) <= 2 )
+                    score += 12 + std::min(enemies, 8);
+                if ( allies > 0 )
+                    score += AI_MIN_SCORE + std::min(allies, 6);
+            }
             if ( !hijack )
                 cellScore[y * width + x] = score;
         }
@@ -1157,6 +1240,8 @@ AiTarget FindAiTarget(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
             for (int dy = -1; !hijack && dy <= 1; dy++)
                 for (int dx = -1; dx <= 1; dx++)
                     score += cellScore[(y + dy) * width + x + dx];
+            if ( reinforcements )
+                score += cellScore[y * width + x];
 
             if ( score > best.score )
             {
@@ -1184,24 +1269,19 @@ void UpdateAi(NC_STACK_ypaworld *yw)
         if ( !robo || robo == yw->_userRobo )
             continue;
 
-        const World::TSpecialAbilityProfile *pick = nullptr;
         for (const World::TSpecialAbilityProfile *ability : yw->GetSpecialAbilitiesFor(owner))
         {
             const int cost = yw->GetSpecialAbilityEnergyCost(*ability);
-            if ( ability->ai_cast && yw->GetSpecialAbilityCooldown(owner, ability->id) <= 0 &&
-                 AvailableEnergy(yw, robo) >= cost &&
-                 robo->_energy - cost >= robo->_energy_max * AI_RESERVE )
-            {
-                pick = ability;
-                break;
-            }
-        }
-        if ( !pick )
-            continue;
+            if ( !ability->ai_cast || yw->GetSpecialAbilityCooldown(owner, ability->id) > 0 ||
+                 AvailableEnergy(yw, robo) < cost ||
+                 robo->_energy - cost < robo->_energy_max * AI_RESERVE )
+                continue;
 
-        const AiTarget target = FindAiTarget(yw, robo, *pick);
-        if ( target.score >= (pick->mode == SpecialAbilityMode::SignalHijack ? 4 : AI_MIN_SCORE) )
-            yw->CastSpecialAbility(owner, pick->id, target.pos);
+            const AiTarget target = FindAiTarget(yw, robo, *ability);
+            const int threshold = ability->mode == SpecialAbilityMode::SignalHijack ? 4 : AI_MIN_SCORE;
+            if ( target.score >= threshold && yw->CastSpecialAbility(owner, ability->id, target.pos) )
+                break;
+        }
     }
 }
 }
@@ -1319,7 +1399,7 @@ void NC_STACK_ypaworld::LandAbilityMissile(NC_STACK_ypamissile *missile)
         if ( ray.isect && ray.isectPos.y > at.y + 60.0f )
             ray.isect = false;
 
-        PlayPulseSound(cast, def->second);
+        PlayPulseFeedback(cast, def->second);
         if ( NC_STACK_yparobo *robo = FindOwnerRobo(this, cast.owner) )
             LandStrike(this, robo, def->second, cast, at, false, ray, ray.isect);
         return;
@@ -1399,7 +1479,8 @@ void NC_STACK_ypaworld::UpdateSpecialAbilities()
         case TSpecialAbilityCast::PHASE_OPEN:
             cast.timer += _frameTime;
             cast.nextWave -= _frameTime;
-            if ( !robo || cast.timer >= ability.duration )
+            if ( !robo || (cast.timer >= ability.duration &&
+                           (!ability.spawn_all_vehicles || cast.timer + cast.nextWave > ability.duration)) )
             {
                 CloseCast(this, ability, cast);
                 break;
@@ -1409,7 +1490,8 @@ void NC_STACK_ypaworld::UpdateSpecialAbilities()
                 const int interval = ability.PulseInterval();
                 cast.nextWave = interval > 0 ? std::max(0, cast.nextWave + interval)
                                              : ability.duration - cast.timer;
-                TriggerFX(this, ability, World::TChainFXConfig::TRIGGER_ABILITY_PULSE, cast.pos);
+                if ( !ability.spawn_all_vehicles )
+                    TriggerFX(this, ability, World::TChainFXConfig::TRIGGER_ABILITY_PULSE, cast.pos);
                 if (ability.mode == SpecialAbilityMode::LaserStorm ||
                     ability.mode == SpecialAbilityMode::ElectricStorm ||
                     ability.mode == SpecialAbilityMode::AirRaid ||
@@ -1427,7 +1509,7 @@ void NC_STACK_ypaworld::UpdateSpecialAbilities()
                 {
                     ApplyAbilityAreaHit(this, robo, ability, cast, cast.pos, ability.AreaRadius());
                     AddFlashLight(ability.EmitterPosition(cast.pos), ability.AreaRadius(), 0.55f, 0.23f, 0.90f, 430);
-                    PlayPulseSound(cast, ability);
+                    PlayPulseFeedback(cast, ability);
                     cast.lastSpawnWave = cast.timer;
                     cast.nextWave = ability.duration;
                 }
@@ -1439,9 +1521,13 @@ void NC_STACK_ypaworld::UpdateSpecialAbilities()
                     if (cast.spawned > spawnedBeforeWave)
                     {
                         cast.lastSpawnWave = cast.timer;
-                        PlayPulseSound(cast, ability);
+                        PlayPulseFeedback(cast, ability);
                         if (ability.mode == SpecialAbilityMode::SporeVortex)
                             AddFlashLight(ability.EmitterPosition(cast.pos), 680, 0.12f, 0.95f, 0.45f, 460);
+                        else if (ability.mode == SpecialAbilityMode::Spawn &&
+                                 ability.spawn_all_vehicles && ability.faction == 5)
+                            AddFlashLight(ability.EmitterPosition(cast.pos), ability.AreaRadius() * 1.15f,
+                                          0.48f, 0.26f, 0.95f, 460);
                     }
                 }
             }

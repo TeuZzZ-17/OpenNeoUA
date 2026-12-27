@@ -12,9 +12,9 @@ Where the engine reads set files (verified in the OpenNeoUA source, Nov 2026):
 - SET.SDF model rows: the BASE name is only a label; the visual comes from the SET.BAS LEGO table by position,
   or from Scripts/override.lst ``lego <id> <file>`` -> Objects/<file> (.base is read as .bas).
 - A BASE in Objects/ loads its skeleton and textures through ``rsrc:`` = the set folder: Skeleton/<name>.sklt,
-  <texture name> at the set root. Set1-Set7 also read Loose/ILBM, Loose/ANM and Loose/SKLT first.
+  <texture name> at the set root. Set1-Set9 also read Loose/ILBM, Loose/ANM and Loose/SKLT first.
 - Embedded SET.BAS resources with the same name win over loose files of a new model, except the Loose overrides
-  of Set1-Set7. So new skeleton and texture names must be unique in the set.
+  of Set1-Set9. So new skeleton and texture names must be unique in the set.
 """
 
 from __future__ import annotations
@@ -567,7 +567,7 @@ def op_update_building(ctx, building=None, states=None, destructible=None, comme
 
 
 def _loose_folder(ctx: SetContext, kind: str) -> Path:
-    """Loose/<kind> of Set1-Set7 (read by the engine before SET.BAS), else the set root (rsrc: path)."""
+    """Loose/<kind> of Set1-Set9 (read by the engine before SET.BAS), else the set root (rsrc: path)."""
     if ctx.doc.number not in LOOSE_SETS:
         return ctx.folder
     loose = find_existing_path(ctx.folder, "Loose") or ctx.folder / "Loose"
@@ -587,7 +587,7 @@ def _skeleton_target(ctx: SetContext, logical: str) -> Path:
     name = Path(logical.replace("\\", "/")).name
     if ctx.doc.number in LOOSE_SETS:
         return _existing_file(_loose_folder(ctx, "SKLT"), name)
-    # Outside Set1-Set7 there is no Runtime Loose lookup; normal rsrc reads
+    # Outside Set1-Set9 there is no Runtime Loose lookup; normal rsrc reads
     # truncate .sklt to the legacy .skl extension.
     legacy = str(Path(logical.replace("\\", "/")).with_suffix(".skl"))
     return _existing_file(ctx.folder, legacy)
@@ -605,7 +605,7 @@ def _stage_texture(ctx: SetContext, name: str, image, *, replace_embedded: bool 
         raise core.McpToolError(f"{name} already exists in this SET.BAS; use another name, or add_texture with "
                                 "replace=true to repaint it")
     if embedded is not None and ctx.doc.number not in LOOSE_SETS:
-        raise core.McpToolError(f"Set{ctx.doc.number}: the engine reads replaced textures only in Set1-Set7")
+        raise core.McpToolError(f"Set{ctx.doc.number}: the engine reads replaced textures only in Set1-Set9")
     if embedded is not None:
         name = Path(embedded.resource_name.replace("\\", "/")).name
     target = _existing_file(_loose_folder(ctx, "ILBM"), name)
@@ -621,7 +621,7 @@ def op_add_texture(ctx, name=None, layers=None, source: str = "", size=None, rep
     """Make a set texture from `layers` (see studio_help('textures')) on top of `source` (a set texture
     'set3:CITY1.ILBM', an ILBM or a PNG such as a generated image). It is mapped to this set's palette and written
     where the engine reads it. A new name (e.g. 'NXWALL.ILBM', at most as long as the texture it will replace on
-    a model) adds a texture; replace=true repaints an existing one (Set1-Set7 only, kept at its original size)."""
+    a model) adds a texture; replace=true repaints an existing one (Set1-Set9 only, kept at its original size)."""
     if not name or not re.fullmatch(r"[A-Za-z0-9_\-]{1,12}\.(ILBM|ilbm|Ilbm)", str(name)):
         raise core.McpToolError("name: up to 12 letters/digits/_ plus .ILBM, e.g. 'NXWALL.ILBM'")
     palette = _target_palette(ctx)
@@ -1054,7 +1054,7 @@ def create(number, from_set, keep_sectors: bool = False, folders: dict | None = 
     except (OSError, ValueError) as exc:
         raise core.McpToolError(f"Cannot create {target.name}: {exc}") from exc
     if document.number not in LOOSE_SETS and find_existing_path(target, "Loose") is not None:
-        notes.append(f"{target.name}: the engine reads Loose/ overrides only in Set1-Set7; textures and models "
+        notes.append(f"{target.name}: the engine reads Loose/ overrides only in Set1-Set9; textures and models "
                      "installed with the MCP from now on go to the set root and Objects/ instead")
     notes.append("Maps choose their set in the level file (set = N); nothing uses this set until a map does")
     return {"created": str(target), "sectors": len(document.sdf.sectors), "models": len(document.sdf.models),

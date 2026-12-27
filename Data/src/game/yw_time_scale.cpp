@@ -224,6 +224,19 @@ bool yw_GetActiveKamikazeFireTimeScale(NC_STACK_ypaworld *yw,
     return unit && unit->GetKamikazeFireTimeScale(outScale, outHpDrainPerSecond);
 }
 
+float NC_STACK_ypaworld::GetKamikazeFireHpPerSecond(const NC_STACK_ypabact *bact)
+{
+    if ( !bact || (int32_t)bact->_gid != _kamikazeFireTimeScaleDrainGid )
+        return 0.0f;
+
+    float scale = 1.0f;
+    float drainPerSecond = 0.0f;
+    if ( !yw_GetActiveKamikazeFireTimeScale(this, &scale, &drainPerSecond) )
+        return 0.0f;
+
+    return std::max(drainPerSecond, 0.0f);
+}
+
 float yw_GetActiveGameplayTimeScale(NC_STACK_ypaworld *yw)
 {
     if ( !yw || yw->_isNetGame )

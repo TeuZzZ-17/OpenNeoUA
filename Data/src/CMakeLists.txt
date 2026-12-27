@@ -216,6 +216,7 @@ set(SOURCES
     game/ypabact_physics.cpp
     game/ypabact_damage.cpp
     game/ypabact_energy.cpp
+    game/ypabact_energy_flow.cpp
     game/ypabact_damage_fx.cpp
     game/ypabact_fire.cpp
     game/ypabact_laser.cpp

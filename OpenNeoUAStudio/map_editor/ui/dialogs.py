@@ -318,7 +318,7 @@ class LevelInfoPanel(QWidget):
         self.movie_box.setCurrentText(movie_filename(doc.lvl_info.get("movie")) or "None")
         self.movie_box.activated.connect(lambda _index: self._emit_values_changed())
         self.movie_box.lineEdit().editingFinished.connect(self._emit_values_changed)
-        # Row order: Intro Movie, Fields, Ambience Track, Ambient sound.
+        # Row order: Intro Movie, Fields, Filter, Ambience Track, Ambient sound.
         media_form.insertRow(0, "Intro Movie", self.movie_box)
 
         self.field_profiles = load_field_profiles(self.catalog.installation.folder("scripts"),
@@ -351,6 +351,7 @@ class LevelInfoPanel(QWidget):
         self.field_marker.setToolTip(field_tip)
         field_row.addWidget(self.field_marker)
         media_form.insertRow(1, field_label, self.field_box)
+        self._build_filter(media_form, doc)
         layout.addLayout(media_form)
 
         for key, prefix in (("mbmap", "mb"), ("dbmap", "db")):
@@ -358,6 +359,46 @@ class LevelInfoPanel(QWidget):
         self.sky_list.verticalScrollBar().valueChanged.connect(
             lambda _value: self._schedule_visible_sky_load())
         self._schedule_sky_grid_layout()
+
+    def _build_filter(self, form: QFormLayout, doc: LdfDocument):
+        """Row under Fields: the visual filter used while this level is played."""
+        tip = ("OpenNeoUA only: visual filter (.pal inside the game's Data folder) used in this level instead of "
+               "the player's own. Its strength stays the one set by the player. Not previewed on the map.")
+        self.filter_box = QComboBox()
+        self.filter_box.setEditable(True)
+        self.filter_box.addItem("Player's filter", "")
+        folder = find_existing_path(self.catalog.installation.data, "Filters")
+        for path in sorted(folder.iterdir(), key=lambda p: p.name.casefold()) if folder else ():
+            if path.suffix.casefold() == ".pal":
+                self.filter_box.addItem(path.stem.replace("_", " "), f"Filters/{path.name}")
+        value = ambient_sound_value(doc.lvl_info.get("filter", ""))
+        index = next((i for i in range(self.filter_box.count())
+                      if self.filter_box.itemData(i).casefold() == value.casefold()), -1)
+        self.filter_box.setCurrentIndex(index)
+        if index < 0:
+            # Keep a path that is not in the list instead of silently dropping it on save.
+            self.filter_box.setCurrentText(value)
+        self.filter_box.setToolTip(tip)
+        self.filter_box.activated.connect(lambda _index: self._emit_values_changed())
+        self.filter_box.lineEdit().editingFinished.connect(self._emit_values_changed)
+        label = QWidget()
+        row = QHBoxLayout(label)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        row.addWidget(QLabel("Filter"))
+        self.filter_marker = QLabel()
+        self.filter_marker.setObjectName("filterCompatibilityMarker")
+        self.filter_marker.setFixedSize(8, 8)
+        self.filter_marker.setStyleSheet(
+            f"QLabel#filterCompatibilityMarker {{ background:{COMPAT_STYLES[OPENNEOUA].color}; border-radius:4px; }}")
+        self.filter_marker.setToolTip(tip)
+        row.addWidget(self.filter_marker)
+        form.insertRow(2, label, self.filter_box)
+
+    def filter_value(self) -> str:
+        text = self.filter_box.currentText().strip()
+        index = self.filter_box.findText(text)
+        return ambient_sound_value(self.filter_box.itemData(index) if index >= 0 else text)
 
     def _build_ambient_sound(self, form: QFormLayout, doc: LdfDocument):
         """Row under Ambience Track: a sound file, or a folder the game picks from at random."""
@@ -755,7 +796,8 @@ class LevelInfoPanel(QWidget):
                 "music": self.music_value(),
                 "movie": movie_filename(self.movie_box.currentText()) or "None",
                 "field_id": field_id_value(self.field_box.currentData()),
-                "ambient_sound": ambient_sound_value(self.ambient_edit.text())}
+                "ambient_sound": ambient_sound_value(self.ambient_edit.text()),
+                "filter": self.filter_value()}
 
     def dispose(self):
         if self._disposed:

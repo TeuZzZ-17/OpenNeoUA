@@ -26,35 +26,33 @@ void caption(NC_STACK_ypaworld *w,const std::string &s,int x,int y,int width)
     FontUA::FormateClippedText(w->_guiTiles[15].get(),&out,s,width,' ');
     FontUA::set_end(&out);GFX::Engine.ProcessDrawSeq(out);
 }
-SDL_Surface *captionSurface(DatabaseSession &session,const std::string &value,bool dim=false)
+// Rendered text, narrowed to fit width (and height, when given). Kept until the font changes.
+SDL_Surface *captionSurface(DatabaseSession &session,const std::string &value,int width,int height=0,bool dim=false)
 {
-    const std::string key=dim?("\x01"+value):value;
+    TTF_Font *font=System::FitFont(session.detailFont,value,width,height);
+    const auto key=std::make_pair(font,dim?("\x01"+value):value);
     auto found=session.captions.find(key);
     if(found==session.captions.end())
     {
         const SDL_Color color=dim?SDL_Color{108,122,128,255}:SDL_Color{217,241,245,255};
-        found=session.captions.emplace(key,TTF_RenderText_Blended(session.detailFont, value.c_str(), 0, color)).first;
+        found=session.captions.emplace(key,TTF_RenderText_Blended(font, value.c_str(), 0, color)).first;
     }
     return found->second;
 }
-// Caption shrunk (never enlarged) to fit a box, keeping its proportions, centered in the box.
+// Caption centered in a box.
 void fitCaption(DatabaseSession &session,const std::string &value,int x,int y,int width,int height)
 {
     if(value.empty()||width<=0||height<=0||!session.detailFont)return;
-    auto *text=captionSurface(session,value);if(!text||text->w<=0||text->h<=0)return;
-    const double scale=std::min(1.0,std::min((double)width/text->w,(double)height/text->h));
-    const int w=std::max(1,(int)(text->w*scale)),h=std::max(1,(int)(text->h*scale));
-    SDL_Rect to{x+(width-w)/2,y+(height-h)/2,w,h};
-    if(scale<1.0)SDL_BlitSurfaceScaled(text,nullptr,GFX::Engine.Screen(),&to,SDL_SCALEMODE_LINEAR);
-    else SDL_BlitSurface(text,nullptr,GFX::Engine.Screen(),&to);
+    auto *text=captionSurface(session,value,width,height);if(!text)return;
+    SDL_Rect to{x+(width-text->w)/2,y+(height-text->h)/2,text->w,text->h};
+    SDL_BlitSurface(text,nullptr,GFX::Engine.Screen(),&to);
 }
-void smallCaption(DatabaseSession &session,const std::string &value,int x,int y,int width,bool fit=false,bool dim=false)
+void smallCaption(DatabaseSession &session,const std::string &value,int x,int y,int width,bool dim=false)
 {
     if(value.empty()||width<=0||!session.detailFont)return;
-    auto *text=captionSurface(session,value,dim);if(!text)return;
+    auto *text=captionSurface(session,value,width,0,dim);if(!text)return;
     SDL_Rect from{0,0,std::min(width,text->w),text->h},to{x,y,from.w,from.h};
-    if(fit&&text->w>width)SDL_BlitSurfaceScaled(text, nullptr, GFX::Engine.Screen(), &to, SDL_SCALEMODE_NEAREST);
-    else SDL_BlitSurface(text,&from,GFX::Engine.Screen(),&to);
+    SDL_BlitSurface(text,&from,GFX::Engine.Screen(),&to);
 }
 int smallWidth(DatabaseSession &session,const std::string &value)
 {
@@ -801,7 +799,7 @@ void UserData::RenderDatabaseEntryMedia()
         auto slot=[&](int i,const std::string &label,int count,int value,int maximum=10){
             const int top=l.previewTop+i*l.statLine;
             const std::string title = value < 0 ? label : label + " " + fmt::sprintf("%d/%d", value,maximum);
-            smallCaption(*db_session,title,l.statsLeft,top,l.statsWidth,true);
+            smallCaption(*db_session,title,l.statsLeft,top,l.statsWidth);
             if(count>=0)blocks(surface,l.statsLeft,top+l.detailLine+1,l.statsWidth,l.detailLine,count,10,0,0,false,true);
             else smallCaption(*db_session,"-",l.statsLeft,top+l.detailLine,l.statsWidth);
         };
@@ -822,8 +820,8 @@ void UserData::RenderDatabaseEntryMedia()
         {
             const auto &row=db_session->statRows[i];
             const int top=l.statsTop+(int)i*l.line,mid=top+(l.line-l.detailLine)/2;
-            smallCaption(*db_session,row.label,c.label,mid,c.labelW-4,true);
-            smallCaption(*db_session,row.value,c.value,mid,c.valueW,true);
+            smallCaption(*db_session,row.label,c.label,mid,c.labelW-4);
+            smallCaption(*db_session,row.value,c.value,mid,c.valueW);
             blocks(surface,c.bar,top+l.line/4,c.barW,l.line,row.base,row.total,row.glow,pulse,row.blue,row.nullBar);
             if(row.upgradable)
             {
@@ -846,13 +844,13 @@ void UserData::RenderDatabaseEntryMedia()
                 fill(surface,c.plus+1,top+2,c.plusW-2,l.line-4,fillCol);
                 // The label is scaled down to stay inside the square.
                 if(row.maxed)fitCaption(*db_session,"MAX",c.plus+3,top+3,c.plusW-6,l.line-6);
-                else smallCaption(*db_session,"+",c.plus+(c.plusW-smallWidth(*db_session,"+"))/2,mid,c.plusW,false,!active&&flash==0);
+                else smallCaption(*db_session,"+",c.plus+(c.plusW-smallWidth(*db_session,"+"))/2,mid,c.plusW,!active&&flash==0);
             }
             if(row.upgradable&&row.cost>=0)
             {
                 if(auto *icon=StatusIconLoad(StatusIconPlasmaPath(p_YW),size,size))
                     StatusIconRenderBitmap(p_YW,icon,c.cost,mid,size);
-                smallCaption(*db_session,std::to_string((long long)row.cost),c.cost+size+3,mid,c.costW-size-3,true);
+                smallCaption(*db_session,std::to_string((long long)row.cost),c.cost+size+3,mid,c.costW-size-3);
             }
         }
         textTop=l.statsTop+(int)db_session->statRows.size()*l.line+6;
@@ -897,7 +895,7 @@ void UserData::RenderDatabaseEntryMedia()
             std::string name=card.versus[i].first=="robo"?std::string("Host Station"):card.versus[i].first;
             if(!name.empty())name[0]=static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
             const std::string label="VS "+name;
-            smallCaption(*db_session,label,x,top,width-6,true);
+            smallCaption(*db_session,label,x,top,width-6);
             blocks(surface,x,top+l.detailLine,width-10,8,card.versus[i].second);
         }
         y+=vsRows*vsStep;
@@ -1060,13 +1058,13 @@ void UserData::RenderDatabaseEntryMedia()
                 SDL_BlitSurfaceScaled(icons->Page(icon),&src,surface,&dst,SDL_SCALEMODE_NEAREST);
             }
             smallCaption(*db_session,active,left+iconW+gap,3*l.line+(l.line-l.detailLine)/2,
-                         std::max(10,l.listWidth-left-iconW-gap-8),true);
+                         std::max(10,l.listWidth-left-iconW-gap-8));
         }
         if(db_session->HasMessage(GlobalTime))
         {
             // Centered in the header of the right pane (name on the left, Plasma bank on the right); gone after 5 seconds.
             const int w=smallWidth(*db_session,db_session->transactionMessage);
-            smallCaption(*db_session,db_session->transactionMessage,std::max(l.right+l.width/4,l.right+(l.width-w)/2),2*l.line+2,w+4,true);
+            smallCaption(*db_session,db_session->transactionMessage,std::max(l.right+l.width/4,l.right+(l.width-w)/2),2*l.line+2,w+4);
         }
     }
     // Selected list item marker: classic "<" text character on the right side of the row (Database & Workshop).

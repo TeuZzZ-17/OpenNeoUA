@@ -4437,6 +4437,38 @@ void GenesisBomberOverlapRegression() {
         world._collisionScene.reset();
     }
 }
+// A twisted unit is resolved every frame: the command rotation written back must
+// stay a rotation, or the model is squashed flat within a second.
+double RotationError(const mat3x3 &r) {
+    const mat3x3 g=r*r.Transpose();
+    return std::max({fabs(g.m00-1),fabs(g.m11-1),fabs(g.m22-1),fabs(g.m01),fabs(g.m02),fabs(g.m12)});
+}
+void BodyTwistRegression() {
+    using Twist=NC_STACK_ypabact::BodyTwist;
+    for(Twist mode : {Twist::HEADING,Twist::OFFSET}) {
+        GroundWorld w;
+        Actor<> unit; unit.Bind(w,1,vec3d(2400,-500,-2400),Shape({Box(vec3d(0,0,0),20,8,30)}));
+        unit._unitTwistMode=mode;
+        unit._rotation=mat3x3::RotateY(.4)*mat3x3::RotateX(.12)*mat3x3::RotateZ(.07);
+        for(int frame=0;frame<600;++frame) {
+            const vec3d from=unit._position; const mat3x3 turn=unit._rotation;
+            unit._position.x+=1; unit._unitBodyTwist+=.05; w._timeStamp+=16;
+            w._collisionScene->Resolve(&unit,from,turn,16);
+        }
+        std::printf("TWIST mode=%d error=%g\n",static_cast<int>(mode),RotationError(unit._rotation));
+        Check(RotationError(unit._rotation)<1e-9,mode==Twist::HEADING ?
+              "twisted unit keeps a true command rotation" : "twisted wreck keeps a true command rotation");
+    }
+    // A save written by the faulty build holds the squashed matrix.
+    Actor<> saved; TestWorld w; w._mapSize=Common::Point(8,8); w._cells.Resize(w._mapSize);
+    saved.Bind(w,1,vec3d(2400,-500,-2400)); saved._unitTwistStrength=10; saved._maxrot=1;
+    saved._rotation=mat3x3::RotateY(.4)*mat3x3::RotateX(.12);
+    saved._rotation.m01*=.01; saved._rotation.m11*=.01; saved._rotation.m21*=.01;
+    saved.UpdateUnitBodyMotion(16);
+    const double heading=std::atan2(-saved._rotation.m20,saved._rotation.m22);
+    Check(RotationError(saved._rotation)<1e-9 && fabs(heading-.4)<.02,
+          "squashed unit from a save stands up again with its heading");
+}
 int main(int argc,char **argv) {
     std::setvbuf(stdout,nullptr,_IONBF,0);
     if (argc>1 && std::string(argv[1])=="--plane-roof-loss") {
@@ -4448,6 +4480,12 @@ int main(int argc,char **argv) {
     if (argc>1 && std::string(argv[1])=="--genesis-bomber-overlap") {
         FSMgr::iDir::setBaseDir("");
         GenesisBomberOverlapRegression();
+        std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
+        return failures ? 1 : 0;
+    }
+    if(argc>1&&std::string(argv[1])=="--body-twist") {
+        FSMgr::iDir::setBaseDir("");
+        BodyTwistRegression();
         std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
         return failures ? 1 : 0;
     }
@@ -4583,6 +4621,7 @@ int main(int argc,char **argv) {
     ProbeMove<NC_STACK_ypaufo>(cube,"production UFO Move invokes swept response");
     ProbeMove<NC_STACK_yparobo>(cube,"production Robo Move invokes swept response",BACT_TYPES_ROBO);
     RoboFluxGroundRegression();
+    BodyTwistRegression();
     MgunShotEnergyRegression();
     WeaponShapeRegression();
     RoboPositionRegression();

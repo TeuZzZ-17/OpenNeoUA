@@ -342,7 +342,6 @@ void GFXEngine::Deinit()
     ClearUiAccentCache();
     ClearLocationTitle();
 
-    _font.smallerFonts.clear();
     if ( _font.ttfFont )
     {
         TTF_CloseFont(_font.ttfFont);
@@ -363,9 +362,18 @@ void GFXEngine::Deinit()
     _virtualUiResolution = Common::Point();
     _virtualUiTextureSize = Common::Point();
 
+    if (physicalHairlineSurface)
+        SDL_DestroySurface(physicalHairlineSurface);
+
+    physicalHairlineSurface = nullptr;
+    _physicalHairlines.clear();
+    _physicalHairlinePending = false;
+    _physicalHairlineTextureSize = Common::Point();
+
     GPU::DestroyTexture(screenTex);
     GPU::DestroyTexture(virtualUiTex);
-    screenTex = virtualUiTex = 0;
+    GPU::DestroyTexture(physicalHairlineTex);
+    screenTex = virtualUiTex = physicalHairlineTex = 0;
 
     GPU::DestroyProgram(_stdShaderProg);
     GPU::DestroyProgram(_decalProg);

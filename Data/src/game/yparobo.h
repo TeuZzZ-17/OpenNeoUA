@@ -81,6 +81,8 @@ public:
     void Die() override;
     size_t SetPosition(bact_arg80 *arg) override;
     void EnergyInteract(update_msg *arg) override;
+    EnergyFlow::Rates GetPowerFlow() override;
+    bool IsEnergyFlowFull(float lossPerSecond) const override;
     void BeforeSoundCarrierUpdate() override;
     void Renew() override;
     void HandBrake(update_msg *) override;

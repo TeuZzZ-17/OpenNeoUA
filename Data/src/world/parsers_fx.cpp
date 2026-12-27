@@ -260,8 +260,22 @@ static bool ParseBuffParam(ScriptParser::Parser &parser,
 {
     if ( !StriCmp(p1, "name") )
         buff.name = p2;
+    else if ( !StriCmp(p1, "description") )
+        buff.description = parser.FullLineValue();
     else if ( !StriCmp(p1, "icon") )
         buff.icon = p2;
+    else if ( !StriCmp(p1, "born_owner") )
+        buff.born_owner = std::max(0, ParseFactionIndex(p1, p2));
+    else if ( !StriCmp(p1, "hp_multiplier") )
+        buff.hp_multiplier = std::clamp(ParseSignedPitchPercent(p2), 0.1f, 4.0f);
+    else if ( !StriCmp(p1, "shield_multiplier") )
+        buff.shield_multiplier = std::clamp(ParseSignedPitchPercent(p2), 0.1f, 4.0f);
+    else if ( !StriCmp(p1, "force_multiplier") )
+        buff.force_multiplier = std::clamp(ParseSignedPitchPercent(p2), 0.1f, 4.0f);
+    else if ( !StriCmp(p1, "shot_time_multiplier") )
+        buff.shot_time_multiplier = std::clamp(ParseSignedPitchPercent(p2), 0.1f, 4.0f);
+    else if ( !StriCmp(p1, "dodge_chance") )
+        buff.dodge_chance = ParseNormalizedOrPercent(p2);
     else if ( !StriCmp(p1, "invisible") )
         buff.invisible = StrGetBool(p2);
     else if ( !StriCmp(p1, "invisible_reveal_vp") )
@@ -363,6 +377,8 @@ static bool ParseDebuffParam(ScriptParser::Parser &parser,
     }
     else if ( !StriCmp(p1, "name") )
         debuff.name = p2;
+    else if ( !StriCmp(p1, "description") )
+        debuff.description = parser.FullLineValue();
     else if ( !StriCmp(p1, "energy") )
         ParseAbsoluteOrPercent(p2, debuff.energy, 100.0f);
     else if ( !StriCmp(p1, "energy_per_second") )

@@ -192,7 +192,8 @@ def level_report(level: str) -> dict:
     buildings = Counter(int(str(value), 16) for row in doc.grids["blg"] for value in row)
     buildings.pop(0, None)
     return {"file": str(path), "title": doc.lvl_info["title"], "set": doc.set_number,
-            "size": f"{doc.mw} x {doc.mh}", "sky": doc.lvl_info["sky"], "player_owner": doc.player_owner,
+            "size": f"{doc.mw} x {doc.mh}", "sky": doc.lvl_info["sky"], "filter": doc.lvl_info["filter"],
+            "player_owner": doc.player_owner,
             "sectors_by_owner": dict(sorted(owners.items())), "buildings": dict(sorted(buildings.items())),
             "host_stations": [{"owner": h["owner"], "vehicle": h["veh"], "cell": [h["x"], h["y"]]}
                               for h in doc.host_stations],

@@ -241,7 +241,7 @@ void yw_RenderForegroundGameplayGuiWindows(NC_STACK_ypaworld *yw,
 
 }
 
-void yw_FinalizePriorityGameplayUi(NC_STACK_ypaworld *yw)
+static void yw_FinalizePriorityGameplayWindows(NC_STACK_ypaworld *yw)
 {
     if ( !yw || yw->_hideHudForScreenshots || !yw->_userUnit ||
          yw->_userUnit->_bact_type == BACT_TYPES_MISSLE ||
@@ -279,6 +279,13 @@ void yw_FinalizePriorityGameplayUi(NC_STACK_ypaworld *yw)
     // Exit Menu and its confirmation dialogs remain the absolute top-level
     // gameplay flow.
     yw_RenderTopLevelExitMenuFlow(yw, uiAccent);
+}
+
+void yw_FinalizePriorityGameplayUi(NC_STACK_ypaworld *yw)
+{
+    yw_FinalizePriorityGameplayWindows(yw);
+    if ( yw )
+        yw_RenderCockpitStatusTooltip(*yw);
 }
 
 void yw_SetGuiListBackgroundOpacity(CmdStream *cur, uint8_t opacity)
@@ -319,6 +326,135 @@ void yw_StoreGuiListRowBackground(const GuiList *lstvw, CmdStream *cur,
 
     FontUA::select_tileset(cur, 0);
     FontUA::store_u8(cur, 125);
+
+    if ( opacity != 255 )
+        FontUA::set_opacity(cur, 255);
+}
+
+bool yw_IsGenesisRoboView(NC_STACK_ypaworld *yw)
+{
+    return yw && yw->_userUnit && yw->_userUnit == yw->_userRobo &&
+           !yw->_playerInHSGun;
+}
+
+int yw_GetGenesisPanelOpacity(Common::Ini::Key &specific)
+{
+    int genesis = System::IniConf::UiGenesisListOpacity.Get<int32_t>();
+    genesis = std::max(0, std::min(255, genesis));
+    if ( !specific.WasSet )
+        return genesis;
+    const int value = specific.Get<int32_t>();
+    return value >= 0 && value <= 255 ? value : genesis;
+}
+
+int yw_ApplyGenesisListSettings(NC_STACK_ypaworld *yw, bool abilityMode)
+{
+    if ( !yw )
+        return 0;
+
+    int genesisHeight = System::IniConf::UiGenesisListHeight.Get<int32_t>();
+    if ( genesisHeight <= 0 )
+        genesisHeight = System::IniConf::UiGenesisListDefaultHeight;
+
+    int width = bzda.field_900;
+    int height = genesisHeight;
+    int opacity = yw_GetGenesisPanelOpacity(System::IniConf::UiGenesisListOpacity);
+    int listX = bzda.field_904;
+
+    if ( abilityMode )
+    {
+        if ( System::IniConf::UiAbilityListWidth.WasSet )
+        {
+            const int value = System::IniConf::UiAbilityListWidth.Get<int32_t>();
+            if ( value > 0 )
+                width = std::min(yw->_screenSize.x, std::max(60, value));
+        }
+        if ( System::IniConf::UiAbilityListHeight.WasSet )
+        {
+            const int value = System::IniConf::UiAbilityListHeight.Get<int32_t>();
+            if ( value > 0 )
+                height = value;
+        }
+        opacity = yw_GetGenesisPanelOpacity(System::IniConf::UiAbilityListOpacity);
+        if ( System::IniConf::UiAbilityListX.WasSet )
+        {
+            const int value = System::IniConf::UiAbilityListX.Get<int32_t>();
+            if ( value >= 0 )
+                listX = std::min(value, std::max(0, yw->_screenSize.x - width));
+        }
+    }
+
+    gui_lstvw.entryWidth = width;
+    gui_lstvw.backgroundOpacity = (uint8_t)opacity;
+    const int usableHeight = std::max(1, height - 2 * yw->_fontBorderH);
+    const int configuredRows = std::max(1, usableHeight / std::max(1, yw->_fontH));
+    gui_lstvw.maxShownEntries = std::min(configuredRows, 64);
+    return listX;
+}
+
+int yw_GetGenesisPanelTextInset(NC_STACK_ypaworld *yw)
+{
+    // Side border glyph width plus the inside padding every Genesis panel
+    // keeps between its frame and the first text column.
+    return (yw ? std::max(0, yw->_fontBorderW) : 0) + 3;
+}
+
+void yw_DrawGenesisPanelBackground(NC_STACK_ypaworld *yw, CmdStream *cur, int left, int firstRowY, int width, int rowCount, int opacityValue)
+{
+    if ( !yw || !cur || rowCount <= 0 || width <= 0 || !yw->_guiTiles[0] )
+        return;
+
+    TileMap &tiles = *yw->_guiTiles[0];
+    const int borderH = std::max(1, yw->_fontBorderH);
+    const int rowH = std::max(1, yw->_fontH);
+    const int leftBorderW = tiles.map[123].w;
+    const int rightBorderW = tiles.map[125].w;
+    const int topLeftW = tiles.map[(uint8_t)'u'].w;
+    const int topRightW = tiles.map[(uint8_t)'w'].w;
+    const int bottomLeftW = tiles.map[(uint8_t)'x'].w;
+    const int bottomRightW = tiles.map[(uint8_t)'z'].w;
+    // Without the Genesis frame glyphs there is no panel to draw; the caller
+    // text still renders on its own, exactly as before.
+    if ( leftBorderW <= 0 || rightBorderW <= 0 || topLeftW <= 0 || topRightW <= 0 ||
+         bottomLeftW <= 0 || bottomRightW <= 0 || tiles.h <= borderH )
+        return;
+
+    const int rowFill = width - rightBorderW;
+    const int topFill = width - topRightW;
+    const int bottomFill = width - bottomRightW;
+    if ( rowFill <= leftBorderW || topFill <= topLeftW || bottomFill <= bottomLeftW )
+        return;
+
+    const uint8_t opacity = (uint8_t)std::max(0, std::min(255, opacityValue));
+
+    // Top border, like GuiList::ItemsPreLayout ("uvw") at the Genesis opacity.
+    yw_SetGuiListBackgroundOpacity(cur, opacity);
+    FontUA::select_tileset(cur, 0);
+    FontUA::set_xpos(cur, (int16_t)left);
+    FontUA::set_ypos(cur, (int16_t)(firstRowY - borderH));
+    FontUA::set_yheight(cur, (uint8_t)borderH);
+    FontUA::store_s8(cur, (int8_t)'u');
+    FontUA::op17(cur, (int16_t)topFill);
+    FontUA::store_s8(cur, (int8_t)'v');
+    FontUA::store_s8(cur, (int8_t)'w');
+
+    for ( int i = 0; i < rowCount; ++i )
+    {
+        FontUA::set_xpos(cur, (int16_t)left);
+        FontUA::set_ypos(cur, (int16_t)(firstRowY + i * rowH));
+        yw_StoreGuiListRowBackground(&gui_lstvw, cur, 0, rowFill, opacity);
+    }
+
+    // Bottom border, like GuiList::ItemsPostLayout ("xyz").
+    yw_SetGuiListBackgroundOpacity(cur, opacity);
+    FontUA::reset_tileset(cur, 0);
+    FontUA::set_xpos(cur, (int16_t)left);
+    FontUA::set_ypos(cur, (int16_t)(firstRowY + rowCount * rowH));
+    FontUA::set_yoff(cur, (uint8_t)(tiles.h - borderH));
+    FontUA::store_s8(cur, (int8_t)'x');
+    FontUA::op17(cur, (int16_t)bottomFill);
+    FontUA::store_s8(cur, (int8_t)'y');
+    FontUA::store_s8(cur, (int8_t)'z');
 
     if ( opacity != 255 )
         FontUA::set_opacity(cur, 255);

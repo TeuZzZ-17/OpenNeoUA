@@ -142,6 +142,7 @@ enum RFLAGS
     RFLAGS_SMOOTH_COLOR = (1 << 16), // interpolated vertex colors, including additive meshes
     RFLAGS_TWO_SIDED =      (1 << 17),
     RFLAGS_NO_DEPTH_TEST =  (1 << 18), // ground area markers: drawn over the scene
+    RFLAGS_MAP_BORDER_FADE = (1 << 19),
 };
 
 // OpenNeoUA extended projection limits.
@@ -390,6 +391,7 @@ struct TPointLight
 // the camera too: its rotation and position give the shadow map its place.
 struct TFrameEffects
 {
+    float HorizonRadius = 0.0f;     // horizontal world limit, zero without a sky
     float ShadowDistance = 0.0f;     // gfx.shadow_distance: reach from the camera (0 = off)
     float BloomStrength = 0.0f;      // gfx.bloom: glow strength 0.0..1.0 (0 = off)
     bool Mipmaps = false;            // gfx.mipmaps: mipmaps and anisotropic filtering on world textures
@@ -513,10 +515,7 @@ struct ScreenText
 
 struct ScreenFont
 {
-    using FontPtr = std::unique_ptr<TTF_Font, decltype(&TTF_CloseFont)>;
-
     TTF_Font *ttfFont = nullptr;
-    std::map<int, FontPtr> smallerFonts;
     int height = 0;
     uint8_t r = 0, g = 0, b = 0;
 
@@ -623,6 +622,10 @@ public:
     void RecreateScreenSurface();
     void DrawScreenSurface();
     void DrawVirtualUISurface();
+    // OpenNeoUA: one-pixel physical hairline drawn above the scaled virtual UI,
+    // with the clip active when it was queued. Keeps map overlays thin at any resolution.
+    void QueuePhysicalHairline(const Common::Line &logicalLine, SDL_Color color);
+    void DrawPhysicalHairlines();
     // OpenNeoUA: immediate solid-color rectangle on the virtual UI surface.
     // Drawing into the same surface as the rest of the gameplay UI preserves
     // normal window layering automatically instead of requiring a later overlay pass.
@@ -677,6 +680,9 @@ public:
     void SetVisualFilter(const std::string &filterName);
     void SetVisualFilterStrength(float strength);
     void ApplyVisualFilterFromConfig();
+    // Filter requested by the running level (path inside Data). It replaces the player's
+    // filter until it is cleared with an empty path; the player's choice is never changed.
+    void SetLevelVisualFilter(const std::string &path);
     void ApplyAtmosphereFromConfig();
     void ReloadHorizonConfig();
     void SetVhsFilterEnabled(bool enabled);
@@ -950,8 +956,18 @@ private:
 
     SDL_Surface *ScreenSurface = nullptr;
     SDL_Surface *VirtualUISurface = nullptr;
+    SDL_Surface *physicalHairlineSurface = nullptr;
     GPU::TextureId screenTex = 0;
     GPU::TextureId virtualUiTex = 0;
+    GPU::TextureId physicalHairlineTex = 0;
+    struct PhysicalHairline
+    {
+        Common::Line line;
+        SDL_Color color;
+    };
+    std::vector<PhysicalHairline> _physicalHairlines;
+    bool _physicalHairlinePending = false;
+    Common::Point _physicalHairlineTextureSize;
 
     bool _virtualUiPass = false;
     bool _virtualUiPending = false;
@@ -1083,9 +1099,13 @@ protected:
         float   FogColor[4] = {0.0, 0.0, 0.0, 1.0};
         float   AtmosphereColor[4] = {0.588235f, 0.607843f, 0.627451f, 1.0f};
         int32_t LightCount = 0;     // 0 for everything but lit world meshes
-        int32_t LightPad[3] = {0, 0, 0};
+        int32_t BorderBlend = 0; // 1 additive, 2 alpha
+        float BorderRange = 0.0f;
+        float BorderHeight = 0.0f;
         float   LightPos[MAX_POINT_LIGHTS * 4] = {};    // camera-space xyz, radius
         float   LightColor[MAX_POINT_LIGHTS * 4] = {};  // rgb, unused
+        float   HorizonX[4] = {}; // view-to-world X row, squared radius
+        float   HorizonZ[4] = {}; // view-to-world Z row, padding
     } _stdParams;
 
     // The vertex stage reads only the two matrices at the start of _stdParams.
@@ -1161,6 +1181,8 @@ protected:
     float _visualFilterStrength = 0.0f;   // effective blend strength (0 => off)
     bool _visualFilterActive = false;     // true only when a real filter LUT is loaded
     std::string _visualFilterName;        // selected filter file name ("Standard" when none)
+    std::string _levelVisualFilter;       // level filter path, empty => player's filter
+    bool LoadVisualFilter(const std::string &name, std::string loadPath);
 
     // OpenNeoUA experimental: optional VHS post-process stacked after the visual filter.
     GPU::TextureId _vhsCopyTex = 0;       // copy of the finished frame

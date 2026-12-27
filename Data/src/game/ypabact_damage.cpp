@@ -774,6 +774,14 @@ void NC_STACK_ypabact::EnergyInteract(update_msg *arg)
 {
     if ( _status != BACT_STATUS_DEAD )
     {
+        if ( EnergyFlowDynamicEnabled() )
+        {
+            const int step = EnergyFlow::Step(_energyFlowRemainder, GetPowerFlow().Net(), arg->frameTime);
+            if ( step )
+                _energy = std::max(0, std::min(_energy + step, _energy_max));
+            return;
+        }
+
         int v16 = _clock - _energy_time;
 
         if ( v16 >= 1500 )
@@ -823,7 +831,7 @@ int ypabact_GetProgressiveWeaponBaseShotTime(const NC_STACK_ypabact *bact,
     if ( !bact )
         return 0;
 
-    return (bact->_oflags & BACT_OFLAG_USERINPT) ? proto.shot_time_user : proto.shot_time;
+    return proto.ShotTime((bact->_oflags & BACT_OFLAG_USERINPT) != 0);
 }
 
 bool ypabact_HasProgressiveWeaponFireRate(const NC_STACK_ypabact *bact,

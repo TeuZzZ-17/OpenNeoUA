@@ -25,10 +25,23 @@ namespace GFX
 "    vec4 ColorMul;\n" \
 "    vec4 FogColor;\n" \
 "    vec4 AtmosphereColor;\n" \
-"    ivec4 LightInfo;       // x = point lights in use (gfx.dynamic_lights)\n" \
+"    int LightCount;\n" \
+"    int BorderBlend;\n" \
+"    float BorderRange;\n" \
+"    float BorderHeight;\n" \
 "    vec4 LightPos[8];      // camera-space position, radius (MAX_POINT_LIGHTS)\n" \
 "    vec4 LightColor[8];\n" \
+"    vec4 HorizonX;\n" \
+"    vec4 HorizonZ;\n" \
 "};\n"
+
+// Both passes receive the same camera-space position before projection.
+#define CLIP_HORIZON \
+"    if (HorizonX.w > 0.0)\n" \
+"    {\n" \
+"        vec2 horizontal = vec2(dot(HorizonX.xyz, viewPosition), dot(HorizonZ.xyz, viewPosition));\n" \
+"        if (dot(horizontal, horizontal) > HorizonX.w) discard;\n" \
+"    }\n"
 
 const std::string GFXEngine::_stdPShaderText =
 "#version 450\n"
@@ -52,6 +65,7 @@ STD_PARAMS(3)
 "    vec3 viewDy = dFdy(viewPosition);\n"
 "    vec4 clr = Flat != 0 ? flatColor : smoothColor;\n"
 "    vec4 texel = Textured != 0 ? texture(uTexture, texCoords) : vec4(1.0);\n"
+CLIP_HORIZON
 "    vec4 sourceColor = texel * clr;\n"
 "    if (Colorize != 0)\n"
 "    {\n"
@@ -65,7 +79,7 @@ STD_PARAMS(3)
 "\n"
 "    // Point lights add to the baked shading. The vertices carry no normals, so the\n"
 "    // face normal comes from the screen derivatives (flat per polygon, like UA).\n"
-"    if (LightInfo.x > 0)\n"
+"    if (LightCount > 0)\n"
 "    {\n"
 "        vec3 n = cross(viewDx, viewDy);\n"
 "        float nl = length(n);\n"
@@ -73,7 +87,7 @@ STD_PARAMS(3)
 "        if (dot(n, viewPosition) > 0.0)\n"
 "            n = -n;\n"
 "        vec3 light = vec3(0.0);\n"
-"        for (int i = 0; i < LightInfo.x; i++)\n"
+"        for (int i = 0; i < LightCount; i++)\n"
 "        {\n"
 "            vec3 toLight = LightPos[i].xyz - viewPosition;\n"
 "            float dist = length(toLight);\n"
@@ -106,6 +120,20 @@ STD_PARAMS(3)
 "            legacyFog = clamp((viewPosition.z - Fog.y) / Fog.z, 0.0, 1.0) * Fog.w;\n"
 "        fragColor.rgb = mix(fragColor.rgb, FogColor.rgb, legacyFog);\n"
 "    }\n"
+"    if (BorderBlend != 0)\n"
+"    {\n"
+"        // RAND local +Y points down. Remove camera pitch and roll from the\n"
+"        // range and undo each sector's Y scale for a common soft skyline.\n"
+"        vec3 axis = MView[1].xyz;\n"
+"        float scaleY = max(length(axis), 0.00001);\n"
+"        vec3 down = axis / scaleY;\n"
+"        float dist = length(viewPosition - down * dot(viewPosition, down));\n"
+"        float height = dot(MView[3].xyz - viewPosition, down) / (scaleY * BorderHeight);\n"
+"        float nearWall = 1.0 - smoothstep(0.0, BorderRange, dist);\n"
+"        float fade = nearWall * (0.4 + 0.6 * nearWall) * (1.0 - smoothstep(0.55, 1.0, height));\n"
+"        if (BorderBlend == 1) fragColor.rgb *= fade;\n"
+"        else fragColor.a *= fade;\n"
+"    }\n"
 "}\n";
 
 // Sun shadow casters (depth pass of the shadow map): the colour is the height of
@@ -123,10 +151,13 @@ STD_PARAMS(3)
 "{\n"
 "    float alpha = (Textured != 0 ? texture(uTexture, texCoords).a : 1.0) *\n"
 "                  (Flat != 0 ? flatColor.a : smoothColor.a) * ColorMul.a;\n"
+CLIP_HORIZON
 "    if (ATest != 0 && alpha <= 0.0)\n"
 "        discard;\n"
 "    fragColor = vec4(ColorMul.r, 0.0, 0.0, 1.0);\n"
 "}\n";
+
+#undef CLIP_HORIZON
 
 const std::string GFXEngine::_stdVShaderText =
 "#version 450\n"
