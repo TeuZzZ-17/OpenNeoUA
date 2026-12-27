@@ -977,9 +977,9 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     {
         _vhcl->max_active_at_once = ParsePositiveIntOrZero(p2);
     }
-    else if ( !StriCmp(p1, "ai_max_active_once_ai") )
+    else if ( !StriCmp(p1, "ai_max_active_at_once") )
     {
-        _vhcl->ai_max_active_once_ai = ParsePositiveIntOrZero(p2);
+        _vhcl->ai_max_active_at_once = ParsePositiveIntOrZero(p2);
     }
     else if ( ParseVPScaleParam(parser, "", p1, p2, _vhcl->visual_scale) )
     {
@@ -2065,7 +2065,7 @@ bool VhclProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &w
         _vhcl->radial_shot_vertical_angle_min = -10.0;
         _vhcl->radial_shot_vertical_angle_max = 45.0;
         _vhcl->max_active_at_once = 0;
-        _vhcl->ai_max_active_once_ai = 0;
+        _vhcl->ai_max_active_at_once = 0;
         _vhcl->shield = 50;
         _vhcl->buff_ids.clear();
         _vhcl->ground_decal_id = -1;

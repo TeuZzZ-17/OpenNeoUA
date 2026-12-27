@@ -1075,18 +1075,9 @@ void yw_RenderBriefingLocations(NC_STACK_ypaworld *yw, TBriefengScreen *brf, boo
     if (finalW > 0.0f) labelScale = std::max(0.0f, std::min(1.0f, mapW / finalW));
 
     const int fontHeight = std::max(11, int(canvas->h * 0.022f));
-    static TTF_Font *s_briefLocationFont = nullptr;
-    static int s_briefLocationFontHeight = 0;
-    if (s_briefLocationFont && s_briefLocationFontHeight != fontHeight) {
-        TTF_CloseFont(s_briefLocationFont);
-        s_briefLocationFont = nullptr;
-        s_briefLocationFontHeight = 0;
-    }
-    if (!s_briefLocationFont) {
-        s_briefLocationFont = System::LoadFont("xolonium bold", fontHeight);
-        s_briefLocationFontHeight = fontHeight;
-    }
-    TTF_Font *font = s_briefLocationFont ? s_briefLocationFont : GFX::Engine._font.ttfFont;
+    if (!brf->LocationFont || TTF_GetFontSize(brf->LocationFont.get()) != fontHeight)
+        brf->LocationFont.reset(System::LoadFont("xolonium bold", fontHeight));
+    TTF_Font *font = brf->LocationFont ? brf->LocationFont.get() : GFX::Engine._font.ttfFont;
 
     struct LocationRenderItem {
         const World::Location *area = nullptr;

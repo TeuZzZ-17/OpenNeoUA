@@ -1816,6 +1816,7 @@ struct TBriefengScreen
 
     NC_STACK_bitmap *MbmapImg = nullptr;
     NC_STACK_bitmap *BriefingMapImg = nullptr;
+    std::unique_ptr<TTF_Font, decltype(&TTF_CloseFont)> LocationFont{nullptr, TTF_CloseFont};
     TLevelDescription Desc;
     int Stage = STAGE_NONE;
     int TimerStatus = TIMER_NORMAL;
@@ -1866,6 +1867,8 @@ struct TBriefengScreen
 
     void UnloadRes()
     {
+        // FitFont variants must be released with their parent before TTF_Quit.
+        LocationFont.reset();
         if ( MbmapImg )
         {
             MbmapImg->Delete();

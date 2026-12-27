@@ -91,7 +91,16 @@ int main()
     check(world.GetVehicleProductionLimitRemaining(1, 5) == 25, "deploy level 2 with base 5 gives 25");
     world._workshopVehicleLevels[5].Set(Stat::Deploy, 3);
     check(world.GetVehicleProductionLimitRemaining(1, 5) == -1 && !world.IsVehicleProductionLimitReached(1, 5), "deploy level 3 removes the limit");
-    check(world.GetVehicleProductionLimitRemaining(3, 5) == -1, "AI production stays unrestricted");
+    check(world.GetVehicleProductionLimitRemaining(3, 5) == -1, "AI production defaults to unlimited");
+    ScriptParser::HandlersList limits{new World::Parsers::VhclProtoParser(&world)};
+    check(ScriptParser::ParseStringList(
+              {"modify_vehicle 5", "ai_max_active_at_once = 3", "end"}, limits, 0),
+          "vehicle parser accepts the AI production limit");
+    check(world.GetVehicleProductionLimitRemaining(3, 5) == 3 &&
+          world.GetVehicleProductionLimitRemaining(1, 5) == -1, "AI limit is independent of Workshop");
+    world._isNetGame = true;
+    check(world.GetVehicleProductionLimitRemaining(3, 5) == -1, "network ignores the AI limit");
+    world._isNetGame = false;
     System::IniConf::GamePlasmaCurrencyEnable.Value = false;
     check(world.GetVehicleProductionLimitRemaining(1, 5) == 5, "Plasma off ignores deploy upgrades");
     System::IniConf::GamePlasmaCurrencyEnable.Value = true;

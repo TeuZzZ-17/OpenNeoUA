@@ -1155,7 +1155,7 @@ struct TVhclProto
     float radial_shot_vertical_angle_min = -10.0;
     float radial_shot_vertical_angle_max = 45.0;
     int max_active_at_once = 0;
-    int ai_max_active_once_ai = 0;
+    int ai_max_active_at_once = 0;
     std::vector<DestFX> dest_fx;      // dest_fx
     std::vector<DestFX>    ExtDestroyFX; // ext_dest_fx
     std::array<TVhclSound, SND_MAX> sndFX;

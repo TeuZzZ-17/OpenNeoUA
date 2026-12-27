@@ -103,7 +103,7 @@ int NC_STACK_ypaworld::GetVehicleProductionLimitRemaining(int owner, int vehicle
     else
     {
         // AI owners have their own authored limit: no GEM, Workshop or cheat changes.
-        effectiveMax = _vhclProtos[vehicleId].ai_max_active_once_ai;
+        effectiveMax = _vhclProtos[vehicleId].ai_max_active_at_once;
     }
     if ( effectiveMax <= 0 )
         return -1;
