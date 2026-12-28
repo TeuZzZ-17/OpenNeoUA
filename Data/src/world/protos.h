@@ -1270,6 +1270,7 @@ struct TVhclProto
     float vwr_overeof = 0.0;
     // OpenNeoUA modern cockpit camera: per-vehicle offset only. Missing axes remain 0.
     vec3d cockpit_camera_offset = vec3d(0.0, 0.0, 0.0);
+    bool cockpit_camera_offset_defined = false; // no key = classic view only
     // Player-only gun cockpit recoil multiplier. 0/absent keeps the current cockpit camera stable.
     float cockpit_gun_camera_recoil = 0.0f;
     // OpenNeoUA: hides this vehicle's own silhouette in cockpit camera view.

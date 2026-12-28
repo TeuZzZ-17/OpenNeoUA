@@ -43,7 +43,9 @@ bool NC_STACK_ypabact::IsCockpitCameraActive() const
     // Alternative View temporarily supersedes the configured first-person camera
     // without changing the Nucleus.ini cockpit setting. Turning Alternative View off
     // therefore returns to the exact camera mode that was active before.
+    // A vehicle without cockpit_camera_offset_xyz always keeps the classic view.
     return !_alternativeViewActive &&
+           _cockpit_camera_offset_defined &&
            IsCockpitCameraAvailable() &&
            _world &&
            _world->_GameShell &&

@@ -1315,6 +1315,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
             _vhcl->cockpit_camera_offset.x = parser.stof(axis[0], nullptr);
             _vhcl->cockpit_camera_offset.y = parser.stof(axis[1], nullptr);
             _vhcl->cockpit_camera_offset.z = parser.stof(axis[2], nullptr);
+            _vhcl->cockpit_camera_offset_defined = true;
         }
     }
     else if ( !StriCmp(p1, "cockpit_gun_camera_recoil") )
@@ -2105,6 +2106,7 @@ bool VhclProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &w
         _vhcl->vwr_radius = 30.0;
         _vhcl->vwr_overeof = 30.0;
         _vhcl->cockpit_camera_offset = vec3d(0.0, 0.0, 0.0);
+        _vhcl->cockpit_camera_offset_defined = false;
         _vhcl->cockpit_gun_camera_recoil = 0.0f;
         _vhcl->cockpit_camera_hide_vehicle = false;
         _vhcl->gun_power = 4000.0;

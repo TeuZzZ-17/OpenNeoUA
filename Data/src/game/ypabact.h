@@ -1358,6 +1358,7 @@ public:
     float _overeof = 0.0f;
     float _viewer_overeof = 0.0f;
     vec3d _cockpit_camera_offset;
+    bool _cockpit_camera_offset_defined = false;
     float _cockpit_gun_camera_recoil = 0.0f;
     bool _cockpit_camera_hide_vehicle = false;
 //

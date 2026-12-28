@@ -417,6 +417,7 @@ void NC_STACK_ypabact::Renew()
     _mgun_sound_index = 0;
     _vehicle_fire_vp_end_time = 0;
     _cockpit_camera_offset = vec3d(0.0, 0.0, 0.0);
+    _cockpit_camera_offset_defined = false;
     _cockpit_gun_camera_recoil = 0.0f;
     _cockpit_camera_hide_vehicle = false;
     _mgun_decal_enable = false;

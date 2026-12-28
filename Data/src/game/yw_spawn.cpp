@@ -467,6 +467,7 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnVehiclePrototype(ypaworld_arg146 *vhcl
         bacto->_fire_x_slots = vhcl.fire_x_slots;
         bacto->_fire_x_advanced = vhcl.fire_x_advanced;
         bacto->_cockpit_camera_offset = vhcl.cockpit_camera_offset;
+        bacto->_cockpit_camera_offset_defined = vhcl.cockpit_camera_offset_defined;
         bacto->_cockpit_gun_camera_recoil = vhcl.cockpit_gun_camera_recoil;
         bacto->_cockpit_camera_hide_vehicle = vhcl.cockpit_camera_hide_vehicle;
         bacto->_gun_angle = vhcl.gun_angle;
