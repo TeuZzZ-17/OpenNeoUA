@@ -54,6 +54,14 @@ def fixtures(name, root, work):
         (work / "OpenNeoUA.dir" / "C_").mkdir(parents=True)
         (work / "OpenNeoUA.dir" / "C_" / "inside.cfg").write_text("x\n")
         (work / "assets.directory").mkdir()
+        # Folders that differ only in case: Linux keeps both, Windows only if asked to.
+        (work / "Case").mkdir()
+        if sys.platform == "win32":
+            subprocess.run(["fsutil", "file", "setCaseSensitiveInfo", str(work / "Case"), "enable"],
+                           stdout=subprocess.DEVNULL, check=False)
+        for folder, entry in (("Scripts", "shipped.cfg"), ("SCRIPTS", "original.cfg")):
+            (work / "Case" / folder).mkdir(exist_ok=True)
+            (work / "Case" / folder / entry).write_text("x\n")
         args = [local]
     elif name == "graphic_profile_save_test":
         (work / "Data" / "Scripts").mkdir(parents=True)

@@ -109,6 +109,7 @@ protected:
 
     // Fills the directory from the disk; false when the path can't be listed.
     bool _scanDir(const std::string &diskPath);
+    void _addScannedDir(std::unique_ptr<iDir> sub);
     static iNodePtr _createNodeFromPath(const std::string &diskPath);
     static bool _removeNode(iNode *node);
 

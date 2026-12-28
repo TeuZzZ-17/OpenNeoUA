@@ -23,7 +23,12 @@ int main(int argc, char **argv)
     const bool plainFile = correctSeparatorAndExt("example.texture") == "example.tex";
     const bool collision = correctSeparatorAndExt("folder.dir/example.collision") ==
                            "folder.dir\\example.collision";
-    std::printf("Directory paths: child=%d, child file=%d, long name=%d, legacy extension=%d, extensionless=%d, plain file=%d, collision=%d\n",
-                correctChild, childFile, longName, legacyExtension, extensionless, plainFile, collision);
-    return correctChild && childFile && longName && legacyExtension && extensionless && plainFile && collision ? 0 : 1;
+    // Original game data copied over the repository folders on a case-sensitive disk.
+    const bool shippedFile = uaOpenFile("Case/scripts/shipped.cfg", "r").OK();
+    const bool originalFile = uaOpenFile("Case/scripts/original.cfg", "r").OK();
+    std::printf("Directory paths: child=%d, child file=%d, long name=%d, legacy extension=%d, extensionless=%d, plain file=%d, collision=%d, shipped file=%d, original file=%d\n",
+                correctChild, childFile, longName, legacyExtension, extensionless, plainFile, collision,
+                shippedFile, originalFile);
+    return correctChild && childFile && longName && legacyExtension && extensionless && plainFile && collision &&
+           shippedFile && originalFile ? 0 : 1;
 }

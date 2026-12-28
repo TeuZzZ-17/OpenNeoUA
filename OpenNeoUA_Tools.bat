@@ -96,17 +96,33 @@ if defined DO_GIT (
     goto :success
 )
 
+rem One build per folder: a second one would die inside Ninja with "Permission denied".
+set "BUILD_LOCK=%DATA_DIR%\.build.lock"
+call :is_file_in_use "%BUILD_LOCK%"
+if not errorlevel 1 (
+    echo.
+    echo [ERROR] Another build is already running in this folder.
+    echo         Wait until its window says it has finished, then run this again.
+    goto :failure
+)
+9>>"%BUILD_LOCK%" call :run_builds
+if errorlevel 1 goto :failure
+
+goto :success
+
+rem ============================================================
+:run_builds
+rem ============================================================
 if defined DO_ENGINE (
     call :build_engine
-    if errorlevel 1 goto :failure
+    if errorlevel 1 exit /b 1
 )
 
 if defined DO_STUDIO (
     call :build_studio
-    if errorlevel 1 goto :failure
+    if errorlevel 1 exit /b 1
 )
-
-goto :success
+exit /b 0
 
 rem ============================================================
 :build_engine

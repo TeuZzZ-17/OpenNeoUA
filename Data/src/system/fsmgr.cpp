@@ -125,6 +125,17 @@ void iDir::_dumpdir()
 }
 
 
+// A case-sensitive disk can hold "Scripts" and "SCRIPTS" side by side (game data copied
+// over the repository folders): the game sees them as one folder.
+void iDir::_addScannedDir(std::unique_ptr<iDir> sub)
+{
+    iNode *old = getNode(sub->name);
+    if (old && old->getType() == NTYPE_DIR)
+        static_cast<iDir *>(old)->Override(sub.get());
+    else
+        addNode(std::move(sub));
+}
+
 #if defined(WIN32) && !defined(__WINE__)
 bool iDir::_scanDir(const std::string &diskPath)
 {
@@ -145,7 +156,7 @@ bool iDir::_scanDir(const std::string &diskPath)
         {
             auto sub = std::make_unique<iDir>(entry, prefix + entry);
             if (sub->_scanDir(prefix + entry))
-                addNode(std::move(sub));
+                _addScannedDir(std::move(sub));
         }
         else
             addNode(std::make_unique<iFile>(entry, prefix + entry));
@@ -177,7 +188,7 @@ bool iDir::_scanDir(const std::string &diskPath)
         {
             auto sub = std::make_unique<iDir>(entry, prefix + entry);
             if (sub->_scanDir(prefix + entry))
-                addNode(std::move(sub));
+                _addScannedDir(std::move(sub));
         }
     }
 
