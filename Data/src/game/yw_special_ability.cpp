@@ -28,7 +28,7 @@ constexpr int AI_THINK_MIN = 4000;
 constexpr int AI_THINK_MAX = 7000;
 constexpr int AI_FIRST_CAST_DELAY = 60000;
 constexpr float AI_RESERVE = 0.35f;     // AI keeps this share of its energy after casting
-constexpr int AI_MIN_SCORE = 12;
+constexpr int AI_MIN_SCORE = 6;
 constexpr int CAPTURE_FLASH_MAX = 32;   // capture flashes kept per cast
 constexpr int AI_BATTERY_DIVISOR = 4;  // player Host Station gets roboInf.Energy / 4 per battery (yw_game_level.cpp)
 
@@ -1156,99 +1156,116 @@ void UpdateVoiceQueue(NC_STACK_ypaworld *yw)
         ypa_log_out("Special Ability: voice clip %s not found, skipped.\n", clip.c_str());
 }
 
-// Score of a target for an AI Host Station: enemy units in radar view around
-// a sector, enemy Host Stations and enemy power stations count extra.
+// Score of a target for an AI Host Station: only what stands inside the
+// ability radius counts; Host Stations and power stations are worth more.
 struct AiTarget
 {
     int score = 0;
     vec3d pos;
 };
 
+// TODO(human): tune how valuable a target must be before the AI spends a cast,
+// per ability mode if wanted. Enemy unit = 1, Host Station = 15, power station = 4.
+int AiMinScore(const World::TSpecialAbilityProfile &ability)
+{
+    return ability.mode == SpecialAbilityMode::SignalHijack ? 4 : AI_MIN_SCORE;
+}
+
 AiTarget FindAiTarget(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
                       const World::TSpecialAbilityProfile &ability)
 {
     const int owner = robo->_owner;
     const bool hijack = ability.mode == SpecialAbilityMode::SignalHijack;
+    const bool column = hijack || ability.mode == SpecialAbilityMode::SanctaCrux;
     const bool reinforcements = ability.mode == SpecialAbilityMode::Spawn && ability.spawn_all_vehicles;
     const auto hostCell = World::PositionToSectorID(robo->_position);
     const float radius = ability.AreaRadius();
-    const int span = hijack ? (int)std::ceil(radius / World::CVSectorLength) : 1;
-    const int width = yw->_mapSize.x;
-    const int height = yw->_mapSize.y;
-    std::vector<int> cellScore((size_t)std::max(0, width * height), 0);
-    std::vector<float> emitterY(hijack ? cellScore.size() : 0, std::numeric_limits<float>::quiet_NaN());
 
-    for (int y = 0; y < height; y++)
-        for (int x = 0; x < width; x++)
+    // What the radar shows, and the points worth aiming at.
+    std::vector<NC_STACK_ypabact *> units;
+    std::vector<vec3d> stations;
+    std::vector<vec3d> candidates;
+    for (int y = 0; y < yw->_mapSize.y; y++)
+        for (int x = 0; x < yw->_mapSize.x; x++)
         {
             cellArea &cell = yw->SectorAt(x, y);
             if ( !cell.IsCanSee(owner) )
                 continue;
 
-            int score = 0;
-            int allies = 0;
-            int enemies = 0;
+            const auto center = World::SectorIDToCenterPos3(Common::Point(x, y));
+            candidates.push_back(center);
+            if ( !hijack && cell.owner != owner && cell.owner != 0 &&
+                 cell.PurposeType == cellArea::PT_POWERSTATION )
+                stations.push_back(center);
+
             for (NC_STACK_ypabact *unit : cell.unitsList)
             {
                 if ( !IsLiveUnit(unit) || unit->_owner == 0 || unit->_bact_type == BACT_TYPES_MISSLE )
                     continue;
-                if ( unit->_owner == owner )
-                {
-                    if ( unit->_bact_type != BACT_TYPES_ROBO )
-                        ++allies;
+                if ( unit->_owner == owner
+                         ? !reinforcements || unit->_bact_type == BACT_TYPES_ROBO
+                         : hijack && !CanHijack(unit, robo) )
                     continue;
-                }
-                ++enemies;
-                if ( !hijack )
-                    score += unit->_bact_type == BACT_TYPES_ROBO ? 15 : 1;
-                else if ( CanHijack(unit, robo) )
-                    for (int ty = std::max(1, y - span); ty <= std::min(height - 2, y + span); ++ty)
-                        for (int tx = std::max(1, x - span); tx <= std::min(width - 2, x + span); ++tx)
-                        {
-                            const auto pos = World::SectorIDToCenterPos3(Common::Point(tx, ty));
-                            if ( !yw->SectorAt(tx, ty).IsCanSee(owner) ||
-                                 hypotf(unit->_position.x - pos.x, unit->_position.z - pos.z) > radius )
-                                continue;
-                            const int index = ty * width + tx;
-                            if ( std::isnan(emitterY[index]) )
-                                emitterY[index] = ability.EmitterPosition(AbilityGroundPoint(yw, pos, ability.mode)).y;
-                            if ( unit->_position.y >= emitterY[index] )
-                                ++cellScore[index];
-                        }
+                units.push_back(unit);
+                candidates.push_back(unit->_position);
             }
-            if ( cell.owner != owner && cell.owner != 0 && cell.PurposeType == cellArea::PT_POWERSTATION )
-                score += reinforcements ? AI_MIN_SCORE : 4;
-            if ( reinforcements && enemies > 0 )
-            {
-                if ( std::max(std::abs(x - hostCell.x), std::abs(y - hostCell.y)) <= 2 )
-                    score += 12 + std::min(enemies, 8);
-                if ( allies > 0 )
-                    score += AI_MIN_SCORE + std::min(allies, 6);
-            }
-            if ( !hijack )
-                cellScore[y * width + x] = score;
         }
 
     AiTarget best;
-    for (int y = 1; y < height - 1; y++)
-        for (int x = 1; x < width - 1; x++)
+    for (const vec3d &pos : candidates)
+    {
+        // The same places CanCastSpecialAbility() accepts.
+        const auto cellId = World::PositionToSectorID(pos);
+        if ( !yw->IsSector(cellId) || !yw->IsGamePlaySector(cellId) || !yw->SectorAt(cellId).IsCanSee(owner) )
+            continue;
+
+        const auto inside = [&](const vec3d &point) {
+            return hypotf(point.x - pos.x, point.z - pos.z) <= radius;
+        };
+
+        int score = 0;
+        int allies = 0;
+        int enemies = 0;
+        float emitterY = std::numeric_limits<float>::quiet_NaN();
+        for (NC_STACK_ypabact *unit : units)
         {
-            if ( !cellScore[y * width + x] || (hijack && !yw->SectorAt(x, y).IsCanSee(owner)) )
+            if ( !inside(unit->_position) )
                 continue;
-
-            int score = hijack ? cellScore[y * width + x] : 0;
-            for (int dy = -1; !hijack && dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++)
-                    score += cellScore[(y + dy) * width + x + dx];
-            if ( reinforcements )
-                score += cellScore[y * width + x];
-
-            if ( score > best.score )
+            if ( column )
             {
-                best.score = score;
-                best.pos = World::SectorIDToCenterPos3(Common::Point(x, y));
+                // Units above the emitter are out of the beam.
+                if ( std::isnan(emitterY) )
+                    emitterY = ability.EmitterPosition(AbilityGroundPoint(yw, pos, ability.mode)).y;
+                if ( unit->_position.y < emitterY )
+                    continue;
             }
+            if ( unit->_owner == owner )
+            {
+                ++allies;
+                continue;
+            }
+            ++enemies;
+            score += !hijack && unit->_bact_type == BACT_TYPES_ROBO ? 15 : 1;
         }
+
+        for (const vec3d &station : stations)
+            if ( inside(station) )
+                score += reinforcements ? AI_MIN_SCORE : 4;
+
+        if ( reinforcements && enemies > 0 )
+        {
+            if ( std::max(std::abs(cellId.x - hostCell.x), std::abs(cellId.y - hostCell.y)) <= 2 )
+                score += 12 + std::min(enemies, 8);
+            if ( allies > 0 )
+                score += AI_MIN_SCORE + std::min(allies, 6);
+        }
+
+        if ( score > best.score )
+        {
+            best.score = score;
+            best.pos = pos;
+        }
+    }
     return best;
 }
 
@@ -1278,8 +1295,7 @@ void UpdateAi(NC_STACK_ypaworld *yw)
                 continue;
 
             const AiTarget target = FindAiTarget(yw, robo, *ability);
-            const int threshold = ability->mode == SpecialAbilityMode::SignalHijack ? 4 : AI_MIN_SCORE;
-            if ( target.score >= threshold && yw->CastSpecialAbility(owner, ability->id, target.pos) )
+            if ( target.score >= AiMinScore(*ability) && yw->CastSpecialAbility(owner, ability->id, target.pos) )
                 break;
         }
     }
