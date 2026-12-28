@@ -1613,7 +1613,6 @@ void UserData::UpdateGfxOptionTexts()
     video_button->SetText(1187, std::to_string(System::NormalizeFrameRateLimit(confMaxFps)));
 }
 
-// OpenNeoUA: refresh the Genesis List Order cycle-button caption.
 int UserData::ReadMapBorderMode()
 {
     if ( System::IniConf::GfxHideMapBorderWalls.Get<bool>() )
@@ -1629,6 +1628,7 @@ void UserData::UpdateMapBorderModeText()
     video_button->SetText(1193, Locale::Text::OpenUA(label));
 }
 
+// OpenNeoUA: refresh the Genesis List Order cycle-button caption.
 void UserData::UpdateGenesisListOrderText()
 {
     video_button->SetText(1188, GenesisListOrderLabel(confGenesisListOrder));
