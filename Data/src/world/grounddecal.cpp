@@ -526,7 +526,7 @@ bool NC_STACK_ypaworld::FindWorldSurfaceInSphere(const vec3d &center, float radi
 
 
 bool NC_STACK_ypaworld::SpawnGroundDecal(const World::TChainFXConfig &config,
-                                         const ypaworld_arg136 &hit)
+                                         const ypaworld_arg136 &hit, bool onTerrain)
 {
     const int limit = World::GroundDecalLimit();
     const bool supportedTrigger =
@@ -593,7 +593,14 @@ bool NC_STACK_ypaworld::SpawnGroundDecal(const World::TChainFXConfig &config,
     // Place the decal where the impact surface was before deformation.
     vec3d placed = hit.isectPos;
     TerrainCraterRestHit(hit, &placed, &normal);
-    const World::BuildingPiece building = ImpactBuildingPiece(hit, placed, normal);
+    World::BuildingPiece building = ImpactBuildingPiece(hit, placed, normal);
+    if ( onTerrain && building.slot >= 0 )
+    {
+        // Anchored on a tall roof, the decal would never reach the ground.
+        placed.y = _cells(hit.hitCell).height;
+        normal = vec3d(0.0, -1.0, 0.0);
+        building = {};
+    }
     World::VisibleRoofContact(*this, hit, building, placed, normal);
 
     const auto addDecal = [&](const vec3d &position, const vec3d &surfaceNormal,

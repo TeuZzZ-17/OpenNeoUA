@@ -604,7 +604,7 @@ bool NC_STACK_ypaworld::TerrainCraterDugAt(const vec3d &place, double radius, do
 }
 
 bool NC_STACK_ypaworld::SpawnTerrainCrater(const World::TCraterConfig &config,
-                                           const ypaworld_arg136 &hit)
+                                           const ypaworld_arg136 &hit, bool onTerrain)
 {
     const int limit = CraterLimit();
     if ( _isNetGame || limit <= 0 || !config.defined || !hit.isect || !hit.skel ||
@@ -641,17 +641,23 @@ bool NC_STACK_ypaworld::SpawnTerrainCrater(const World::TCraterConfig &config,
     vec3d restPos = hit.isectPos, restNormal = normal;
     TerrainCraterRestHit(hit, &restPos, &restNormal);
     bool onGround;
-    const World::BuildingPiece building = ImpactBuildingPiece(hit, restPos, restNormal, &onGround);
-    const bool ground = onGround && restNormal.y >= MIN_UP;
+    World::BuildingPiece building = ImpactBuildingPiece(hit, restPos, restNormal, &onGround);
+    bool ground = onGround && restNormal.y >= MIN_UP;
     vec3d centre = hit.isectPos;
-    if (!ground && World::VisibleRoofContact(*this, hit, building, restPos, restNormal))
+    if (onTerrain && building.slot >= 0)
+    {
+        centre.y = _cells(hit.hitCell).height;
+        ground = true;
+        building = {};
+    }
+    else if (!ground && World::VisibleRoofContact(*this, hit, building, restPos, restNormal))
     {
         centre = restPos;
         normal = restNormal * -1.0; // Dent pushes inward, decal looks outward.
     }
 
     World::Crater::Shape shape = ground
-        ? World::Crater::Make(hit.isectPos.x, hit.isectPos.y, hit.isectPos.z, radius, depth, rim)
+        ? World::Crater::Make(centre.x, centre.y, centre.z, radius, depth, rim)
         : World::Crater::MakeDent(centre.x, centre.y, centre.z, radius, depth,
                                   normal.x, normal.y, normal.z);
     if ( !World::Crater::Valid(shape) )

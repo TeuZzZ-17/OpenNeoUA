@@ -337,9 +337,26 @@ void DamageAbilityBuildings(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
 {
     const int rawEnergy = ability.energy_building;
     const int energy = robo->GetEffectiveOutgoingEnergy(rawEnergy);
+    // TEMP-DIAG sancta_crux: remove once the building damage is confirmed in game.
+    if (ability.mode == SpecialAbilityMode::SanctaCrux)
+    {
+        const Common::Point under = World::PositionToSectorID(impact);
+        ypa_log_out("SC-DIAG tick raw=%d energy=%d radius=%.0f caster=%d impact=%.0f,%.0f,%.0f\n",
+                    rawEnergy, energy, radius, int(robo->_owner), impact.x, impact.y, impact.z);
+        if (yw->IsSector(under))
+        {
+            cellArea &cell = yw->SectorAt(under.x, under.y);
+            ypa_log_out("SC-DIAG under sec=%d,%d owner=%d secType=%d purpose=%d gameplay=%d hp0=%d\n",
+                        under.x, under.y, int(cell.owner), int(cell.SectorType), int(cell.PurposeType),
+                        int(cell.IsGamePlaySector()), int(cell.buildings_health.At(0, 0)));
+        }
+    }
     if (energy <= 0)
         return;
 
+    // Sancta Crux is a column from its emitter to the ground: a building under it is
+    // touched whatever its height, and the impact point may be on a tall roof.
+    const bool column = ability.mode == SpecialAbilityMode::SanctaCrux;
     const Common::Point center = World::PositionToSectorID(impact);
     const int span = std::min<double>(std::ceil(radius / World::CVSectorLength) + 1,
                                      std::max(yw->_mapSize.x, yw->_mapSize.y));
@@ -353,7 +370,7 @@ void DamageAbilityBuildings(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
             const int slots = cell.SectorType == 1 ? 1 : 3;
             // Half side of the footprint of one building tile. A compact building
             // fills its whole sector, which only matters to something that touches it.
-            const double half = contact && cell.SectorType == 1 ? World::CVSectorLength * 0.5 : 150.0;
+            const double half = (contact || column) && cell.SectorType == 1 ? World::CVSectorLength * 0.5 : 150.0;
             for (int by = 0; by < slots; ++by)
                 for (int bx = 0; bx < slots; ++bx)
                 {
@@ -365,7 +382,7 @@ void DamageAbilityBuildings(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
                     // The building the missile stopped on takes the hit whatever its height.
                     const bool touched = contact && dx <= 0.0 && dz <= 0.0;
                     // Height counts in full around the impact; the touched building takes it flat.
-                    const double dy = touched ? 0.0 : pos.y - impact.y;
+                    const double dy = column || touched ? 0.0 : pos.y - impact.y;
                     const double dist = std::hypot(dx, dy, dz);
                     if (dist > radius)
                         continue;
@@ -379,19 +396,25 @@ void DamageAbilityBuildings(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
                     damage.field_10 = ScaleDamage(energy, 1.0 - 0.55 * dist / radius);
                     damage.OwnerID = World::OWNER_NOCHANGE;
                     damage.unit = robo;
+                    const int diagBefore = cell.buildings_health.At(bx, by);
+                    const int diagShield = column ? int(yw->_legoArray[yw->GetLegoBld(&cell, bx, by)].Shield) : 0;
                     yw->ApplyBuildingEnergyDamage(cell, bx, by, &damage);
+                    if (column) // TEMP-DIAG sancta_crux
+                        ypa_log_out("SC-DIAG hit sec=%d,%d slot=%d,%d owner=%d shield=%d dist=%.0f dmg=%d hp %d->%d\n",
+                                    sx, sy, bx, by, int(cell.owner), diagShield, dist, damage.field_10,
+                                    diagBefore, int(cell.buildings_health.At(bx, by)));
                 }
         }
 }
 
 void StampAbilityImpact(NC_STACK_ypaworld *yw, const World::TSpecialAbilityProfile &ability,
-                        const ypaworld_arg136 &ray)
+                        const ypaworld_arg136 &ray, bool onTerrain = false)
 {
     const bool always = ability.mode != SpecialAbilityMode::ElectricStorm;
     if (ability.ground_decal_enable && (always || rand() % 100 < 40))
-        yw->SpawnGroundDecal(ability.ground_decal, ray);
+        yw->SpawnGroundDecal(ability.ground_decal, ray, onTerrain);
     if (ability.crater.defined && !ability.crater.invalid && (always || rand() % 100 < 30))
-        yw->SpawnTerrainCrater(ability.crater, ray);
+        yw->SpawnTerrainCrater(ability.crater, ray, onTerrain);
 }
 
 // One wave: its own squad under the caster's Host Station, sent to the target.
@@ -745,7 +768,8 @@ void BurnBeamArea(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
 
     // Every pulse digs. The first one hits the centre and leaves the single mark,
     // the others churn the ground around it: craters stacked on one spot stop
-    // getting deeper at the depth cap after a couple of hits.
+    // getting deeper at the depth cap after a couple of hits. Mark and pits belong
+    // to the terrain, also where the ray meets a building on the way down.
     const bool first = cast.lastSpawnWave < 0;
     vec3d spot = cast.pos;
     if ( !first )
@@ -759,9 +783,9 @@ void BurnBeamArea(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
     if ( ray.isect )
     {
         if ( first )
-            StampAbilityImpact(yw, ability, ray);
+            StampAbilityImpact(yw, ability, ray, true);
         else if ( ability.crater.defined && !ability.crater.invalid )
-            yw->SpawnTerrainCrater(ability.crater, ray);
+            yw->SpawnTerrainCrater(ability.crater, ray, true);
     }
 
     yw->DebugAddBlastRing(cast.pos, radius, 255, 225, 45);

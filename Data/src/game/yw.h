@@ -3043,7 +3043,9 @@ public:
     int32_t SpawnTransientVP(int32_t modelId, const vec3d &pos, const mat3x3 &rot, int32_t lifeTime, float scale = 1.0, const World::TVisualTint &tint = World::TVisualTint(), const vec3d &axisScale = vec3d(1.0, 1.0, 1.0), const vec3d &spin = vec3d(0.0, 0.0, 0.0), const TTransientVPParticleControls &particleControls = TTransientVPParticleControls(), int32_t fadeIn = 0, int32_t fadeOut = 0, const vec3d &velocity = vec3d(0.0, 0.0, 0.0));
     void SpawnChainFX(const World::TChainFXConfig &config, const vec3d &pos, const mat3x3 &rot);
     NC_STACK_bitmap *LoadEffectTexture(const std::string &path);
-    bool SpawnGroundDecal(const World::TChainFXConfig &config, const ypaworld_arg136 &hit);
+    // onTerrain: a hit on a building marks the terrain under it instead.
+    bool SpawnGroundDecal(const World::TChainFXConfig &config, const ypaworld_arg136 &hit,
+                          bool onTerrain = false);
     bool SpawnGroundDecalInSphere(const World::TChainFXConfig &config, const vec3d &center, float radius);
     bool FindWorldSurfaceInSphere(const vec3d &center, float radius, ypaworld_arg136 &hit);
     void RenderGroundDecals(baseRender_msg *arg);
@@ -3068,7 +3070,9 @@ public:
     // OpenNeoUA custom: terrain craters (world/terraincrater.cpp).
     // ring: sectors around position (1 = the 3x3 block).
     World::Crater::DeformationLimits TerrainCraterLimits(const vec3d &position, int ring = 1);
-    bool SpawnTerrainCrater(const World::TCraterConfig &config, const ypaworld_arg136 &hit);
+    // onTerrain: a hit on a building digs the terrain under it instead of denting it.
+    bool SpawnTerrainCrater(const World::TCraterConfig &config, const ypaworld_arg136 &hit,
+                            bool onTerrain = false);
     void AddTerrainCrater(const World::Crater::Shape &shape);
     void ClearTerrainCratersInCell(const Common::Point &cellId);
     void ClearBuildingDents(const Common::Point &cellId, int slot);
