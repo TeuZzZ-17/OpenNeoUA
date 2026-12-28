@@ -199,8 +199,7 @@ enum OPENUA_STRING
     // Briefing Play As visibility toggle. Appended to preserve existing IDs.
     OUA_ENABLE_PLAY_AS,
 
-    // Global ambient loop volume exposed in the main Options page.
-    OUA_AMBIENT_VOLUME,
+    OUA_RESERVED_AFTER_PLAY_AS, // Keep subsequent language IDs stable.
 
     // Remappable homing primary-target cycling. Appended to preserve existing IDs.
     OUA_CYCLE_TARGET,

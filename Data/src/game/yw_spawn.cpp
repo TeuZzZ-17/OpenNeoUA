@@ -106,6 +106,8 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnInlinePhysicalFX(
     fragment->_viewer_radius = physical->radius;
     // Dead-flight terrain contact still uses the legacy vertical clearance. Keep
     // its old minimum, but let larger authored fragment radii increase it.
+    fragment->_overeofAuto = false;
+    fragment->_overeofScript = false;
     fragment->_overeof = std::max(fragment->_overeof, physical->radius);
     // Inline fragments remain visual/world-physics only unless gameplay impact
     // damage is explicitly authored. This keeps existing fragments unchanged.
@@ -392,6 +394,7 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnVehiclePrototype(ypaworld_arg146 *vhcl
         bacto->ApplyCompoundCollision(vhcl.coll);
 
         bacto->_overeof = vhcl.overeof;
+        bacto->_overeofScript = vhcl.overeof_defined;
         bacto->_viewer_overeof = vhcl.vwr_overeof;
         bacto->_airconst = vhcl.airconst;
         bacto->_airconst_static = vhcl.airconst;
@@ -533,18 +536,16 @@ NC_STACK_ypabact *NC_STACK_ypaworld::SpawnVehiclePrototype(ypaworld_arg146 *vhcl
             bacto->_bact_type == BACT_TYPES_UFO || bacto->_bact_type == BACT_TYPES_GUN ||
             bacto->_bact_type == BACT_TYPES_ROBO)
         {
-            bacto->_collisionShapeNormal = loadVhclShape(vhcl.collision_shape, "collision_shape_default");
+            bacto->_collisionShapeNormal = loadVhclShape(vhcl.collision_shape, "collision_shape_normal");
             if (bacto->_collisionShapeNormal)
-            {
                 bacto->_collisionShapeWait = loadVhclShape(vhcl.collision_shape_wait, "collision_shape_wait");
-                bacto->_collisionShapeFire = loadVhclShape(vhcl.collision_shape_fire, "collision_shape_fire");
-            }
-            else if (!vhcl.collision_shape_wait.empty() || !vhcl.collision_shape_fire.empty())
-            {
-                ypa_log_out("WARNING: Wait and Fire collision shapes require a valid collision_shape_default.\n");
-            }
+            else if (!vhcl.collision_shape_wait.empty())
+                ypa_log_out("WARNING: the Wait collision shape requires a valid collision_shape_normal.\n");
             bacto->SyncActiveCollisionShape();
         }
+        // Without an authored overeof the collisions decide. Host Stations keep their own.
+        if (!vhcl.overeof_defined && bacto->_bact_type != BACT_TYPES_ROBO)
+            bacto->EnableAutoOvereof(vhcl.overeof);
         bacto->_vp_spin_strength = vhcl.visual_spin;
         bacto->_vp_trail_scale = vec3d(1.0, 1.0, 1.0);
         bacto->_vp_trail_tint = World::TVisualTint();

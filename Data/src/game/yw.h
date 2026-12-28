@@ -36,6 +36,7 @@
 
 #include "world/consts.h"
 #include "world/protos.h"
+#include "world/weather.h"
 #include "world/tools.h"
 #include "world/parsers.h"
 #include "world/saveparsers.h"
@@ -837,8 +838,6 @@ public:
 
     int16_t musicVolume = 0;
     int16_t confMusicVolume = 0;
-    int16_t ambientSoundVolume = 0;
-    int16_t confAmbientSoundVolume = 0;
 
     bool enemyIndicator = false;
     bool confEnemyIndicator = false;
@@ -1558,8 +1557,7 @@ struct TLevelDescription
     std::string OwnStr;
     std::string HgtStr;
     std::string BlgStr;
-    std::string AmbientSoundStr;
-    int32_t FieldId = -1;
+    int32_t AtmosphericEffectId = -1;
     std::vector<MapRobo> Robos;
     std::vector<MapSquad> Squads;
     std::vector<World::Location> Locations;
@@ -2920,7 +2918,8 @@ public:
     void InitSuperItems();
     bool PrepareSuperItemProfile(int32_t id, World::TSuperItemProfile &outProfile);
     bool LoadAtmosphericFXProfile(const TLevelDescription &mapp);
-    bool FindFieldProfile(int32_t id, World::TAtmosphericFXProfile &outProfile);
+    bool FindFXProfile(int32_t id, World::TAtmosphericFXProfile &outProfile, bool field = false) const;
+    void RenderWeather(baseRender_msg &arg);
     void ClearAtmosphericFXRuntime();
     void UpdateAtmosphericFX();
     void UpdateSuperItemFalloutAtmosphericFX();
@@ -3186,9 +3185,7 @@ public:
     void PlayConfiguredWorkshopUpgradeSound();
     void PlayConfiguredWorkshopEquipSound();
     void PlayConfiguredWorkshopPurchaseSound();
-    void StartAmbientLevelSound(const TLevelDescription &mapp);
-    void UpdateAmbientLevelSound();
-    void StopAmbientLevelSound();
+    void UpdateAtmosphericFXLoopSound();
     void ResetLocations();
     void UpdateLocations();
     void RenderLocationTitle();
@@ -3200,7 +3197,6 @@ public:
                                              TSndCarrier &carrier);
     void StopAtmosphericFXLoopSoundInstance(NC_STACK_sample *&sample,
                                             TSndCarrier &carrier);
-    int32_t GetAmbientSoundGlobalVolume() const;
 
     std::string GetLevelName(uint32_t id) const;
     std::string GetLevelName(const TLevelInfo &lvl) const;
@@ -3425,7 +3421,7 @@ public:
         std::map<int32_t, World::TGroundDecalProfile> Decals;
         std::map<int32_t, World::TSuperItemProfile> SuperItems;
         std::map<int32_t, World::TSpecialAbilityProfile> SpecialAbilities;
-        std::map<int32_t, World::TAtmosphericFXProfile> AtmosphericEffects;
+        std::map<int32_t, World::TAtmosphericFXProfile> Fields, AtmosphericEffects;
     };
     void SwapMissionPrototypes(MissionPrototypes &protos);
     bool LoadAlternateMissionPrototypes();
@@ -3521,7 +3517,8 @@ public:
     vec3d _specialAbilityTarget;
     int8_t _specialAbilityTargetState = -1; // -1 none, 0 invalid, 1 valid (this frame)
     std::vector<std::string> _specialAbilityVoiceQueue;
-    std::map<int32_t, World::TAtmosphericFXProfile> _fieldProfiles;
+    std::map<int32_t, World::TAtmosphericFXProfile> _fieldProfiles, _atmosphericProfiles;
+    World::WeatherSystem _weather;
     std::vector<World::TSuperItemProfile> _superItemProfiles;
     World::TAtmosphericFXProfile _atmosphericFXProfile;
 
@@ -3536,8 +3533,6 @@ public:
     std::vector<std::unique_ptr<TSndCarrier>> _superItemFalloutSoundCarriers;
     std::vector<NC_STACK_sample *> _superItemFalloutSoundSamples;
     std::vector<uint8_t> _superItemFalloutActive;
-    NC_STACK_sample *_ambientSoundSample = nullptr;
-    TSndCarrier _ambientSoundCarrier;
     std::vector<World::Location> _locations;
     World::LocationEntryState _locationEntry;
     std::vector<NC_STACK_sample *> _locationSamples;

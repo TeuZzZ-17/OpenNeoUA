@@ -882,7 +882,9 @@ void SFXEngine::SoundCarrierProcessShake(TSndCarrier *smpls, float distance)
                     const float power = snd.IsLoop()
                         ? std::fabs(snd.PShkFx->mag0)
                         : std::max(std::fabs(snd.PShkFx->mag0), std::fabs(snd.PShkFx->mag1));
-                    const float smartFactor = World::ComputeSmartShakeFalloff(distance, power, smartFalloffScale);
+                    const float smartFactor = World::ComputeSmartShakeFalloff(
+                        distance, power,
+                        smartFalloffScale * World::ComputeSmartShakeMuteScale(snd.PShkFx->mute));
                     if ( smartFactor <= 0.0f )
                         continue;
                     snd.ShkMag *= smartFactor;

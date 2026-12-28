@@ -137,6 +137,40 @@ bool ParseCompoundCollisionParameter(
  ScriptParser::Parser &parser, const std::string &p1,
  const std::string &p2, rbcolls &coll, int32_t &collID);
 
+
+// Branches that several script scopes (vehicle, weapon, building, level) read the same way.
+void ParseFactionMaskBit(const std::string &key, const std::string &value, uint8_t &mask, bool enable);
+std::string UnderscoresToSpaces(const std::string &value);
+void ParseProductionCost(ScriptParser::Parser &parser, const std::string &value, int &cost, bool &defined);
+void ParseUpgradeCost(ScriptParser::Parser &parser, int64_t &cost, bool &defined);
+void ParseDefinedFloat(ScriptParser::Parser &parser, const std::string &value, float &out, bool &defined);
+void LoadWireframe(NC_STACK_skeleton *&wireframe, const std::string &name);
+int32_t ParseInt32IdOrMinusOne(ScriptParser::Parser &parser, const std::string &value);
+int ParseStolPositiveOrZero(ScriptParser::Parser &parser, const std::string &value);
+float ParseStofPositiveOrZero(ScriptParser::Parser &parser, const std::string &value);
+// "type_model_x_y_z[_accel]". False = bad data; an entry with an unknown type stays in the list.
+bool ParseDestFX(ScriptParser::Parser &parser, const std::string &value, std::vector<DestFX> &out);
+
+// "track[_minDelay[_maxDelay]]": delays left out are 0.
+template <class TTrack, class TDelay>
+void ParseTrackWithDelays(ScriptParser::Parser &parser, Stok &stok, TTrack &track, TDelay &minDelay, TDelay &maxDelay)
+{
+    minDelay = 0;
+    maxDelay = 0;
+
+    std::string val;
+    stok.GetNext(&val);
+
+    track = parser.stol(val, nullptr, 0);
+    if ( stok.GetNext(&val) )
+    {
+        minDelay = parser.stol(val, nullptr, 0);
+
+        if ( stok.GetNext(&val) )
+            maxDelay = parser.stol(val, nullptr, 0);
+    }
+}
+
 }
 }
 

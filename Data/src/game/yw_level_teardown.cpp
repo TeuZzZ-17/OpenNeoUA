@@ -214,7 +214,6 @@ void NC_STACK_ypaworld::BeginLevelTeardown()
     _debugHostStationCheat = false;
     _debugGlobalInvulnerability = false;
     ResetPlasmaCurrencyRuntime();
-    StopAmbientLevelSound();
     ResetLocations();
     StopAtmosphericFXLoopSound();
     ClearAtmosphericFXRuntime();

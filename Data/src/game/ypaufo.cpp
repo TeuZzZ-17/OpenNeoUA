@@ -816,7 +816,7 @@ void NC_STACK_ypaufo::User_layer(update_msg *arg)
         {
             if ( !UsesVehicleMinigunTiming() && (_status_flg & BACT_STFLAG_FIRE) )
             {
-                if ( arg->inpt->Buttons.Is(2) )
+                if ( !arg->inpt->Buttons.Is(2) )
                 {
                     setState_msg arg78;
                     arg78.setFlags = 0;

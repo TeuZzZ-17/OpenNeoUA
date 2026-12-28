@@ -685,6 +685,15 @@ inline float ComputeSmartShakeFalloff(float distance, float power, float scale)
     return ComputeSmartEffectFalloff(distance, power, scale, 250.0f, 3000.0f);
 }
 
+// Vanilla shk_*_mute makes a shake local. In smart mode it shortens (or, below
+// the 0.02 default, extends) the reach instead of dividing the magnitude.
+inline float ComputeSmartShakeMuteScale(float mute)
+{
+    if ( !std::isfinite(mute) || mute <= 0.0f )
+        return 1.0f;
+    return std::min(2.0f, std::pow(0.02f / mute, 0.6f));
+}
+
 inline float ComputeSmartPalFalloff(float distance, float power, float scale)
 {
     return ComputeSmartEffectFalloff(distance, power, scale, 200.0f, 2000.0f);

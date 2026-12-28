@@ -77,9 +77,15 @@ void NC_STACK_ypabact::UpdateUnitBodyMotion(int frameTime)
     }
 
     // A save written while this unit was being squashed still holds the bad
-    // matrix: stand it up again, keeping its heading.
-    if ( _unitTwistStrength > 0.0f && std::fabs(_rotation.AxisY().square() - 1.0) > 0.01 )
-        _rotation = mat3x3::RotateY(std::atan2(-_rotation.m20, _rotation.m22));
+    // matrix: stand it up again, keeping its heading if it is still readable.
+    // The negated test also catches NaN.
+    const auto damaged = [](const vec3d &axis) { return !(std::fabs(axis.square() - 1.0) <= 0.01); };
+    if ( _unitTwistStrength > 0.0f &&
+         (damaged(_rotation.AxisX()) || damaged(_rotation.AxisY()) || damaged(_rotation.AxisZ())) )
+    {
+        const double heading = std::atan2(-_rotation.m20, _rotation.m22);
+        _rotation = mat3x3::RotateY(std::isfinite(heading) ? heading : 0.0);
+    }
 
     // Stopping only freezes the pose: angle and bob phase are never cleared here,
     // so the body neither snaps back nor jumps when it moves again.
@@ -310,6 +316,7 @@ void NC_STACK_ypabact::Update(update_msg *arg)
         PlaceGenesisAboveTerrain();
     UpdateKamikaze(arg, &shapeOldPosition);
     UpdateUnitGuns(arg);
+    UpdateAutoOvereof(arg->frameTime);
     UpdateGenesisHostExit();
 
     for( NC_STACK_ypamissile *misl : Utils::IterateListCopy<NC_STACK_ypamissile *>(_missiles_list))

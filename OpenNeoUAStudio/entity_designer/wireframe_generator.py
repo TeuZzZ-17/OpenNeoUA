@@ -337,6 +337,7 @@ def generate_wireframe(viewport, preset: str = "Current View", *,
         faces = {id(piece.payload.face): piece.payload.face for piece in pieces}
         face_ids = {key: i for i, key in enumerate(faces)}
         transparent = set()
+        indexed = []
         if respect_transparency:
             if viewport._indexed_adapter is None:
                 raise ValueError("Texture transparency requires resolved SET textures and palette. "
@@ -355,9 +356,9 @@ def generate_wireframe(viewport, preset: str = "Current View", *,
         else:
             owner = _geometry_ownership(viewport, pieces, camera, face_ids)
             coverage = owner >= 0
-        return faces, face_ids, transparent, owner, coverage
+        return faces, face_ids, transparent, owner, coverage, indexed
 
-    faces, face_ids, transparent, owner, coverage = viewport.capture_wireframe_geometry(
+    faces, face_ids, transparent, owner, coverage, indexed = viewport.capture_wireframe_geometry(
         SOURCE_SIZE, camera, capture_ownership)
 
     edges = {}

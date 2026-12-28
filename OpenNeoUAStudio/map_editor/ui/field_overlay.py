@@ -1,4 +1,4 @@
-"""Animated preview of the level's Field profile (field_id) drawn over the map view."""
+"""Animated preview of the level's atmospheric effect drawn over the map view."""
 import math
 import time
 
@@ -12,8 +12,7 @@ from ..core.fields import FieldSimulation, load_field_mesh, map_particle_count, 
 from ..core.ldf_model import DEFAULT_HGT, SECTOR_SIZE
 
 FRAME_MS = 40
-# Faces drawn per frame; particles beyond the budget, or too small to show faces, become dots.
-# Dots keep the real projected size of the mesh, so the preview never inflates the game's look.
+# Faces drawn per frame; particles beyond the budget are skipped.
 FACE_BUDGET = 4000
 MIN_FACE_PIXELS = 3.0
 
@@ -39,11 +38,12 @@ class FieldOverlay:
         panel = getattr(self.window, 'level_panel', None)
         if view.doc is None or panel is None:
             return None
-        return panel.field_profiles.get(int(view.doc.lvl_info.get('field_id', -1)))
+        return panel.atmospheric_effect_profiles.get(int(view.doc.lvl_info.get('atmospheric_effect_id', -1)))
 
     def _tick(self):
         view = self.window.view
-        if self.profile() is not None and view.isVisible() and not view.clear_view:
+        profile = self.profile()
+        if profile and profile.count and view.isVisible() and not view.clear_view:
             view.update()
 
     def _prepare(self, profile):
@@ -96,7 +96,7 @@ class FieldOverlay:
     def draw(self, painter, camera=None, terrain=None):
         view = self.window.view
         profile = self.profile()
-        if profile is None or not self._prepare(profile):
+        if profile is None or not profile.count or not self._prepare(profile):
             return
         camera = camera or view.camera
         now = time.monotonic()
@@ -105,17 +105,23 @@ class FieldOverlay:
         sim, mesh = self._simulation, self._mesh
         sim.step(dt_ms * DEFAULT_ANIMATION_SPEED)
 
+        alpha = sim.alpha()
+        width, height = camera.width, camera.height
+        rgb = tuple(int(c * 255) for c in profile.tint[:3])
+
         rotation = spin_matrices(profile.spin, sim.age)
         local = np.einsum('vj,nij->nvi', mesh.vertices * np.asarray(profile.scale), rotation)
         world = sim.pos[:, None, :] + local
         screen, depth = self._project(camera, world)
-        alpha = sim.alpha()
         face_points = screen[:, mesh.faces]
         center = screen.mean(axis=1)
         extent = (screen.max(axis=1) - screen.min(axis=1)).max(axis=1)
-        width, height = camera.width, camera.height
-        rgb = tuple(int(c * 255) for c in profile.tint[:3])
 
+        if profile.weather in ('rain', 'storm', 'wind'):
+            tail, _ = self._project(camera, sim.pos - sim.vel * 0.05)
+            delta = tail - center
+            lengths = np.linalg.norm(delta, axis=1)
+            streaks = delta * (np.clip(lengths, 3, 16) / np.maximum(lengths, 1e-8))[:, None]
         painter.save()
         painter.setPen(Qt.PenStyle.NoPen)
         faces_left = FACE_BUDGET
@@ -128,7 +134,18 @@ class FieldOverlay:
             margin = extent[i] + 4
             if cx < -margin or cy < -margin or cx > width + margin or cy > height + margin:
                 continue
-            if extent[i] >= MIN_FACE_PIXELS and faces_left >= count:
+            if profile.weather:
+                # The map is usually thousands of units wide. Keep tiny projected
+                # particles readable and give precipitation its direction of travel.
+                radius = max(0.85, min(5.0, extent[i] * 0.4))
+                if profile.weather in ('rain', 'storm', 'wind'):
+                    painter.setPen(QColor(*rgb, int(a * 255)))
+                    dx, dy = streaks[i]
+                    painter.drawLine(QPointF(cx, cy), QPointF(cx + dx, cy + dy))
+                else:
+                    painter.setBrush(self._brush(rgb, 1.0, a))
+                    painter.drawEllipse(QPointF(cx, cy), radius, radius)
+            elif extent[i] >= MIN_FACE_PIXELS and faces_left >= count:
                 faces_left -= count
                 for f in range(count):
                     painter.setBrush(self._brush(rgb, 1.0, a))

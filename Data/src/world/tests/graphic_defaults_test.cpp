@@ -42,7 +42,7 @@ int main(int argc, char **argv)
     check(user.confBlending == 1 && user.confMaxFps == 240 &&
           user.confMenuFont == "Xolonium Regular" && user.confListOrder == "energy" &&
           user.confFxNumber == 16 && user.confSoundVolume == 127 &&
-          user.confMusicVolume == 60 && user.confAmbientSoundVolume == 100,
+          user.confMusicVolume == 60,
           "reset stages the screenshot buttons and sliders");
     check((user.confGFXFlags & World::GFX_FLAG_SKYRENDER) &&
           !(user.confGFXFlags & World::GFX_FLAG_WINDOWED) &&
@@ -55,7 +55,7 @@ int main(int argc, char **argv)
           OPTIONS_RESET_RETRO_INTERFACE && OPTIONS_RESET_RETRO_CURSORS &&
           !OPTIONS_RESET_SPECTATOR && !OPTIONS_RESET_PLAY_AS, "reset checkboxes");
     check(OPTIONS_RESET_FX_NUMBER == 16 && OPTIONS_RESET_SOUND_VOLUME == 127 &&
-          OPTIONS_RESET_MUSIC_VOLUME == 60 && OPTIONS_RESET_AMBIENT_VOLUME == 100, "reset sliders");
+          OPTIONS_RESET_MUSIC_VOLUME == 60, "reset sliders");
     check(std::string(OPTIONS_RESET_LIST_ORDER) == "energy", "reset Genesis order");
     check(UserData::ReadMapBorderMode() == MAP_BORDER_SOFT_FADE, "startup fades the walls");
     check(Locale::Text::OpenUA(Locale::OUA_PRESET_SAVED) == "Preset saved", "English save confirmation");

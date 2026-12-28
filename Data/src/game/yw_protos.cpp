@@ -233,7 +233,7 @@ bool NC_STACK_ypaworld::LoadProtosScript(const std::string &filename)
         new World::Parsers::DecalProfileParser(&_decalProfiles),
         new World::Parsers::SuperItemProfileParser(&_superItemDefs),
         new World::Parsers::SpecialAbilityProfileParser(&_specialAbilityDefs),
-        new World::Parsers::AtmosphericFXProfileParser(&_fieldProfiles),
+        new World::Parsers::AtmosphericFXProfileParser(&_fieldProfiles, &_atmosphericProfiles),
         new World::Parsers::VhclProtoParser(this),
         new World::Parsers::WeaponProtoParser(this),
         new World::Parsers::BuildProtoParser(this)
@@ -492,7 +492,8 @@ void NC_STACK_ypaworld::SwapMissionPrototypes(MissionPrototypes &protos)
     _decalProfiles.swap(protos.Decals);
     _superItemDefs.swap(protos.SuperItems);
     _specialAbilityDefs.swap(protos.SpecialAbilities);
-    _fieldProfiles.swap(protos.AtmosphericEffects);
+    _fieldProfiles.swap(protos.Fields);
+    _atmosphericProfiles.swap(protos.AtmosphericEffects);
 }
 
 bool NC_STACK_ypaworld::LoadAlternateMissionPrototypes()
@@ -520,6 +521,7 @@ bool NC_STACK_ypaworld::ProtosInit()
     _superItemDefs.clear();
     _specialAbilityDefs.clear();
     _fieldProfiles.clear();
+    _atmosphericProfiles.clear();
     _bruchProtos.clear();
     _vhclProtos.resize(NUM_VHCL_PROTO);
     _weaponProtos.resize(NUM_WEAPON_PROTO);

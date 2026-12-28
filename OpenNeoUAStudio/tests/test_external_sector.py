@@ -27,7 +27,7 @@ try:
 except core.McpToolError:
     HAVE_DATA = False
 
-OWN_MODEL = "Models/Base/New/Ghor/Ghor_Flak"
+OWN_MODEL = "Models/Base/New/Ghorkov/Ghor_Flak"
 
 SAMPLE = """; sample
 begin_sector

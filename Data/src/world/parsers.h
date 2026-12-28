@@ -123,7 +123,7 @@ protected:
     TSuperItemProfile _discard;
 };
 
-// new_ability <id> blocks of Scripts/SpecialAbilities.cfg and modify_ability <id>
+// new_ability <id> blocks of Scripts/Abilities.cfg and modify_ability <id>
 // blocks of GEM actions and saved games.
 class SpecialAbilityProfileParser : public ScriptParser::DataHandler
 {
@@ -188,15 +188,16 @@ protected:
 class AtmosphericFXProfileParser : public ScriptParser::DataHandler
 {
 public:
-    AtmosphericFXProfileParser(std::map<int32_t, TAtmosphericFXProfile> *profiles)
-    : _profiles(*profiles) {};
+    using Profiles = std::map<int32_t, TAtmosphericFXProfile>;
+    AtmosphericFXProfileParser(Profiles *fields, Profiles *effects)
+    : _fields(*fields), _effects(*effects) {}
     int Handle(ScriptParser::Parser &parser, const std::string &p1, const std::string &p2) override;
     bool IsScope(ScriptParser::Parser &parser, const std::string &word, const std::string &opt) override;
 protected:
-    // Validates the block that just ended (new_field) and stores it.
     void Finish();
 
-    std::map<int32_t, TAtmosphericFXProfile> &_profiles;
+    Profiles &_fields, &_effects;
+    bool _atmospheric = false;
     TAtmosphericFXProfile _work;   // profile being parsed
     bool _active = false;
     int32_t _profileID = -1;

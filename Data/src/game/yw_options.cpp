@@ -381,8 +381,6 @@ void UserData::ShowOptionsMenu()
     confInterfaceStyle = interfaceStyle;
     confMaxFps = System::NormalizeFrameRateLimit(System::IniConf::GfxMaxFps.Get<int32_t>());
     confListOrder = NormalizeListOrder(System::IniConf::UiListOrder.Get<std::string>());
-    ambientSoundVolume = p_YW->GetAmbientSoundGlobalVolume();
-    confAmbientSoundVolume = ambientSoundVolume;
     UpdatePaletteThemeText();
     UpdateMenuFontText();
     UpdateGfxOptionTexts();
@@ -421,14 +419,6 @@ void UserData::ShowOptionsMenu()
     state.butID = 1199;
     state.field_4 = confSpecialAbilities ? 1 : 2;
     video_button->SetState(&state);
-
-    if ( NC_STACK_button::Slider *ambientSlider = video_button->GetSliderData(1191) )
-    {
-        ambientSlider->value = confAmbientSoundVolume;
-        video_button->Refresh(1191);
-        video_button->SetText(1192, std::to_string(confAmbientSoundVolume));
-    }
-
 
     video_button->ShowScreen();
 
@@ -505,8 +495,6 @@ void UserData::ResetOptionsToDefaults()
     const bool defaultRetroInterface = OPTIONS_RESET_RETRO_INTERFACE;
     confInterfaceStyle = defaultRetroInterface ? GFX::VirtualUIStyle::RETRO : GFX::VirtualUIStyle::SMOOTH;
 
-    confAmbientSoundVolume = OPTIONS_RESET_AMBIENT_VOLUME;
-
     _settingsChangeOptions |= SETTINGS_CHANGE_BLENDING |
                               SETTINGS_CHANGE_MAXFPS |
                               SETTINGS_CHANGE_MOVIE_PLAYER |
@@ -514,7 +502,6 @@ void UserData::ResetOptionsToDefaults()
                               SETTINGS_CHANGE_PLAYER_ROBO_AI_BEHAVIOR |
                               SETTINGS_CHANGE_SPECTATOR_MODE |
                               SETTINGS_CHANGE_PLAY_AS_OTHER_FACTIONS |
-                              SETTINGS_CHANGE_AMBIENT_VOLUME |
                               SETTINGS_CHANGE_INTERFACE_STYLE |
                               SETTINGS_CHANGE_MAP_BORDER |
                               SETTINGS_CHANGE_RETRO_CURSORS |
@@ -588,13 +575,6 @@ void UserData::ResetOptionsToDefaults()
     {
         slider->value = confMusicVolume;
         video_button->Refresh(1154);
-    }
-
-    if ( NC_STACK_button::Slider *slider = video_button->GetSliderData(1191) )
-    {
-        slider->value = confAmbientSoundVolume;
-        video_button->Refresh(1191);
-        video_button->SetText(1192, std::to_string(confAmbientSoundVolume));
     }
 
     UpdateGfxOptionTexts();

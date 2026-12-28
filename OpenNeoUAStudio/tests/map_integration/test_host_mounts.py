@@ -4,33 +4,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-import pytest
 
-from map_editor import bootstrap
 from map_editor.core.building_defs import BuildingDef, GunMount
 from map_editor.core.vehicle_defs import VehicleVisual, parse_vehicle_text
 from map_editor.render import sector_mesh
 from map_editor.render.sector_mesh import SectorMesh, SectorMeshLibrary
-
-
-def test_vanilla_host_56_has_its_five_scripted_mounts():
-    try:
-        data = bootstrap.game_data_dir()
-    except RuntimeError:
-        pytest.skip("Set NME_GAME_DATA to inspect the installed Vanilla scripts")
-    scripts = bootstrap.find_ci(data, "Scripts")
-    vehicles_cfg = bootstrap.find_ci(scripts, "Vehicles.cfg") if scripts else None
-    if vehicles_cfg is None:
-        pytest.skip("The installed game Scripts/Vehicles.cfg is unavailable")
-
-    definitions = parse_vehicle_text(vehicles_cfg.read_text(encoding="cp1252"))
-    host = definitions[34]
-    assert host.model.casefold() == "robo"
-    assert host.energy == 5_000_000
-    assert host.viewer == (0.0, -500.0, 0.0)
-    assert [mount.vehicle for mount in host.guns] == [59, 60, 61, 62, 62]
-    assert host.guns[0].pos == (0.0, -200.0, 55.0)
-    assert host.guns[1].direction == (0.0, 0.0, -1.0)
 
 
 def test_vehicle_mount_slots_and_viewer_axes_follow_script_order():

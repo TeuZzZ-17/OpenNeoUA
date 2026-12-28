@@ -1,4 +1,4 @@
-"""OpenNeoUA Field profiles (`new_field <id>` blocks) and the particle motion used by the map preview.
+"""OpenNeoUA atmospheric-effect profiles and the particle motion used by the map preview.
 
 Parsing follows the engine (parsers_world.cpp, AtmosphericFXProfileParser) and the motion follows
 yw_fx.cpp (UpdateAtmosphericFX): meshes drift with their own velocity and are replaced when they
@@ -18,14 +18,14 @@ from studio.exchange.portable import find_existing_path
 from .script_catalog import script_texts
 from .three_ds import read_3ds
 
-MAX_COUNT = 512
+MAX_COUNT = 8192
 # Upper bound for the particles Studio spawns to cover a large map at the game density.
 MAX_MAP_COUNT = 4000
 FALLBACK_LIFETIME_MS = 1000
 
 
 @dataclass
-class FieldProfile:
+class AtmosphericEffectProfile:
     id: int
     name: str = ''
     vp: int = 0
@@ -41,6 +41,10 @@ class FieldProfile:
     spin: tuple = (0.0, 0.0, 0.0)
     fade: tuple = (0, 0)
     tint: tuple = (1.0, 1.0, 1.0, 1.0)
+    weather: str = ''
+    gust: float = 0.0
+    sound: str = ''
+    volume: int = 100
 
     @property
     def label(self) -> str:
@@ -70,11 +74,18 @@ def _tint(value: str):
     return tuple(max(0, min(255, n)) / 255 for n in numbers)
 
 
-def _finish(profile: FieldProfile):
-    """Same acceptance rules as the engine: a vp, 3ds or base and a positive count are required."""
-    if not (profile.vp > 0 or profile.path_3ds or profile.base) or profile.count <= 0:
+def _finish(profile: AtmosphericEffectProfile):
+    """Accept model profiles, weather profiles, and sound-only profiles."""
+    visual = profile.vp > 0 or profile.path_3ds or profile.base
+    if not visual and not profile.weather and profile.sound:
+        profile.count = 0
+    elif not visual or profile.count <= 0:
         return None
-    profile.count = min(profile.count, MAX_COUNT)
+    profile.count = min(max(0, profile.count), MAX_COUNT if profile.weather else 512)
+    if profile.weather:
+        if any(v <= 0 for v in profile.spawn_radius):
+            return None
+        profile.spawn_radius = tuple(max(1.0, min(4000.0, v)) for v in profile.spawn_radius)
     low, high = profile.lifetime
     if low <= 0 and high <= 0:
         low = high = FALLBACK_LIFETIME_MS
@@ -84,12 +95,14 @@ def _finish(profile: FieldProfile):
         high = low
     profile.lifetime = (min(low, high), max(low, high))
     profile.scale = tuple(v if v > 0 else 1.0 for v in profile.scale)
+    profile.gust = max(0.0, min(2.0, profile.gust)) if math.isfinite(profile.gust) else 0.0
+    profile.volume = max(0, min(127, int(profile.volume)))
     return profile
 
 
-def parse_field_profiles(text: str) -> dict[int, FieldProfile]:
-    """Collect every usable `new_field` block of a script; a repeated ID replaces the earlier one."""
-    profiles: dict[int, FieldProfile] = {}
+def parse_atmospheric_effect_profiles(text: str) -> dict[int, AtmosphericEffectProfile]:
+    """Collect every usable `new_atmospheric_effect` block; repeated IDs replace earlier ones."""
+    profiles: dict[int, AtmosphericEffectProfile] = {}
     current = None
     for raw in text.splitlines():
         line = raw.split(';', 1)[0].strip()
@@ -97,14 +110,14 @@ def parse_field_profiles(text: str) -> dict[int, FieldProfile]:
             continue
         words = line.split(None, 1)
         word = words[0].lower()
-        if word == 'new_field':
+        if word == 'new_atmospheric_effect':
             current = None
             try:
                 number = int(words[1].strip(), 0) if len(words) > 1 else -1
             except ValueError:
                 number = -1
             if 0 <= number <= 2147483647:
-                current = FieldProfile(number)
+                current = AtmosphericEffectProfile(number)
             continue
         if current is None:
             continue
@@ -151,15 +164,32 @@ def parse_field_profiles(text: str) -> dict[int, FieldProfile]:
         elif key == 'tint':
             tint = _tint(value)
             current.tint = tint if tint is not None else (1.0, 1.0, 1.0, 1.0)
+        elif key == 'weather':
+            if value.casefold() in ('rain', 'snow', 'sand', 'wind', 'spores'):
+                current.weather = value.casefold()
+            else:
+                current = None
+        elif key == 'gust':
+            try:
+                current.gust = float(value)
+            except ValueError:
+                pass
+        elif key == 'loop_sound':
+            current.sound = value
+        elif key == 'loop_sound_volume':
+            try:
+                current.volume = int(value, 0)
+            except ValueError:
+                pass
     return profiles
 
 
-def load_field_profiles(scripts: Path, extra: str = '') -> dict[int, FieldProfile]:
-    """Every Field profile reachable from Startup.cfg (and the level script), ordered by ID."""
-    profiles: dict[int, FieldProfile] = {}
+def load_atmospheric_effect_profiles(scripts: Path, extra: str = '') -> dict[int, AtmosphericEffectProfile]:
+    """Every atmospheric profile reachable from Startup.cfg and Atmospheric_Effects.cfg."""
+    profiles: dict[int, AtmosphericEffectProfile] = {}
     try:
         for text in script_texts(Path(scripts), extra):
-            profiles.update(parse_field_profiles(text))
+            profiles.update(parse_atmospheric_effect_profiles(text))
     except OSError:
         pass
     return dict(sorted(profiles.items()))
@@ -218,7 +248,7 @@ def fade_envelope(age: np.ndarray, life: np.ndarray, fade_in: float, fade_out: f
     return np.clip(factor, 0.0, 1.0)
 
 
-def map_particle_count(profile: FieldProfile, area: float) -> int:
+def map_particle_count(profile: AtmosphericEffectProfile, area: float) -> int:
     """Particles needed to keep the game's density when the volume grows to the whole map."""
     footprint = 4.0 * profile.spawn_radius[0] * profile.spawn_radius[2]
     if footprint <= 0 or area <= footprint:
@@ -233,7 +263,7 @@ class FieldSimulation:
     map instead (box = (x_min, x_max, z_min, z_max)); `ground_y` replaces the viewer height.
     """
 
-    def __init__(self, profile: FieldProfile, box: tuple, ground_y: float = 0.0,
+    def __init__(self, profile: AtmosphericEffectProfile, box: tuple, ground_y: float = 0.0,
                  count: int | None = None, seed: int | None = None):
         self.profile = profile
         self.box = box
@@ -245,6 +275,8 @@ class FieldSimulation:
         self.life = np.ones(n)
         self.age = np.zeros(n)
         self._started = False
+        self._weather_variation = None
+        self._weather_phase = None
 
     def _respawn(self, index: np.ndarray, fresh_age: bool):
         p, n = self.profile, len(index)
@@ -260,11 +292,47 @@ class FieldSimulation:
         # A new preview starts with a running field instead of an empty map.
         self.age[index] = 0.0 if fresh_age else self.rng.random(n) * self.life[index]
 
+        if p.weather:
+            self.pos[:, 1] = self.ground_y + p.spawn_offset[1] - self.rng.random(n) * p.spawn_radius[1]
+            self.age.fill(0)
+            self._weather_variation = self.vel.copy()
+            self._weather_phase = self.rng.uniform(-math.pi, math.pi, n)
+
     def step(self, dt_ms: float):
         if not self._started:
             self._respawn(np.arange(len(self.age)), fresh_age=False)
             self._started = True
-        dt_ms = max(0.0, min(dt_ms, 100.0))
+        dt_ms = max(0.0, min(dt_ms, 150.0))
+        if self.profile.weather:
+            dt = dt_ms * 0.001
+            t = (self.age.max() if len(self.age) else 0.0) * 0.001
+            wind = max(0.05, 1.0 + self.profile.gust * (
+                0.50 * math.sin(t * 0.79) + 0.31 * math.sin(t * 1.73 + 2.8) +
+                0.19 * math.sin(t * 0.37 - 1.2)))
+            phase = self._weather_phase + t * 1.3
+            eddy = np.sin(0.019 * self.pos[:, 0] + 0.013 * self.pos[:, 2] - t * 1.4)
+            velocity = self._weather_variation.copy()
+            velocity[:, 0] *= wind
+            velocity[:, 2] *= wind
+            if self.profile.weather in ('snow', 'spores'):
+                velocity[:, 0] += 8 * np.sin(phase) + 6 * eddy
+                velocity[:, 2] += 6 * np.cos(phase * 0.83)
+                velocity[:, 1] += 3 * np.cos(phase * 1.6)
+            elif self.profile.weather in ('sand', 'wind'):
+                velocity[:, 1] += 18 * eddy * wind
+                velocity[:, 2] += 12 * np.sin(phase)
+            self.vel = velocity
+            self.pos += velocity * dt
+            height = self.profile.spawn_radius[1]
+            top = self.ground_y + self.profile.spawn_offset[1] - height
+            self.pos[:, 1] = top + (self.pos[:, 1] - top) % height
+            x0, x1, z0, z1 = self.box
+            center_x, center_z = (x0 + x1) / 2, (z0 + z1) / 2
+            half_x, half_z = (x1 - x0) / 2, (z1 - z0) / 2
+            self.pos[:, 0] = center_x + ((self.pos[:, 0] - center_x + half_x) % (2 * half_x)) - half_x
+            self.pos[:, 2] = center_z + ((self.pos[:, 2] - center_z + half_z) % (2 * half_z)) - half_z
+            self.age += dt_ms
+            return
         self.age += dt_ms
         self.pos += self.vel * (dt_ms / 1000.0)
         x0, x1, z0, z1 = self.box
@@ -276,4 +344,6 @@ class FieldSimulation:
         self._respawn(np.nonzero(outside)[0], fresh_age=True)
 
     def alpha(self) -> np.ndarray:
+        if self.profile.weather:
+            return np.full_like(self.age, self.profile.tint[3])
         return fade_envelope(self.age, self.life, *self.profile.fade) * self.profile.tint[3]

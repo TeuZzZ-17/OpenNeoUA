@@ -154,20 +154,15 @@ int BuildProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1
     }
     else if ( !StriCmp(p1, "enable") )
     {
-        const int faction = ParseFactionIndex(p1, p2);
-        if ( faction >= 0 )
-            _bld->EnableMask |= 1 << faction;
+        ParseFactionMaskBit(p1, p2, _bld->EnableMask, true);
     }
     else if ( !StriCmp(p1, "disable") )
     {
-        const int faction = ParseFactionIndex(p1, p2);
-        if ( faction >= 0 )
-            _bld->EnableMask &= ~(1 << faction);
+        ParseFactionMaskBit(p1, p2, _bld->EnableMask, false);
     }
     else if ( !StriCmp(p1, "name") )
     {
-        _bld->Name = p2;
-        std::replace(_bld->Name.begin(), _bld->Name.end(), '_', ' ');
+        _bld->Name = UnderscoresToSpaces(p2);
     }
     else if ( !StriCmp(p1, "building_description") )
         _bld->description = parser.FullLineValue();
@@ -193,15 +188,11 @@ int BuildProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1
     else if ( !StriCmp(p1, "production_cost") )
     {
         // Displayed Genesis price. Zero or invalid keeps vanilla Energy-as-cost.
-        const long value = parser.stol(p2, nullptr, 0);
-        _bld->production_cost = value > 0 ? (int)value : 0;
-        _bld->production_cost_defined = value >= 0;
+        ParseProductionCost(parser, p2, _bld->production_cost, _bld->production_cost_defined);
     }
     else if ( !StriCmp(p1, "upgrade_cost") )
     {
-        _bld->upgrade_cost_defined = Workshop::ParseCost(parser.FullLineValue(), &_bld->upgrade_cost);
-        if ( !_bld->upgrade_cost_defined )
-            _bld->upgrade_cost = -1;
+        ParseUpgradeCost(parser, _bld->upgrade_cost, _bld->upgrade_cost_defined);
     }
     else if ( !StriCmp(p1, "max_placements") )
     {
@@ -672,22 +663,17 @@ bool AtmosphericFXProfileParser::IsScope(ScriptParser::Parser &parser,
                                          const std::string &word,
                                          const std::string &opt)
 {
-    if ( StriCmp(word, "new_field") )
+    _atmospheric = !StriCmp(word, "new_atmospheric_effect");
+    if ( !_atmospheric && StriCmp(word, "new_field") )
         return false;
 
     _active = false;
     _profileID = -1;
 
-    if ( opt.empty() )
+    int32_t value = -1;
+    if ( !StrParseInt32(opt, &value) || value < 0 )
     {
-        ypa_log_out("WARNING: new_field requires a numeric id; profile ignored.\n");
-        return true;
-    }
-
-    const long value = parser.stol(opt, nullptr, 0);
-    if ( value < 0 || value > std::numeric_limits<int32_t>::max() )
-    {
-        ypa_log_out("WARNING: new_field id '%s' is invalid; profile ignored.\n", opt.c_str());
+        ypa_log_out("WARNING: FX profile id '%s' is invalid; profile ignored.\n", opt.c_str());
         return true;
     }
 
@@ -698,22 +684,29 @@ bool AtmosphericFXProfileParser::IsScope(ScriptParser::Parser &parser,
     return true;
 }
 
-// Checks the finished block with the same rules the old single-profile files had, so only
-// usable fields end up in the table.
 void AtmosphericFXProfileParser::Finish()
 {
     TAtmosphericFXProfile &profile = _work;
 
-    if ( (profile.vp <= 0 && profile.mesh3ds.empty() && profile.basePath.empty()) || profile.count <= 0 )
+    auto &_profiles = _atmospheric ? _effects : _fields;
+    const bool weather = profile.weather != Weather::None;
+    const bool visual = profile.vp > 0 || !profile.mesh3ds.empty() || !profile.basePath.empty();
+    if ( !visual && !weather && _atmospheric && !profile.loop_sound.empty() )
+        profile.count = 0; // Wind and other sound-only events.
+    else if ( !visual || profile.count <= 0 )
     {
-        ypa_log_out("WARNING: new_field %d has no vp, 3ds or base, or has count <= 0; profile ignored.\n", _profileID);
+        ypa_log_out("WARNING: FX profile %d needs a visual and a positive count.\n", _profileID);
         return;
     }
-
-    if ( profile.count > 512 )
+    profile.count = std::min(profile.count, weather ? 8192 : 512);
+    if ( weather )
     {
-        ypa_log_out("WARNING: new_field %d requests count=%d; clamping to 512.\n", _profileID, profile.count);
-        profile.count = 512;
+        auto &r = profile.spawn_radius;
+        if ( r.x <= 0 || r.y <= 0 || r.z <= 0 )
+            return;
+        r.x = std::clamp(r.x, 1.0, 4000.0);
+        r.y = std::clamp(r.y, 1.0, 4000.0);
+        r.z = std::clamp(r.z, 1.0, 4000.0);
     }
 
     if ( profile.lifetime_min <= 0 && profile.lifetime_max <= 0 )
@@ -740,7 +733,7 @@ void AtmosphericFXProfileParser::Finish()
     profile.valid = true;
 
     if ( _profiles.find(_profileID) != _profiles.end() )
-        ypa_log_out("WARNING: new_field %d is defined more than once; replacing the previous profile.\n", _profileID);
+        ypa_log_out("WARNING: FX profile %d is defined more than once; replacing the previous profile.\n", _profileID);
     _profiles[_profileID] = profile;
 }
 
@@ -752,7 +745,7 @@ static float ParseAtmosphericFXPositiveScale(ScriptParser::Parser &parser,
     if ( std::isfinite(scale) && scale > 0.0f )
         return scale;
 
-    ypa_log_out("WARNING: new_field parameter '%s' must be finite and greater than zero; using 1.0\n",
+    ypa_log_out("WARNING: FX profile parameter '%s' must be finite and greater than zero; using 1.0\n",
                 param.c_str());
     return 1.0f;
 }
@@ -775,7 +768,22 @@ int AtmosphericFXProfileParser::Handle(ScriptParser::Parser &parser,
 
     TAtmosphericFXProfile &_profile = _work;
 
-    if ( !StriCmp(p1, "name") )
+    if ( _atmospheric && !StriCmp(p1, "weather") )
+    {
+        if ( !StriCmp(p2, "rain") ) _profile.weather = Weather::Rain;
+        else if ( !StriCmp(p2, "snow") ) _profile.weather = Weather::Snow;
+        else if ( !StriCmp(p2, "sand") ) _profile.weather = Weather::Sand;
+        else if ( !StriCmp(p2, "wind") ) _profile.weather = Weather::Wind;
+        else if ( !StriCmp(p2, "spores") ) _profile.weather = Weather::Spores;
+        else
+        {
+            ypa_log_out("WARNING: unknown weather '%s', ignoring profile %d.\n", p2.c_str(), _profileID);
+            _active = false;
+        }
+    }
+    else if ( _atmospheric && !StriCmp(p1, "gust") )
+        _profile.gust = std::min(2.0f, (float)NonNegativeFiniteOrZero(parser.stof(p2, nullptr)));
+    else if ( !StriCmp(p1, "name") )
         _profile.name = p2;
     else if ( !StriCmp(p1, "loop_sound") )
         _profile.loop_sound = parser.FullLineValue(); // Whole line: file names may contain spaces.
@@ -1102,12 +1110,10 @@ int SuperItemProfileParser::Handle(ScriptParser::Parser &parser,
         _profile->wave_3ds = p2;
     else if ( !StriCmp(p1, "wave_base") )
         _profile->wave_base = p2;
-    else if ( !StriCmp(p1, "fallout_field_id") )
+    else if ( !StriCmp(p1, "fallout_atmospheric_effect_id") )
     {
-        const long value = parser.stol(p2, nullptr, 0);
-        _profile->fallout_field_id = value >= 0 && value <= std::numeric_limits<int32_t>::max()
-            ? (int32_t)value
-            : -1;
+        int32_t id = -1;
+        _profile->fallout_atmospheric_effect_id = StrParseInt32(p2, &id) && id >= 0 ? id : -1;
     }
     else if ( !StriCmp(p1, "wave_scale_xyz") )
     {

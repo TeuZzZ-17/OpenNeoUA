@@ -278,8 +278,6 @@ public:
     static Common::Ini::Key UiWireframeTintOwner6;
     static Common::Ini::Key UiWireframeTintOwner7;
     static Common::Ini::Key GameHandBrakeSound;
-    static Common::Ini::Key GameAmbientSound;
-    static Common::Ini::Key GameAmbientSoundVolume;
     static Common::Ini::Key GameGemUnlockSound;
     static Common::Ini::Key GameGemUnlockDuration;
     static Common::Ini::Key GameGemUnlockPopupY;

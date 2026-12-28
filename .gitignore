@@ -68,17 +68,13 @@
 !/Data/Sounds/
 /Data/Sounds/*
 !/Data/Sounds/OpenNeoUA/
-!/Data/Sounds/Ambient/
-!/Data/Sounds/Speech/
-/Data/Sounds/Speech/*
-!/Data/Sounds/Speech/Voicesets/
-/Data/Sounds/Speech/Voicesets/*
+/Data/Sounds/OpenNeoUA/Voicesets/*
 # resistance-* and scout are original game recordings: they stay out.
-!/Data/Sounds/Speech/Voicesets/blacksect-*/
-!/Data/Sounds/Speech/Voicesets/ghork-*/
-!/Data/Sounds/Speech/Voicesets/myko-*/
-!/Data/Sounds/Speech/Voicesets/sulg-*/
-!/Data/Sounds/Speech/Voicesets/taer-*/
+!/Data/Sounds/OpenNeoUA/Voicesets/blacksect-*/
+!/Data/Sounds/OpenNeoUA/Voicesets/ghork-*/
+!/Data/Sounds/OpenNeoUA/Voicesets/myko-*/
+!/Data/Sounds/OpenNeoUA/Voicesets/sulg-*/
+!/Data/Sounds/OpenNeoUA/Voicesets/taer-*/
 
 # ============================================================
 # SCRIPTS
@@ -92,8 +88,9 @@
 !/Data/Scripts/Debuffs.cfg
 !/Data/Scripts/Ground_Decals.cfg
 !/Data/Scripts/Fields.cfg
+!/Data/Scripts/Atmospheric_Effects.cfg
 !/Data/Scripts/SuperItems.cfg
-!/Data/Scripts/SpecialAbilities.cfg
+!/Data/Scripts/Abilities.cfg
 !/Data/Scripts/Graphic_Profiles/
 /Data/Scripts/Graphic_Profiles/*
 !/Data/Scripts/Graphic_Profiles/OpenNeoUA.cfg
@@ -154,6 +151,7 @@
 /Data/Models/Base/*
 !/Data/Models/Base/New/
 !/Data/Models/3ds/
+!/Data/Models/Textures/
 !/Data/Models/Sectors/
 # REMAP folders hold copies of original game remaps.
 /Data/Models/Base/**/[Rr][Ee][Mm][Aa][Pp]/

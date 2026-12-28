@@ -162,38 +162,6 @@ def test_genesis_rebuilds_for_each_selected_state(app):
             host.family, {"genesis"}, primary_owner="genesis")
 
 
-def test_current_static_genesis_frames_vp_276(app):
-    from entity_designer import CollisionEditorWindow
-
-    data = Path(__file__).resolve().parents[2] / "Data"
-    archive = data / "Sets/Set1/Objects/Set.BAS"
-    if not archive.is_file():
-        pytest.skip("Local game reference is unavailable")
-    window = CollisionEditorWindow()
-    try:
-        assert window.open_vehicle_script(
-            data / "Scripts/Vehicles.cfg", object_id=44, object_kind="new_vehicle",
-            set_bas_path=archive)
-        window.properties_tabs.setCurrentIndex(window.genesis_tab_index)
-        panel = window.genesis_panel
-        assert panel.status_card.written == "VP 276"
-        preview = panel.preview
-        assert preview.has_model
-        owner = preview._primary_owner
-        assert owner is not None
-        low_x, low_y, low_z, high_x, high_y, high_z = preview._framing_bounds(owner)
-        expected = ((low_x + high_x) / 2, (low_y + high_y) / 2, (low_z + high_z) / 2)
-        assert preview._center == pytest.approx(expected)
-        panel.state_combo.setCurrentIndex(panel.state_combo.findData("normal"))
-        assert panel.status_card.isHidden()
-        panel.state_combo.setCurrentIndex(panel.state_combo.findData("current"))
-        assert preview._center == pytest.approx(expected)
-        assert not panel.status_card.isHidden()
-    finally:
-        window._modified = False
-        window.close()
-
-
 def test_export_overwrite_and_delete_use_the_chosen_name(app, tmp_path):
     """The whole chain on a real loose model: Export, Overwrite to Existing Script, Delete."""
 

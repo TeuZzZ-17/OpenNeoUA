@@ -321,7 +321,6 @@ void NC_STACK_ypabact::Renew()
     _collisionShape.reset();
     _collisionShapeNormal.reset();
     _collisionShapeWait.reset();
-    _collisionShapeFire.reset();
     _disableCollision = false;
     _unitTwistStrength = 0.0f;
     _unitFluxStrength = 0.0f;

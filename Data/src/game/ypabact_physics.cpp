@@ -1175,6 +1175,7 @@ void CollisionWithBact__sub0(NC_STACK_ypabact *bact, NC_STACK_ypabact *a2)
 void NC_STACK_ypabact::ApplyCompoundCollision(const World::rbcolls &coll)
 {
     _collNodes = coll;
+    _overeofDirty = true;
 
 
     // Sphere layout is immutable at runtime, so resolve the enclosing extent

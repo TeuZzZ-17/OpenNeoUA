@@ -96,8 +96,8 @@ void NC_STACK_ypaworld::SendCRC(int lvlid)
     // Everything that changes how a match plays. A missing file leaves the checksum as it is.
     static const char *const gameplayScripts[] =
     {
-        "Vehicles.cfg", "Weapons.cfg", "Buildings.cfg", "Buffs.cfg", "Debuffs.cfg", "Fields.cfg",
-        "SuperItems.cfg", "SpecialAbilities.cfg", "Multiplayer.cfg", "Multiplayer_Internet.cfg",
+        "Vehicles.cfg", "Weapons.cfg", "Buildings.cfg", "Buffs.cfg", "Debuffs.cfg", "Fields.cfg", "Atmospheric_Effects.cfg",
+        "SuperItems.cfg", "Abilities.cfg", "Multiplayer.cfg", "Multiplayer_Internet.cfg",
         // Original layout.
         "feinde.scr", "user.scr", "weap_f.scr", "weap_u.scr", "net_robo.scr", "net_bldg.scr",
         "flaks.scr", "net_ypa.scr", "inetrobo.scr"

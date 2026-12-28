@@ -217,7 +217,7 @@ void NC_STACK_ypaworld::UpdateMobilePowerFX()
         if ( cacheIt == _mobilePowerFXProfileCache.end() )
         {
             World::TAtmosphericFXProfile parsed;
-            if ( !FindFieldProfile(proto.power_field_id, parsed) )
+            if ( !FindFXProfile(proto.power_field_id, parsed, true) )
                 parsed = World::TAtmosphericFXProfile();
             cacheIt = _mobilePowerFXProfileCache.emplace(proto.power_field_id,
                                                           std::move(parsed)).first;

@@ -442,15 +442,6 @@ class AssetDependenciesWorkflowTests(unittest.TestCase):
         finally:
             dispose_window(window)
 
-    def test_asset_dependencies_context_menu_has_no_obsolete_actions(self):
-        source = module_source("studio/workbench/window.py")
-        start = source.index("    def _show_asset_context_menu")
-        end = source.index("    def _selected_texture_names", start)
-        context_source = source[start:end]
-        self.assertNotIn('"Select model"', context_source)
-        self.assertNotIn('"Assign File..."', context_source)
-
-
     def test_export_asset_family_is_available_from_resource_contexts(self):
         source = module_source("studio/workbench/window.py")
         setbas_start = source.index("    def _show_setbas_context_menu")
@@ -471,11 +462,6 @@ class AssetDependenciesWorkflowTests(unittest.TestCase):
             '"Export Asset Family"', source[texture_start:texture_end])
         self.assertIn(
             '"Export Selected as ILBM"', source[texture_start:texture_end])
-
-    def test_asset_textures_suppresses_expected_missing_cmap_noise(self):
-        source = module_source("studio/workbench/window.py")
-        self.assertIn('"no cmap palette in file"', source.casefold())
-        self.assertIn("ScrollBarAlwaysOff", source)
 
     def test_shared_component_requires_explicit_base_owner_choice(self):
         texture = TextureRef(

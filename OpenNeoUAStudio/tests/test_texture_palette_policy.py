@@ -135,7 +135,9 @@ class TrackedTexturesTests(unittest.TestCase):
             listing = subprocess.run(["git", "ls-files", "-z"], cwd=REPO, capture_output=True, check=True)
         except (OSError, subprocess.CalledProcessError):
             self.skipTest("git is not available")
-        names = [n for n in listing.stdout.decode().split("\0") if n.lower().endswith(".ilbm")]
+        # A texture deleted but not yet committed is still listed by git: nothing to check there.
+        names = [n for n in listing.stdout.decode().split("\0")
+                 if n.lower().endswith(".ilbm") and (REPO / n).is_file()]
         if not names:
             self.skipTest("no tracked ILBM")
         embedded = [n for n in names if _has_cmap((REPO / n).read_bytes()[:64])]

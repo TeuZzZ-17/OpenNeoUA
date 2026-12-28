@@ -36,7 +36,15 @@ from entity_designer.script_model import (
     VEHICLE,
     WEAPON,
 )
-from entity_designer.shape import visual_transform_point
+from entity_designer import auto_overeof
+from entity_designer.shape import read_collision_shape, visual_transform_point
+from entity_designer.script_model import (
+    CollisionScriptError,
+    _resolve_data_asset_path,
+    find_script_blocks,
+    import_collision_block,
+    import_collision_shape_reference,
+)
 from entity_designer.sphere_generator import (
     ACCURACY_PRESETS,
     generate_collision_spheres,
@@ -1077,6 +1085,10 @@ class _SpheresMixin:
             return
         self._overeof_spin_active = False
         self._push_undo()
+        if enabled and abs(self.project.overeof) < 1e-9:
+            auto = self._auto_overeof()
+            if auto is not None:
+                self.project.overeof = auto.value
         self.project.overeof_enabled = enabled
         self._set_modified()
         self._sync_all()
@@ -1101,7 +1113,8 @@ class _SpheresMixin:
     def _ground_profile_wheel(self, steps: int):
         if self._syncing or self.project.target_category != VEHICLE:
             return
-        current = self.project.overeof if self.project.overeof_enabled else 0.0
+        enabled, current = self._ground_preview_overeof()
+        current = current if enabled else 0.0
         value = max(self.overeof_spin.minimum(), min(
             self.overeof_spin.maximum(),
             current + steps * self.overeof_spin.singleStep()))
@@ -1113,6 +1126,71 @@ class _SpheresMixin:
         self.project.overeof = value
         self._set_modified()
         self._sync_all()
+
+    def _auto_overeof(self):
+        """The value the engine will calculate, or None when it will not."""
+
+        if (self.project.target_category != VEHICLE
+                or self._active_script_id is None
+                or any(point.scheme == "robo" for point in self.project.gun_points)):
+            return None
+        shape = self.project.collision_shape_wait or self.project.collision_shape
+        guns = []
+        if self.project.gun_points_enabled:
+            guns = [(point.y, self._gun_vehicle_extent(int(point.gun_type)))
+                    for point in self.project.gun_points
+                    if point.scheme == "unit" and point.gun_type > 0]
+        return auto_overeof.compute(
+            auto_overeof.unit_extent(
+                shape, self.project.compound, self.project.legacy), guns)
+
+    def _gun_vehicle_extent(self, vehicle_id: int):
+        obj = next((item for item in self.game_object_browser.objects or ()
+                    if item.kind == "vehicle" and item.object_id == vehicle_id), None)
+        if obj is None:
+            return None
+        text = obj.effective_text or ""
+        cache = self.__dict__.setdefault("_gun_extent_cache", {})
+        if (vehicle_id, text) not in cache:
+            cache[(vehicle_id, text)] = self._read_unit_extent(text)
+        return cache[(vehicle_id, text)]
+
+    def _read_unit_extent(self, text: str):
+        try:
+            block = find_script_blocks(text)[0]
+            _legacy, spheres, _warnings = import_collision_block(text, block, OPENNEOUA)
+            reference = (import_collision_shape_reference(text, block, "wait")
+                         or import_collision_shape_reference(text, block))
+            path = (_resolve_data_asset_path(
+                reference, self._active_script_path, self._active_base_path)
+                    if reference else None)
+            shape = read_collision_shape(path) if path is not None else None
+        except (CollisionScriptError, IndexError, OSError, ValueError):
+            return None
+        return auto_overeof.unit_extent(shape, spheres, _legacy)
+
+    def _ground_preview_overeof(self) -> tuple[bool, float]:
+        if self.project.overeof_enabled:
+            return True, self.project.overeof
+        auto = self._auto_overeof()
+        return (False, self.project.overeof) if auto is None else (True, auto.value)
+
+    def _sync_overeof_mode(self) -> None:
+        auto = self._auto_overeof()
+        label = self.overeof_mode_label
+        label.setVisible(self.project.target_category == VEHICLE)
+        if self.project.overeof_enabled:
+            text = f"✎ Manual (written in script): {self.project.overeof:g}"
+            if auto is not None:
+                text += f" · automatic: {auto.value:g}"
+            color = "#f8c864"
+        elif auto is not None:
+            text = f"● Automatic: {auto.value:g} · {auto.detail()}"
+            color = "#75d687"
+        else:
+            text, color = "", "#aaafb4"
+        label.setText(text)
+        label.setStyleSheet(f"color: {color};")
 
     def _suggest_overeof_from_bounds(self):
         bounds, additive_only = self.viewport.ground_contact_bounds(

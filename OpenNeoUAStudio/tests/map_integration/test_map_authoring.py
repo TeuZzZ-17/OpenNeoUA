@@ -417,7 +417,7 @@ def test_custom_set_opens_in_the_editor_and_builds_a_map(app, tmp_path):
 
 
 def test_set_png_overrides_are_shown_like_in_the_game(tmp_path):
-    """SetN/Loose/ILBM/<name>.png replaces the SET.BAS texture, in the set palette, for sets 1-8 only."""
+    """SetN/Loose/ILBM/<name>.png replaces the SET.BAS texture, in the set palette, for sets 1-9 only."""
     from PIL import Image
     from map_editor.core.asset_bridge import SetAssets
     from studio.assets.family import load_asset_family
@@ -447,7 +447,7 @@ def test_set_png_overrides_are_shown_like_in_the_game(tmp_path):
     chosen = load_asset_family(custom.setbas_path, [], {name: 'setbas:'}, custom.archive)
     assert chosen.textures[name].pixels == vanilla.family.textures[name].pixels
 
-    ninth = folder.rename(folder.with_name('Set9'))
-    ignored = SetAssets(9, set_dir=ninth)
+    tenth = folder.rename(folder.with_name('Set10'))
+    ignored = SetAssets(10, set_dir=tenth)
     ignored.load()
     assert ignored.family.textures[name].pixels == vanilla.family.textures[name].pixels

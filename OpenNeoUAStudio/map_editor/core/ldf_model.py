@@ -14,7 +14,6 @@ import tempfile
 from dataclasses import dataclass, field
 from studio.exchange.portable import backup_existing_file
 from studio.formats.script_numbers import format_number as _ldf_position
-from .ambient_sound import ambient_sound_value
 from .host_ai_presets import HOST_AI_PRESETS, CUSTOM_AI_PRESETS
 
 SECTOR_STEP = 1200
@@ -145,11 +144,11 @@ def new_gem() -> dict:
 def new_lvl_info() -> dict:
     return {'title': "Untitled Map", 'sky': "objects/x7.bas", 'mbmap': "",
             'dbmap': "", 'briefing_text': "", 'music': "None", 'movie': "None",
-            'field_id': -1, 'ambient_sound': "", 'filter': ""}
+            'atmospheric_effect_id': -1, 'filter': ""}
 
 
-def field_id_value(value) -> int:
-    """Level field_id as the engine reads it: a non-negative integer, anything else means no field (-1)."""
+def atmospheric_effect_id_value(value) -> int:
+    """Atmospheric effect ID as the engine reads it."""
     try:
         number = int(str(value).strip(), 0)
     except (TypeError, ValueError):
@@ -630,8 +629,7 @@ def loads_ldf(raw_text: str, encoding: str = DEFAULT_LDF_ENCODING) -> LdfDocumen
     doc.lvl_info = new_lvl_info()
     doc.lvl_info["briefing_text"] = briefing_text
     # Read as a whole line: unlike the other level values, a path may contain spaces.
-    for key in ('ambient_sound', 'filter'):
-        doc.lvl_info[key] = ambient_sound_value((_level_line_value(parse_text, key) or '').split(';', 1)[0])
+    doc.lvl_info['filter'] = (_level_line_value(parse_text, 'filter') or '').split(';', 1)[0].strip().replace('\\', '/')
     doc.tech = new_tech()
     doc.tech_abilities = {}
     doc.encoding, doc.newline = encoding, newline
@@ -832,9 +830,9 @@ def loads_ldf(raw_text: str, encoding: str = DEFAULT_LDF_ENCODING) -> LdfDocumen
                     doc.lvl_info['music'] = raw.split('_')[0] if '_' in raw else raw
                 elif t == 'movie':
                     doc.lvl_info['movie'] = movie_filename(get_val()) or "None"
-                elif t == 'field_id':
-                    doc.lvl_info['field_id'] = field_id_value(get_val())
-                elif t in ('ambient_sound', 'filter'):
+                elif t == 'atmospheric_effect_id':
+                    doc.lvl_info['atmospheric_effect_id'] = atmospheric_effect_id_value(get_val())
+                elif t == 'filter':
                     get_val()
             elif reading_mb:
                 if t == 'name':
@@ -1008,8 +1006,8 @@ def _dumps_generated(doc: LdfDocument, defs: dict | None = None) -> str:
     w("begin_level")
     w(f"   set = {doc.set_number}")
     w(f"   sky = {info['sky']}")
-    if ambient_sound_value(info.get('filter')):
-        w(f"   filter = {ambient_sound_value(info.get('filter'))}")
+    if info.get('filter'):
+        w(f"   filter = {info.get('filter')}")
     for i, pal in enumerate(("standard", "red", "blau", "gruen", "inverse",
                              "invdark", "sw", "invtuerk")):
         w(f"   slot{i}        = palette/{pal}.pal")
@@ -1021,10 +1019,8 @@ def _dumps_generated(doc: LdfDocument, defs: dict | None = None) -> str:
         w(f"   movie                = {movie}")
     if info.get('music') and info['music'] != "None":
         w(f"   ambiencetrack        = {info['music']}")
-    if ambient_sound_value(info.get('ambient_sound')):
-        w(f"   ambient_sound        = {ambient_sound_value(info.get('ambient_sound'))}")
-    if field_id_value(info.get('field_id')) >= 0:
-        w(f"   field_id             = {field_id_value(info.get('field_id'))}")
+    if atmospheric_effect_id_value(info.get('atmospheric_effect_id')) >= 0:
+        w(f"   atmospheric_effect_id = {atmospheric_effect_id_value(info.get('atmospheric_effect_id'))}")
     w("end")
     w(sep)
     for key, tag in (('mbmap', 'begin_mbmap'), ('dbmap', 'begin_dbmap')):

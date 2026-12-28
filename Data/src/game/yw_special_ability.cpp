@@ -1,5 +1,5 @@
 // Special Abilities: Host Station powers (cast, countdown, open effect, waves,
-// close, AI use). Data from Scripts/SpecialAbilities.cfg, per-level enable from
+// close, AI use). Data from Scripts/Abilities.cfg, per-level enable from
 // begin_enable / ability = <id>. Everything here is skipped while
 // game.special_abilities = no and in network games.
 #include <filesystem>

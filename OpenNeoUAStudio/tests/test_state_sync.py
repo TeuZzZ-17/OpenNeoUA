@@ -34,7 +34,7 @@ from studio_mcp.state_sync import (
 @pytest.fixture
 def flak(tmp_path):
     data = Path(os.environ.get("NME_GAME_DATA", ""))
-    original = data / "Models/Base/New/Ghor/Ghor_Flak"
+    original = data / "Models/Base/New/Ghorkov/Ghor_Flak"
     if not original.is_dir():
         pytest.skip("Flak reference assets are not installed")
     shutil.copytree(original, tmp_path / "Ghor_Flak")
@@ -410,7 +410,7 @@ def test_a_genesis_takes_the_whole_shape_of_the_source_and_stays_a_genesis(tmp_p
 
     app = QApplication.instance() or QApplication([])
     data = Path(os.environ.get("NME_GAME_DATA", ""))
-    original = data / "Models/Base/New/Ghor/Ghor_Radar"
+    original = data / "Models/Base/New/Ghorkov/Ghor_Radar"
     if not original.is_dir():
         pytest.skip("Radar reference assets are not installed")
     folder = shutil.copytree(original, tmp_path / "Radar")

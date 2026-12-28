@@ -211,10 +211,12 @@ struct TChainFXVisual
 
 struct TChainFXPhysical;
 
-// One new_field profile: a volume of floating models (VP, BASE or 3DS) around the viewer, a SuperItem
-// fallout or a Mobile Power generator (rain of radiation, spores, snow, power aura...).
+// Shared visual and audio controls for generator fields and atmospheric effects.
+enum class Weather { None, Rain, Snow, Sand, Wind, Spores };
 struct TAtmosphericFXProfile
 {
+    Weather weather = Weather::None;
+    float gust = 0;
     bool valid = false;
     int32_t profile_id = -1;
     std::string name;
@@ -773,7 +775,7 @@ struct TSuperItemProfile
     int wave_vp = 0;
     std::string wave_3ds;
     std::string wave_base;
-    int32_t fallout_field_id = -1; // new_field profile activated locally behind the propagated wave
+    int32_t fallout_atmospheric_effect_id = -1; // atmospheric effect activated locally behind the propagated wave
     vec3d wave_axis_scale = vec3d(1.0, 1.0, 1.0);
     TVisualTint wave_tint;
     float wave_start_speed = 0.0f;
@@ -1266,6 +1268,8 @@ struct TVhclProto
     vec3d briefing_xyz = vec3d();
     float BriefingRadius() const { return briefing_size > 0.0f ? BRIEFING_SIZE_REFERENCE / briefing_size : radius; }
     float overeof = 0.0;
+    // Absent overeof lets the engine derive the ground height from collisions.
+    bool overeof_defined = false;
     float vwr_radius = 0.0;
     float vwr_overeof = 0.0;
     // OpenNeoUA modern cockpit camera: per-vehicle offset only. Missing axes remain 0.
@@ -1362,9 +1366,8 @@ struct TVhclProto
 
     rbcolls coll;                           // OpenNeoUA: universal compound collision spheres (coll_*)
     bool disable_collision = false;         // Opt-in: no physical contacts for this actor.
-    std::string collision_shape;            // Optional baked convex vehicle body (normal/default); absent keeps existing collisions.
+    std::string collision_shape;            // Optional baked convex vehicle body (Normal); absent keeps existing collisions.
     std::string collision_shape_wait;       // Optional baked convex vehicle body for wait/landed state; absent falls back to collision_shape.
-    std::string collision_shape_fire;       // Optional baked convex vehicle body for fire state; absent falls back to collision_shape.
     // OpenNeoUA custom: 1 removes the Genesis of this Vehicle both when it is created
     // (plasma, scale-in, genesis sound) and when it dies (death plasma);
     // at_death removes only the death plasma, at_birth only the creation Genesis. Missing/0 = vanilla.

@@ -671,16 +671,6 @@ void UserData::sb_0x46aa8c()
         SFXEngine::SFXe.SetMusicVolume(confMusicVolume);
     }
 
-    if ( _settingsChangeOptions & SETTINGS_CHANGE_AMBIENT_VOLUME )
-    {
-        confAmbientSoundVolume = std::max<int16_t>(0, std::min<int16_t>(127, confAmbientSoundVolume));
-        ambientSoundVolume = confAmbientSoundVolume;
-        System::IniConf::GameAmbientSoundVolume.Value = std::to_string(ambientSoundVolume);
-
-        if ( !SaveKeyToOpenNeoUAIni("game.ambient_sound_volume", std::to_string(ambientSoundVolume)) )
-            ypa_log_out("WARNING: Could not save game.ambient_sound_volume to OpenNeoUA.ini\n");
-    }
-
     if ( _settingsChangeOptions & 0x80 )
     {
         soundVolume = confSoundVolume;
@@ -1196,7 +1186,6 @@ void UserData::sub_46A3C0()
     confInterfaceStyle = interfaceStyle;
     confMaxFps = System::NormalizeFrameRateLimit(System::IniConf::GfxMaxFps.Get<int32_t>());
     confListOrder = NormalizeListOrder(System::IniConf::UiListOrder.Get<std::string>());
-    confAmbientSoundVolume = ambientSoundVolume;
 
     int gfxId = GFX::GFXEngine::Instance.GetGfxModeIndex(p_YW->_gfxMode);
 
@@ -1307,14 +1296,6 @@ void UserData::sub_46A3C0()
     tmp = video_button->GetSliderData(1154);
     tmp->value = musicVolume;
     video_button->Refresh(1154);
-
-    tmp = video_button->GetSliderData(1191);
-    if ( tmp )
-    {
-        tmp->value = ambientSoundVolume;
-        video_button->Refresh(1191);
-        video_button->SetText(1192, std::to_string(ambientSoundVolume));
-    }
 
     video_button->HideScreen();
 

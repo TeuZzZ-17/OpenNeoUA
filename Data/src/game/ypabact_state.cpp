@@ -567,8 +567,6 @@ void NC_STACK_ypabact::SyncActiveCollisionShape()
     _collisionShape = _collisionShapeNormal;
     if ( _vp_active == 6 && _collisionShapeWait )
         _collisionShape = _collisionShapeWait;
-    else if ( _vp_active == 7 && _collisionShapeFire )
-        _collisionShape = _collisionShapeFire;
 }
 
 void NC_STACK_ypabact::SetVP(NC_STACK_base *vp)

@@ -771,11 +771,6 @@ class _ScriptFilesMixin:
             if target_category == VEHICLE else "")
         shape_wait, shape_wait_file_path = load_shape_ref(
             shape_wait_path, "collision_shape_wait")
-        shape_fire_path = (
-            import_collision_shape_reference(text, block, "fire")
-            if target_category == VEHICLE else "")
-        shape_fire, shape_fire_file_path = load_shape_ref(
-            shape_fire_path, "collision_shape_fire")
 
         self.project = CollisionProject(
             name=block.name or f"{fallback_name}_{block.object_id}",
@@ -825,9 +820,6 @@ class _ScriptFilesMixin:
             collision_shape_wait=shape_wait,
             collision_shape_wait_path=shape_wait_path,
             collision_shape_wait_file_path=shape_wait_file_path,
-            collision_shape_fire=shape_fire,
-            collision_shape_fire_path=shape_fire_path,
-            collision_shape_fire_file_path=shape_fire_file_path,
         )
         imported_gun_schemes = gun_point_families_in_block(text, block)
         if len(imported_gun_schemes) == 1:
@@ -950,9 +942,7 @@ class _ScriptFilesMixin:
                 self.project.model_scale_y,
                 self.project.model_scale_z)
             self.viewport.set_ground_alignment(
-                self.project.target_category == VEHICLE,
-                self.project.overeof_enabled,
-                self.project.overeof)
+            self.project.target_category == VEHICLE, *self._ground_preview_overeof())
             self._viewport_owner = desired_owner
             self._sync_animation_controls()
 

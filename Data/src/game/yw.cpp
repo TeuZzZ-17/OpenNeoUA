@@ -9,7 +9,7 @@
 //   yw_sprint.cpp ......... player sprint
 //   yw_gem.cpp ............ gem unlock popup duration and map marker sound
 //   yw_plasma.cpp ......... plasma currency
-//   yw_ambient.cpp ........ ambient level sound and atmospheric FX
+//   yw_atmosphere.cpp ..... atmospheric FX and profile audio
 //   yw_protos.cpp ......... prototype scripts, super item profiles and display names
 //   yw_attached_fx.cpp .... attached FX volumes and sampling
 // Shared helpers are declared in yw_impl.h and yw_parts.h.
@@ -296,7 +296,6 @@ size_t NC_STACK_ypaworld::Init(IDVList &stak)
 
 size_t NC_STACK_ypaworld::Deinit()
 {
-    StopAmbientLevelSound();
     ResetLocations();
     StopAtmosphericFXLoopSound();
     ClearAtmosphericFXRuntime();
@@ -319,6 +318,7 @@ size_t NC_STACK_ypaworld::Deinit()
     _superItemDefs.clear();
     _specialAbilityDefs.clear();
     _fieldProfiles.clear();
+    _atmosphericProfiles.clear();
     _debugBlastRings.clear();
     ClearProceduralEnergyFX();
     ClearGroundDecals();
@@ -1210,7 +1210,7 @@ size_t NC_STACK_ypaworld::Process(base_64arg *arg)
                 }
             }
 
-            UpdateAmbientLevelSound();
+            UpdateAtmosphericFXLoopSound();
             if (!gameplayFrozen) UpdateLocations();
 
             //ypaworld_func64__sub22(this); // scene events

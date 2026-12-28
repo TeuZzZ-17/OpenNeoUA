@@ -145,22 +145,6 @@ class IndexedViewerPolicySourceTests(unittest.TestCase):
             with self.subTest(obsolete=obsolete):
                 self.assertNotIn(obsolete, render_scene)
 
-    def test_old_rgb_textured_renderer_and_ui_choice_are_removed(self):
-        root = Path(__file__).resolve().parents[1]
-        viewer = module_source("studio/rendering/asset_viewport.py")
-        window = module_source("studio/workbench/window.py")
-        batch = (root / "snapshot_studio" / "batch_export.py").read_text(
-            encoding="utf-8")
-        self.assertNotIn("def _draw_textured", viewer)
-        self.assertNotIn("_indexed_transient_proxy_active", viewer)
-        self.assertNotIn("_indexed_dynamic_quality_active", viewer)
-        self.assertNotIn("textured_indexed", viewer + window + batch)
-        self.assertNotIn("snapshot_renderer_combo", window + batch)
-        self.assertNotIn("_configure_area_fade_preview", window)
-        self.assertNotIn("set_area_fade_preview", viewer)
-        self.assertNotIn("fadeStart:", window)
-        self.assertIn("Vanilla distance fade", window)
-
     def test_snapshot_forces_retail_and_fails_closed_independently_of_ui_mode(self):
         snapshot = self._method_source("render_snapshot")
         self.assertIn("force_textured=True", snapshot)

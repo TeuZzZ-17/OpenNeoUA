@@ -837,8 +837,7 @@ class _FxPreviewMixin:
             self.project.model_scale_x, self.project.model_scale_y,
             self.project.model_scale_z)
         self.viewport.set_ground_alignment(
-            self.project.target_category == VEHICLE,
-            self.project.overeof_enabled, self.project.overeof)
+            self.project.target_category == VEHICLE, *self._ground_preview_overeof())
         self.viewport._set_camera_state(camera)
         self.viewport._home_camera_state = home
 

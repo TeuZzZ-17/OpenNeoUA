@@ -74,8 +74,9 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         _vhcl->air_dead = StrGetBool(p2);
         return ScriptParser::RESULT_OK;
     }
-    if ( !StriCmp(p1, "collision_shape_default") || !StriCmp(p1, "collision_shape") ||
-         !StriCmp(p1, "collision_shape_normal") )
+    // collision_shape_default is the old name of collision_shape_normal.
+    if ( !StriCmp(p1, "collision_shape_normal") || !StriCmp(p1, "collision_shape") ||
+         !StriCmp(p1, "collision_shape_default") )
     {
         _vhcl->collision_shape.clear();
         if (p2.empty() || p2 == "0") return ScriptParser::RESULT_OK;
@@ -88,15 +89,12 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         _vhcl->collision_shape_wait.clear();
         if (p2.empty() || p2 == "0") return ScriptParser::RESULT_OK;
         if (!uaNormalizeDataAssetPath(p2, &_vhcl->collision_shape_wait, false))
-            ypa_log_out("WARNING: invalid collision_shape_wait %s; fallback to default collision_shape.\n", p2.c_str());
+            ypa_log_out("WARNING: invalid collision_shape_wait %s; fallback to collision_shape_normal.\n", p2.c_str());
         return ScriptParser::RESULT_OK;
     }
     if ( !StriCmp(p1, "collision_shape_fire") )
     {
-        _vhcl->collision_shape_fire.clear();
-        if (p2.empty() || p2 == "0") return ScriptParser::RESULT_OK;
-        if (!uaNormalizeDataAssetPath(p2, &_vhcl->collision_shape_fire, false))
-            ypa_log_out("WARNING: invalid collision_shape_fire %s; fallback to default collision_shape.\n", p2.c_str());
+        ypa_log_out("WARNING: collision_shape_fire is no longer used; only Normal and Wait shapes exist.\n");
         return ScriptParser::RESULT_OK;
     }
     TRoboProto *robo = _vhcl->RoboProto;
@@ -335,20 +333,15 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "enable") )
     {
-        const int faction = ParseFactionIndex(p1, p2);
-        if ( faction >= 0 )
-            _vhcl->disable_enable_bitmask |= 1 << faction;
+        ParseFactionMaskBit(p1, p2, _vhcl->disable_enable_bitmask, true);
     }
     else if ( !StriCmp(p1, "disable") )
     {
-        const int faction = ParseFactionIndex(p1, p2);
-        if ( faction >= 0 )
-            _vhcl->disable_enable_bitmask &= ~(1 << faction);
+        ParseFactionMaskBit(p1, p2, _vhcl->disable_enable_bitmask, false);
     }
     else if ( !StriCmp(p1, "name") )
     {
-        _vhcl->name = p2;
-        std::replace(_vhcl->name.begin(), _vhcl->name.end(), '_', ' ');
+        _vhcl->name = UnderscoresToSpaces(p2);
     }
     else if (!StriCmp(p1,"purchase_cost"))
     {
@@ -358,8 +351,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
         _vhcl->disable_database = StrGetBool(p2);
     else if (!StriCmp(p1,"upgrade_cost"))
     {
-        _vhcl->upgrade_cost_defined=Workshop::ParseCost(parser.FullLineValue(),&_vhcl->upgrade_cost);
-        if(!_vhcl->upgrade_cost_defined)_vhcl->upgrade_cost=-1;
+        ParseUpgradeCost(parser, _vhcl->upgrade_cost, _vhcl->upgrade_cost_defined);
     }
     else if ( !StriCmp(p1, "vehicle_description") )
         _vhcl->description = parser.FullLineValue();
@@ -371,9 +363,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     else if ( !StriCmp(p1, "production_cost") )
     {
         // Displayed Genesis price. Zero or invalid keeps vanilla energy-as-cost.
-        const long value = parser.stol(p2, nullptr, 0);
-        _vhcl->production_cost = value > 0 ? (int)value : 0;
-        _vhcl->production_cost_defined = value >= 0;
+        ParseProductionCost(parser, p2, _vhcl->production_cost, _vhcl->production_cost_defined);
     }
     else if ( !StriCmp(p1, "mimic_energy_cost") )
     {
@@ -434,10 +424,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "ground_decal_id") )
     {
-        const long value = parser.stol(p2, nullptr, 0);
-        _vhcl->ground_decal_id = value >= 0 && value <= std::numeric_limits<int32_t>::max()
-            ? (int32_t)value
-            : -1;
+        _vhcl->ground_decal_id = ParseInt32IdOrMinusOne(parser, p2);
     }
     else if ( !StriCmp(p1, "mass") )
     {
@@ -449,8 +436,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "maxrot") )
     {
-        _vhcl->maxrot = parser.stof(p2, nullptr);
-        _vhcl->maxrot_defined = true;
+        ParseDefinedFloat(parser, p2, _vhcl->maxrot, _vhcl->maxrot_defined);
     }
     else if ( !StriCmp(p1, "unit_does_twist") )
     {
@@ -494,7 +480,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "overeof") )
     {
-        _vhcl->overeof = parser.stof(p2, nullptr);
+        ParseDefinedFloat(parser, p2, _vhcl->overeof, _vhcl->overeof_defined);
     }
     else if ( !StriCmp(p1, "vwr_radius") )
     {
@@ -564,8 +550,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "at_death_energy") )
     {
-        const int damage = parser.stol(p2, nullptr, 0);
-        _vhcl->at_death_energy = damage > 0 ? damage : 0;
+        _vhcl->at_death_energy = ParseStolPositiveOrZero(parser, p2);
     }
     else if ( !StriCmp(p1, "at_death_energy_radius") )
     {
@@ -756,10 +741,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "power_field_id") )
     {
-        const long value = parser.stol(p2, nullptr, 0);
-        _vhcl->power_field_id = value >= 0 && value <= std::numeric_limits<int32_t>::max()
-            ? (int32_t)value
-            : -1;
+        _vhcl->power_field_id = ParseInt32IdOrMinusOne(parser, p2);
     }
     else if ( !StriCmp(p1, "spy_ui_radius") )
     {
@@ -841,13 +823,11 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "spawn_trigger_radius") )
     {
-        float radius = parser.stof(p2, nullptr);
-        _vhcl->spawn_trigger_radius = radius > 0.0 ? radius : 0.0;
+        _vhcl->spawn_trigger_radius = ParseStofPositiveOrZero(parser, p2);
     }
     else if ( !StriCmp(p1, "spawn_random_pos") )
     {
-        float radius = parser.stof(p2, nullptr);
-        _vhcl->spawn_random_pos = radius > 0.0 ? radius : 0.0;
+        _vhcl->spawn_random_pos = ParseStofPositiveOrZero(parser, p2);
     }
     else if ( !StriCmp(p1, "spawn_offset_xyz") )
     {
@@ -861,8 +841,7 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "spawn_max_active") )
     {
-        int maxActive = parser.stol(p2, nullptr, 0);
-        _vhcl->spawn_max_active = maxActive > 0 ? maxActive : 0;
+        _vhcl->spawn_max_active = ParseStolPositiveOrZero(parser, p2);
     }
     else if ( !StriCmp(p1, "spawn_count") )
     {
@@ -903,18 +882,15 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     {
         // OpenNeoUA Orbiter carrier link. The id is checked at runtime
         // (must be a "model = orbiter" Weapon); 0/negative/invalid = off.
-        int weaponId = parser.stol(p2, nullptr, 0);
-        _vhcl->orbiter_weapon = weaponId > 0 ? weaponId : 0;
+        _vhcl->orbiter_weapon = ParseStolPositiveOrZero(parser, p2);
     }
     else if ( !StriCmp(p1, "radial_shot_weapon") )
     {
-        int weaponId = parser.stol(p2, nullptr, 0);
-        _vhcl->radial_shot_weapon = weaponId > 0 ? weaponId : 0;
+        _vhcl->radial_shot_weapon = ParseStolPositiveOrZero(parser, p2);
     }
     else if ( !StriCmp(p1, "radial_shot_trigger_radius") )
     {
-        float radius = parser.stof(p2, nullptr);
-        _vhcl->radial_shot_trigger_radius = radius > 0.0 ? radius : 0.0;
+        _vhcl->radial_shot_trigger_radius = ParseStofPositiveOrZero(parser, p2);
     }
     else if ( !StriCmp(p1, "radial_shot_interval") )
     {
@@ -1013,70 +989,12 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "dest_fx") )
     {
-        // Vanilla key: "_" stays valid, "|" is the OpenNeoUA separator.
-        Stok stok(p2, " _|");
-        std::string fx_type, pp1, pp2, pp3, pp4;
-
-        if ( stok.GetNext(&fx_type) && stok.GetNext(&pp1) && stok.GetNext(&pp2) && stok.GetNext(&pp3) && stok.GetNext(&pp4) )
-        {
-            _vhcl->dest_fx.emplace_back();
-            DestFX &dfx = _vhcl->dest_fx.back();
-            dfx.Type = DestFX::ParseTypeName(fx_type);
-
-            if (dfx.Type == DestFX::FX_NONE)
-                return ScriptParser::RESULT_BAD_DATA;
-
-            dfx.ModelID = parser.stol(pp1, nullptr, 0);
-            dfx.Pos.x = parser.stof(pp2, nullptr);
-            dfx.Pos.y = parser.stof(pp3, nullptr);
-            dfx.Pos.z = parser.stof(pp4, nullptr);
-
-            std::string pp5;
-            if ( stok.GetNext(&pp5) )
-            {
-                if (parser.stol(pp5, nullptr, 0) != 0 )
-                    dfx.Accel = true;
-                else
-                    dfx.Accel = false;
-            }
-        }
-        else
-        {
+        if ( !ParseDestFX(parser, p2, _vhcl->dest_fx) )
             return ScriptParser::RESULT_BAD_DATA;
-        }
     }
     else if ( !StriCmp(p1, "ext_dest_fx") || !StriCmp(p1, "extended_dest_fx") )
     {
-        // Vanilla key: "_" stays valid, "|" is the OpenNeoUA separator.
-        Stok stok(p2, " _|");
-        std::string fx_type, pp1, pp2, pp3, pp4;
-
-        if ( stok.GetNext(&fx_type) && stok.GetNext(&pp1) && stok.GetNext(&pp2) && stok.GetNext(&pp3) && stok.GetNext(&pp4) )
-        {
-            _vhcl->ExtDestroyFX.emplace_back();
-
-            DestFX &dfx = _vhcl->ExtDestroyFX.back();
-
-            dfx.Type = DestFX::ParseTypeName(fx_type);
-
-            if (dfx.Type == DestFX::FX_NONE)
-                return ScriptParser::RESULT_BAD_DATA;
-
-            dfx.ModelID = parser.stol(pp1, nullptr, 0);
-            dfx.Pos.x = parser.stof(pp2, nullptr);
-            dfx.Pos.y = parser.stof(pp3, nullptr);
-            dfx.Pos.z = parser.stof(pp4, nullptr);
-
-            std::string pp5;
-            if ( stok.GetNext(&pp5) )
-            {
-                if (parser.stol(pp5, nullptr, 0) != 0 )
-                    dfx.Accel = true;
-                else
-                    dfx.Accel = false;
-            }
-        }
-        else
+        if ( !ParseDestFX(parser, p2, _vhcl->ExtDestroyFX) )
             return ScriptParser::RESULT_BAD_DATA;
     }
     else if ( !StriCmp(p1, "weapon") )
@@ -1085,18 +1003,15 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "weapon_2") )
     {
-        int weapon = parser.stol(p2, nullptr, 0);
-        _vhcl->extra_weapons[0] = weapon > 0 ? weapon : 0;
+        _vhcl->extra_weapons[0] = ParseStolPositiveOrZero(parser, p2);
     }
     else if ( !StriCmp(p1, "weapon_3") )
     {
-        int weapon = parser.stol(p2, nullptr, 0);
-        _vhcl->extra_weapons[1] = weapon > 0 ? weapon : 0;
+        _vhcl->extra_weapons[1] = ParseStolPositiveOrZero(parser, p2);
     }
     else if ( !StriCmp(p1, "weapon_4") )
     {
-        int weapon = parser.stol(p2, nullptr, 0);
-        _vhcl->extra_weapons[2] = weapon > 0 ? weapon : 0;
+        _vhcl->extra_weapons[2] = ParseStolPositiveOrZero(parser, p2);
     }
     else if ( !StriCmp(p1, "weapon_player_switch_mode") )
     {
@@ -1151,20 +1066,13 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "mgun_wireframe") )
     {
-        if ( _vhcl->mgun_wireframe )
-            _vhcl->mgun_wireframe->Delete();
-
-        _vhcl->mgun_wireframe = Nucleus::CInit<NC_STACK_sklt>(
-            {{NC_STACK_rsrc::RSRC_ATT_NAME, std::string(p2)}} );
+        LoadWireframe(_vhcl->mgun_wireframe, p2);
     }
     else if ( !StriCmp(p1, "mgun_ground_decal_size") )
         ParseDecalSizeOverride("mgun_ground_decal_size", p2, _vhcl->mgun_ground_decal_size);
     else if ( !StriCmp(p1, "mgun_ground_decal_id") )
     {
-        const long value = parser.stol(p2, nullptr, 0);
-        _vhcl->mgun_ground_decal_id = value >= 0 && value <= std::numeric_limits<int32_t>::max()
-            ? (int32_t)value
-            : -1;
+        _vhcl->mgun_ground_decal_id = ParseInt32IdOrMinusOne(parser, p2);
     }
     else if ( !StriCmp(p1, "mgun_vp_dead") )
     {
@@ -1563,38 +1471,23 @@ int VhclProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "wireframe") )
     {
-        if ( _vhcl->wireframe )
-            _vhcl->wireframe->Delete();
-
-        _vhcl->wireframe = Nucleus::CInit<NC_STACK_sklt>( {{NC_STACK_rsrc::RSRC_ATT_NAME, std::string(p2)}} );
+        LoadWireframe(_vhcl->wireframe, p2);
     }
     else if ( !StriCmp(p1, "hud_wireframe") )
     {
-        if ( _vhcl->hud_wireframe )
-            _vhcl->hud_wireframe->Delete();
-
-        _vhcl->hud_wireframe = Nucleus::CInit<NC_STACK_sklt>( {{NC_STACK_rsrc::RSRC_ATT_NAME, std::string(p2)}} );
+        LoadWireframe(_vhcl->hud_wireframe, p2);
     }
     else if ( !StriCmp(p1, "mg_wireframe") )
     {
-        if ( _vhcl->mg_wireframe )
-            _vhcl->mg_wireframe->Delete();
-
-        _vhcl->mg_wireframe = Nucleus::CInit<NC_STACK_sklt>( {{NC_STACK_rsrc::RSRC_ATT_NAME, std::string(p2)}} );
+        LoadWireframe(_vhcl->mg_wireframe, p2);
     }
     else if ( !StriCmp(p1, "wpn_wireframe_1") )
     {
-        if ( _vhcl->wpn_wireframe_1 )
-            _vhcl->wpn_wireframe_1->Delete();
-
-        _vhcl->wpn_wireframe_1 = Nucleus::CInit<NC_STACK_sklt>( {{NC_STACK_rsrc::RSRC_ATT_NAME, std::string(p2)}} );
+        LoadWireframe(_vhcl->wpn_wireframe_1, p2);
     }
     else if ( !StriCmp(p1, "wpn_wireframe_2") )
     {
-        if ( _vhcl->wpn_wireframe_2 )
-            _vhcl->wpn_wireframe_2->Delete();
-
-        _vhcl->wpn_wireframe_2 = Nucleus::CInit<NC_STACK_sklt>( {{NC_STACK_rsrc::RSRC_ATT_NAME, std::string(p2)}} );
+        LoadWireframe(_vhcl->wpn_wireframe_2, p2);
     }
     else if ( !StriCmp(p1, "vo_type") )
     {
@@ -2020,7 +1913,6 @@ bool VhclProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &w
         _vhcl->visual_scale = vec3d(1.0, 1.0, 1.0);
         _vhcl->collision_shape.clear();
         _vhcl->collision_shape_wait.clear();
-        _vhcl->collision_shape_fire.clear();
         _vhcl->visual_rotation = vec3d(0.0, 0.0, 0.0);
         _vhcl->visual_spin = vec3d(0.0, 0.0, 0.0);
         _vhcl->visual_tint = TVisualTint();
@@ -2103,6 +1995,7 @@ bool VhclProtoParser::IsScope(ScriptParser::Parser &parser, const std::string &w
         _vhcl->briefing_size = 0.0f;
         _vhcl->briefing_xyz = vec3d();
         _vhcl->overeof = 25.0;
+        _vhcl->overeof_defined = false;
         _vhcl->vwr_radius = 30.0;
         _vhcl->vwr_overeof = 30.0;
         _vhcl->cockpit_camera_offset = vec3d(0.0, 0.0, 0.0);

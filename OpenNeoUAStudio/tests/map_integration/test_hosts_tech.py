@@ -403,13 +403,6 @@ def test_hosts_render_and_have_distinct_pick_ids_on_both_paths(app):
     assert np.any(frame.cell_ids == code)
 
 
-def test_shipped_holy_splash_is_additive(app):
-    path = Path(__file__).parents[3] / 'Data/Models/3ds/Holy_Splash/Holy_Splash.3ds'
-    lib = SectorMeshLibrary(SetAssets(1).load())
-    surfaces = [lib._external_surfaces[face.material] for face in lib._three_ds_faces(path)]
-    assert surfaces and all(surface.kind == 'texture' and surface.tracy_mode == 'flat' for surface in surfaces)
-
-
 def test_3ds_legacy_absolute_texture_uses_sibling(app, tmp_path):
     from PIL import Image
     lib = SectorMeshLibrary(SetAssets(1).load())

@@ -247,7 +247,7 @@ void NC_STACK_ypaworld::ypaworld_func163(base_64arg *arg)
     vec3d a3a = _userUnit->_fly_dir * _userUnit->_fly_dir_length;
 
     SFXEngine::SFXe.sub_423EFC(arg->DTime, _userUnit->_position, a3a, _userUnit->_rotation);
-    UpdateAmbientLevelSound();
+    UpdateAtmosphericFXLoopSound();
 
     for ( NC_STACK_ypabact* &bct : _userUnit->_kidList )
     {

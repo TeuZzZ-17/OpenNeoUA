@@ -1,14 +1,11 @@
-"""Map Editor dialogs: new map, resize, and the Level Info panel (title, briefing art, sky, music, ambient sound, movie, fields)."""
+"""Map Editor dialogs: new map, resize, and the Level Info panel."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-import random
-
-from PySide6.QtCore import QEvent, QObject, QRunnable, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QIcon, QImage, QPixmap
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QPlainTextEdit, QListWidget, QMessageBox, QPushButton, QSpinBox,
@@ -16,10 +13,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from .. import bootstrap
 from studio.exchange.portable import find_existing_path
-from ..core.ambient_sound import (AUDIO_SUFFIXES, DEFAULT_FOLDER, ambient_candidates, ambient_sound_value,
-                                  default_folder, import_into_data, relative_to_data)
-from ..core.fields import load_field_profiles
-from ..core.ldf_model import (EDITOR_HEIGHT_MAX, LdfDocument, briefing_for_export, field_id_value,
+from ..core.fields import load_atmospheric_effect_profiles
+from ..core.ldf_model import (EDITOR_HEIGHT_MAX, LdfDocument, briefing_for_export, atmospheric_effect_id_value,
                               movie_filename)
 from ..core.game_installation import (GameInstallation)
 from ..core.resource_catalog import ResourceCatalog, preview_image, sky_key
@@ -310,7 +305,6 @@ class LevelInfoPanel(QWidget):
         self.music_box.activated.connect(lambda _index: self._emit_values_changed())
         self.music_box.lineEdit().editingFinished.connect(self._music_editing_finished)
         media_form.addRow("Ambience Track", self.music_box)
-        self._build_ambient_sound(media_form, doc)
         self.movie_box = QComboBox()
         self.movie_box.setEditable(True)
         self.movie_box.addItem("None")
@@ -318,31 +312,31 @@ class LevelInfoPanel(QWidget):
         self.movie_box.setCurrentText(movie_filename(doc.lvl_info.get("movie")) or "None")
         self.movie_box.activated.connect(lambda _index: self._emit_values_changed())
         self.movie_box.lineEdit().editingFinished.connect(self._emit_values_changed)
-        # Row order: Intro Movie, Fields, Filter, Ambience Track, Ambient sound.
+        # Row order: Intro Movie, Atmosphere, Filter, Ambience Track.
         media_form.insertRow(0, "Intro Movie", self.movie_box)
 
-        self.field_profiles = load_field_profiles(self.catalog.installation.folder("scripts"),
+        self.atmospheric_effect_profiles = load_atmospheric_effect_profiles(self.catalog.installation.folder("scripts"),
                                                   doc.script_content)
-        self.field_box = QComboBox()
+        self.atmospheric_effect_box = QComboBox()
         # The editable combos around it inset their text by 2 px more than a plain combo; match them.
-        self.field_box.setStyleSheet("QComboBox { padding-left: 10px; }")
-        self.field_box.addItem("None", -1)
-        for profile in self.field_profiles.values():
-            self.field_box.addItem(profile.label, profile.id)
-        field_id = field_id_value(doc.lvl_info.get("field_id", -1))
-        if field_id >= 0 and field_id not in self.field_profiles:
+        self.atmospheric_effect_box.setStyleSheet("QComboBox { padding-left: 10px; }")
+        self.atmospheric_effect_box.addItem("None", -1)
+        for profile in self.atmospheric_effect_profiles.values():
+            self.atmospheric_effect_box.addItem(profile.label, profile.id)
+        atmospheric_id = atmospheric_effect_id_value(doc.lvl_info.get("atmospheric_effect_id", -1))
+        if atmospheric_id >= 0 and atmospheric_id not in self.atmospheric_effect_profiles:
             # Keep an ID that no script defines instead of silently dropping it on save.
-            self.field_box.addItem(f"{field_id} - not defined", field_id)
-        self.field_box.setCurrentIndex(max(0, self.field_box.findData(field_id)))
-        self.field_box.activated.connect(lambda _index: self._emit_values_changed())
-        field_tip = ("OpenNeoUA only: floating-mesh atmosphere (new_field profile) for the whole level. "
+            self.atmospheric_effect_box.addItem(f"{atmospheric_id} - not defined", atmospheric_id)
+        self.atmospheric_effect_box.setCurrentIndex(max(0, self.atmospheric_effect_box.findData(atmospheric_id)))
+        self.atmospheric_effect_box.activated.connect(lambda _index: self._emit_values_changed())
+        field_tip = ("OpenNeoUA only: atmospheric effect profile for the whole level. "
                      "Previewed on the map.")
-        self.field_box.setToolTip(field_tip)
+        self.atmospheric_effect_box.setToolTip(field_tip)
         field_label = QWidget()
         field_row = QHBoxLayout(field_label)
         field_row.setContentsMargins(0, 0, 0, 0)
         field_row.setSpacing(6)
-        field_row.addWidget(QLabel("Fields"))
+        field_row.addWidget(QLabel("Atmosphere"))
         self.field_marker = QLabel()
         self.field_marker.setObjectName("fieldCompatibilityMarker")
         self.field_marker.setFixedSize(8, 8)
@@ -350,7 +344,7 @@ class LevelInfoPanel(QWidget):
             f"QLabel#fieldCompatibilityMarker {{ background:{COMPAT_STYLES[OPENNEOUA].color}; border-radius:4px; }}")
         self.field_marker.setToolTip(field_tip)
         field_row.addWidget(self.field_marker)
-        media_form.insertRow(1, field_label, self.field_box)
+        media_form.insertRow(1, field_label, self.atmospheric_effect_box)
         self._build_filter(media_form, doc)
         layout.addLayout(media_form)
 
@@ -361,7 +355,7 @@ class LevelInfoPanel(QWidget):
         self._schedule_sky_grid_layout()
 
     def _build_filter(self, form: QFormLayout, doc: LdfDocument):
-        """Row under Fields: the visual filter used while this level is played."""
+        """Row under Atmosphere: the visual filter used while this level is played."""
         tip = ("OpenNeoUA only: visual filter (.pal inside the game's Data folder) used in this level instead of "
                "the player's own. Its strength stays the one set by the player. Not previewed on the map.")
         self.filter_box = QComboBox()
@@ -371,7 +365,7 @@ class LevelInfoPanel(QWidget):
         for path in sorted(folder.iterdir(), key=lambda p: p.name.casefold()) if folder else ():
             if path.suffix.casefold() == ".pal":
                 self.filter_box.addItem(path.stem.replace("_", " "), f"Filters/{path.name}")
-        value = ambient_sound_value(doc.lvl_info.get("filter", ""))
+        value = str(doc.lvl_info.get("filter", "")).strip().replace('\\', '/')
         index = next((i for i in range(self.filter_box.count())
                       if self.filter_box.itemData(i).casefold() == value.casefold()), -1)
         self.filter_box.setCurrentIndex(index)
@@ -398,146 +392,7 @@ class LevelInfoPanel(QWidget):
     def filter_value(self) -> str:
         text = self.filter_box.currentText().strip()
         index = self.filter_box.findText(text)
-        return ambient_sound_value(self.filter_box.itemData(index) if index >= 0 else text)
-
-    def _build_ambient_sound(self, form: QFormLayout, doc: LdfDocument):
-        """Row under Ambience Track: a sound file, or a folder the game picks from at random."""
-        tip = ("OpenNeoUA only: ambient sound looped for the whole level, overriding the game's default "
-               "ambient sound. A file plays as it is; a folder plays one of its sounds, chosen at random "
-               "each time the level starts. It must be inside the game's Data folder. Empty = game default.")
-        label = QWidget()
-        label_row = QHBoxLayout(label)
-        label_row.setContentsMargins(0, 0, 0, 0)
-        label_row.setSpacing(6)
-        label_row.addWidget(QLabel("Ambient sound"))
-        marker = QLabel()
-        marker.setObjectName("ambientCompatibilityMarker")
-        marker.setFixedSize(8, 8)
-        marker.setStyleSheet(
-            f"QLabel#ambientCompatibilityMarker {{ background:{COMPAT_STYLES[OPENNEOUA].color}; border-radius:4px; }}")
-        marker.setToolTip(tip)
-        self.ambient_marker = marker
-        label_row.addWidget(marker)
-
-        self.ambient_edit = QLineEdit(ambient_sound_value(doc.lvl_info.get("ambient_sound", "")))
-        self.ambient_edit.setPlaceholderText("Sounds/... file or folder (empty = game default)")
-        self.ambient_edit.setToolTip(tip)
-        self.ambient_edit.editingFinished.connect(self._ambient_edited)
-        buttons = QHBoxLayout()
-        buttons.setSpacing(4)
-        for text, handler in (("File", self._choose_ambient_file), ("Folder", self._choose_ambient_folder),
-                              ("Listen", self._toggle_ambient_listen)):
-            button = QPushButton(text)
-            button.clicked.connect(lambda _checked=False, h=handler: h())
-            buttons.addWidget(button)
-            if text == "Listen":
-                self.ambient_listen = button
-        self.ambient_status = QLabel()
-        self.ambient_status.setWordWrap(True)
-        column = QWidget()
-        box = QVBoxLayout(column)
-        box.setContentsMargins(0, 0, 0, 0)
-        box.setSpacing(4)
-        box.addWidget(self.ambient_edit)
-        box.addLayout(buttons)
-        box.addWidget(self.ambient_status)
-        form.addRow(label, column)
-        from studio.ui.playback_controls import studio_audio_state
-        self._ambient_audio = QAudioOutput(self)
-        audio_state = studio_audio_state()
-        self._ambient_audio.setVolume(audio_state.effective_gain())
-        audio_state.bind(self, self._sync_ambient_audio)
-        self._ambient_player = QMediaPlayer(self)
-        self._ambient_player.setAudioOutput(self._ambient_audio)
-        self._ambient_player.playbackStateChanged.connect(
-            lambda state: self.ambient_listen.setText(
-                "Stop" if state == QMediaPlayer.PlaybackState.PlayingState else "Listen"))
-        self._update_ambient_status()
-
-    def _sync_ambient_audio(self, _volume: int, _muted: bool, gain: float) -> None:
-        from shiboken6 import isValid
-        if not self._disposed and isValid(self) and isValid(self._ambient_audio):
-            self._ambient_audio.setVolume(max(0.0, min(1.0, float(gain))))
-
-    def _ambient_data(self) -> Path:
-        return self.catalog.installation.data
-
-    def _update_ambient_status(self):
-        value = ambient_sound_value(self.ambient_edit.text())
-        candidates = ambient_candidates(self._ambient_data(), value) if value else []
-        if not value:
-            text = ""
-        elif not candidates:
-            text = "No sound found at this path inside Data."
-        elif Path(value).suffix.casefold() in AUDIO_SUFFIXES:
-            text = ""
-        else:
-            text = (f"Folder with {len(candidates)} sound{'s' if len(candidates) != 1 else ''}: "
-                    "one is picked at random each time the level starts.")
-        self.ambient_status.setText(text)
-
-    def _set_ambient(self, value: str):
-        self.ambient_edit.setText(value)
-        self._ambient_edited()
-
-    def _ambient_edited(self):
-        self.ambient_edit.setText(ambient_sound_value(self.ambient_edit.text()))
-        self._update_ambient_status()
-        self._emit_values_changed()
-
-    def _ambient_start_dir(self) -> str:
-        data = self._ambient_data()
-        folder = default_folder(data) or find_existing_path(data, DEFAULT_FOLDER[0]) or data
-        return str(folder)
-
-    def _choose_ambient_file(self):
-        # Linux matches name filters with case, so each extension is offered in both spellings.
-        suffixes = " ".join(f"*{s} *{s.upper()}" for s in sorted(AUDIO_SUFFIXES))
-        path, _ = QFileDialog.getOpenFileName(self, "Choose ambient sound", self._ambient_start_dir(),
-                                              f"Sounds ({suffixes});;All files (*)")
-        if not path:
-            return
-        data = self._ambient_data()
-        value = relative_to_data(data, Path(path))
-        if value is None:
-            # The engine only reads sounds from Data, so an outside file has to be copied in first.
-            target = "/".join(DEFAULT_FOLDER)
-            answer = QMessageBox.question(
-                self, "Ambient sound",
-                f"The game can only read sounds inside its Data folder.\nCopy {Path(path).name} to {target}?")
-            if answer != QMessageBox.StandardButton.Yes:
-                return
-            try:
-                value = import_into_data(data, Path(path))
-            except FileExistsError as exc:
-                QMessageBox.warning(self, "Ambient sound",
-                                    f"A different file named {exc} is already in {target}. Rename it first.")
-                return
-            except OSError as exc:
-                QMessageBox.warning(self, "Ambient sound", f"Could not copy the file: {exc}")
-                return
-        self._set_ambient(value)
-
-    def _choose_ambient_folder(self):
-        path = QFileDialog.getExistingDirectory(self, "Choose ambient sound folder", self._ambient_start_dir())
-        if not path:
-            return
-        value = relative_to_data(self._ambient_data(), Path(path))
-        if value is None or value == ".":
-            QMessageBox.warning(self, "Ambient sound", "Choose a folder inside the game's Data folder.")
-            return
-        self._set_ambient(value)
-
-    def _toggle_ambient_listen(self):
-        if self._ambient_player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
-            self._ambient_player.stop()
-            return
-        candidates = ambient_candidates(self._ambient_data(), self.ambient_edit.text())
-        if not candidates:
-            self.ambient_status.setText("No sound found at this path inside Data.")
-            return
-        self._ambient_player.setSource(QUrl.fromLocalFile(str(random.choice(candidates))))
-        self._ambient_player.play()
+        return str(self.filter_box.itemData(index) if index >= 0 else text).strip().replace('\\', '/')
 
     @staticmethod
     def _set_media(box: QComboBox, value: str):
@@ -795,17 +650,13 @@ class LevelInfoPanel(QWidget):
                 "dbmap": self._art_value("dbmap"),
                 "music": self.music_value(),
                 "movie": movie_filename(self.movie_box.currentText()) or "None",
-                "field_id": field_id_value(self.field_box.currentData()),
-                "ambient_sound": ambient_sound_value(self.ambient_edit.text()),
+                "atmospheric_effect_id": atmospheric_effect_id_value(self.atmospheric_effect_box.currentData()),
                 "filter": self.filter_value()}
 
     def dispose(self):
         if self._disposed:
             return
         self._disposed = True
-        from studio.ui.playback_controls import studio_audio_state
-        studio_audio_state().unbind(self)
-        self._ambient_player.stop()
         self._preview_pool.waitForDone()
         self._preview_jobs.clear()
         self._preview_sources.clear()

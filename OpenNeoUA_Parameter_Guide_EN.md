@@ -55,8 +55,9 @@ Each parameter is one line: marker, `name = value`, em dash, short description.
 - [Buffs (Buffs.cfg)](#buffs-buffscfg)
 - [Debuffs (Debuffs.cfg)](#debuffs-debuffscfg)
 - [Fields (Fields.cfg)](#fields-fieldscfg)
+- [Atmospheric Effects (Atmospheric_Effects.cfg)](#atmospheric-effects-atmospheric_effectscfg)
 - [SuperItems (SuperItems.cfg)](#superitems-superitemscfg)
-- [Special Abilities (SpecialAbilities.cfg)](#special-abilities-specialabilitiescfg)
+- [Special Abilities (Abilities.cfg)](#special-abilities-abilitiescfg)
 - [Ground Decals (Ground_Decals.cfg)](#ground-decals-ground_decalscfg)
 - [Startup and Game Config (Startup.cfg)](#startup-and-game-config-startupcfg)
 - [OpenNeoUA.ini](#openneouaini)
@@ -185,7 +186,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 - 🟢 `snd_mimic_volume = 120` — Mimic sound volume.
 - 🟢 `snd_mimic_pitch = 4500~5500` — Mimic sound pitch. Single value = fixed; `min~max` = random pitch selected on each playback.
 - 🟢 `snd_mimic_fade_inout = 150|300` — Volume fade-in and fade-out of the mimic sound in milliseconds (format `in|out`). A one-shot sample fades out over its own length; a looping sound only fades in. If both fades are longer than the sound they shrink together. 0 or absent = no fade.
-- 🟢 `speech_voiceset = Data/Sounds/Speech/Voicesets/resistance-tank-medium` — Unit event voices inside new_vehicle: point directly to the final pack directory. Direct pack path under Data. Missing or 0 uses vanilla voices.
+- 🟢 `speech_voiceset = Data/Sounds/OpenNeoUA/Voicesets/resistance-tank-medium` — Unit event voices inside new_vehicle: point directly to the final pack directory. Direct pack path under Data. Missing or 0 uses vanilla voices.
 
 **Voice events.** `speech_voiceset` points to a folder of WAV files named after the 16 supported events: unit_ready, unit_idle, order_ack_friendly, order_ack_enemy, unit_control_entered, enemy_sector_entered, unit_recovered, enemy_unit_spotted, enemy_host_found, request_support, unit_retreating, unit_lost, enemy_unit_engaged, enemy_unit_destroyed, enemy_host_destroyed, powerstation_captured.
 
@@ -223,7 +224,7 @@ Any pitch parameter accepts `min~max`, so one event can pick a different pitch e
 - 🔵 `airconst = 500` — Air resistance / drag. Higher values brake the unit harder and lower its top speed; top speed is roughly where drag balances force.
 - 🔵🟢 `height = 200` — Preferred flight height above the ground for flying classes (heli, plane, glider, zeppelin, ufo). On a GUN mounted on a building it is the reach of the ray that looks for its support; with nothing under it inside that reach the gun is destroyed (see `game.gun_fall_tolerance`). Absent = 150.
 - 🔵🟢 `radius = 20` — Fallback physical sphere of the unit. A valid active `collision_shape` takes priority, followed by active `coll_*` spheres.
-- 🔵 `overeof = 10` — Vertical offset used by ground collision: the distance between the unit origin and the ground.
+- 🔵🟢 `overeof = 10` — Distance between the unit origin and the ground. If absent, it is calculated from the lowest collision of the hull and its living Unit Guns / modules, and updated when one is destroyed. The hull height comes from the collision shape, otherwise from the collision spheres, otherwise from the vanilla `radius` sphere (25 if there is none). An `overeof` written in the script always wins, also with `collision_shape_normal`: on the ground the unit rests exactly at that height, even if the shape or the Unit Guns reach lower (they sink) or higher (it hovers). Walls and other units still collide with the full shape.
 - 🔵 `vwr_radius = 20` — Collision radius used by the viewer / player camera while the unit is controlled or observed.
 - 🔵 `vwr_overeof = 30` — Vertical offset used by the viewer. In practice it sets the camera height when the player enters the unit.
 - 🔵 `max_pitch = 1.2` — Scales the engine sound pitch with speed. Despite the name it does not tilt the model; it is used by the movement-sound code.
@@ -259,7 +260,7 @@ Mobile Power turns a vehicle into an energy source for nearby allies. A unit and
 - 🟢 `collision_shape = Data/Collisions/Tiger_Set1.collision` — Model-derived collision made by OpenNeoUA Studio (heli, tank, car, flyer, UFO). A valid profile replaces the physical spheres for movement, vehicle contacts and direct projectile, MGUN and laser hits; AoE and proximity keep their own logic. AI flyers with a shape wider than `radius` also look further ahead for obstacles, so they dodge and climb before the hull hits a building. Empty, 0, absent or invalid = radius / `coll_*`. Limits: 64 convex hulls of 128 vertices. Must match the scale and rotation it was baked from; applies to every texture SET; excludes rotors and FX; turrets stay in their authored pose; regenerate it when the model changes.
   - With exact collisions, landed aircraft use the hull for support. They stay still on slopes and descend at up to 40 units per second when support disappears.
   - If the model origin lies outside the active shape's bounds, the world-space unit marker and life bar use the center of those bounds.
-- 🟢 `collision_shape_<state> = Data/Collisions/Tiger_wait_Set1.collision` — Vehicle only: per-state profile for `normal` (aliases `collision_shape_normal` and legacy `collision_shape_default`), `wait` (idle/landed pose) and `fire` (firing pose), used while the unit is in that state; empty, 0, absent or invalid = `collision_shape`. Same rules as `collision_shape`.
+- 🟢 `collision_shape_<state> = Data/Collisions/Tiger_wait_Set1.collision` — Vehicle only: there are two states, `normal` (`collision_shape_normal`; the old name `collision_shape_default` is still read) and `wait` (`collision_shape_wait`, idle/landed pose), used while the unit is in that state; empty, 0, absent or invalid = `collision_shape`. Same rules as `collision_shape`.
   - Landed planes with an active hull descend gradually if their support disappears, stopping on contact with a lower surface.
   - 3D mouse selection (including Jump into Vehicle) uses the active collision shape, else authored collision spheres or legacy radius. Collision-disabled units remain selectable by radius. The nearest hit surface wins, with Host Station module priority; terrain can still occlude units.
 - 🟢 `collision_shape = Data/Collisions/Rocket_Set1.collision` — Projectile body made by Studio. A valid profile replaces the weapon's spheres for direct hits on units, swept against the target's shape (or its spheres if it has none). Terrain, building and weapon-vs-weapon impacts unchanged. Fallback, limits and paths as for Vehicles. Ignored by `model = laser`: lasers use spheres and Studio greys out their Collision Shape tab.
@@ -562,7 +563,7 @@ end
 - 🔵 `shk_<event>_x = 1` — Shake strength on the X axis.
 - 🔵 `shk_<event>_y = 1` — Shake strength on the Y axis.
 - 🔵 `shk_<event>_z = 1` — Shake strength on the Z axis.
-- 🔵 `shk_<event>_mute = 0` — Legacy shake distance attenuation factor (ignored when `game.smart_effect_falloff = yes`).
+- 🔵 `shk_<event>_mute = 0` — Legacy shake distance attenuation factor (with `game.smart_effect_falloff = yes` it scales the shake reach by `(0.02 / mute)^0.6`, at most 2x; `0` or `0.02` leave it unchanged).
 - 🟢 `shk_<event>_fade_inout = 150|300` — Fade-in and fade-out of the camera shake in milliseconds (format `in|out`). The fade-out ends together with `shk_<event>_time`; a looping effect only fades in. 0 or absent = no fade.
 - 🔵🟢 `snd_genesis_pitch = auto` — `auto` = automatic Genesis sound pitch: the higher the unit's HP, the lower the pitch (opt-in, exact value `auto`). A number or `min~max` overrides it; absent = normal default. An explicit `building_time` overrides this setting and caps the automatic pitch at the 10-second reference.
 
@@ -946,7 +947,7 @@ Weapon `begin_fx` uses the same Bruch reference and emission fields as [Vehicle 
 - 🔵 `shk_<event>_x = 1` — Shake strength on the X axis.
 - 🔵 `shk_<event>_y = 1` — Shake strength on the Y axis.
 - 🔵 `shk_<event>_z = 1` — Shake strength on the Z axis.
-- 🔵 `shk_<event>_mute = 0` — Legacy shake distance attenuation factor (ignored when `game.smart_effect_falloff = yes`).
+- 🔵 `shk_<event>_mute = 0` — Legacy shake distance attenuation factor (with `game.smart_effect_falloff = yes` it scales the shake reach by `(0.02 / mute)^0.6`, at most 2x; `0` or `0.02` leave it unchanged).
 - 🟢 `shk_<event>_fade_inout = 150|300` — Fade-in and fade-out of the camera shake in milliseconds (format `in|out`). The fade-out ends together with `shk_<event>_time`; a looping effect only fades in. 0 or absent = no fade.
 - 🔵🟢 `snd_launch_sample = sounds/Laser.WAV` — Laser-specific behavior: non-looping launch sound played when FIRE begins/is held.
 - 🔵 `snd_launch_volume = 100` — Launch sound volume.
@@ -974,7 +975,7 @@ Player-only launch shake is separate from world-space SHK effects: it shakes onl
 - 🟢 `shk_cluster_mag1 = 0` — Final split-shake intensity. Default: 0.
 - 🟢 `shk_cluster_time = 5000` — Split-shake duration in milliseconds. Default: 1000.
 - 🟢 `shk_cluster_fade_inout = 150|300` — Fade-in and fade-out of the cluster split shake in milliseconds (format `in|out`). The fade-out ends together with `shk_cluster_time`; a looping effect only fades in. 0 or absent = no fade.
-- 🟢 `shk_cluster_mute = 0.02` — Legacy cluster-shake distance attenuation factor (ignored when `game.smart_effect_falloff = yes`).
+- 🟢 `shk_cluster_mute = 0.02` — Legacy cluster-shake distance attenuation factor (with `game.smart_effect_falloff = yes` it scales the shake reach by `(0.02 / mute)^0.6`, at most 2x; `0` or `0.02` leave it unchanged).
 - 🟢 `shk_cluster_xyz = 0.2|0.2|0.2` — Random cluster-shake strength multiplier on the `X|Y|Z` axis. Format: `x|y|z`.
 - 🟢 `snd_cluster_sample = sounds/Smex02.wav` — Sound played when clustering activates.
 - 🟢 `snd_cluster_pitch = 0~500` — Cluster split sound pitch. Single value = fixed; `min~max` = random pitch selected on each playback.
@@ -1261,33 +1262,44 @@ A unit can carry any number of different Debuffs at once and they never cancel o
 - 🟢 `shk_mag1 = 0` — Final debuff-shake intensity.
 - 🟢 `shk_time = 1500` — Debuff-shake duration in milliseconds.
 - 🟢 `shk_fade_inout = 150|300` — Fade-in and fade-out of the debuff shake in milliseconds (format `in|out`). The fade-out ends together with `shk_time`; a looping effect only fades in. 0 or absent = no fade.
-- 🟢 `shk_mute = 0.02` — Legacy debuff-shake distance attenuation factor (ignored when `game.smart_effect_falloff = yes`).
+- 🟢 `shk_mute = 0.02` — Legacy debuff-shake distance attenuation factor (with `game.smart_effect_falloff = yes` it scales the shake reach by `(0.02 / mute)^0.6`, at most 2x; `0` or `0.02` leave it unchanged).
 - 🟢 `end` — Ends the new_debuff profile.
 
 ## Fields (Fields.cfg)
 
-Field profiles are reusable volumes of floating meshes defined with `new_field <id>` in scripts loaded by Startup.cfg (Fields.cfg is the organizational file). Levels link them with `field_id`, SuperItems with `fallout_field_id` and mobile Power Vehicles with `power_field_id`. An absent or unknown link activates no Field.
+Fields are local auras. A mobile generator uses `power_field_id` and supplies its own position and `power_radius_xyz`. Atmospheric effects use a separate list of IDs. Both lists accept nonnegative integer IDs. The last valid definition of an ID in each list wins.
 
-At least one of `vp`, `3ds` or `base` is required and `count` must be positive, otherwise the profile is ignored. `count` is capped at 512 and `loop_sound_volume` is clamped to 0-127. Reversed lifetimes are swapped; if neither is positive both become 1000 ms. A duplicate ID replaces the earlier profile.
+- 🟢 `new_field 3` — Starts a local Field. Requires a visual source and a positive count.
 
-- 🟢 `new_field 1` — Reusable Field profile linked by its numeric ID.
-- 🟢 `name = radiations` — Profile name; links use the numeric ID.
-- 🟢 `loop_sound = sounds/ambient/spore.wav` — Optional sound loop played while the atmospheric profile is active on screen. Empty/absent = no loop sound.
-- 🟢 `loop_sound_volume = 70` — Volume of the atmospheric profile loop sound. `<=` 0 = muted/disabled. Runtime default: 100.
-- 🟢 `3ds = Data/Models/3ds/Radiation.3ds` — 3DS model spawned by this atmospheric profile. `vp` (number) and `base` (BASE path) are accepted instead or together; the 3DS wins, then the BASE, then the VP.
-- 🟢 `vp = 12` — VP number spawned by this atmospheric profile (0 or absent = none).
-- 🟢 `base = Data/Models/Base/New/Example/Example.BASE` — BASE spawned by this atmospheric profile.
-- 🟢 `count = 135` — Number of 3DS meshes maintained within the configured player-centered spawn volume. Values above 512 are clamped to 512.
-- 🟢 `spawn_radius_xyz = 1950|720|1950` — Random `X|Y|Z` spawn radius around the player/viewer. Format: `x|y|z`. Ignored when the Field is a mobile Power aura (`power_radius_xyz` sets the volume).
-- 🟢 `spawn_offset_xyz = 0|260|0` — `X|Y|Z` offset of the spawn volume relative to the viewer. Format: `x|y|z`. Ignored when the Field is a mobile Power aura.
-- 🟢 `lifetime_minmax = 5000~9000` — Minimum and maximum mesh lifetime in milliseconds (format `min~max`).
-- 🟢 `velocity_xyz = 8|-18|5` — Base `X|Y|Z` mesh velocity. Format: `x|y|z`.
-- 🟢 `velocity_random_xyz = 40|22|40` — Random `X|Y|Z` velocity variation. Format: `x|y|z`.
-- 🟢 `scale_xyz = 3.2|3.2|3.2` — `X|Y|Z` scale of spawned meshes. Format: `x|y|z`.
-- 🟢 `spin_xyz = 0.20|0.55|0.25` — Continuous `X|Y|Z` rotation rate/intensity. Format: `x|y|z`.
-- 🟢 `fade_inout = 300|700` — Mesh fade-in and fade-out durations in milliseconds (format `in|out`).
-- 🟢 `tint = 170|255|145|165` — Mesh tint in `R|G|B|A` format.
-- 🟢 `end` — Closes the block.
+The following keys are shared with [Atmospheric Effects](#atmospheric-effects-atmospheric_effectscfg).
+
+- 🟢 `name = Generator_Power_Aura` — Optional display name. Links use the numeric ID.
+- 🟢 `loop_sound = Sounds/OpenNeoUA/Weather/Snow.wav` — One WAV file relative to Data, played while the effect is active. Missing or unreadable files give silence.
+- 🟢 `loop_sound_volume = 54` — Loop volume, clamped to 0 through 127. Default 100, zero mutes the loop.
+- 🟢 `3ds = Data/Models/3ds/Weather/Snow.3ds` — Optional external 3DS model. Takes priority over BASE and VP.
+- 🟢 `base = Data/Models/Base/New/Example/Example.BASE` — Optional external BASE model. Takes priority over VP.
+- 🟢 `vp = 12` — Optional positive VP number. Zero or absent disables this source.
+- 🟢 `count = 135` — Number of particles. Missing or nonpositive disables visual profiles. Capped at 512, or 8192 with `weather`.
+- 🟢 `spawn_radius_xyz = 320|210|320` — Viewer-centered half-extents in world units. Missing, negative or nonfinite axes become zero. Weather requires three positive axes and clamps each to 1 through 4000. Mobile Power ignores this key.
+- 🟢 `spawn_offset_xyz = 0|260|0` — Offset from the viewer in world units. Defaults to zero. Mobile Power ignores this key.
+- 🟢 `lifetime_minmax = 5000~9000` — Lifetime range in ms. Reversed ends are swapped. One positive value fixes the lifetime. No positive value gives 1000 ms.
+- 🟢 `velocity_xyz = 18|21|-8` — Base velocity in world units per second. Positive Y points down. Defaults to zero.
+- 🟢 `velocity_random_xyz = 6|8|5` — Random velocity spread per axis. Missing, negative or nonfinite axes become zero.
+- 🟢 `scale_xyz = 1|1|1` — Model scale per axis. Missing, nonpositive or nonfinite axes use 1.
+- 🟢 `spin_xyz = 0.20|0.55|0.25` — Continuous rotation per axis. Defaults to zero.
+- 🟢 `fade_inout = 300|700` — Fade-in and fade-out durations in ms. Missing or negative values use zero.
+- 🟢 `tint = 170|255|145|165` — Color and opacity in `R|G|B|A` order, each clamped to 0 through 255. Defaults to opaque white.
+- 🟢 `end` — Closes the profile.
+
+## Atmospheric Effects (Atmospheric_Effects.cfg)
+
+Select one effect in a level with `atmospheric_effect_id`. SuperItem fallout can run alongside it. The supplied IDs are 1 for radiation, 2 for spores, 3 for rain, 4 for snow, 5 for desert sand and 6 for wind.
+
+- 🟢 `new_atmospheric_effect 4` — Starts an effect using the [shared profile keys](#fields-fieldscfg). Supply a visual source and positive count, or omit both the source and `weather` and set `loop_sound` for sound alone.
+- 🟢 `weather = snow` — Use `rain` for thin streaks, passing downpours and splashes, `snow` for drifting flakes, `sand` for desert dust, `wind` for blowing debris or `spores` for floating clouds. Omit for floating models or sound alone. Unknown values disable the profile. Weather has no combat effects.
+- 🟢 `gust = 0.9` — Wind variation from 0 to 2, clamped. Affects weather motion and level loop volume. Defaults to 0 for steady conditions.
+
+Weather uses the static root geometry of the model and draws particles together by material. Use lightweight models with transparent textures. Motion and fading follow the weather type, so `lifetime_minmax`, `spin_xyz` and `fade_inout` apply only to ordinary models.
 
 ## SuperItems (SuperItems.cfg)
 
@@ -1296,7 +1308,7 @@ SuperItem profiles are defined with `new_superitem <id>` in scripts loaded by St
 - 🟢 `superitem_id = 1` — ID of the new_superitem profile linked by the level begin_item block. -1, absent or unknown ID = vanilla SuperItem.
 - 🟢 `new_superitem 1` — Reusable SuperItem profile linked by its numeric ID.
 - 🟢 `name = stoudson_nuclear` — Profile and bomb display name; underscores are displayed as spaces. Linking uses the numeric ID.
-- 🟢 `fallout_field_id = 1` — ID of the Field activated after the SuperItem wave passes. -1, absent or unknown ID = no fallout Field.
+- 🟢 `fallout_atmospheric_effect_id = 1` — Atmospheric effect behind the wave once it passes the viewer. Accepts floating models or sound alone. Weather profiles and missing, negative, invalid or unknown IDs give no fallout effect.
 - 🟢 `wave_vp = 283` — Legacy VP used for the expanding wave front; final fallback for wave_3ds/wave_base.
 - 🟢 `wave_base = Data/Models/Base/FX/NUCLEAR_WAVE.BASE` — External BASE family for the wave front, relative to Data; automatically falls back to wave_vp.
 - 🟢 `wave_3ds = Data/Models/3ds/FX/nuclear_wave.3ds` — 3DS model for the wave front, relative to Data; takes priority over wave_base and wave_vp.
@@ -1325,7 +1337,7 @@ SuperItem profiles are defined with `new_superitem <id>` in scripts loaded by St
 - 🟢 `shk_detonate_mag0 = 1` — Initial detonation-shake intensity. A non-zero `mag0` or `mag1` enables the shake.
 - 🟢 `shk_detonate_mag1 = 2` — Final detonation-shake intensity.
 - 🟢 `shk_detonate_time = 6000` — Detonation-shake duration in milliseconds.
-- 🟢 `shk_detonate_mute = 0.02` — Legacy distance attenuation factor (ignored when `game.smart_effect_falloff = yes`).
+- 🟢 `shk_detonate_mute = 0.02` — Legacy distance attenuation factor (with `game.smart_effect_falloff = yes` it scales the shake reach by `(0.02 / mute)^0.6`, at most 2x; `0` or `0.02` leave it unchanged).
 - 🟢 `shk_detonate_fade_inout = 150|300` — Fade-in and fade-out of the detonation shake in milliseconds (format `in|out`). The fade-out ends together with `shk_detonate_time`; a looping effect only fades in. 0 or absent = no fade.
 - 🟢 `shk_detonate_x = 0.2` — Random shake strength multiplier on the X axis.
 - 🟢 `shk_detonate_y = 0.2` — Random shake strength multiplier on the Y axis.
@@ -1342,7 +1354,7 @@ SuperItem profiles are defined with `new_superitem <id>` in scripts loaded by St
 - 🟢 `shk_wave_mag0 = 0.1` — Initial wave-shake intensity. A non-zero `mag0` or `mag1` enables the shake.
 - 🟢 `shk_wave_mag1 = 0` — Final wave-shake intensity.
 - 🟢 `shk_wave_time = 12000` — Wave-shake duration in milliseconds.
-- 🟢 `shk_wave_mute = 0.02` — Legacy distance attenuation factor (ignored when `game.smart_effect_falloff = yes`).
+- 🟢 `shk_wave_mute = 0.02` — Legacy distance attenuation factor (with `game.smart_effect_falloff = yes` it scales the shake reach by `(0.02 / mute)^0.6`, at most 2x; `0` or `0.02` leave it unchanged).
 - 🟢 `shk_wave_fade_inout = 150|300` — Fade-in and fade-out of the wave shake in milliseconds (format `in|out`). The fade-out ends together with `shk_wave_time`; a looping effect only fades in. 0 or absent = no fade.
 - 🟢 `shk_wave_x = 0.2` — Random wave-shake strength multiplier on the X axis.
 - 🟢 `shk_wave_y = 0.2` — Random wave-shake strength multiplier on the Y axis.
@@ -1351,7 +1363,7 @@ SuperItem profiles are defined with `new_superitem <id>` in scripts loaded by St
 - 🟢 `trigger = detonate` — Runs when detonation begins.
 - 🟢 `bruch_id = 1002` — Plays the timed visual portion of a [Bruch](#bruch-bruchcfg). Uses offset and random rotation from the caller and emits one instance.
 
-## Special Abilities (SpecialAbilities.cfg)
+## Special Abilities (Abilities.cfg)
 
 Special Abilities are Host Station powers. With `game.special_abilities = yes`, a button between Genesis and Map opens a Genesis-style list (name, icon, cost, remaining cooldown) in the same position; opening it closes Genesis and the other way round. Pick an ability, then click a target in the 3D view or on the map: a round area preview follows the cursor (faction colour = valid, red = not allowed). Right click cancels. Opening abilities cancels a selected artillery platform, and clicking your own artillery platform cancels the armed ability and selects it. A target must be inside the caster's radar view. The AI uses abilities marked `ai_cast` on visible enemy groups, Host Stations and power stations.
 
@@ -1544,7 +1556,7 @@ end
 
 OpenNeoUA uses .cfg files as the modern script/Game Config layout while retaining the original .scr entrypoints only where vanilla levels or data reference them.
 
-- 🟢 `Data/Scripts/Startup.cfg` — Canonical OpenNeoUA script entrypoint, preferred by the engine; loads Buffs, Debuffs, Ground_Decals, Fields, SuperItems, SpecialAbilities, Weapons, Buildings, Bruch and Vehicles. Absent = the real vanilla Data/Scripts/Startup.scr. The in-game Database also reads every other `.scr`/`.cfg` under Data, later definitions winning: other loose scripts, then a vanilla Startup.scr include chain if present, then Startup.cfg.
+- 🟢 `Data/Scripts/Startup.cfg` — Canonical OpenNeoUA script entrypoint, preferred by the engine; loads Buffs, Debuffs, Ground_Decals, Fields, Atmospheric_Effects, SuperItems, Abilities, Weapons, Buildings, Bruch and Vehicles. Absent = the real vanilla Data/Scripts/Startup.scr. The in-game Database also reads every other `.scr`/`.cfg` under Data, later definitions winning: other loose scripts, then a vanilla Startup.scr include chain if present, then Startup.cfg.
 - 🟢 `Data/Scripts/Multiplayer.cfg` — Standard multiplayer Game Config. Loads Startup.cfg and directly contains the definitions/overrides formerly split across Net_bldg.scr, Net_robo.scr and Netrflak.scr.
 - 🟢 `Data/Scripts/Multiplayer_Internet.cfg` — Internet multiplayer Game Config. Loads Startup.cfg and directly contains the definitions/overrides formerly split across Net_bldg.scr, Inetrobo.scr and Netrflak.scr.
 - 🟢 `include data:scripts/net_ypa.scr` (levels) — Original network manifests included by a level: when the file is absent, `net_ypa` loads Multiplayer.cfg and `inet_ypa` loads Multiplayer_Internet.cfg, whatever the extension.
@@ -1656,10 +1668,8 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 
 ### Audio and effect falloff
 
-- 🟢 `game.smart_effect_falloff = yes` — Smooth power-based distance fade for sounds, palette flashes and camera shakes: stronger effects (`volume`, `mag0`/`mag1`) reach farther and fade to 0 without hard cutoffs. Looping sounds count as volume 250 at most (one-shot sounds are not capped). `no` or absent = legacy vanilla attenuation (`shk_*_mute`, 2400/6000 cutoffs).
+- 🟢 `game.smart_effect_falloff = yes` — Smooth power-based distance fade for sounds, palette flashes and camera shakes: stronger effects (`volume`, `mag0`/`mag1`) reach farther and fade to 0 without hard cutoffs. Looping sounds count as volume 250 at most (one-shot sounds are not capped). Camera shakes also honour `shk_*_mute`, as in vanilla: a higher value shortens the reach of that shake; palette flashes and sounds have no mute. `no` or absent = legacy vanilla attenuation (`shk_*_mute`, 2400/6000 cutoffs).
 - 🟢 `game.smart_falloff_scale = 1.0` — Global reach multiplier for `game.smart_effect_falloff`. Range 0.1-10; `2.0` doubles all effect distances, `0.5` halves them. Missing or invalid = 1.
-- 🟢 `game.ambient_sound = sounds/ambient/wind.wav` — Configurable global level ambience. If the path identifies a folder rather than a specific file, OpenNeoUA can select a sound from that folder for the level and loop it.
-- 🟢 `game.ambient_sound_volume = 50` — Global ambient volume. Runtime default: 100. Slider range: 0-127; 0 = muted.
 
 ### Graphics
 
@@ -2091,7 +2101,7 @@ Classic Low-Res (`gfx.video_filter_mode = 1`) reduces the final composed frame, 
 - 🟢 `gfx.atmosphere_contrast = 0.95` — Image contrast used by the atmosphere pass.
 - 🟢 `gfx.atmosphere_saturation = 0.80` — Color saturation used by the atmosphere pass.
 - 🟢 `gfx.atmosphere_vignette = 0.60` — Dark-edge vignette strength.
-- 🟢 `gfx.map_border = soft_fade` — Energy walls at the map edge, chosen with the Map Border selector of the video options: `classic` (vanilla walls), `soft_fade` (softens the upper 45% of the walls and dims them gently with distance: full light up close, half light from three sectors away) or `hidden` (no walls). Visual only: ground, playable area and draw distance do not change. Missing or unknown = `classic`.
+- 🟢 `gfx.map_border = soft_fade` — Energy walls at the map edge, chosen with the Map Border selector of the video options: `classic` (vanilla walls), `soft_fade` (softens the upper 45% of the walls and dims them with distance: full light up close, about a third of the light from three sectors away) or `hidden` (no walls). Visual only: ground, playable area and draw distance do not change. Missing or unknown = `classic`.
 - 🟢 `gfx.skydistance = 60000` — Horizontal radius of the sky horizon (1200–60000). Scales the sky and adjusts sector coverage automatically. With a sky active, the 3D world, including terrain, buildings, units, projectiles and effects, is clipped per pixel at this radius from the camera. Individual effects can fade sooner. Does not limit the HUD.
 - 🟢 `gfx.sky_height = -400` — Vertical sky-dome offset relative to the player. More negative values lower the dome; higher values raise it. Menu range: -3000..3000.
 - 🟢 `gfx.horizon_fog_start = 4000` — Distance at which transparent horizon fog begins.
@@ -2149,9 +2159,8 @@ Classic Low-Res (`gfx.video_filter_mode = 1`) reduces the final composed frame, 
 
 Level-side settings override broader defaults where explicitly documented. This lets a map define its own ambience, SuperItem profile and atmospheric presentation without forcing the same setup on every level.
 
-- 🟢 `ambient_sound = sounds/ambient/wind.wav` — High-priority level ambience. A folder path instead of a file lets OpenNeoUA pick a sound from that folder and loop it. In a level file it overrides the Nucleus.ini setting. The path is relative to Data.
 - 🟢 `superitem_id = 1` — ID of the new_superitem profile linked by the level begin_item block. -1, absent or unknown ID = vanilla SuperItem.
-- 🟢 `field_id = 1` — ID of the new_field profile active in the level. -1, absent or unknown = no Field.
+- 🟢 `atmospheric_effect_id = 4` — Atmospheric effect active throughout the level. Missing, negative, invalid or unknown IDs leave the level without an effect.
 - 🔵 `lua_script = level_intro.lua` — Optional per-level Lua script, loaded from Data/res/. If absent or unloadable, the level runs with vanilla behavior and no errors. Tutorial levels (EventLoopID 1..3) use lessonN.lua instead. The engine calls init(ts) on level start, update(ts, delta) on every game tick, and makesave() to persist a custom string into saves.
 
 ### Host Stations (begin_robo)
@@ -2373,7 +2382,7 @@ How the parameters above are handled in OpenNeoUA Studio. They do not change the
 - **Emitter settings:** the Emitter Settings dialog (viewport context menu and emitter panel) and MCP `set_emitter` change every particle emitter setting stored in the BASE (acceleration and direction vectors, start speed, emission window, birth rate, lifetimes, sizes, noise) of a loose model. Birth rate must be 1-1024 and both lifetimes at least 1: other values would crash or hang the game. Noise is a per-frame random walk (value / 10 units per step at 60 fps), scaled so its spread is the same at any frame rate. `use_set_animation` points a loose `.ANM` at the same animation of the installed `Set.BAS`, so no copy of the original file is needed.
 - **Live emitter preview:** Emitter Settings updates the 3D viewport as you edit. OK applies one undoable edit to the model. Cancel restores the original values and playback. The catalog and 3D viewport use luminance-based transparency for flat-TRACY particles. The game uses additive blending when `gfx.blending = 1`, which can make overlapping particles brighter.
 - **Emitters:** deleting geometry keeps particle emitter source points and updates their references; it is refused if a source point is already invalid. Copy Emitter duplicates and Cut Emitter moves an emitter: both start an animated gray preview, click a point to place it, Esc or right-click cancels. During Cut the original circle disappears unless other emitters share that point.
-- **Ground Alignment tab:** a schematic 2D profile of the model surfaces against flat ground. The profile and Auto exclude particles and, when other surfaces exist, additive effects (an additive-only estimate is marked). Scroll over the profile to adjust `overeof`. Exact collisions can support landed aircraft on the active collision shape. Use a matching `collision_shape_wait` when the Wait model changes the contact point.
+- **Ground Alignment tab:** a schematic 2D profile of the model surfaces against flat ground. The profile and From model exclude particles and, when other surfaces exist, additive effects (an additive-only estimate is marked). Scroll over the profile to adjust `overeof`. With **Include Overeof** off, the tab shows the automatic value used by the engine; **From model** writes an estimate taken from the model surfaces. Exact collisions can support landed aircraft on the active collision shape. Use a matching `collision_shape_wait` when the Wait model changes the contact point.
 - **Generate Collision Spheres:** Studio and its MCP fit the same projectile profile. Higher accuracy uses more overlapping spheres to follow the projectile more closely while retaining about `120%` coverage. Single-axis visual spin is included. Detached trails are excluded. A projectile spinning about multiple axes uses a single enclosing sphere.
 - **Entity Designer Overwrite:** Ground Alignment, Collision Spheres and Collision Shape are tracked separately. Changing only `overeof` leaves the collision settings as written in the script.
 - **Origin marker:** Edit Mode always shows the model's local origin (0, 0, 0) as the exact vanilla faction arrow (`Wireless/TRIANGLE.SKL`), tinted with the active theme's accent color. It shows the unit's world position and the default faction marker anchor. See `collision_shape` for vehicles with a displaced hull. It is a visual indicator only, not interactive or selectable; move the origin with **Set Origin to Model Center** (formerly "Center Model at Origin") or **Set Selection as Origin** (formerly "Center Selection at Origin"). Both apply the same offset to every local vertex, preserving the shape. Both commands keep the model in place on screen while moving the marker to the model bounds center, the selected point or the selection bounds center. Particle previews follow their anchor vertices. Overwrite automatically saves root origin changes to matching loose states in the model folder and its subfolders, including their emitter anchors and sensors. Undo before saving cancels the pending change. Both commands are in the Origin section and in the viewport context menu, including when an emitter anchor is selected.
@@ -2418,6 +2427,6 @@ OpenNeoUA Studio resolves Bruch IDs for entity and sector effect previews using 
 
 ### Levels
 
-- **Level Info:** Ambient sound, Fields (with an animated map preview), Filter and Briefing text edit `ambient_sound`, `field_id`, `filter` and `begin_briefing_text`. Studio escapes a briefing line that is only `end`.
+- **Level Info:** Atmosphere selects `atmospheric_effect_id` and shows an approximate animated map preview for visual effects. Filter and Briefing text edit `filter` and `begin_briefing_text`. Studio escapes a briefing line that is only `end`.
 - **Locations tab:** red OpenNeoUA-only marker, polygon editing with the chosen map color, text color, Undo/Redo and an animated/audio preview.
 - **Launcher integration (`ONUA_DATA`):** when started from the OpenNeoUA Launcher (or with `ONUA_DATA` set), Studio opens that `Data` folder automatically ahead of the remembered installation, falling back to `../Data` next to `OpenNeoUAStudio/` when no installation is saved.

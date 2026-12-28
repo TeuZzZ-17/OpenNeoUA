@@ -1,10 +1,10 @@
 # Model-derived collision profiles
 
-`collision_shape_default = Data/Collisions/Tiger.collision` defines the base
-profile for all vehicle states. Optional `collision_shape_wait` and
-`collision_shape_fire` profiles override it in their respective states and
-require a valid default profile. Older scripts can still use `collision_shape`
-or `collision_shape_normal` for the default profile. Absence, empty input or
+`collision_shape_normal = Data/Collisions/Tiger.collision` defines the Normal
+profile for all vehicle states. An optional `collision_shape_wait` profile
+overrides it while idle or landed and requires a valid Normal profile. Older
+scripts can still use `collision_shape_default` or `collision_shape` for the
+Normal profile. Absence, empty input or
 `0` preserve the existing radius/coll_* path. Unsupported actors, a missing or malformed file, or changed
 visual scale/rotation retain that same fallback.
 

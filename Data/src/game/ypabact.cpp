@@ -514,6 +514,8 @@ NC_STACK_ypabact::NC_STACK_ypabact()
     _radius = 0.0;
     _viewer_radius = 0.0;
     _overeof = 0.0;
+    _overeofAuto = false;
+    _overeofScript = false;
     _viewer_overeof = 0.0;
     _cockpit_camera_offset = vec3d(0.0, 0.0, 0.0);
     _cockpit_camera_offset_defined = false;
@@ -690,6 +692,8 @@ size_t NC_STACK_ypabact::Init(IDVList &stak)
     _radius = 20.0;
     _viewer_radius = 40.0;
     _overeof = 10.0;
+    _overeofAuto = false;
+    _overeofScript = false;
     _viewer_overeof = 40.0;
     _cockpit_camera_offset = vec3d(0.0, 0.0, 0.0);
     _cockpit_camera_offset_defined = false;
@@ -957,6 +961,7 @@ void NC_STACK_ypabact::SetUnitGuns(const std::vector<World::TRoboGun> &guns)
     _unitGunsParentRotation = mat3x3::Ident();
     _unitGunsSpawned = _unitGuns.empty();
     _unitGunsHaveParentRotation = false;
+    _overeofDirty = true;
 }
 
 void NC_STACK_ypabact::CleanupUnitGuns(bool releaseGuns, bool parentDying)
@@ -992,7 +997,10 @@ void NC_STACK_ypabact::ClearUnitGunPointer(NC_STACK_ypabact *gunObj)
     for (World::TRoboGun &gun : _unitGuns)
     {
         if ( gun.gun_obj == gunObj )
+        {
             gun.gun_obj = nullptr;
+            _overeofDirty = true;
+        }
     }
 }
 
@@ -1028,6 +1036,7 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
     if ( !_unitGunsSpawned )
     {
         _unitGunsSpawned = true;
+        _overeofDirty = true;
 
         for (World::TRoboGun &gun : _unitGuns)
         {
@@ -1125,6 +1134,7 @@ void NC_STACK_ypabact::UpdateUnitGuns(update_msg *)
         if ( gunObj->IsDestroyed() || (gunObj->_status_flg & BACT_STFLAG_DEATH1) )
         {
             gun.gun_obj = nullptr;
+            _overeofDirty = true;
             continue;
         }
 

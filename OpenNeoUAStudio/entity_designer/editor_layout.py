@@ -638,7 +638,7 @@ class _EditorLayoutMixin:
         self.overeof_spin.editingFinished.connect(
             self._finish_overeof_edit)
         ground_controls.addWidget(self.overeof_spin, 0, 1)
-        self.suggest_overeof_button = QPushButton("Auto")
+        self.suggest_overeof_button = QPushButton("From model")
         self.suggest_overeof_button.setToolTip(
             "Estimate Overeof from the lowest model surface, excluding "
             "additive effects when possible. The result remains editable.")
@@ -647,11 +647,16 @@ class _EditorLayoutMixin:
         ground_controls.addWidget(self.suggest_overeof_button, 1, 0)
         self.reset_overeof_button = QPushButton("Reset")
         self.reset_overeof_button.setToolTip(
-            "Reset Overeof preview to 0 and omit it from output.")
+            "Back to automatic: the value is omitted from output and the "
+            "engine calculates it from the collisions.")
         self.reset_overeof_button.clicked.connect(self._reset_overeof)
         ground_controls.addWidget(self.reset_overeof_button, 1, 1)
         ground_controls.setColumnStretch(1, 1)
         ground_layout.addLayout(ground_controls)
+        self.overeof_mode_label = QLabel("")
+        self.overeof_mode_label.setWordWrap(True)
+        self.overeof_mode_label.setContentsMargins(2, 8, 2, 8)
+        ground_layout.addWidget(self.overeof_mode_label)
         self.ground_alignment_notice = QLabel("")
         self.ground_alignment_notice.hide()
         self.ground_tab_layout.addWidget(self.ground_alignment_box)
@@ -670,21 +675,29 @@ class _EditorLayoutMixin:
         shape_layout.setContentsMargins(6, 4, 6, 4)
         shape_layout.setSpacing(4)
         self.collision_shape_state_combo = QComboBox()
-        self.collision_shape_state_combo.addItem("Default", "normal")
-        self.collision_shape_state_combo.addItem("Wait", "wait")
-        self.collision_shape_state_combo.addItem("Fire", "fire")
+        self.collision_shape_state_combo.addItem("Normal State", "normal")
+        self.collision_shape_state_combo.addItem("Wait State", "wait")
         self.collision_shape_state_combo.setToolTip(
-            "Default applies to all states. Wait and Fire can override it for their own state.")
+            "Normal applies to all states. Wait overrides it while idle or landed.")
         self.collision_shape_state_combo.currentIndexChanged.connect(
             self._on_collision_shape_state_changed)
         shape_layout.addWidget(self.collision_shape_state_combo)
         self.collision_shape_quality = QComboBox()
-        self.collision_shape_quality.addItem("Low quality", "low")
-        self.collision_shape_quality.addItem("Normal quality", "normal")
-        self.collision_shape_quality.addItem("High quality", "high")
+        self.collision_shape_quality.addItem("Low Quality", "low")
+        self.collision_shape_quality.addItem("Normal Quality", "normal")
+        self.collision_shape_quality.addItem("High Quality", "high")
         self.collision_shape_quality.setCurrentIndex(1)
         self.generate_collision_shape_button = QPushButton(
             "Generate OpenNeoUA Collision Shape")
+        # Primary action of the box: theme accent colours.
+        self.generate_collision_shape_button.setStyleSheet(
+            "QPushButton { background: palette(highlight);"
+            " color: palette(highlighted-text); font-weight: bold;"
+            " border: 1px solid palette(highlight); border-radius: 4px;"
+            " padding: 6px 10px; }"
+            "QPushButton:hover { border-color: palette(highlighted-text); }"
+            "QPushButton:disabled { background: palette(button);"
+            " color: palette(mid); border-color: palette(mid); }")
         self.generate_collision_shape_button.clicked.connect(
             self.generate_collision_shape)
         self.import_collision_shape_button = QPushButton("Import")

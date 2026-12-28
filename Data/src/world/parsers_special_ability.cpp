@@ -1,4 +1,4 @@
-// Script parser for Scripts/SpecialAbilities.cfg (new_ability blocks).
+// Script parser for Scripts/Abilities.cfg (new_ability blocks).
 #include "parsers.h"
 #include "common/log.h"
 #include "common/utils.h"

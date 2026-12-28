@@ -387,10 +387,6 @@ void UserData::ShellInputSettings()
         {
             _settingsChangeOptions |= 0x100;
         }
-        else if ( r.code == 1141 )
-        {
-            _settingsChangeOptions |= SETTINGS_CHANGE_AMBIENT_VOLUME;
-        }
         // OpenNeoUA: modern graphics options
         else if ( r.code == 1320 ) // Advanced Graphics Settings page
         {
@@ -665,12 +661,4 @@ void UserData::ShellInputSettings()
 
     SFXEngine::SFXe.SetMusicVolume(confMusicVolume);
 
-    v67 = video_button->GetSliderData(1191);
-    if ( v67 )
-    {
-        video_button->SetText(1192, fmt::sprintf("%d", v67->value));
-        if ( confAmbientSoundVolume != v67->value )
-            _settingsChangeOptions |= SETTINGS_CHANGE_AMBIENT_VOLUME;
-        confAmbientSoundVolume = v67->value;
-    }
 }

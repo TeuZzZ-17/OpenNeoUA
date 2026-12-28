@@ -1028,7 +1028,6 @@ public:
     std::shared_ptr<Collision::Shape> _collisionShape;
     std::shared_ptr<Collision::Shape> _collisionShapeNormal;
     std::shared_ptr<Collision::Shape> _collisionShapeWait;
-    std::shared_ptr<Collision::Shape> _collisionShapeFire;
     int _shapeCollisionDamageStamp = -1;
     int _shapeCollisionResponseStamp = -1;
     void ResolveShapeMovement(const vec3d &oldPosition, const mat3x3 &oldRotation, int frameTime = 0);
@@ -1071,6 +1070,9 @@ public:
     virtual void UpdateUnitGuns(update_msg *arg);
     void CleanupUnitGuns(bool releaseGuns, bool parentDying = false);
     void ClearUnitGunPointer(NC_STACK_ypabact *gun);
+    float ComputeAutoOvereof();
+    void EnableAutoOvereof(float base);
+    void UpdateAutoOvereof(int frameTime);
     NC_STACK_ypabact *SelectProtectiveUnitGun(NC_STACK_ypabact *attacker);
     // True for a gun/module mounted on the Host Station `host`.
     bool IsRoboGunOf(const NC_STACK_ypabact *host) const;
@@ -1355,6 +1357,14 @@ public:
     float _viewer_radius = 0.0f;
     float _overeof = 0.0f;
     float _viewer_overeof = 0.0f;
+    // Automatic overeof (see ypabact_overeof.cpp).
+    bool _overeofAuto = false;
+    // The script wrote overeof: it also rules over the collision shape on the ground.
+    bool _overeofScript = false;
+    bool _overeofDirty = false;
+    bool _overeofSnap = false;
+    float _overeofBase = 0.0f;
+    float _overeofTarget = 0.0f;
     vec3d _cockpit_camera_offset;
     bool _cockpit_camera_offset_defined = false;
     float _cockpit_gun_camera_recoil = 0.0f;

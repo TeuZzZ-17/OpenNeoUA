@@ -395,8 +395,7 @@ class _ModelBrowserMixin:
             self.project.model_scale_x, self.project.model_scale_y,
             self.project.model_scale_z)
         self.viewport.set_ground_alignment(
-            self.project.target_category == VEHICLE,
-            self.project.overeof_enabled, self.project.overeof)
+            self.project.target_category == VEHICLE, *self._ground_preview_overeof())
         if owner:
             self.viewport.frame_owner(owner)
         else:
@@ -551,8 +550,7 @@ class _ModelBrowserMixin:
             self.project.model_scale_x, self.project.model_scale_y,
             self.project.model_scale_z)
         self.viewport.set_ground_alignment(
-            self.project.target_category == VEHICLE,
-            self.project.overeof_enabled, self.project.overeof)
+            self.project.target_category == VEHICLE, *self._ground_preview_overeof())
         self._current_owner_base_bounds = (
             self.viewport._model_preview_base_owner_bounds.get(owner))
         self._refresh_collision_geometry_widget()

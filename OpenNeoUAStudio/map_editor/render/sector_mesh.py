@@ -409,7 +409,9 @@ class SectorMeshLibrary:
                     if name and not (name.startswith('/') or ':' in name):
                         texture = path.parent
                         for part in name.split('/'):
-                            texture = bootstrap.find_ci(texture, part) if texture is not None else None
+                            if texture is None:
+                                break
+                            texture = texture.parent if part == ".." else bootstrap.find_ci(texture, part)
                     # Match the engine's fallback for legacy exporter paths.
                     if name and (texture is None or not texture.is_file()):
                         texture = bootstrap.find_ci(path.parent, name.rsplit('/', 1)[-1].rsplit(':', 1)[-1])

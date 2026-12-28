@@ -388,7 +388,6 @@ std::string Text::OpenUA(uint32_t id)
         case OUA_ZOOM_IN:              fallback = "Zoom In"; break;
         case OUA_ZOOM_OUT:             fallback = "Zoom Out"; break;
         case OUA_ENABLE_PLAY_AS:        fallback = "Enable Play As"; break;
-        case OUA_AMBIENT_VOLUME:        fallback = "Ambient Volume:"; break;
         case OUA_LEFT_MOUSE:            fallback = "Left Mouse"; break;
         case OUA_RIGHT_MOUSE:           fallback = "Right Mouse"; break;
         case OUA_MOUSE_WHEEL_UP:        fallback = "Mouse Wheel Up"; break;
@@ -488,8 +487,8 @@ std::string Text::OpenUA(uint32_t id)
         case OUA_ABILITY_CAST_HERE: fallback = "Cast the special ability here"; break;
         case OUA_ABILITY_DARK_SECTOR: fallback = "Target outside radar coverage"; break;
         case OUA_ABILITY_COOLDOWN: fallback = "Special ability recharging"; break;
-        case OUA_COCKPIT_VIEW_ON:  fallback = "Cockpit mode enabled"; break;
-        case OUA_COCKPIT_VIEW_OFF: fallback = "Cockpit mode disabled"; break;
+        case OUA_COCKPIT_VIEW_ON:  fallback = "Cockpit Mode Enabled"; break;
+        case OUA_COCKPIT_VIEW_OFF: fallback = "Cockpit Mode Disabled"; break;
         default: break;
     }
 

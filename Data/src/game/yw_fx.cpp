@@ -381,7 +381,7 @@ bool yw_IsAtmosphericFXInsideVolume(const NC_STACK_ypaworld::TTransientVP &fx,
 void NC_STACK_ypaworld::UpdateAtmosphericFX()
 {
     const World::TAtmosphericFXProfile &profile = _atmosphericFXProfile;
-    if ( !profile.valid )
+    if ( !profile.valid || profile.weather != World::Weather::None || !profile.count )
         return;
 
     int32_t activeCount = 0;

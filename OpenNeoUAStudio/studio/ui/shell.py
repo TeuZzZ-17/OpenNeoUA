@@ -352,7 +352,7 @@ def compatibility_entries(window, key):
             if title == 'Locations':
                 rows.append((title, OPENNEOUA, 'Optional begin_location polygons, entry titles and sounds require OpenNeoUA. Levels without locations contain no new blocks.'))
             elif title == "Level Info":
-                rows.append((title, MIXED, "Standard level properties use vanilla LDF data. Optional begin_briefing_text requires OpenNeoUA and overrides the language-file briefing. Empty text writes no extension and keeps the language fallback. Optional field_id (Fields), filter (Filter) and ambient_sound (Ambient sound) require OpenNeoUA; None, Player's filter and an empty path write nothing. Remove the text, set Fields to None, Filter to Player's filter and clear Ambient sound for vanilla export."))
+                rows.append((title, MIXED, "Standard level properties use vanilla LDF data. Optional begin_briefing_text requires OpenNeoUA and overrides the language-file briefing. Empty text writes no extension and keeps the language fallback. Optional atmospheric_effect_id (Atmosphere) and filter (Filter) require OpenNeoUA; None and Player's filter write nothing."))
             elif title == "Tech" and window.tech_panel.abilities:
                 rows.append((title, MIXED, "Vehicle and building permissions use vanilla LDF data. Faction abilities require OpenNeoUA and are listed only when the game scripts define them; levels without abilities contain no new lines."))
             elif title == "Gems" and window.tech_panel.abilities:

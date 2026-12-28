@@ -140,7 +140,8 @@ set(SOURCES
     game/yw_sprint.cpp
     game/yw_gem.cpp
     game/yw_plasma.cpp
-    game/yw_ambient.cpp
+    game/yw_atmosphere.cpp
+    game/yw_weather.cpp
     game/yw_locations.cpp
     game/yw_protos.cpp
     game/yw_attached_fx.cpp
@@ -213,6 +214,7 @@ set(SOURCES
     game/ypabact_ai_support.cpp
     game/ypabact_ai_path.cpp
     game/ypabact_user.cpp
+    game/ypabact_overeof.cpp
     game/ypabact_physics.cpp
     game/ypabact_damage.cpp
     game/ypabact_energy.cpp

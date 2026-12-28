@@ -42,7 +42,7 @@ Sources: 'set1:77' (VP number from studio_list_vp), 'set1:VPwGLID2' (object name
 (or studio_new_model for a brand-new design). Coordinates: x right, y DOWN (negative = up), z forward.
 Writes are limited to Data/Models, Data/Wireless, Data/Sets and Data/Collisions; every edit keeps an undo snapshot.
 Several edits can be chained atomically with studio_edit_batch / studio_wire_edit / studio_set_edit.
-Any question on script parameters, units, weapons, buildings or levels: studio_find_param, studio_script, studio_level
+Any question on script parameters, units, weapons, buildings, atmospheric effects or levels: studio_find_param, studio_script, studio_level
 (short answers) instead of opening the guide or Data/Scripts, which are huge."""
 
 mcp = _Server("openneoua-studio", instructions=INSTRUCTIONS)
@@ -95,7 +95,7 @@ def studio_find_param(
 
 @mcp.tool()
 def studio_script(
-        kind: Annotated[str, Field(description="vehicle, weapon, building, buff, debuff, field, superitem, ability, decal")],
+        kind: Annotated[str, Field(description="vehicle, weapon, building, buff, debuff, field, atmospheric_effect, superitem, ability, decal")],
         which: Annotated[str, Field(description="id, part of the name, 'key' (has it) or 'key=value'; empty = all")] = "",
         keys: Annotated[list[str] | None, Field(description="Only these values, e.g. ['energy', 'speed']")] = None,
         full: Annotated[bool, Field(description="Whole text of every match (one match is always whole)")] = False,

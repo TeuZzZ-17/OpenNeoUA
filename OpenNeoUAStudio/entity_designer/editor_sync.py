@@ -203,9 +203,6 @@ class _EditorSyncMixin:
                 "collision_shape_wait", "collision_shape_wait_file_path",
                 "collision_shape_wait_owners", "collision_shape_wait_components",
                 "collision_shape_wait_warnings",
-                "collision_shape_fire", "collision_shape_fire_file_path",
-                "collision_shape_fire_owners", "collision_shape_fire_components",
-                "collision_shape_fire_warnings",
                 "model_scale_x", "model_scale_y", "model_scale_z",
                 "model_rotation_x", "model_rotation_y", "model_rotation_z"):
             setattr(baseline, name, getattr(self.project, name))
@@ -214,8 +211,6 @@ class _EditorSyncMixin:
             baseline.collision_shape_path = self.project.collision_shape_path
             baseline.collision_shape_wait_path = (
                 self.project.collision_shape_wait_path)
-            baseline.collision_shape_fire_path = (
-                self.project.collision_shape_fire_path)
             if not self.project.spheres():
                 baseline.legacy = None
                 baseline.compound = []
@@ -566,8 +561,7 @@ class _EditorSyncMixin:
         if not (0 <= self._selected_gun_point < gun_count):
             self._selected_gun_point = -1
         self.viewport.set_ground_alignment(
-            vehicle_mode, self.project.overeof_enabled,
-            self.project.overeof)
+            vehicle_mode, *self._ground_preview_overeof())
         if (not vehicle_mode and not building_mode
                 and self.properties_tabs.currentIndex()
                 not in (self.collision_tab_index, self.collision_shape_tab_index,
@@ -749,7 +743,10 @@ class _EditorSyncMixin:
         self.ground_alignment_box.setVisible(vehicle_mode)
         self.overeof_check.setChecked(
             vehicle_mode and self.project.overeof_enabled)
-        self.overeof_spin.setValue(self.project.overeof)
+        preview_enabled, preview_overeof = self._ground_preview_overeof()
+        self.overeof_spin.setValue(
+            preview_overeof if preview_enabled else self.project.overeof)
+        self._sync_overeof_mode()
         self.overeof_spin.setEnabled(
             vehicle_mode and self.project.overeof_enabled)
         if vehicle_mode and self.properties_tabs.currentIndex() == self.ground_tab_index:
@@ -757,8 +754,8 @@ class _EditorSyncMixin:
         model_bounds, additive_only = self.viewport.ground_contact_bounds(
             self._ground_contact_owner())
         self.ground_profile.set_profile(
-            model_bounds, vehicle_mode and self.project.overeof_enabled,
-            self.project.overeof, additive_only=additive_only)
+            model_bounds, vehicle_mode and preview_enabled,
+            preview_overeof, additive_only=additive_only)
         self.suggest_overeof_button.setEnabled(
             vehicle_mode and model_bounds is not None)
         self.reset_overeof_button.setEnabled(

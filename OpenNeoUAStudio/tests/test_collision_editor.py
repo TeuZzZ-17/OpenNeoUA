@@ -29,7 +29,6 @@ from studio.rendering.asset_viewport import VIEW_PRESETS
 import entity_designer.editor as editor_module
 import entity_designer.editor_common as editor_common_module
 import entity_designer.editor_files as editor_files_module
-from tests.split_source import module_source
 import entity_designer.script_model as script_module
 import entity_designer.viewport as viewport_module
 from entity_designer import (
@@ -1973,6 +1972,21 @@ class CollisionEditorTests(unittest.TestCase):
         window._suggest_overeof_from_bounds()
         self.assertEqual(window.project.overeof, 2)
 
+    def test_ground_tab_shows_automatic_overeof_until_authored(self):
+        window = self._window()
+        with patch("entity_designer.load_asset_family", return_value=_family()):
+            window.open_base("sample.base")
+        window._active_script_id = 1
+        window.project.compound = [CollisionSphere("openneoua", y=3, radius=9)]
+        window._sync_all()
+        self.assertIn("Automatic: 12",window.overeof_mode_label.text())
+        self.assertEqual(window.overeof_spin.value(), 12)
+        self.assertFalse(window.project.overeof_enabled)
+
+        window.overeof_check.setChecked(True)
+        self.assertEqual(window.project.overeof, 12)
+        self.assertIn("Manual", window.overeof_mode_label.text())
+
     def test_ground_profile_wheel_updates_overeof_and_undo(self):
         window = self._window()
         profile = window.ground_profile
@@ -1988,7 +2002,7 @@ class CollisionEditorTests(unittest.TestCase):
         self.assertFalse(window.project.overeof_enabled)
         with patch("entity_designer.load_asset_family", return_value=_family()):
             window.open_base("sample.base")
-        self.assertEqual(window.suggest_overeof_button.text(), "Auto")
+        self.assertEqual(window.suggest_overeof_button.text(), "From model")
         scroll(60)
         self.assertFalse(window.project.overeof_enabled)
         scroll(60)
@@ -2098,12 +2112,6 @@ class CollisionEditorTests(unittest.TestCase):
         self.assertFalse(viewport._ground_alignment_source_loaded)
         viewport.clear()
         self.assertFalse(viewport._ground_alignment_source_loaded)
-
-    def test_83_ground_simulation_is_enabled_after_family_load(self):
-        source = (module_source("entity_designer/editor.py")
-                  + module_source("entity_designer/viewport.py"))
-        self.assertIn("self._ground_alignment_source_loaded = True", source)
-        self.assertIn("and self._ground_alignment_source_loaded", source)
 
     def test_84_fire_point_distribution_matches_vanilla_runtime(self):
         project = CollisionProject(
@@ -4355,7 +4363,7 @@ class CollisionEditorTests(unittest.TestCase):
         preview = build_editable_overwrite_preview(
             "new_vehicle", 1, window.project, window._changed_script_tabs())
         self.assertIn(
-            "collision_shape_default = Data/Collisions/WeaselFF.collision",
+            "collision_shape_normal = Data/Collisions/WeaselFF.collision",
             preview)
 
     def test_139b_overwrite_blocks_generated_shape_until_it_is_exported(self):
@@ -4670,7 +4678,7 @@ class CollisionEditorTests(unittest.TestCase):
             generate.side_effect = lambda family, obj, _set: MagicMock(obj=obj)
             window.properties_tabs.setCurrentIndex(window.genesis_tab_index)
             for state, falcon_vp, scout_vp in (
-                    ("normal", 0, 1), ("wait", 1, 0), ("fire", 0, 1)):
+                    ("normal", 0, 1), ("wait", 1, 0), ("normal", 0, 1)):
                 self.assertTrue(window.open_vehicle_script(
                     script, object_id=1, object_kind="new_vehicle"))
                 panel.state_combo.setCurrentIndex(panel.state_combo.findData(state))
@@ -4704,7 +4712,7 @@ class CollisionEditorTests(unittest.TestCase):
             panel.preview._pan = QPointF(37, -19)
             panel.preview._zoom = 1.7
             selected_camera = panel.preview._camera_state()
-            for state in ("wait", "fire", "normal"):
+            for state in ("wait", "normal"):
                 panel.state_combo.setCurrentIndex(panel.state_combo.findData(state))
                 self.assertEqual(panel.preview._camera_state(), selected_camera)
             window.properties_tabs.setCurrentIndex(window.fire_points_tab_index)

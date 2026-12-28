@@ -82,7 +82,7 @@ bool LevelDataParser::IsScope(ScriptParser::Parser &parser, const std::string &w
     _o._levelUnitLimitType = _o._defaultUnitLimitType;
     _o._levelUnitLimitArg = _o._defaultUnitLimitArg;
     _o._luaScriptName = "";
-    _m.FieldId = -1;
+    _m.AtmosphericEffectId = -1;
     return true;
 }
 
@@ -183,33 +183,14 @@ int LevelDataParser::Handle(ScriptParser::Parser &parser, const std::string &p1,
     }
     else if ( !StriCmp(p1, "ambiencetrack") )
     {
-        _o._levelInfo.MusicTrackMinDelay = 0;
-        _o._levelInfo.MusicTrackMaxDelay = 0;
-
         Stok stok(p2, " \t_\n");
-        std::string tmp;
-        stok.GetNext(&tmp);
-        _o._levelInfo.MusicTrack = parser.stol(tmp, nullptr, 0);
-
-        if ( stok.GetNext(&tmp) )
-        {
-            _o._levelInfo.MusicTrackMinDelay = parser.stol(tmp, nullptr, 0);
-
-            if ( stok.GetNext(&tmp) )
-                _o._levelInfo.MusicTrackMaxDelay = parser.stol(tmp, nullptr, 0);
-        }
+        ParseTrackWithDelays(parser, stok, _o._levelInfo.MusicTrack,
+                             _o._levelInfo.MusicTrackMinDelay, _o._levelInfo.MusicTrackMaxDelay);
     }
-    else if ( !StriCmp(p1, "ambient_sound") )
+    else if ( !StriCmp(p1, "atmospheric_effect_id") )
     {
-        // Whole line: p2 stops at the first space, which would cut "santa maria.wav" to "santa".
-        _m.AmbientSoundStr = parser.FullLineValue();
-    }
-    else if ( !StriCmp(p1, "field_id") )
-    {
-        const long value = parser.stol(p2, nullptr, 0);
-        _m.FieldId = value >= 0 && value <= std::numeric_limits<int32_t>::max()
-            ? (int32_t)value
-            : -1;
+        int32_t id = -1;
+        _m.AtmosphericEffectId = StrParseInt32(p2, &id) && id >= 0 ? id : -1;
     }
     else if ( !StriCmp(p1, "movie") )
     {
@@ -493,6 +474,21 @@ int ShellSoundParser::Handle(ScriptParser::Parser &parser, const std::string &p1
     return ScriptParser::RESULT_OK;
 }
 
+static bool SetMbStatus(int &mbStatus, const std::string &value)
+{
+    if ( !StriCmp(value, "known") )
+        mbStatus = 0;
+    else if ( !StriCmp(value, "unknown") )
+        mbStatus = 1;
+    else if ( !StriCmp(value, "hidden") )
+        mbStatus = 2;
+    else
+        return false;
+
+    return true;
+}
+
+
 int ShellTracksParser::Handle(ScriptParser::Parser &parser, const std::string &p1, const std::string &p2)
 {
     if ( !StriCmp(p1, "end") )
@@ -502,71 +498,19 @@ int ShellTracksParser::Handle(ScriptParser::Parser &parser, const std::string &p
 
     if ( !StriCmp(p1, "shelltrack") )
     {
-        _o.shelltrack__adv.min_delay = 0;
-        _o.shelltrack__adv.max_delay = 0;
-
-        std::string val;
-        stok.GetNext(&val);
-
-        _o.shelltrack = parser.stol(val, nullptr, 0);
-        if ( stok.GetNext(&val) )
-        {
-            _o.shelltrack__adv.min_delay = parser.stol(val, nullptr, 0);
-
-            if ( stok.GetNext(&val) )
-                _o.shelltrack__adv.max_delay = parser.stol(val, nullptr, 0);
-        }
+        ParseTrackWithDelays(parser, stok, _o.shelltrack, _o.shelltrack__adv.min_delay, _o.shelltrack__adv.max_delay);
     }
     else if ( !StriCmp(p1, "missiontrack") )
     {
-        _o.missiontrack__adv.min_delay = 0;
-        _o.missiontrack__adv.max_delay = 0;
-
-        std::string val;
-        stok.GetNext(&val);
-
-        _o.missiontrack = parser.stol(val, nullptr, 0);
-        if ( stok.GetNext(&val) )
-        {
-            _o.missiontrack__adv.min_delay = parser.stol(val, nullptr, 0);
-
-            if ( stok.GetNext(&val) )
-                _o.missiontrack__adv.max_delay = parser.stol(val, nullptr, 0);
-        }
+        ParseTrackWithDelays(parser, stok, _o.missiontrack, _o.missiontrack__adv.min_delay, _o.missiontrack__adv.max_delay);
     }
     else if ( !StriCmp(p1, "debriefingtrack") )
     {
-        _o.debriefingtrack__adv.min_delay = 0;
-        _o.debriefingtrack__adv.max_delay = 0;
-
-        std::string val;
-        stok.GetNext(&val);
-
-        _o.debriefingtrack = parser.stol(val, nullptr, 0);
-        if ( stok.GetNext(&val) )
-        {
-            _o.debriefingtrack__adv.min_delay = parser.stol(val, nullptr, 0);
-
-            if ( stok.GetNext(&val) )
-                _o.debriefingtrack__adv.max_delay = parser.stol(val, nullptr, 0);
-        }
+        ParseTrackWithDelays(parser, stok, _o.debriefingtrack, _o.debriefingtrack__adv.min_delay, _o.debriefingtrack__adv.max_delay);
     }
     else if ( !StriCmp(p1, "loadingtrack") )
     {
-        _o.loadingtrack__adv.min_delay = 0;
-        _o.loadingtrack__adv.max_delay = 0;
-
-        std::string val;
-        stok.GetNext(&val);
-
-        _o.loadingtrack = parser.stol(val, nullptr, 0);
-        if ( stok.GetNext(&val) )
-        {
-            _o.loadingtrack__adv.min_delay = parser.stol(val, nullptr, 0);
-
-            if ( stok.GetNext(&val) )
-                _o.loadingtrack__adv.max_delay = parser.stol(val, nullptr, 0);
-        }
+        ParseTrackWithDelays(parser, stok, _o.loadingtrack, _o.loadingtrack__adv.min_delay, _o.loadingtrack__adv.max_delay);
     }
     else
         return ScriptParser::RESULT_UNKNOWN;
@@ -634,19 +578,7 @@ int LevelSquadParser::Handle(ScriptParser::Parser &parser, const std::string &p1
     }
     else if ( !StriCmp(p1, "mb_status") )
     {
-        if ( !StriCmp(p2, "known") )
-        {
-            _s->MbStatus = 0;
-        }
-        else if ( !StriCmp(p2, "unknown") )
-        {
-            _s->MbStatus = 1;
-        }
-        else if ( !StriCmp(p2, "hidden") )
-        {
-            _s->MbStatus = 2;
-        }
-        else
+        if ( !SetMbStatus(_s->MbStatus, p2) )
             return ScriptParser::RESULT_BAD_DATA;
     }
     else
@@ -884,20 +816,6 @@ bool LevelGemParser::IsScope(ScriptParser::Parser &parser, const std::string &wo
     return true;
 }
 
-static bool SetGemMbStatus(TMapGem *gem, const std::string &value)
-{
-    if ( !StriCmp(value, "known") )
-        gem->MbStatus = 0;
-    else if ( !StriCmp(value, "unknown") )
-        gem->MbStatus = 1;
-    else if ( !StriCmp(value, "hidden") )
-        gem->MbStatus = 2;
-    else
-        return false;
-
-    return true;
-}
-
 int LevelGemParser::Handle(ScriptParser::Parser &parser, const std::string &p1, const std::string &p2)
 {
     if ( !StriCmp(p1, "end") )
@@ -951,7 +869,7 @@ int LevelGemParser::Handle(ScriptParser::Parser &parser, const std::string &p1, 
     }
     else if ( !StriCmp(p1, "mb_status") )
     {
-        if ( !SetGemMbStatus(_g, p2) )
+        if ( !SetMbStatus(_g->MbStatus, p2) )
             return ScriptParser::RESULT_BAD_DATA;
     }
     else if ( !StriCmp(p1, "nw_vproto_num") )
@@ -1008,7 +926,7 @@ int LevelGemParser::Handle(ScriptParser::Parser &parser, const std::string &p1, 
             std::string actionValue;
             if ( stok.GetNext(&actionKey) && !StriCmp(actionKey, "mb_status") )
             {
-                if ( !stok.GetNext(&actionValue) || !SetGemMbStatus(_g, actionValue) )
+                if ( !stok.GetNext(&actionValue) || !SetMbStatus(_g->MbStatus, actionValue) )
                     return ScriptParser::RESULT_BAD_DATA;
 
                 continue;
@@ -1070,7 +988,7 @@ int LevelEnableParser::Handle(ScriptParser::Parser &parser, const std::string &p
     }
     else if ( !StriCmp(p1, "ability") )
     {
-        // Special Ability from SpecialAbilities.cfg; an unknown id is only reported.
+        // Special Ability from Abilities.cfg; an unknown id is only reported.
         const long id = parser.stol(p2, nullptr, 0);
         auto ability = _o._specialAbilityDefs.find((int32_t)id);
         if ( ability != _o._specialAbilityDefs.end() && _fraction > 0 && _fraction < 8 )
@@ -1202,19 +1120,7 @@ int LevelSuperItemsParser::Handle(ScriptParser::Parser &parser, const std::strin
     }
     else if ( !StriCmp(p1, "mb_status") )
     {
-        if ( !StriCmp(p2, "known") )
-        {
-            _s->MbStatus = 0;
-        }
-        else if ( !StriCmp(p2, "unknown") )
-        {
-            _s->MbStatus = 1;
-        }
-        else if ( !StriCmp(p2, "hidden") )
-        {
-            _s->MbStatus = 2;
-        }
-        else
+        if ( !SetMbStatus(_s->MbStatus, p2) )
             return ScriptParser::RESULT_BAD_DATA;
     }
     else if ( !StriCmp(p1, "type") )

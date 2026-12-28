@@ -13,13 +13,13 @@ from studio_mcp import core
 
 GUIDE_NAME = "OpenNeoUA_Parameter_Guide_EN.md"
 _GUIDE_LINE = re.compile(r"^- (?P<marker>[🔵🟢]+) (?P<syntax>[^*].*?) — (?P<text>.*)$")
-_DEFINITION = re.compile(r"^\s*(?P<verb>new|modify)_(?P<kind>[a-z]+)\s+(?P<id>-?\d+)\b", re.IGNORECASE)
+_DEFINITION = re.compile(r"^\s*(?P<verb>new|modify)_(?P<kind>[a-z][a-z0-9_]*)\s+(?P<id>-?\d+)\b", re.IGNORECASE)
 _ASSIGNMENT = re.compile(r"^\s*(?P<key>\w+)(?:\s*=\s*(?P<value>.*?))?\s*$")
 
 # Definition kind -> script under Data/Scripts that holds it.
 SCRIPTS = {"vehicle": "Vehicles.cfg", "weapon": "Weapons.cfg", "building": "Buildings.cfg", "buff": "Buffs.cfg",
-           "debuff": "Debuffs.cfg", "field": "Fields.cfg", "superitem": "SuperItems.cfg",
-           "ability": "SpecialAbilities.cfg", "decal": "Ground_Decals.cfg"}
+           "debuff": "Debuffs.cfg", "field": "Fields.cfg", "atmospheric_effect": "Atmospheric_Effects.cfg", "superitem": "SuperItems.cfg",
+           "ability": "Abilities.cfg", "decal": "Ground_Decals.cfg"}
 
 
 # --- parameter guide ---------------------------------------------------------
@@ -193,6 +193,7 @@ def level_report(level: str) -> dict:
     buildings.pop(0, None)
     return {"file": str(path), "title": doc.lvl_info["title"], "set": doc.set_number,
             "size": f"{doc.mw} x {doc.mh}", "sky": doc.lvl_info["sky"], "filter": doc.lvl_info["filter"],
+            "atmospheric_effect_id": doc.lvl_info.get("atmospheric_effect_id", -1),
             "player_owner": doc.player_owner,
             "sectors_by_owner": dict(sorted(owners.items())), "buildings": dict(sorted(buildings.items())),
             "host_stations": [{"owner": h["owner"], "vehicle": h["veh"], "cell": [h["x"], h["y"]]}

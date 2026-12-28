@@ -139,7 +139,7 @@ class _CollisionShapeMixin:
         if (self.project.target_category == VEHICLE
                 and hasattr(self, "collision_shape_state_combo")):
             state = self.collision_shape_state_combo.currentData()
-            if state in ("normal", "wait", "fire"):
+            if state in ("normal", "wait"):
                 return state
         return "normal"
 
@@ -325,8 +325,7 @@ class _CollisionShapeMixin:
             self.project.model_rotation_x, self.project.model_rotation_y,
             self.project.model_rotation_z)
         self.viewport.set_ground_alignment(
-            self.project.target_category == VEHICLE,
-            self.project.overeof_enabled, self.project.overeof)
+            self.project.target_category == VEHICLE, *self._ground_preview_overeof())
         self.viewport.set_collision_shape(self._get_shape_slot())
 
     def _current_collision_geometry_source_key(self):

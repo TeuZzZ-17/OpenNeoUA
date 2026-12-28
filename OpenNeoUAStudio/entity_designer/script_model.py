@@ -624,12 +624,6 @@ class CollisionProject:
     collision_shape_wait_owners: tuple[str, ...] | None = None
     collision_shape_wait_components: tuple[str, ...] | None = None
     collision_shape_wait_warnings: tuple[str, ...] = ()
-    collision_shape_fire: CollisionShape | None = None
-    collision_shape_fire_path: str = ""
-    collision_shape_fire_file_path: str = ""
-    collision_shape_fire_owners: tuple[str, ...] | None = None
-    collision_shape_fire_components: tuple[str, ...] | None = None
-    collision_shape_fire_warnings: tuple[str, ...] = ()
     # Editor-only focus state. It is kept in undo/redo snapshots so adding a
     # new sphere while isolated does not make the visibility controls forget
     # that the user is still working in isolation mode.
@@ -685,11 +679,6 @@ class CollisionProject:
             self.collision_shape_wait_owners,
             self.collision_shape_wait_components,
             self.collision_shape_wait_warnings,
-            self.collision_shape_fire, self.collision_shape_fire_path,
-            self.collision_shape_fire_file_path,
-            self.collision_shape_fire_owners,
-            self.collision_shape_fire_components,
-            self.collision_shape_fire_warnings,
             self.sphere_isolation_active,
             self.fire_area,
             self.type_icon, self.type_icon_cell, self.wireframe,
@@ -725,11 +714,6 @@ class CollisionProject:
          self.collision_shape_wait_owners,
          self.collision_shape_wait_components,
          self.collision_shape_wait_warnings,
-         self.collision_shape_fire, self.collision_shape_fire_path,
-         self.collision_shape_fire_file_path,
-         self.collision_shape_fire_owners,
-         self.collision_shape_fire_components,
-         self.collision_shape_fire_warnings,
          self.sphere_isolation_active, self.fire_area,
          self.type_icon, self.type_icon_cell, self.wireframe,
          self.genesis_base, self.genesis_3ds) = state
@@ -1586,7 +1570,7 @@ _SCRIPT_TAB_KEYS = {
     _SCRIPT_TAB_COLLISION_SHAPE: {
         "collision_shape",
         "collision_shape_default", "collision_shape_normal", "collision_shape_wait",
-        "collision_shape_fire",
+        "collision_shape_fire",  # retired: still matched so export drops it
     },
     _SCRIPT_TAB_GROUND: {"overeof"},
     _SCRIPT_TAB_FIRE: {"fire_x", "fire_y", "fire_z", "num_weapons"},
@@ -2171,13 +2155,12 @@ def _collision_tab_data_lines(project: CollisionProject) -> list[str]:
 
 def _collision_shape_tab_data_lines(project: CollisionProject) -> list[str]:
     if project.target_category == VEHICLE:
-        if ((project.collision_shape_wait_path or project.collision_shape_fire_path)
+        if (project.collision_shape_wait_path
                 and not project.collision_shape_path.strip()):
-            raise CollisionScriptError("Wait and Fire collision shapes require a Default shape.")
+            raise CollisionScriptError("A Wait collision shape requires a Normal shape.")
         shape_entries = [
-            ("collision_shape_default", project.collision_shape_path),
+            ("collision_shape_normal", project.collision_shape_path),
             ("collision_shape_wait", project.collision_shape_wait_path),
-            ("collision_shape_fire", project.collision_shape_fire_path),
         ]
     else:
         shape_entries = [

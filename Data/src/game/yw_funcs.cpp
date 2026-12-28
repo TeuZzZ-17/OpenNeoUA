@@ -1132,7 +1132,7 @@ int NC_STACK_ypaworld::sub_4DA41C(TLevelDescription *mapp, const std::string &fn
         new World::Parsers::DecalProfileParser(&_decalProfiles),
         new World::Parsers::SuperItemProfileParser(&_superItemDefs),
         new World::Parsers::SpecialAbilityProfileParser(&_specialAbilityDefs),
-        new World::Parsers::AtmosphericFXProfileParser(&_fieldProfiles),
+        new World::Parsers::AtmosphericFXProfileParser(&_fieldProfiles, &_atmosphericProfiles),
         new World::Parsers::LevelEnableParser(this),
         new World::Parsers::LevelMapsParser(this, mapp),
         new World::Parsers::LevelDebMapParser(mapp),
@@ -1195,8 +1195,6 @@ void UserData::clear()
     confSoundVolume = 0;
     musicVolume = 0;
     confMusicVolume = 0;
-    ambientSoundVolume = 0;
-    confAmbientSoundVolume = 0;
     enemyIndicator = false;
     confEnemyIndicator = false;
     _settingsChangeOptions = 0;

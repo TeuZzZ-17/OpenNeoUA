@@ -289,5 +289,97 @@ bool IsUsableScriptText(const std::string &text)
     return false;
 }
 
+void ParseFactionMaskBit(const std::string &key, const std::string &value, uint8_t &mask, bool enable)
+{
+    const int faction = ParseFactionIndex(key, value);
+    if ( faction < 0 )
+        return;
+
+    if ( enable )
+        mask |= 1 << faction;
+    else
+        mask &= ~(1 << faction);
+}
+
+std::string UnderscoresToSpaces(const std::string &value)
+{
+    std::string out = value;
+    std::replace(out.begin(), out.end(), '_', ' ');
+    return out;
+}
+
+void ParseProductionCost(ScriptParser::Parser &parser, const std::string &value, int &cost, bool &defined)
+{
+    const long parsed = parser.stol(value, nullptr, 0);
+    cost = parsed > 0 ? (int)parsed : 0;
+    defined = parsed >= 0;
+}
+
+void ParseUpgradeCost(ScriptParser::Parser &parser, int64_t &cost, bool &defined)
+{
+    defined = Workshop::ParseCost(parser.FullLineValue(), &cost);
+    if ( !defined )
+        cost = -1;
+}
+
+void ParseDefinedFloat(ScriptParser::Parser &parser, const std::string &value, float &out, bool &defined)
+{
+    out = parser.stof(value, nullptr);
+    defined = true;
+}
+
+void LoadWireframe(NC_STACK_skeleton *&wireframe, const std::string &name)
+{
+    if ( wireframe )
+        wireframe->Delete();
+
+    wireframe = Nucleus::CInit<NC_STACK_sklt>({{NC_STACK_rsrc::RSRC_ATT_NAME, std::string(name)}});
+}
+
+int32_t ParseInt32IdOrMinusOne(ScriptParser::Parser &parser, const std::string &value)
+{
+    const long parsed = parser.stol(value, nullptr, 0);
+    return parsed >= 0 && parsed <= std::numeric_limits<int32_t>::max() ? (int32_t)parsed : -1;
+}
+
+int ParseStolPositiveOrZero(ScriptParser::Parser &parser, const std::string &value)
+{
+    const int parsed = parser.stol(value, nullptr, 0);
+    return parsed > 0 ? parsed : 0;
+}
+
+float ParseStofPositiveOrZero(ScriptParser::Parser &parser, const std::string &value)
+{
+    const float parsed = parser.stof(value, nullptr);
+    return parsed > 0.0 ? parsed : 0.0;
+}
+
+bool ParseDestFX(ScriptParser::Parser &parser, const std::string &value, std::vector<DestFX> &out)
+{
+    // Vanilla key: "_" stays valid, "|" is the OpenNeoUA separator.
+    Stok stok(value, " _|");
+    std::string fx_type, pp1, pp2, pp3, pp4;
+    if ( !(stok.GetNext(&fx_type) && stok.GetNext(&pp1) && stok.GetNext(&pp2)
+           && stok.GetNext(&pp3) && stok.GetNext(&pp4)) )
+        return false;
+
+    out.emplace_back();
+    DestFX &dfx = out.back();
+    dfx.Type = DestFX::ParseTypeName(fx_type);
+    if ( dfx.Type == DestFX::FX_NONE )
+        return false;
+
+    dfx.ModelID = parser.stol(pp1, nullptr, 0);
+    dfx.Pos.x = parser.stof(pp2, nullptr);
+    dfx.Pos.y = parser.stof(pp3, nullptr);
+    dfx.Pos.z = parser.stof(pp4, nullptr);
+
+    std::string pp5;
+    if ( stok.GetNext(&pp5) )
+        dfx.Accel = parser.stol(pp5, nullptr, 0) != 0;
+
+    return true;
+}
+
 }
 }

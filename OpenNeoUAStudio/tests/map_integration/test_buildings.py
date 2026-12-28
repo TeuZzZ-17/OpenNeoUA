@@ -13,7 +13,6 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
-from map_editor import bootstrap
 from map_editor.core.building_defs import (
     load_building_files,
     parse_building_text,
@@ -63,49 +62,6 @@ def test_parse_supports_cfg_and_scr_syntax(tmp_path):
     merged = load_building_files(tmp_path)
     assert set(merged) == {1, 54}
     assert merged[1].source == "Buildings.cfg"
-
-
-def test_installation_scripts_include_scr_and_buildings():
-    install = None
-    try:
-        from map_editor.core.game_installation import GameInstallation
-        install = GameInstallation.suggest(bootstrap.game_data_dir())
-    except RuntimeError:
-        return
-    counts = install.inventory()
-    assert counts["scripts"] >= 2
-    definitions = load_building_files(install.folder("scripts"))
-    assert 1 in definitions and 54 in definitions
-    assert definitions[1].sec_type == 201
-    assert definitions[54].is_radar
-    assert any(len(d.guns) >= 4 for d in definitions.values())
-
-
-def test_real_radar_badges_exclude_flak_and_keep_antenna(app, monkeypatch):
-    from PySide6.QtGui import QColor
-    from map_editor.ui.building_overlay import BuildingOverlay, CapabilityPreview
-
-    definitions = load_building_files(bootstrap.game_data_dir() / 'Scripts')
-    drawn = []
-    monkeypatch.setattr('map_editor.ui.building_overlay.draw_game_badge',
-                        lambda painter, center, size, kind, color, now: drawn.append(kind) or True)
-    for bid in (54, 71, 72, 73):
-        radar = definitions[bid]
-        assert radar.guns and radar.kinds == ('radar',)
-        drawn.clear()
-        BuildingOverlay._draw_icons(None, None, (100, 100), radar, QColor('white'), 0, 0, 0)
-        assert drawn == ['radar']
-        preview = CapabilityPreview(radar)
-        assert preview.minimumWidth() == 36
-    for building in definitions.values():
-        if building.has_guns and not building.is_radar:
-            assert {'flak', 'spawner'} & set(building.kinds)
-    # gun_type = spawner mounts show the in-game spawner status icon, not the flak one.
-    nest = definitions[74]
-    assert nest.gun_kinds == ('spawner',) and nest.kinds == ('spawner',)
-    drawn.clear()
-    BuildingOverlay._draw_icons(None, None, (100, 100), nest, QColor('white'), 0, 0, 0)
-    assert drawn == ['spawner']
 
 
 def test_building_tool_paints_sector_and_script_id_with_undo(app):

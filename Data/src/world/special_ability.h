@@ -1,4 +1,4 @@
-// Special Abilities: Host Station powers defined in Scripts/SpecialAbilities.cfg.
+// Special Abilities: Host Station powers defined in Scripts/Abilities.cfg.
 // Data only. The runtime lives in game/yw_special_ability.cpp and the HUD in
 // game/yw_ui_special_ability.cpp; with game.special_abilities = no none of it runs.
 #ifndef WORLD_SPECIAL_ABILITY_H_INCLUDED

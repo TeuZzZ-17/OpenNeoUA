@@ -208,7 +208,12 @@ def resolve_source(spec: str, set_hint: str = "") -> Source:
         out_dir = work_dir() / "extract" / entry["set"]
         out_dir.mkdir(parents=True, exist_ok=True)
         base_path = out_dir / f"{obj.name}.BASE"
-        base_path.write_bytes(export_base_object_bytes(archive.data, obj))
+        data = export_base_object_bytes(archive.data, obj)
+        # The folder is shared by every server process: never truncate a copy another one may be reading.
+        if not base_path.is_file() or base_path.read_bytes() != data:
+            partial = out_dir / f"{obj.name}.{os.getpid()}.tmp"
+            partial.write_bytes(data)
+            os.replace(partial, base_path)
         return Source(base_path, Path(entry["set_bas"]), f"{entry['set']}:{obj.name}", obj, archive, archive.data)
 
     base_path = resolve_existing(spec)

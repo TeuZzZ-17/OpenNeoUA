@@ -2099,6 +2099,113 @@ void PlaneRoofLossRegression() {
     advance(50);
     Check(std::fabs(plane._position.y-ground)<.1,"plane stays on lower ground");
 }
+// A landed carrier and its Unit Guns are one body against the terrain.
+struct MountedCarrier {
+    LandingActor<NC_STACK_ypaflyer> plane;
+    Actor<NC_STACK_ypagun> guns[2];
+    std::shared_ptr<Collision::Shape> hull, gunHull;
+    void Land(TestWorld &w,vec3d pos,double yaw,bool armed) {
+        hull=Collision::Load("Data/Collisions/Rosenkranz.collision");
+        gunHull=Collision::Load("Data/Collisions/Rosenkranz_Machinegun.collision");
+        plane.Bind(w,740,pos,hull);
+        plane._collisionShapeNormal=hull;
+        plane.setFLY_type(3);
+        plane._bact_type=BACT_TYPES_FLYER;
+        plane._pSector=&w._cells(2,2);
+        plane._status=BACT_STATUS_IDLE;
+        plane._oflags=BACT_OFLAG_EXACTCOLL|BACT_OFLAG_BACTCOLL|BACT_OFLAG_LANDONWAIT;
+        plane._wrldSize=vec2d(9600,-9600);
+        plane._mass=500; plane._force=3800; plane._airconst=plane._airconst_static=200;
+        plane._rotation=mat3x3::RotateY(yaw);
+        if (!armed) return;
+        std::vector<World::TRoboGun> mounts(2);
+        mounts[0].pos=vec3d(0,17,58); mounts[0].dir=vec3d(0,0,1);
+        mounts[1].pos=vec3d(0,15,-72); mounts[1].dir=vec3d(0,0,-1);
+        plane.SetUnitGuns(mounts);
+        for (int i=0;i<2;++i) {
+            guns[i].Bind(w,741+i,pos+plane._rotation.Transpose().Transform(mounts[i].pos),gunHull);
+            guns[i]._isUnitGunChild=true; guns[i]._parent=&plane; guns[i]._rotation=plane._rotation;
+            guns[i]._status=BACT_STATUS_NORMAL; guns[i]._bact_type=BACT_TYPES_GUN;
+            plane._unitGuns[i].gun_obj=&guns[i];
+        }
+    }
+    void Tick(TestWorld &w,int dt=20) {
+        w._timeStamp+=dt; plane._clock=plane._newtarget_time=w._timeStamp;
+        plane.ResolveShapeMovement(plane._position,plane._rotation);
+        const vec3d start=plane._position; const mat3x3 rotation=plane._rotation;
+        update_msg step{}; step.frameTime=dt; step.gTime=w._timeStamp;
+        plane.AI_layer3(&step);
+        plane.ResolveShapeMovement(start,rotation,dt);
+    }
+    // Lowest world point of the living mounted guns.
+    double GunBottom() const {
+        double lowest=-1e9;
+        for (const auto &gun : plane._unitGuns) if (gun.gun_obj)
+            for (const auto &part : gunHull->parts) for (const auto &v : part.vertices)
+                lowest=std::max(lowest,(plane.GetBodyPosition()+plane._rotation.Transpose().Transform(gun.pos+v)).y);
+        return lowest;
+    }
+    void Detach() { for (auto &gun : plane._unitGuns) gun.gun_obj=nullptr; }
+};
+void MountedGunGroundRegression() {
+    {
+        LandingWorld world(0);
+        MountedCarrier c; c.Land(world,vec3d(3000,-200,-3000),.4,true);
+        for (int i=0;i<600;++i) c.Tick(world);
+        std::printf("MOUNTED flat origin=%.3f gun_bottom=%.3f\n",c.plane._position.y,c.GunBottom());
+        Check(c.GunBottom()<=c.hull->tolerance+.1,"landed carrier keeps its Unit Guns above the ground");
+        Check(c.GunBottom()>-3,"landed carrier rests on its Unit Guns");
+        // Losing the guns lets the carrier settle on its own hull.
+        c.Detach();
+        for (int i=0;i<100;++i) c.Tick(world);
+        Check(c.plane._position.y>-21 && c.plane._position.y<-17,"carrier without guns rests on its own hull");
+        world._collisionScene.reset();
+    }
+    // An overeof written in the script wins over the shape and the guns.
+    for (bool armed : {false,true}) for (float authored : {10.f,60.f}) {
+        LandingWorld world(0);
+        MountedCarrier c; c.Land(world,vec3d(3000,-200,-3000),.4,armed);
+        c.plane._overeof=authored; c.plane._overeofScript=true;
+        for (int i=0;i<900;++i) c.Tick(world);
+        std::printf("SCRIPT armed=%d overeof=%.0f origin=%.3f\n",armed,authored,c.plane._position.y);
+        Check(std::abs(c.plane._position.y+authored)<c.hull->tolerance+.6,"carrier rests at its script overeof");
+        world._collisionScene.reset();
+    }
+    for (bool armed : {false,true}) for (double dx : {-200.,-140.,-60.,60.,140.,200.}) for (double yaw : {0.,.7,1.57}) {
+        BuildingWorld world;
+        MountedCarrier c; c.Land(world,vec3d(3000+dx,-350,-3000),yaw,armed);
+        for (int i=0;i<1500;++i) c.Tick(world);
+        const vec3d resting=c.plane._position;
+        double up=0,down=0,drift=0;
+        for (int i=0;i<500;++i) {
+            const double before=c.plane._position.y;
+            c.Tick(world);
+            up=std::max(up,before-c.plane._position.y); down=std::max(down,c.plane._position.y-before);
+            drift=std::max(drift,(c.plane._position-resting).length());
+        }
+        std::printf("STEP armed=%d dx=%.0f yaw=%.2f y=%.3f up=%.3f down=%.3f drift=%.3f land=%d\n",
+                    armed,dx,yaw,c.plane._position.y,up,down,drift,bool(c.plane._status_flg&BACT_STFLAG_LAND));
+        Check(drift<.5,"carrier resting on a step does not bounce");
+        world._collisionScene.reset();
+    }
+    // Tilted hull hanging past a roof edge: depth measured against the infinite
+    // floor plane used to lift it far above the roof, again and again.
+    for (bool armed : {false,true}) for (double dx : {40.,140.,200.,240.}) for (double yaw : {0.,.7}) {
+        BuildingWorld world;
+        MountedCarrier c; c.Land(world,vec3d(3000+dx,-350,-3000),yaw,armed);
+        c.plane._rotation=mat3x3::RotateZ(.2)*mat3x3::RotateY(yaw);
+        for (int i=0;i<900;++i) c.Tick(world,16);
+        double up=0;
+        for (int i=0;i<900;++i) {
+            const double before=c.plane._position.y;
+            c.Tick(world,16);
+            up=std::max(up,before-c.plane._position.y);
+        }
+        if (up>=2) std::printf("EDGE armed=%d dx=%.0f yaw=%.2f up=%.3f\n",armed,dx,yaw,up);
+        Check(up<2,"tilted carrier on a roof edge does not teleport upwards");
+        world._collisionScene.reset();
+    }
+}
 void GroundLandingTimeoutRegression() {
     struct BlockedTank : Actor<NC_STACK_ypatank> {
         bool blocked=true;
@@ -2949,13 +3056,11 @@ void RoboFluxGroundRegression()
     Check(fabs(gun._position.y - (host._position.y + 35.0)) < .01,
           "mounted gun follows the corrected flux position in the same frame");
 
-    // Per-state collision shape switching (normal / wait / fire)
+    // Per-state collision shape switching (normal / wait)
     {
         auto waitShape = Shape({Box(vec3d(0,0,0), 4, 2, 4)});
-        auto fireShape = Shape({Box(vec3d(0,0,0), 6, 6, 6)});
         host._collisionShapeNormal = hostShape;
         host._collisionShapeWait = waitShape;
-        host._collisionShapeFire = fireShape;
         host._vp_active = 1;
         host.SyncActiveCollisionShape();
         Check(host._collisionShape == hostShape,
@@ -2967,16 +3072,12 @@ void RoboFluxGroundRegression()
         host._status_flg |= BACT_STFLAG_LAND;
         host._vp_active = 7;
         host.SyncActiveCollisionShape();
-        Check(host._collisionShape == fireShape,
-              "fire state selects its override even when landed");
-        host._collisionShapeFire.reset();
-        host.SyncActiveCollisionShape();
         Check(host._collisionShape == hostShape,
-              "missing per-state shape falls back to _collisionShapeNormal");
+              "firing state uses the Normal shape even when landed");
         host._vp_active = 2;
         host.SyncActiveCollisionShape();
         Check(host._collisionShape == hostShape,
-              "dead state uses default even when landed");
+              "dead state uses the Normal shape even when landed");
         host._status_flg &= ~BACT_STFLAG_LAND;
         host._collisionShapeWait.reset();
         host._vp_active = 1;
@@ -4441,7 +4542,8 @@ void GenesisBomberOverlapRegression() {
 // stay a rotation, or the model is squashed flat within a second.
 double RotationError(const mat3x3 &r) {
     const mat3x3 g=r*r.Transpose();
-    return std::max({fabs(g.m00-1),fabs(g.m11-1),fabs(g.m22-1),fabs(g.m01),fabs(g.m02),fabs(g.m12)});
+    // A sum, unlike a max, cannot lose a NaN.
+    return fabs(g.m00-1)+fabs(g.m11-1)+fabs(g.m22-1)+fabs(g.m01)+fabs(g.m02)+fabs(g.m12);
 }
 void BodyTwistRegression() {
     using Twist=NC_STACK_ypabact::BodyTwist;
@@ -4468,9 +4570,26 @@ void BodyTwistRegression() {
     const double heading=std::atan2(-saved._rotation.m20,saved._rotation.m22);
     Check(RotationError(saved._rotation)<1e-9 && fabs(heading-.4)<.02,
           "squashed unit from a save stands up again with its heading");
+    // The same damage can sit on a side axis, or have run all the way to NaN.
+    saved._rotation=mat3x3::RotateY(.4)*mat3x3::RotateX(.12);
+    saved._rotation.m00*=.01; saved._rotation.m10*=.01; saved._rotation.m20*=.01;
+    saved.UpdateUnitBodyMotion(16);
+    Check(RotationError(saved._rotation)<1e-9,"unit squashed sideways in a save is repaired");
+    saved._rotation=mat3x3::Ident(); saved._rotation.m11=std::nan("");
+    saved.UpdateUnitBodyMotion(16);
+    Check(RotationError(saved._rotation)<1e-9,"unit with a NaN matrix in a save is repaired");
+    saved._rotation=mat3x3::Ident(); saved._rotation.m22=std::nan("");
+    saved.UpdateUnitBodyMotion(16);
+    Check(RotationError(saved._rotation)<1e-9,"unit without a readable heading is repaired");
 }
 int main(int argc,char **argv) {
     std::setvbuf(stdout,nullptr,_IONBF,0);
+    if (argc>1 && std::string(argv[1])=="--mounted-gun-ground") {
+        FSMgr::iDir::setBaseDir("");
+        MountedGunGroundRegression();
+        std::printf("CHECKS=%d FAILED=%d\n",checks,failures);
+        return failures ? 1 : 0;
+    }
     if (argc>1 && std::string(argv[1])=="--plane-roof-loss") {
         FSMgr::iDir::setBaseDir("");
         PlaneRoofLossRegression();
@@ -4763,6 +4882,7 @@ int main(int argc,char **argv) {
         spawn._collisionScene.reset();
     }
     std::remove("fixture.collision"); std::remove("bad.collision");
+    MountedGunGroundRegression();
     {
         TestWorld legacy; legacy._mapSize=Common::Point(8,8); legacy._cells.Resize(legacy._mapSize);
         const vec3d origin(1200,0,-1200);
@@ -4889,9 +5009,9 @@ int main(int argc,char **argv) {
           "large briefing size supported");
     Check(parse({"new_vehicle 1","model = heli","end"}) && world._vhclProtos[1].briefing_size == 0,
           "new vehicle resets briefing override");
-    Check(parse({"modify_vehicle 1","collision_shape_default = Data/Collisions/Bomber.collision","end"}) &&
+    Check(parse({"modify_vehicle 1","collision_shape_normal = Data/Collisions/Bomber.collision","end"}) &&
           world._vhclProtos[1].collision_shape == "Data/Collisions/Bomber.collision",
-          "production vehicle parser recognizes collision_shape_default");
+          "production vehicle parser recognizes collision_shape_normal");
     Check(parse({"modify_vehicle 1","collision_shape = Data/Collisions/Pilot.collision","end"}) && world._vhclProtos[1].collision_shape=="Data/Collisions/Pilot.collision","production vehicle parser");
     Check(parse({"modify_vehicle 1","collision_shape = 0","end"}) && world._vhclProtos[1].collision_shape.empty(),"explicit zero stays vanilla");
     Check(parse({"modify_vehicle 1","collision_shape = ../escape.collision","end"}) && world._vhclProtos[1].collision_shape.empty(),"invalid path fallback");

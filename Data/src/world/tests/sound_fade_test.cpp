@@ -30,6 +30,15 @@ int main()
           World::ComputeSmartShakeFalloff(1200.0f, 0.5f, 1.0f), "stronger shake reaches farther");
     Check(World::ComputeSmartShakeFalloff(4500.0f, 1.5f, 1.0f) == 0.0f, "smart shake reaches 0 at max");
     Check(World::ComputeSmartShakeFalloff(4500.0f, 1.5f, 2.0f) > 0.0f, "smart scale extends shake reach");
+    // shk_*_mute keeps its vanilla role: a higher value makes the shake local.
+    Check(World::ComputeSmartShakeMuteScale(0.02f) == 1.0f, "default mute keeps smart reach");
+    Check(World::ComputeSmartShakeMuteScale(0.0f) == 1.0f, "no mute keeps smart reach");
+    Check(World::ComputeSmartShakeFalloff(1000.0f, 4.0f, World::ComputeSmartShakeMuteScale(1.0f)) * 4.0f < 0.1f,
+          "mute 1 explosion barely shakes at 1000");
+    Check(World::ComputeSmartShakeFalloff(500.0f, 4.0f, World::ComputeSmartShakeMuteScale(1.0f)) * 4.0f > 0.4f,
+          "mute 1 explosion still shakes nearby");
+    Check(World::ComputeSmartShakeFalloff(2400.0f, 4.0f, World::ComputeSmartShakeMuteScale(0.02f)) * 4.0f > 1.0f,
+          "big explosion still shakes 2 sectors away");
     Check(World::ComputeSmartPalFalloff(1200.0f, 2.0f, 1.0f) > 0.2f, "smart pal visible at 1 sector");
     Check(World::ComputeSmartPalFalloff(600.0f, 0.5f, 1.0f) > 0.05f, "small smart pal stays visible nearby");
     Check(World::ComputeSmartSoundFalloff(2400.0f, 250.0f, 1.0f) >

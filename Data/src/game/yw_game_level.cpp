@@ -50,7 +50,6 @@ int NC_STACK_ypaworld::LevelCommonLoader(TLevelDescription *mapp, int levelID, i
         return 0;
     _alternateFactionDebrief = false;
 
-    StopAmbientLevelSound();
     ResetLocations();
     StopAtmosphericFXLoopSound();
     ClearMobilePowerFXRuntime();
@@ -236,7 +235,6 @@ int NC_STACK_ypaworld::LevelCommonLoader(TLevelDescription *mapp, int levelID, i
     if ( ok )
     {
         GFX::Engine.SetLevelVisualFilter(mapp->FilterStr);
-        StartAmbientLevelSound(*mapp);
         LoadAtmosphericFXProfile(*mapp);
     }
     else

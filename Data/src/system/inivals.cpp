@@ -367,11 +367,6 @@ Common::Ini::Key IniConf::UiWireframeTintOwner6("ui.wireframe_tints_owner_6", Co
 Common::Ini::Key IniConf::UiWireframeTintOwner7("ui.wireframe_tints_owner_7", Common::Ini::KT_WORD, std::string("0"));
 
 Common::Ini::Key IniConf::GameHandBrakeSound("game.handbrake_sound", Common::Ini::KT_STRING, std::string("sounds/OpenNeoUA/handbrake.wav"));
-// OpenNeoUA: optional global mission ambience. A level may override both the
-// sample/folder and its volume through begin_level. A directory selects one
-// supported audio file randomly at each level start. Empty disables ambience.
-Common::Ini::Key IniConf::GameAmbientSound("game.ambient_sound", Common::Ini::KT_STRING, std::string());
-Common::Ini::Key IniConf::GameAmbientSoundVolume("game.ambient_sound_volume", Common::Ini::KT_WORD, std::string("100"));
 // OpenNeoUA: optional sound played when a GEM is unlocked (Data/... path). Empty = silent, as vanilla.
 Common::Ini::Key IniConf::GameGemUnlockSound("game.gem_unlock_sound", Common::Ini::KT_STRING, std::string());
 // OpenNeoUA: display lifetime of the GEM-unlock popup. Missing/invalid values preserve the vanilla 10000 ms.
@@ -751,8 +746,6 @@ void IniConf::Init()
         , &UiWireframeTintOwner6
         , &UiWireframeTintOwner7
         , &GameHandBrakeSound
-        , &GameAmbientSound
-        , &GameAmbientSoundVolume
         , &GameGemUnlockSound
         , &GameGemUnlockDuration
         , &GameGemUnlockPopupY

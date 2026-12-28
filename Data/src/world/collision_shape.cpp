@@ -231,6 +231,10 @@ bool ConvexContactPlane(const btCollisionObjectWrapper *a,
     out->depth=depth;
     return true;
 }
+bool Cast(const btConvexShape *a, const btTransform &a0, const btTransform &a1,
+          const btConvexShape *b, const btTransform &b0, const btTransform &b1,
+          Contact *out);
+
 struct ContactCollector : btCollisionWorld::ContactResultCallback
 {
     const btCollisionObject *self;
@@ -287,6 +291,16 @@ struct ContactCollector : btCollisionWorld::ContactResultCallback
                     pose.getBasis().transpose() * -outward);
                 c.normal = V(outward);
                 c.depth = std::max(0.0, -double((support - V(c.point)).dot(outward)));
+                // A floor ends at its edge. A tilted hull hanging past a roof
+                // can reach far below the plane without being under that floor:
+                // lift it only until it leaves the actual triangle.
+                const auto *face = static_cast<const btConvexShape *>(terrain->getCollisionShape());
+                const btTransform &ground = terrain->getWorldTransform();
+                const double reach = c.depth + 1.0;
+                const btTransform lifted(pose.getBasis(), pose.getOrigin() + outward * reach);
+                Contact entry;
+                if (c.depth > 0 && Cast(shape, lifted, pose, face, ground, ground, &entry))
+                    c.depth = std::min(c.depth, reach * (1.0 - entry.fraction));
             }
         }
         if (horizontal)
@@ -739,6 +753,19 @@ struct Body
     btCollisionObject object;
     std::vector<btConvexShape *> parts;
     std::vector<btTransform> local;
+    // Living Unit Guns and modules. Their hulls follow the first hullCount
+    // parts and touch terrain only: each gun already meets units on its own.
+    size_t hullCount = 0;
+    // Script overeof: terrain touches only the parts from terrainFirst on, the
+    // hulls cut at that depth plus a foot standing exactly there.
+    size_t terrainFirst = 0;
+    float foot = -1;
+    std::vector<std::unique_ptr<btConvexHullShape>> footHulls;
+    std::vector<NC_STACK_ypabact *> mounts;
+    std::vector<std::unique_ptr<btSphereShape>> mountSpheres;
+    std::unique_ptr<btCompoundShape> mountCompound;
+    btCollisionObject mountObject;
+    double mountReach = 0;
     std::vector<SweepBounds> sweptParts, currentParts;
     btTransform oldPose = btTransform::getIdentity();
     vec3d resolvedPosition;
@@ -778,6 +805,88 @@ std::vector<double> TerrainSupportHeights(const Body &body, const btVector3 &nor
         heights.push_back(std::min({double(triangle[0].dot(localNormal)),
             double(triangle[1].dot(localNormal)),double(triangle[2].dot(localNormal))}));
     return heights;
+}
+// An armed vehicle rests on its lowest living point, so a lost gun lets it
+// settle and no gun is ever pushed into the ground.
+void UpdateMounts(Body &body)
+{
+    NC_STACK_ypabact *a = body.actor;
+    std::vector<NC_STACK_ypabact *> alive;
+    std::vector<vec3d> offsets;
+    const float foot = a->HasCollisionShape() && !body.residue && a->_overeofScript
+        ? std::max(1.0f, float(a->_overeof)) : -1.0f;
+    if (a->HasCollisionShape() && !body.residue && foot < 0)
+        for (const auto &gun : a->_unitGuns)
+            if (gun.gun_obj && !gun.gun_obj->IsDestroyed() && !(gun.gun_obj->_status_flg & BACT_STFLAG_DEATH1))
+            { alive.push_back(gun.gun_obj); offsets.push_back(gun.pos); }
+    if (alive == body.mounts && foot == body.foot) return;
+    body.mounts = alive;
+    body.foot = foot;
+    body.terrainFirst = 0;
+    body.footHulls.clear();
+    body.parts.resize(body.hullCount);
+    body.local.resize(body.hullCount);
+    body.mountCompound.reset();
+    body.mountSpheres.clear();
+    body.mountReach = 0;
+    body.stillBounds = false;
+    body.restStamp = -1;
+    const btTransform inverse = Pose(a->GetBodyPosition(), a->GetBodyRotation()).inverse();
+    for (size_t i = 0; i < alive.size(); ++i)
+    {
+        btTransform mount = btTransform::getIdentity();
+        mount.setOrigin(inverse * V(a->GetBodyOrigin() +
+                                    a->GetBodyRotation().Transpose().Transform(offsets[i])));
+        double reach = 0;
+        if (alive[i]->HasCollisionShape())
+        {
+            for (auto &h : alive[i]->_collisionShape->impl->hulls)
+            { body.parts.push_back(h.get()); body.local.push_back(mount); }
+            reach = alive[i]->_collisionShape->radius;
+        }
+        else
+        {
+            std::vector<NC_STACK_ypabact::TCollisionSphereWorld> spheres;
+            alive[i]->GetCollisionSpheres(spheres, vec3d(0, 0, 0), mat3x3::Ident(), false, false);
+            for (const auto &s : spheres)
+            {
+                body.mountSpheres.emplace_back(new btSphereShape(s.radius));
+                btTransform local = mount; local.setOrigin(mount * V(s.center));
+                body.parts.push_back(body.mountSpheres.back().get()); body.local.push_back(local);
+                reach = std::max(reach, double(V(s.center).length()) + s.radius);
+            }
+        }
+        body.mountReach = std::max(body.mountReach, mount.getOrigin().length() + reach);
+    }
+    if (foot > 0)
+    {
+        body.terrainFirst = body.hullCount;
+        for (size_t i = 0; i < body.hullCount; ++i)
+        {
+            const auto *source = static_cast<const btConvexHullShape *>(body.parts[i]);
+            std::unique_ptr<btConvexHullShape> cut(new btConvexHullShape);
+            for (int v = 0; v < source->getNumPoints(); ++v)
+            {
+                btVector3 point = source->getScaledPoint(v);
+                point.setY(std::min(point.y(), btScalar(foot - source->getMargin())));
+                cut->addPoint(point, false);
+            }
+            cut->setMargin(source->getMargin());
+            cut->recalcLocalAabb();
+            body.parts.push_back(cut.get()); body.local.push_back(btTransform::getIdentity());
+            body.footHulls.push_back(std::move(cut));
+        }
+        const float size = std::min(0.5f, foot);
+        body.mountSpheres.emplace_back(new btSphereShape(size));
+        btTransform low = btTransform::getIdentity(); low.setOrigin(btVector3(0, foot - size, 0));
+        body.parts.push_back(body.mountSpheres.back().get()); body.local.push_back(low);
+        body.mountReach = foot;
+    }
+    if (body.parts.size() == body.hullCount) return;
+    body.mountCompound.reset(new btCompoundShape);
+    for (size_t i = body.terrainFirst; i < body.parts.size(); ++i)
+        body.mountCompound->addChildShape(body.local[i], body.parts[i]);
+    body.mountObject.setCollisionShape(body.mountCompound.get());
 }
 struct Candidates : btBroadphaseAabbCallback
 {
@@ -844,6 +953,7 @@ struct Scene::Impl
                 }
                 body.object.setCollisionShape(body.compound.get());
             }
+            body.hullCount = body.parts.size();
             body.object.setUserPointer(&body);
             body.object.setWorldTransform(Pose(a->GetBodyPosition(), a->GetBodyRotation()));
             body.oldPose = body.object.getWorldTransform();
@@ -862,10 +972,12 @@ struct Scene::Impl
             body.genesisSeparationUsed = 0;
             body.unitSeparationUsed = 0;
         }
+        const std::vector<NC_STACK_ypabact *> mounted = body.mounts;
+        UpdateMounts(body);
         const btTransform pose = Pose(a->GetBodyPosition(), a->GetBodyRotation());
-        if (!newFrame && body.object.getWorldTransform() == pose) return;
+        if (!newFrame && mounted == body.mounts && body.object.getWorldTransform() == pose) return;
         const bool still = body.oldPose == pose;
-        if (still && body.stillBounds && body.stillPose == pose &&
+        if (mounted == body.mounts && still && body.stillBounds && body.stillPose == pose &&
             body.object.getWorldTransform() == pose) return;
         body.stillBounds = still;
         body.stillPose = pose;
@@ -1247,7 +1359,7 @@ bool Scene::PlaceAboveTerrain(NC_STACK_ypabact *a)
             btVector3(BT_LARGE_FLOAT,BT_LARGE_FLOAT,BT_LARGE_FLOAT));
     }
     double clearance=std::max(0.0, double(a->_overeof));
-    if (a->HasCollisionShape()) clearance=std::max(clearance, DownExtent(*a->_collisionShape, a->_rotation));
+    if (a->HasCollisionShape() && !a->_overeofScript) clearance=std::max(clearance, DownExtent(*a->_collisionShape, a->_rotation));
     clearance=std::max(clearance, genesisDown);
     const double maximumY=surface.y-clearance-(a->HasCollisionShape() ? a->_collisionShape->tolerance : 0.0);
     if (a->GetBodyPosition().y <= maximumY) return false;
@@ -1715,7 +1827,8 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
     };
     const btTransform start = Pose(fromPosition + bodyOffset, fromBody);
     const btTransform end = self.object.getWorldTransform();
-    const double radius = a->HasCollisionShape() ? a->_collisionShape->radius : a->GetCollisionBroadRadius();
+    const double radius = std::max(self.mountReach,
+        double(a->HasCollisionShape() ? a->_collisionShape->radius : a->GetCollisionBroadRadius()));
     const double tolerance = a->HasCollisionShape() ? a->_collisionShape->tolerance : 0.1;
     const btVector3 pad(radius, radius, radius);
     btVector3 lo = start.getOrigin(), hi = lo; lo.setMin(end.getOrigin()); hi.setMax(end.getOrigin());
@@ -1764,8 +1877,8 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
             ContactPair(impl->detector, self.object, body->object, contact);
             bool touched = !contact.contacts.empty();
             if (!touched)
-                for (size_t i = 0; i < self.parts.size() && !touched; ++i)
-                    for (size_t j = 0; j < body->parts.size() && !touched; ++j)
+                for (size_t i = 0; i < self.hullCount && !touched; ++i)
+                    for (size_t j = 0; j < body->hullCount && !touched; ++j)
                         touched = Cast(self.parts[i], start * self.local[i], end * self.local[i],
                             body->parts[j], body->oldPose * body->local[j],
                             body->object.getWorldTransform() * body->local[j], nullptr);
@@ -1838,7 +1951,8 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
                                                         terrainBounds.minimum, terrainBounds.maximum);
             const auto &supportHeights = getSupportHeights(body);
             const double supportHeight=(supportPoint-body->object.getWorldTransform().getOrigin()).dot(supportNormal)-tolerance;
-            for (size_t i = 0; i < self.parts.size(); ++i)
+            const size_t selfParts = body->terrain ? self.parts.size() : self.hullCount;
+            for (size_t i = body->terrain ? self.terrainFirst : 0; i < selfParts; ++i)
             {
                 Contact c; bool castHit = false;
                 if (body->terrain)
@@ -1876,7 +1990,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
                 }
                 else
                 {
-                    for (size_t j = 0; j < body->parts.size(); ++j)
+                    for (size_t j = 0; j < body->hullCount; ++j)
                     {
                         // Reuse each part's complete motion bounds across hull pairs.
                         const auto &bounds = slide == 0 ? body->sweptParts[j] : body->currentParts[j];
@@ -2068,6 +2182,7 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
     for (int pass = 0; pass < 8; ++pass)
     {
         self.object.setWorldTransform(Pose(a->GetBodyPosition(), a->GetBodyRotation()));
+        self.mountObject.setWorldTransform(self.object.getWorldTransform());
         if (pass > 0)
         {
             const btVector3 p = self.object.getWorldTransform().getOrigin();
@@ -2090,14 +2205,15 @@ bool Scene::Resolve(NC_STACK_ypabact *a, const vec3d &oldPosition,
         {
             if (!allowed(body)) continue;
             const auto &supportHeights = getSupportHeights(body);
-            ContactCollector result(&self.object, HorizontalPair(a, body->actor),
+            btCollisionObject &shape = body->terrain && self.mountCompound ? self.mountObject : self.object;
+            ContactCollector result(&shape, HorizontalPair(a, body->actor),
                 a->_bact_type == BACT_TYPES_ROBO || (body->actor &&
                     (body->actor->_bact_type == BACT_TYPES_ROBO ||
                      (a->_status == BACT_STATUS_CREATE && body->actor->_status == BACT_STATUS_CREATE))),
                 body->terrain ? &body->triangleNormals : nullptr,
                 body->terrain&&GroundDrive(a)?&supportHeights:nullptr,
                 (supportPoint-body->object.getWorldTransform().getOrigin()).dot(supportNormal)-tolerance);
-            ContactPair(impl->detector, self.object, body->object, result);
+            ContactPair(impl->detector, shape, body->object, result);
             // Interlocked hull parts can push the same pair back and forth.
             // Use the existing body separation only for conflicting contacts
             // within one pair, retaining the per-frame displacement budget.

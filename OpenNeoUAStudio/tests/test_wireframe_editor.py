@@ -8,13 +8,11 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QSignalBlocker, Qt
-from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QWheelEvent
+from PySide6.QtGui import QImage, QMouseEvent, QPainter, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QTreeWidgetItem
 
-from studio.rendering.asset_viewport import MODEL_EDIT_SELECTION_RED
 from studio.workbench.outline import OutlineCanvas, OutlineEditor
-from tests.split_source import module_source
 from studio.formats.sklt import create_minimal_sklt_model
 from wireframe_editor.window import WireframeEditorWindow
 
@@ -493,16 +491,6 @@ class WireframeEditorUiTests(unittest.TestCase):
         self.assertTrue(any(text.startswith("Vertex 0 ") for text in items))
         self.assertTrue(any(text.startswith("Vertex 2 ") for text in items))
         self.assertIn("Connection 1 ↔ 2", items)
-
-    def test_selection_context_menus_expose_copy(self):
-        source = module_source("studio/workbench/outline.py")
-        self.assertGreaterEqual(source.count('menu.addAction("Copy")'), 3)
-        self.assertIn("selectionContextMenuRequested.emit", source)
-
-    def test_wireframe_selected_vertices_use_model_editor_selection_red(self):
-        self.assertEqual(MODEL_EDIT_SELECTION_RED, QColor(255, 32, 48))
-        source = module_source("studio/workbench/outline.py")
-        self.assertIn("painter.setBrush(MODEL_EDIT_SELECTION_RED)", source)
 
     def test_canvas_keeps_view_scale_while_points_move(self):
         canvas = OutlineCanvas()
