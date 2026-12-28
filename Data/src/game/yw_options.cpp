@@ -617,9 +617,18 @@ const std::array<const char *, UserData::ATMOPT_COUNT> &AtmosphereOptionKeys()
         "gfx.horizon_dark_start", "gfx.horizon_dark_length", "gfx.horizon_dark_strength",
         "game.world_ui_max_distance", "gfx.vhs_filter_strength", "gfx.particles.limit",
         "gfx.shadow_distance", "gfx.shadow_angle", "gfx.bloom",
-        "gfx.video_filter_mode", "gfx.dynamic_lights", "gfx.mipmaps", "gfx.antialias", "gfx.map_border_fade"
+        "gfx.video_filter_mode", "gfx.dynamic_lights", "gfx.mipmaps", "gfx.antialias", "gfx.map_border"
     }};
     return keys;
+}
+
+// Unknown or empty text keeps the vanilla walls.
+int ParseMapBorderMode(const std::string &text)
+{
+    for (int mode : {MAP_BORDER_SOFT_FADE, MAP_BORDER_HIDDEN})
+        if (!StriCmp(text, MAP_BORDER_NAMES[mode]))
+            return mode;
+    return MAP_BORDER_CLASSIC;
 }
 
 // Text written to OpenNeoUA.ini and to Graphic Profiles for one option.
@@ -639,8 +648,9 @@ std::string AtmosphereOptionStorageValue(int option, int value)
     case UserData::ATMOPT_VIDEO_FILTER_MODE:
         return std::to_string(NormalizeGraphicsMode(value));
     case UserData::ATMOPT_DYNAMIC_LIGHTS: case UserData::ATMOPT_MIPMAPS: case UserData::ATMOPT_ANTIALIAS:
-    case UserData::ATMOPT_MAP_BORDER_FADE:
         return value ? "yes" : "no";
+    case UserData::ATMOPT_MAP_BORDER:
+        return MAP_BORDER_NAMES[value];
     default:
         return std::to_string(value);
     }
@@ -718,7 +728,7 @@ void UserData::AtmosphereOptionsLoad(bool saveSnapshot)
     atmosphereValues[ATMOPT_DYNAMIC_LIGHTS] = System::IniConf::GfxDynamicLights.Get<bool>() ? 1 : 0;
     atmosphereValues[ATMOPT_MIPMAPS] = System::IniConf::GfxMipmaps.Get<bool>() ? 1 : 0;
     atmosphereValues[ATMOPT_ANTIALIAS] = System::IniConf::GfxAntialias.Get<bool>() ? 1 : 0;
-    atmosphereValues[ATMOPT_MAP_BORDER_FADE] = System::IniConf::GfxMapBorderFade.Get<bool>() ? 1 : 0;
+    atmosphereValues[ATMOPT_MAP_BORDER] = ReadMapBorderMode();
 
     if (p_YW)
         p_YW->UpdateSkyHorizonRenderSectors();
@@ -878,7 +888,9 @@ void UserData::AtmosphereOptionsToConfig()
     System::IniConf::GfxDynamicLights.Value = v[ATMOPT_DYNAMIC_LIGHTS] != 0;
     System::IniConf::GfxMipmaps.Value = v[ATMOPT_MIPMAPS] != 0;
     System::IniConf::GfxAntialias.Value = v[ATMOPT_ANTIALIAS] != 0;
-    System::IniConf::GfxMapBorderFade.Value = v[ATMOPT_MAP_BORDER_FADE] != 0;
+    System::IniConf::GfxMapBorder.Value = std::string(MAP_BORDER_NAMES[v[ATMOPT_MAP_BORDER]]);
+    if (p_YW)
+        p_YW->SetMapBorderMode(v[ATMOPT_MAP_BORDER]);
 
     GFX::Engine.SetVisualFilterStrength(v[ATMOPT_VISUAL_FILTER_STRENGTH] / 100.0f);
     GFX::Engine.ApplyAtmosphereFromConfig();
@@ -1228,7 +1240,7 @@ void UserData::DetectMatchingGraphicProfile()
         Common::Ini::Key dynamicLights("gfx.dynamic_lights", Common::Ini::KT_BOOL, false);
         Common::Ini::Key mipmaps("gfx.mipmaps", Common::Ini::KT_BOOL, false);
         Common::Ini::Key antialias("gfx.antialias", Common::Ini::KT_BOOL, false);
-        Common::Ini::Key borderFade("gfx.map_border_fade", Common::Ini::KT_BOOL, System::IniConf::GfxMapBorderFade.Get<bool>());
+        Common::Ini::Key mapBorder("gfx.map_border", Common::Ini::KT_WORD, System::IniConf::GfxMapBorder.Get<std::string>());
 
         Common::Ini::PKeyList keys =
         {
@@ -1238,7 +1250,7 @@ void UserData::DetectMatchingGraphicProfile()
             &darkStart, &darkLength, &darkStrength,
             &worldUiMaxDistance, &vhsStrength, &particleLimit,
             &shadowDistance, &shadowAngle, &bloom,
-            &videoFilterMode, &dynamicLights, &mipmaps, &antialias, &borderFade
+            &videoFilterMode, &dynamicLights, &mipmaps, &antialias, &mapBorder
         };
 
         if (!Common::Ini::ParseIniFileOverlay(profile.Path, &keys))
@@ -1280,7 +1292,7 @@ void UserData::DetectMatchingGraphicProfile()
             dynamicLights.Get<bool>() ? 1 : 0,
             mipmaps.Get<bool>() ? 1 : 0,
             antialias.Get<bool>() ? 1 : 0,
-            borderFade.Get<bool>() ? 1 : 0
+            ParseMapBorderMode(mapBorder.Get<std::string>())
         }};
 
         return profileValues == atmosphereValues;
@@ -1364,7 +1376,7 @@ bool UserData::ApplyGraphicProfile(const TGraphicProfile &profile)
         &System::IniConf::GfxBloom,
         &System::IniConf::GfxMipmaps,
         &System::IniConf::GfxAntialias,
-        &System::IniConf::GfxMapBorderFade
+        &System::IniConf::GfxMapBorder
     };
 
     Common::Ini::Key videoFilterMode("gfx.video_filter_mode", Common::Ini::KT_DIGIT, (int32_t)0);
@@ -1615,9 +1627,7 @@ void UserData::UpdateGfxOptionTexts()
 
 int UserData::ReadMapBorderMode()
 {
-    if ( System::IniConf::GfxHideMapBorderWalls.Get<bool>() )
-        return MAP_BORDER_HIDDEN;
-    return System::IniConf::GfxMapBorderFade.Get<bool>() ? MAP_BORDER_SOFT_FADE : MAP_BORDER_CLASSIC;
+    return ParseMapBorderMode(System::IniConf::GfxMapBorder.Get<std::string>());
 }
 
 void UserData::UpdateMapBorderModeText()

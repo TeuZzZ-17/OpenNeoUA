@@ -1377,7 +1377,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         btn_64arg.xpos = 0;
         btn_64arg.ypos = 7 * (_fontH + vertMenuSpace);
         btn_64arg.width = labelWidth;
-        btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_HIDE_MAP_BORDER_WALLS);
+        btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_MAP_BORDER);
         btn_64arg.caption2.clear();
         btn_64arg.downCode = 0;
         btn_64arg.upCode = 0;

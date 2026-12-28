@@ -46,8 +46,7 @@ Common::Ini::Key IniConf::GfxHorizonDarkColor("gfx.horizon_dark_color", Common::
 Common::Ini::Key IniConf::GfxSkyHeight("gfx.sky_height", Common::Ini::KT_WORD, std::string());
 Common::Ini::Key IniConf::GfxSkyRender("gfx.sky_render", Common::Ini::KT_WORD, std::string());
 Common::Ini::Key IniConf::GameBuildingVisualGenesis("game.building_visual_genesis", Common::Ini::KT_BOOL, false);
-Common::Ini::Key IniConf::GfxHideMapBorderWalls("gfx.hide_map_border_walls", Common::Ini::KT_BOOL, false);
-Common::Ini::Key IniConf::GfxMapBorderFade("gfx.map_border_fade", Common::Ini::KT_BOOL, false);
+Common::Ini::Key IniConf::GfxMapBorder("gfx.map_border", Common::Ini::KT_WORD, std::string("classic"));
 Common::Ini::Key IniConf::GfxDynamicLights("gfx.dynamic_lights", Common::Ini::KT_BOOL, false);
 Common::Ini::Key IniConf::GfxShadowDistance("gfx.shadow_distance", Common::Ini::KT_DIGIT, (int32_t)0);
 Common::Ini::Key IniConf::GfxShadowAngle("gfx.shadow_angle", Common::Ini::KT_DIGIT, (int32_t)130);
@@ -552,8 +551,7 @@ void IniConf::Init()
         , &GfxSkyHeight
         , &GfxSkyRender
         , &GameBuildingVisualGenesis
-        , &GfxHideMapBorderWalls
-        , &GfxMapBorderFade
+        , &GfxMapBorder
         , &GfxDynamicLights
         , &GfxShadowDistance
         , &GfxShadowAngle

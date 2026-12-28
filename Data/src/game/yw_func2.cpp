@@ -831,23 +831,13 @@ void UserData::sb_0x46aa8c()
 
     if ( _settingsChangeOptions & SETTINGS_CHANGE_MAP_BORDER )
     {
-        const bool hide = confMapBorderMode == MAP_BORDER_HIDDEN;
-        System::IniConf::GfxHideMapBorderWalls.Value = hide;
-        yw->SetHideMapBorderWalls(hide);
+        const char *name = MAP_BORDER_NAMES[confMapBorderMode];
+        System::IniConf::GfxMapBorder.Value = std::string(name);
+        atmosphereValues[ATMOPT_MAP_BORDER] = atmosphereSavedValues[ATMOPT_MAP_BORDER] = confMapBorderMode;
+        yw->SetMapBorderMode(confMapBorderMode);
 
-        if ( !SaveKeyToOpenNeoUAIni("gfx.hide_map_border_walls", hide ? "yes" : "no") )
-            ypa_log_out("WARNING: Could not save gfx.hide_map_border_walls to OpenNeoUA.ini\n");
-
-        // Hidden keeps the fade choice stored: it has no effect without walls.
-        if ( !hide )
-        {
-            const bool fade = confMapBorderMode == MAP_BORDER_SOFT_FADE;
-            System::IniConf::GfxMapBorderFade.Value = fade;
-            atmosphereValues[ATMOPT_MAP_BORDER_FADE] = atmosphereSavedValues[ATMOPT_MAP_BORDER_FADE] = fade;
-
-            if ( !SaveKeyToOpenNeoUAIni("gfx.map_border_fade", fade ? "yes" : "no") )
-                ypa_log_out("WARNING: Could not save gfx.map_border_fade to OpenNeoUA.ini\n");
-        }
+        if ( !SaveKeyToOpenNeoUAIni("gfx.map_border", name) )
+            ypa_log_out("WARNING: Could not save gfx.map_border to OpenNeoUA.ini\n");
     }
 
     if ( _settingsChangeOptions & SETTINGS_CHANGE_RETRO_CURSORS )

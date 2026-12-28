@@ -1688,7 +1688,6 @@ Post shaders (`res/clreff.ps`, `res/atmosphere.ps`, `res/original_video.ps` and 
 - The engine adds in front: the samplers `uTexture` (image being processed) and `uAux` (filter ramp, or the VHS image), the `PostParams` block (`normclr`, `invclr`, `filterStrength`, `vhsStrength`, `screenSize`, `randval`, `millisecs`, `atmosphere*`), the input `texCoords` (0,0 = bottom-left) and `sampleScreen(image, uv)` to read a screen image at a `texCoords` position.
 - A leading `#version` line is ignored; OpenGL-only shaders (`gl_FragColor`, `varying`, `uniform` outside the block) do not compile.
 - 🟢 `gfx.atmosphere_fx = yes` — Enables the world Atmosphere pass. no = vanilla rendering; missing shader = vanilla fallback.
-- 🟢 `gfx.hide_map_border_walls = yes` — Hides the energy walls without changing the ground or the playable area. Overrides `gfx.map_border_fade`. Defaults to `no`. The Map Border selector of the video options writes both keys: Classic (walls, no fade), Soft Fade (default) or Hidden.
 
 ### Regen and Drain effects
 
@@ -2084,7 +2083,7 @@ These values are saved per user profile rather than used as global mod settings.
 
 Graphic Profiles are editable .cfg files in Data/Scripts/Graphic_Profiles/ (legacy .txt profiles are still accepted). The file name is the preset name shown in Advanced Graphics Settings. The parameters below belong in Graphic Profile files, not in OpenNeoUA.ini; changing one of them manually in the menu switches the active preset to Custom.
 
-In the menu the on/off keys (`gfx.video_filter_mode`, `gfx.dynamic_lights`, `gfx.mipmaps`, `gfx.antialias`) are checkboxes under the sliders; `gfx.map_border_fade` is chosen with the Map Border selector of the video options. Profiles also store `gfx.antialias`, which the menu saves in Nucleus.ini (see Nucleus.ini, Graphics). The lighting and filtering options change only the image, never gameplay, saves or netplay.
+In the menu the on/off keys (`gfx.video_filter_mode`, `gfx.dynamic_lights`, `gfx.mipmaps`, `gfx.antialias`) are checkboxes under the sliders; `gfx.map_border` is chosen with the Map Border selector of the video options. Profiles also store `gfx.antialias`, which the menu saves in Nucleus.ini (see Nucleus.ini, Graphics). The lighting and filtering options change only the image, never gameplay, saves or netplay.
 
 Classic Low-Res (`gfx.video_filter_mode = 1`) reduces the final composed frame, UI included, keeping the display resolution and aspect ratio: a 4:3 frame uses 320x240 and other aspect ratios adjust the width. Menu saves go to OpenNeoUA.ini while the editable preset values stay in the .cfg files. An older preset without `video_filter_mode` selects VHS mode.
 
@@ -2095,7 +2094,7 @@ Classic Low-Res (`gfx.video_filter_mode = 1`) reduces the final composed frame, 
 - 🟢 `gfx.atmosphere_contrast = 0.95` — Image contrast used by the atmosphere pass.
 - 🟢 `gfx.atmosphere_saturation = 0.80` — Color saturation used by the atmosphere pass.
 - 🟢 `gfx.atmosphere_vignette = 0.60` — Dark-edge vignette strength.
-- 🟢 `gfx.map_border_fade = yes` — Soft Fade (Map Border selector) softens the upper 45% of visible energy walls and fades them out over three sectors. Does not change draw distance. Defaults to `no`. Older profiles without this key keep the current setting.
+- 🟢 `gfx.map_border = soft_fade` — Energy walls at the map edge, chosen with the Map Border selector of the video options: `classic` (vanilla walls), `soft_fade` (softens the upper 45% of the walls and fades them out over three sectors) or `hidden` (no walls). Visual only: ground, playable area and draw distance do not change. Missing or unknown = `classic`.
 - 🟢 `gfx.skydistance = 60000` — Horizontal radius of the sky horizon (1200–60000). Scales the sky and adjusts sector coverage automatically. With a sky active, the 3D world, including terrain, buildings, units, projectiles and effects, is clipped per pixel at this radius from the camera. Individual effects can fade sooner. Does not limit the HUD.
 - 🟢 `gfx.sky_height = -400` — Vertical sky-dome offset relative to the player. More negative values lower the dome; higher values raise it. Menu range: -3000..3000.
 - 🟢 `gfx.horizon_fog_start = 4000` — Distance at which transparent horizon fog begins.

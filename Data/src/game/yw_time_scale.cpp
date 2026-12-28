@@ -418,5 +418,5 @@ void yw_ApplyNucleusViewDistanceOverrides(NC_STACK_ypaworld *yw)
     // Sky Horizon Distance is the single public draw-distance control.
     yw->UpdateSkyHorizonRenderSectors();
 
-    yw->SetHideMapBorderWalls(System::IniConf::GfxHideMapBorderWalls.Get<bool>());
+    yw->SetMapBorderMode(UserData::ReadMapBorderMode());
 }

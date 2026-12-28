@@ -232,7 +232,7 @@ enum OPENUA_STRING
 
 
     // Visual-only toggle for the vanilla RAND map boundary walls.
-    OUA_HIDE_MAP_BORDER_WALLS = 3169,
+    OUA_MAP_BORDER = 3169,
 
     // Mission briefing/debrief controls and mission-local Plasma statistic.
     OUA_QUIT_MISSION,
@@ -365,7 +365,6 @@ enum OPENUA_STRING
     OUA_ABILITY_DARK_SECTOR,
     OUA_ABILITY_COOLDOWN,
     OUA_GENESIS_ORDER_ALPHA,
-    OUA_MAP_BORDER_FADE,
     OUA_MAP_BORDER_CLASSIC,
     OUA_MAP_BORDER_SOFT_FADE,
     OUA_MAP_BORDER_HIDDEN,

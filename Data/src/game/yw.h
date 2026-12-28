@@ -726,7 +726,7 @@ public:
         ATMOPT_DYNAMIC_LIGHTS,
         ATMOPT_MIPMAPS,
         ATMOPT_ANTIALIAS,
-        ATMOPT_MAP_BORDER_FADE,
+        ATMOPT_MAP_BORDER, // MAP_BORDER_*: edited by the video options selector
         ATMOPT_COUNT
     };
     static constexpr int ATMOPT_TOGGLE_COLUMNS = 3;
@@ -1167,7 +1167,7 @@ public:
     void UpdateGfxOptionTexts();   // refresh Blending/Atmosphere-Strength captions
     void UpdateGenesisListOrderText(); // refresh Genesis List Order caption
     void UpdateMapBorderModeText();    // refresh Map Border caption
-    static int ReadMapBorderMode();    // from gfx.hide_map_border_walls / gfx.map_border_fade
+    static int ReadMapBorderMode();    // from gfx.map_border
     bool SaveKeyToNucleusIni(const std::string &key, const std::string &value);
     bool SaveKeyToOpenNeoUAIni(const std::string &key, const std::string &value);
     bool RemoveKeyFromOpenNeoUAIni(const std::string &key);
@@ -2642,7 +2642,7 @@ public:
 
 
     void SetFarView(bool farvw);
-    void SetHideMapBorderWalls(bool hide) { _hideMapBorderWalls = hide; }
+    void SetMapBorderMode(int mode) { _mapBorderMode = mode; } // MAP_BORDER_*
     void ApplyNucleusViewDistanceOverrides();
 
     // job 7 = support. supportRoleLost: this unit's generator is dead, so it is rated as a
@@ -3382,7 +3382,7 @@ public:
     // border walls level while preserving their ground geometry and gameplay.
     float _borderWallTopY = 0.0f;
     bool _borderWallTopReady = false;
-    bool _hideMapBorderWalls = false;
+    int _mapBorderMode = 0; // MAP_BORDER_*
 
     vec2d _mapLength;
 

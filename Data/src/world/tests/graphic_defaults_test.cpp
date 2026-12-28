@@ -20,7 +20,7 @@ int main(int argc, char **argv)
     check(World::HorizonDistance(offset, offset.length(), 0) > 7700,
           "without sky preserve the original 3D range");
     System::IniConf::Init();
-    check(!System::IniConf::GfxMapBorderFade.Get<bool>(), "missing border fade keeps vanilla walls");
+    check(UserData::ReadMapBorderMode() == MAP_BORDER_CLASSIC, "missing map border keeps vanilla walls");
     check(System::IniConf::ReadFromNucleusIni(), "startup configuration loads");
     UserData user{};
     NC_STACK_button emptyControls;
@@ -57,7 +57,7 @@ int main(int argc, char **argv)
     check(OPTIONS_RESET_FX_NUMBER == 16 && OPTIONS_RESET_SOUND_VOLUME == 127 &&
           OPTIONS_RESET_MUSIC_VOLUME == 60 && OPTIONS_RESET_AMBIENT_VOLUME == 100, "reset sliders");
     check(std::string(OPTIONS_RESET_GENESIS_LIST_ORDER) == "energy", "reset Genesis order");
-    check(!System::IniConf::GfxHideMapBorderWalls.Get<bool>(), "startup shows walls");
+    check(UserData::ReadMapBorderMode() == MAP_BORDER_SOFT_FADE, "startup fades the walls");
     check(Locale::Text::OpenUA(Locale::OUA_PRESET_SAVED) == "Preset saved", "English save confirmation");
     check(Locale::Text::OpenUA(Locale::OUA_HS_DEATH_SLOWMO) == "HS Death Slowdown", "compact HS Death Slowdown label");
     check(user.ApplyGraphicProfile({"OpenNeoUA", "Data/Scripts/Graphic_Profiles/OpenNeoUA.cfg"}),
@@ -65,11 +65,13 @@ int main(int argc, char **argv)
     check(System::IniConf::GfxShadowDistance.Get<int32_t>() == System::IniConf::GfxSkyDistance.Get<int32_t>() &&
           System::IniConf::GfxShadowDistance.Get<int32_t>() > 0,
           "OpenNeoUA starts shadows at the same horizon as unit silhouettes");
-    check(user.atmosphereValues[UserData::ATMOPT_MAP_BORDER_FADE] && System::IniConf::GfxMapBorderFade.Get<bool>(),
-          "OpenNeoUA enables the border fade checkbox");
+    check(user.atmosphereValues[UserData::ATMOPT_MAP_BORDER] == MAP_BORDER_SOFT_FADE &&
+          UserData::ReadMapBorderMode() == MAP_BORDER_SOFT_FADE,
+          "OpenNeoUA selects the soft fade");
     check(user.ApplyGraphicProfile({"Vanilla", "Data/Scripts/Graphic_Profiles/Vanilla.cfg"}),
           "Vanilla graphic profile applies cleanly");
-    check(!user.atmosphereValues[UserData::ATMOPT_MAP_BORDER_FADE] && !System::IniConf::GfxMapBorderFade.Get<bool>() &&
+    check(user.atmosphereValues[UserData::ATMOPT_MAP_BORDER] == MAP_BORDER_CLASSIC &&
+          UserData::ReadMapBorderMode() == MAP_BORDER_CLASSIC &&
           System::IniConf::GfxShadowDistance.Get<int32_t>() == 0, "Vanilla disables border fade and sun shadows");
     check(user.atmosphereValues[UserData::ATMOPT_ATMOSPHERE_STRENGTH] == 0 &&
           user.atmosphereValues[UserData::ATMOPT_VHS_STRENGTH] == 0 &&

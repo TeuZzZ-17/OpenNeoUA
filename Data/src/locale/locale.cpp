@@ -401,7 +401,7 @@ std::string Text::OpenUA(uint32_t id)
         case OUA_VS_CAR:                fallback = "Vs. Cars"; break;
         case OUA_VS_GUN:                fallback = "Vs. Guns"; break;
         case OUA_SUPPORT:               fallback = "Support"; break;
-        case OUA_HIDE_MAP_BORDER_WALLS:        fallback = "Map Border"; break;
+        case OUA_MAP_BORDER:                   fallback = "Map Border"; break;
         case OUA_MAP_BORDER_CLASSIC:              fallback = "Classic"; break;
         case OUA_MAP_BORDER_SOFT_FADE:            fallback = "Soft Fade"; break;
         case OUA_MAP_BORDER_HIDDEN:               fallback = "Hidden"; break;
@@ -439,7 +439,6 @@ std::string Text::OpenUA(uint32_t id)
         case OUA_BLOOM:                           fallback = "Bloom"; break;
         case OUA_MIPMAPS:                         fallback = "Mipmaps"; break;
         case OUA_ANTIALIASING:                    fallback = "Antialiasing"; break;
-        case OUA_MAP_BORDER_FADE:                 fallback = "Fade Map Border"; break;
         case OUA_SECTION_COLOR:                   fallback = "Color"; break;
         case OUA_SECTION_LIGHTING:                fallback = "Lighting"; break;
         case OUA_SECTION_SKY_FOG:                 fallback = "Sky and Fog"; break;

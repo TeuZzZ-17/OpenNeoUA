@@ -60,11 +60,13 @@ static constexpr bool OPTIONS_RESET_PLAYER_ROBO_AI = true;
 static constexpr bool OPTIONS_RESET_SPECTATOR = false;
 static constexpr bool OPTIONS_RESET_PLAY_AS = false;
 static constexpr bool OPTIONS_RESET_RETRO_INTERFACE = true;
-// Map Border selector: one choice over gfx.hide_map_border_walls and gfx.map_border_fade.
+// Map Border selector (gfx.map_border).
 static constexpr int MAP_BORDER_CLASSIC = 0;
 static constexpr int MAP_BORDER_SOFT_FADE = 1;
 static constexpr int MAP_BORDER_HIDDEN = 2;
 static constexpr int OPTIONS_RESET_MAP_BORDER_MODE = MAP_BORDER_SOFT_FADE;
+// Values of gfx.map_border, in MAP_BORDER_* order.
+static constexpr const char *MAP_BORDER_NAMES[] = {"classic", "soft_fade", "hidden"};
 static constexpr bool OPTIONS_RESET_RETRO_CURSORS = true;
 static constexpr const char *OPTIONS_RESET_GENESIS_LIST_ORDER = "energy";
 static constexpr int OPTIONS_RESET_FX_NUMBER = 16;

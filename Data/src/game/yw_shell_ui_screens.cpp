@@ -143,7 +143,7 @@ bool NC_STACK_ypaworld::CreateAtmosphereControls()
         Locale::Text::OpenUA(Locale::OUA_DYNAMIC_LIGHTS),
         Locale::Text::OpenUA(Locale::OUA_MIPMAPS),
         Locale::Text::OpenUA(Locale::OUA_ANTIALIASING),
-        Locale::Text::OpenUA(Locale::OUA_MAP_BORDER_FADE)
+        std::string() // Map Border: no checkbox here
     }};
 
     NC_STACK_button::button_64_arg btn;
@@ -275,7 +275,7 @@ bool NC_STACK_ypaworld::CreateAtmosphereControls()
     for (int t = 0; t < toggleCount; ++t)
     {
         const int option = UserData::ATMOPT_SLIDER_COUNT + t;
-        if (option == UserData::ATMOPT_MAP_BORDER_FADE)
+        if (option == UserData::ATMOPT_MAP_BORDER)
             continue; // chosen by the Map Border selector of the video options
         const int x = (t % UserData::ATMOPT_TOGGLE_COLUMNS) * (cellWidth + buttonsSpace);
         const int y = (firstToggleRow + t / UserData::ATMOPT_TOGGLE_COLUMNS) * rowHeight;

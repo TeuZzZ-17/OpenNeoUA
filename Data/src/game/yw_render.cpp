@@ -26,6 +26,7 @@
 #include "world/spin.h"
 #include "common/crashdiag.h"
 #include "game/yw_game_impl.h"
+#include "game/yw_shell_menus.h"
 
 void NC_STACK_ypaworld::RenderAdditionalBeeBox(Common::Point sect, TRenderingSector *sct, baseRender_msg *bs77)
 {
@@ -131,7 +132,7 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
         // Terrain and buildings of the sector receive decals, its units do not.
         const uint32_t oldFlags = bs77->flags;
         bs77->flags |= GFX::RFLAGS_DECAL_RECEIVER;
-        if (borderWall && System::IniConf::GfxMapBorderFade.Get<bool>())
+        if (borderWall && _mapBorderMode == MAP_BORDER_SOFT_FADE)
             bs77->flags |= GFX::RFLAGS_MAP_BORDER_FADE;
         // Its sun shadows stay on the level of this sector.
         bs77->shadowGround = pcell->height;
@@ -154,7 +155,7 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
     // visible. Keep ordinary sector culling unchanged, but allow those two
     // camera-relevant visuals to reach their own mesh clipping stage.
     const bool renderSectorContents = sct->dword8 != 0;
-    const bool scanBorderWalls = !renderSectorContents && pcell->IsBorder() && !_hideMapBorderWalls;
+    const bool scanBorderWalls = !renderSectorContents && pcell->IsBorder() && _mapBorderMode != MAP_BORDER_HIDDEN;
 
     if ( renderSectorContents || scanBorderWalls )
     {
@@ -275,7 +276,7 @@ void NC_STACK_ypaworld::RenderSector(TRenderingSector *sct, baseRender_msg *bs77
                     if ( !renderSectorContents && !borderWallModel )
                         continue;
 
-                    const bool hideBorderWall = _hideMapBorderWalls && borderWallModel;
+                    const bool hideBorderWall = _mapBorderMode == MAP_BORDER_HIDDEN && borderWallModel;
                     const bool straightenBorderWall =
                         !hideBorderWall && _borderWallTopReady && borderWallModel;
                     const bool transformBorderWall = hideBorderWall || straightenBorderWall;

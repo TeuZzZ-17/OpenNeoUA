@@ -23,7 +23,7 @@ int main(int argc, char **argv)
                              "Preset.", " Preset", "Preset ", "bad:name", "Custom",
                              "bad\nname", "123456789012345678901234567890123"})
         check(!user.SaveGraphicProfile(name, &error) && !error.empty(), "invalid filename rejected");
-    user.atmosphereValues[UserData::ATMOPT_MAP_BORDER_FADE] = 1;
+    user.atmosphereValues[UserData::ATMOPT_MAP_BORDER] = 1;
     check(user.SaveGraphicProfile("Night Mission", &error), "save and create missing profile directory");
     check(uaFileExist("data:Scripts/Graphic_Profiles/Night Mission.cfg"), "file in native profile folder");
     check(user.atmosphereGraphicProfileName == "Night Mission", "saved profile selected");
