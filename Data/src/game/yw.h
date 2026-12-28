@@ -855,7 +855,7 @@ public:
     bool confPlayerRoboAIBehavior = false;
     bool confSpectatorMode = false;
     bool confPlayAsOtherFactions = false;
-    bool confHideMapBorderWalls = false;
+    int confMapBorderMode = 0; // MAP_BORDER_*
     bool confRetroCursors = false;
     bool confWeaponVsWeaponCollision = false;
     bool confRoboDeathSlowMo = false;
@@ -1166,6 +1166,8 @@ public:
     // OpenNeoUA: modern graphics options helpers
     void UpdateGfxOptionTexts();   // refresh Blending/Atmosphere-Strength captions
     void UpdateGenesisListOrderText(); // refresh Genesis List Order caption
+    void UpdateMapBorderModeText();    // refresh Map Border caption
+    static int ReadMapBorderMode();    // from gfx.hide_map_border_walls / gfx.map_border_fade
     bool SaveKeyToNucleusIni(const std::string &key, const std::string &value);
     bool SaveKeyToOpenNeoUAIni(const std::string &key, const std::string &value);
     bool RemoveKeyFromOpenNeoUAIni(const std::string &key);

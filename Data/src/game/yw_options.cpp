@@ -373,7 +373,7 @@ void UserData::ShowOptionsMenu()
     confPlayerRoboAIBehavior = System::IniConf::GameRoboPlayerAIBehavior.Get<bool>();
     confSpectatorMode = System::IniConf::GameSpectatorMode.Get<bool>();
     confPlayAsOtherFactions = System::IniConf::GamePlayAsOtherFactions.Get<bool>();
-    confHideMapBorderWalls = System::IniConf::GfxHideMapBorderWalls.Get<bool>();
+    confMapBorderMode = ReadMapBorderMode();
     confRetroCursors = System::IniConf::UiRetroCursors.Get<bool>();
     confWeaponVsWeaponCollision = System::IniConf::GameWeaponVsWeaponCollision.Get<bool>();
     confRoboDeathSlowMo = yw_IsRoboDeathSlowMoEnabled();
@@ -387,6 +387,7 @@ void UserData::ShowOptionsMenu()
     UpdateMenuFontText();
     UpdateGfxOptionTexts();
     UpdateGenesisListOrderText();
+    UpdateMapBorderModeText();
 
     NC_STACK_button::button_66arg state;
     state.butID = 1174;
@@ -403,10 +404,6 @@ void UserData::ShowOptionsMenu()
 
     state.butID = 1189;
     state.field_4 = (confInterfaceStyle == GFX::VirtualUIStyle::RETRO) ? 1 : 2;
-    video_button->SetState(&state);
-
-    state.butID = 1193;
-    state.field_4 = confHideMapBorderWalls ? 1 : 2;
     video_button->SetState(&state);
 
     state.butID = 1196;
@@ -499,7 +496,7 @@ void UserData::ResetOptionsToDefaults()
     confPlayerRoboAIBehavior = OPTIONS_RESET_PLAYER_ROBO_AI;
     confSpectatorMode = OPTIONS_RESET_SPECTATOR;
     confPlayAsOtherFactions = OPTIONS_RESET_PLAY_AS;
-    confHideMapBorderWalls = OPTIONS_RESET_HIDE_MAP_BORDER_WALLS;
+    confMapBorderMode = OPTIONS_RESET_MAP_BORDER_MODE;
     confRetroCursors = OPTIONS_RESET_RETRO_CURSORS;
     confWeaponVsWeaponCollision = OPTIONS_RESET_WEAPON_COLLISION;
     confRoboDeathSlowMo = OPTIONS_RESET_ROBO_DEATH_SLOWMO;
@@ -519,7 +516,7 @@ void UserData::ResetOptionsToDefaults()
                               SETTINGS_CHANGE_PLAY_AS_OTHER_FACTIONS |
                               SETTINGS_CHANGE_AMBIENT_VOLUME |
                               SETTINGS_CHANGE_INTERFACE_STYLE |
-                              SETTINGS_CHANGE_HIDE_MAP_BORDER_WALLS |
+                              SETTINGS_CHANGE_MAP_BORDER |
                               SETTINGS_CHANGE_RETRO_CURSORS |
                               SETTINGS_CHANGE_WEAPON_VS_WEAPON_COLLISION |
                               SETTINGS_CHANGE_ROBO_DEATH_SLOWMO |
@@ -557,10 +554,6 @@ void UserData::ResetOptionsToDefaults()
 
     state.butID = 1189;
     state.field_4 = defaultRetroInterface ? 1 : 2;
-    video_button->SetState(&state);
-
-    state.butID = 1193;
-    state.field_4 = confHideMapBorderWalls ? 1 : 2;
     video_button->SetState(&state);
 
     state.butID = 1196;
@@ -607,6 +600,7 @@ void UserData::ResetOptionsToDefaults()
     UpdateGfxOptionTexts();
     UpdateMenuFontText();
     UpdateGenesisListOrderText();
+    UpdateMapBorderModeText();
 }
 
 namespace
@@ -737,6 +731,12 @@ void UserData::AtmosphereOptionsLoad(bool saveSnapshot)
 
 void UserData::RefreshAtmosphereControls()
 {
+    if (video_button && !(_settingsChangeOptions & SETTINGS_CHANGE_MAP_BORDER))
+    {
+        confMapBorderMode = ReadMapBorderMode();
+        UpdateMapBorderModeText();
+    }
+
     if (!atmosphere_button)
         return;
 
@@ -1614,6 +1614,21 @@ void UserData::UpdateGfxOptionTexts()
 }
 
 // OpenNeoUA: refresh the Genesis List Order cycle-button caption.
+int UserData::ReadMapBorderMode()
+{
+    if ( System::IniConf::GfxHideMapBorderWalls.Get<bool>() )
+        return MAP_BORDER_HIDDEN;
+    return System::IniConf::GfxMapBorderFade.Get<bool>() ? MAP_BORDER_SOFT_FADE : MAP_BORDER_CLASSIC;
+}
+
+void UserData::UpdateMapBorderModeText()
+{
+    const auto label = confMapBorderMode == MAP_BORDER_HIDDEN ? Locale::OUA_MAP_BORDER_HIDDEN :
+                       confMapBorderMode == MAP_BORDER_SOFT_FADE ? Locale::OUA_MAP_BORDER_SOFT_FADE :
+                       Locale::OUA_MAP_BORDER_CLASSIC;
+    video_button->SetText(1193, Locale::Text::OpenUA(label));
+}
+
 void UserData::UpdateGenesisListOrderText()
 {
     video_button->SetText(1188, GenesisListOrderLabel(confGenesisListOrder));

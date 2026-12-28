@@ -459,15 +459,11 @@ void UserData::ShellInputSettings()
             confRetroCursors = false;
             _settingsChangeOptions |= SETTINGS_CHANGE_RETRO_CURSORS;
         }
-        else if ( r.code == 1318 ) // Hide Map Border Walls checkbox (checked)
+        else if ( r.code == 1318 ) // Map Border cycle
         {
-            confHideMapBorderWalls = true;
-            _settingsChangeOptions |= SETTINGS_CHANGE_HIDE_MAP_BORDER_WALLS;
-        }
-        else if ( r.code == 1319 ) // Hide Map Border Walls checkbox (unchecked)
-        {
-            confHideMapBorderWalls = false;
-            _settingsChangeOptions |= SETTINGS_CHANGE_HIDE_MAP_BORDER_WALLS;
+            confMapBorderMode = (confMapBorderMode + 1) % 3;
+            _settingsChangeOptions |= SETTINGS_CHANGE_MAP_BORDER;
+            UpdateMapBorderModeText();
         }
         else if ( r.code == 1324 ) // Weapon Collision checkbox (checked)
         {

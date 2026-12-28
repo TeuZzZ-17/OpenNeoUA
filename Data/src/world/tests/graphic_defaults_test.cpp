@@ -34,7 +34,7 @@ int main(int argc, char **argv)
     user.ResetOptionsToDefaults();
     user.AtmosphereOptionsLoad(false);
     check(user.atmosphereValues == startup, "main options reset does not alter graphics profile settings");
-    check(!user.confHideMapBorderWalls && user.confRetroCursors &&
+    check(user.confMapBorderMode == MAP_BORDER_SOFT_FADE && user.confRetroCursors &&
           user.confMoviePlayer && user.confPlayerRoboAIBehavior &&
           !user.confSpectatorMode && !user.confPlayAsOtherFactions &&
           user.confInterfaceStyle == GFX::VirtualUIStyle::RETRO,
@@ -47,7 +47,7 @@ int main(int argc, char **argv)
     check((user.confGFXFlags & World::GFX_FLAG_SKYRENDER) &&
           !(user.confGFXFlags & World::GFX_FLAG_WINDOWED) &&
           (user.confSoundFlags & World::SF_CDSOUND), "reset stages sky, fullscreen and music");
-    check(!OPTIONS_RESET_HIDE_MAP_BORDER_WALLS, "Reset Defaults shows border walls");
+    check(OPTIONS_RESET_MAP_BORDER_MODE == MAP_BORDER_SOFT_FADE, "Reset Defaults fades the border walls");
     check(OPTIONS_RESET_WIDTH == 800 && OPTIONS_RESET_HEIGHT == 600, "reset resolution");
     check(OPTIONS_RESET_BLENDING == 1 && OPTIONS_RESET_MAX_FPS == 240, "reset blending and frame limit");
     check(std::string(OPTIONS_RESET_MENU_FONT) == "Xolonium Regular", "reset font");

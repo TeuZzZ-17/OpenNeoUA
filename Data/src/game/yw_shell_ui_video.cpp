@@ -1363,40 +1363,20 @@ bool NC_STACK_ypaworld::CreateVideoControls()
 
     // ===== end OpenNeoUA modern graphics options ==================================
 
-    // OpenNeoUA: visual-only map boundary wall toggle (left column, row 8).
-    // Unchecked by default: vanilla RAND boundary walls remain visible.
+    // OpenNeoUA: Map Border selector (left column, row 8): classic walls, soft fade or hidden.
     {
         const int availableWidth = dword_5A50B2 - 6 * buttonsSpace - 2 * checkBoxWidth;
         const int columnWidth = availableWidth / 2;
-
-        btn_64arg.tileset_down = 19;
-        btn_64arg.tileset_up = 18;
-        btn_64arg.field_3A = 30;
-        btn_64arg.button_type = NC_STACK_button::TYPE_CHECKBX;
-        btn_64arg.xpos = 0;
-        btn_64arg.ypos = 7 * (_fontH + vertMenuSpace);
-        btn_64arg.width = checkBoxWidth;
-        btn_64arg.caption = "g";
-        btn_64arg.caption2 = "g";
-        btn_64arg.downCode = 1318;
-        btn_64arg.upCode = 1319;
-        btn_64arg.pressedCode = 0;
-        btn_64arg.button_id = 1193;
-        btn_64arg.flags = 0;
-
-        if ( !_GameShell->video_button->Add(&btn_64arg) )
-        {
-            ypa_log_out("Unable to add Hide Map Border Walls checkbox\n");
-            return false;
-        }
+        const int cellWidth = checkBoxWidth + buttonsSpace + columnWidth;
+        const int labelWidth = cellWidth * 0.45;
 
         btn_64arg.tileset_down = 16;
         btn_64arg.tileset_up = 16;
         btn_64arg.field_3A = 16;
         btn_64arg.button_type = NC_STACK_button::TYPE_CAPTION;
-        btn_64arg.xpos = checkBoxWidth + buttonsSpace;
+        btn_64arg.xpos = 0;
         btn_64arg.ypos = 7 * (_fontH + vertMenuSpace);
-        btn_64arg.width = columnWidth;
+        btn_64arg.width = labelWidth;
         btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_HIDE_MAP_BORDER_WALLS);
         btn_64arg.caption2.clear();
         btn_64arg.downCode = 0;
@@ -1410,7 +1390,27 @@ bool NC_STACK_ypaworld::CreateVideoControls()
 
         if ( !_GameShell->video_button->Add(&btn_64arg) )
         {
-            ypa_log_out("Unable to add Hide Map Border Walls label\n");
+            ypa_log_out("Unable to add Map Border label\n");
+            return false;
+        }
+
+        btn_64arg.tileset_down = 19;
+        btn_64arg.tileset_up = 18;
+        btn_64arg.field_3A = 30;
+        btn_64arg.button_type = NC_STACK_button::TYPE_BUTTON;
+        btn_64arg.xpos = labelWidth + buttonsSpace;
+        btn_64arg.width = cellWidth - labelWidth - buttonsSpace;
+        btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_MAP_BORDER_SOFT_FADE);
+        btn_64arg.upCode = 1318;
+        btn_64arg.button_id = 1193;
+        btn_64arg.flags = NC_STACK_button::FLAG_BORDER | NC_STACK_button::FLAG_CENTER | NC_STACK_button::FLAG_TEXT;
+        btn_64arg.txt_r = _iniColors[68].r;
+        btn_64arg.txt_g = _iniColors[68].g;
+        btn_64arg.txt_b = _iniColors[68].b;
+
+        if ( !_GameShell->video_button->Add(&btn_64arg) )
+        {
+            ypa_log_out("Unable to add Map Border button\n");
             return false;
         }
     }

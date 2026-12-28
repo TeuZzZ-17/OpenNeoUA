@@ -590,10 +590,8 @@ void NC_STACK_ypaworld::UpdateGameShell()
     v16.field_4 = (_GameShell->confInterfaceStyle == GFX::VirtualUIStyle::RETRO) ? 1 : 2;
     _GameShell->video_button->SetState(&v16);
 
-    _GameShell->confHideMapBorderWalls = System::IniConf::GfxHideMapBorderWalls.Get<bool>();
-    v16.butID = 1193; // Hide Map Border Walls checkbox
-    v16.field_4 = _GameShell->confHideMapBorderWalls ? 1 : 2;
-    _GameShell->video_button->SetState(&v16);
+    _GameShell->confMapBorderMode = UserData::ReadMapBorderMode();
+    _GameShell->UpdateMapBorderModeText();
 
     _GameShell->confRetroCursors = System::IniConf::UiRetroCursors.Get<bool>();
     v16.butID = 1196; // Retro Cursors checkbox

@@ -829,13 +829,25 @@ void UserData::sb_0x46aa8c()
     if ( !SaveKeyToOpenNeoUAIni("ui.genesis_list_order", confGenesisListOrder) )
         ypa_log_out("WARNING: Could not save ui.genesis_list_order to OpenNeoUA.ini\n");
 
-    if ( _settingsChangeOptions & SETTINGS_CHANGE_HIDE_MAP_BORDER_WALLS )
+    if ( _settingsChangeOptions & SETTINGS_CHANGE_MAP_BORDER )
     {
-        System::IniConf::GfxHideMapBorderWalls.Value = confHideMapBorderWalls;
-        yw->SetHideMapBorderWalls(confHideMapBorderWalls);
+        const bool hide = confMapBorderMode == MAP_BORDER_HIDDEN;
+        System::IniConf::GfxHideMapBorderWalls.Value = hide;
+        yw->SetHideMapBorderWalls(hide);
 
-        if ( !SaveKeyToOpenNeoUAIni("gfx.hide_map_border_walls", confHideMapBorderWalls ? "yes" : "no") )
+        if ( !SaveKeyToOpenNeoUAIni("gfx.hide_map_border_walls", hide ? "yes" : "no") )
             ypa_log_out("WARNING: Could not save gfx.hide_map_border_walls to OpenNeoUA.ini\n");
+
+        // Hidden keeps the fade choice stored: it has no effect without walls.
+        if ( !hide )
+        {
+            const bool fade = confMapBorderMode == MAP_BORDER_SOFT_FADE;
+            System::IniConf::GfxMapBorderFade.Value = fade;
+            atmosphereValues[ATMOPT_MAP_BORDER_FADE] = atmosphereSavedValues[ATMOPT_MAP_BORDER_FADE] = fade;
+
+            if ( !SaveKeyToOpenNeoUAIni("gfx.map_border_fade", fade ? "yes" : "no") )
+                ypa_log_out("WARNING: Could not save gfx.map_border_fade to OpenNeoUA.ini\n");
+        }
     }
 
     if ( _settingsChangeOptions & SETTINGS_CHANGE_RETRO_CURSORS )
@@ -1189,7 +1201,7 @@ void UserData::sub_46A3C0()
     confPlayerRoboAIBehavior = System::IniConf::GameRoboPlayerAIBehavior.Get<bool>();
     confSpectatorMode = System::IniConf::GameSpectatorMode.Get<bool>();
     confPlayAsOtherFactions = System::IniConf::GamePlayAsOtherFactions.Get<bool>();
-    confHideMapBorderWalls = System::IniConf::GfxHideMapBorderWalls.Get<bool>();
+    confMapBorderMode = ReadMapBorderMode();
     confRetroCursors = System::IniConf::UiRetroCursors.Get<bool>();
     confInterfaceStyle = interfaceStyle;
     confMaxFps = System::NormalizeFrameRateLimit(System::IniConf::GfxMaxFps.Get<int32_t>());
@@ -1270,9 +1282,7 @@ void UserData::sub_46A3C0()
     v10.butID = 1189;
     video_button->SetState(&v10);
 
-    v10.butID = 1193;
-    v10.field_4 = confHideMapBorderWalls ? 1 : 2;
-    video_button->SetState(&v10);
+    UpdateMapBorderModeText();
 
     v10.butID = 1196;
     v10.field_4 = confRetroCursors ? 1 : 2;
