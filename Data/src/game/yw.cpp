@@ -488,6 +488,14 @@ void yw_UpdateViewToggle(NC_STACK_ypaworld *yw, TInputState *inpt)
     // One choice for the whole mission: it follows the player to every unit
     // with a cockpit.
     yw->_classicViewSelected = !yw->_classicViewSelected;
+
+    yw_arg159 infoMsg;
+    infoMsg.txt = Locale::Text::OpenUA(yw->_classicViewSelected ? Locale::OUA_COCKPIT_VIEW_OFF
+                                                                : Locale::OUA_COCKPIT_VIEW_ON);
+    infoMsg.unit = nullptr;
+    infoMsg.Priority = 100;
+    infoMsg.MsgID = 0;
+    yw->ypaworld_func159(&infoMsg);
 }
 
 bool NC_STACK_ypaworld::DebugSwitchToFactionUnit(NC_STACK_ypabact *target)

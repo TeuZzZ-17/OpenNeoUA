@@ -488,6 +488,8 @@ std::string Text::OpenUA(uint32_t id)
         case OUA_ABILITY_CAST_HERE: fallback = "Cast the special ability here"; break;
         case OUA_ABILITY_DARK_SECTOR: fallback = "Target outside radar coverage"; break;
         case OUA_ABILITY_COOLDOWN: fallback = "Special ability recharging"; break;
+        case OUA_COCKPIT_VIEW_ON:  fallback = "Cockpit mode enabled"; break;
+        case OUA_COCKPIT_VIEW_OFF: fallback = "Cockpit mode disabled"; break;
         default: break;
     }
 

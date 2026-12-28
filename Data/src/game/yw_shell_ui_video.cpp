@@ -143,7 +143,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
     int v99 = posLeftPaddingX + buttonsSpace + v98;
 
     _GameShell->video_listvw.x = v99;
-    _GameShell->video_listvw.y = 3 * vertMenuSpace + 3 * _fontH + scaledFontHeight; // Opens below Interface Resolution (row 2).
+    _GameShell->video_listvw.y = 2 * vertMenuSpace + 2 * _fontH + scaledFontHeight; // Opens below Interface Resolution (row 1).
 
     _GameShell->d3d_listvw.x = v99;
     _GameShell->d3d_listvw.y = 7 * vertMenuSpace + 7 * _fontH + scaledFontHeight;
@@ -233,7 +233,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
                     btn_64arg.field_3A = 16;
                     btn_64arg.xpos = 0;
                     btn_64arg.button_type = NC_STACK_button::TYPE_CAPTION;
-                    btn_64arg.ypos = 2 * (_fontH + vertMenuSpace); // Interface Resolution appears above Blending.
+                    btn_64arg.ypos = 1 * (_fontH + vertMenuSpace); // Interface Resolution appears above Blending.
                     btn_64arg.width = v98;
                     btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_INTERFACE_RESOLUTION);
                     btn_64arg.caption2.clear();
@@ -355,8 +355,8 @@ bool NC_STACK_ypaworld::CreateVideoControls()
                                             btn_64arg.upCode = 1107;
                                             btn_64arg.button_type = NC_STACK_button::TYPE_CHECKBX;
                                             btn_64arg.downCode = 1106;
-                                            btn_64arg.xpos = 0; // OpenNeoUA repack: Sky -> left column, row 9
-                                            btn_64arg.ypos = 9 * (vertMenuSpace + _fontH);
+                                            btn_64arg.xpos = 0; // OpenNeoUA repack: Sky -> left column, row 8
+                                            btn_64arg.ypos = 8 * (vertMenuSpace + _fontH);
                                             btn_64arg.pressedCode = 0;
                                             btn_64arg.flags = 0;
                                             btn_64arg.button_id = 1160;
@@ -424,8 +424,8 @@ bool NC_STACK_ypaworld::CreateVideoControls()
                                                             btn_64arg.caption2 = "g";
                                                             btn_64arg.upCode = 1131;
                                                             btn_64arg.button_id = 1166;
-                                                            btn_64arg.xpos = 0; // OpenNeoUA repack: Windowed -> row 8
-                                                            btn_64arg.ypos = 8 * (vertMenuSpace + _fontH);
+                                                            btn_64arg.xpos = 0; // OpenNeoUA repack: Windowed -> row 7
+                                                            btn_64arg.ypos = 7 * (vertMenuSpace + _fontH);
 
                                                             if ( _GameShell->video_button->Add(&btn_64arg) )
                                                             {
@@ -434,7 +434,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
                                                                 btn_64arg.field_3A = 16;
                                                                 btn_64arg.button_type = NC_STACK_button::TYPE_CAPTION;
                                                                 btn_64arg.xpos = checkBoxWidth + buttonsSpace;
-                                                                btn_64arg.ypos = 8 * (vertMenuSpace + _fontH);
+                                                                btn_64arg.ypos = 7 * (vertMenuSpace + _fontH);
                                                                 btn_64arg.width = v120;
                                                                 btn_64arg.caption = Locale::Text::Advanced(Locale::ADV_WINDOWEDMODE);
                                                                 btn_64arg.flags = NC_STACK_button::FLAG_TEXT;
@@ -480,8 +480,8 @@ bool NC_STACK_ypaworld::CreateVideoControls()
                                                                             btn_64arg.tileset_up = 16;
                                                                             btn_64arg.field_3A = 16;
                                                                             btn_64arg.button_type = NC_STACK_button::TYPE_CAPTION;
-                                                                            btn_64arg.xpos = checkBoxWidth + buttonsSpace; // OpenNeoUA repack: Music label -> left column, row 10
-                                                                            btn_64arg.ypos = 10 * (vertMenuSpace + _fontH);
+                                                                            btn_64arg.xpos = checkBoxWidth + buttonsSpace; // OpenNeoUA repack: Music label -> left column, row 9
+                                                                            btn_64arg.ypos = 9 * (vertMenuSpace + _fontH);
                                                                             btn_64arg.width = v120;
                                                                             btn_64arg.caption = Locale::Text::Dialogs(Locale::DLG_S_ENCDAUD);
                                                                             btn_64arg.caption2.clear();
@@ -505,7 +505,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
                                                                                 btn_64arg.caption2 = "g";
                                                                                 btn_64arg.upCode = 1129;
                                                                                 btn_64arg.button_id = 1164;
-                                                                                btn_64arg.xpos = 0; // OpenNeoUA repack: Music checkbox -> left column, row 11
+                                                                                btn_64arg.xpos = 0; // OpenNeoUA repack: Music checkbox -> left column, row 9
 
                                                                                 if ( _GameShell->video_button->Add(&btn_64arg) )
                                                                                 {
@@ -587,8 +587,8 @@ bool NC_STACK_ypaworld::CreateVideoControls()
                                                                                             btn_64arg.tileset_down = 19;
                                                                                             btn_64arg.tileset_up = 18;
                                                                                             btn_64arg.field_3A = 30;
-                                                                                            btn_64arg.xpos = 0; // OpenNeoUA repack: Spectator Mode -> left column, row 11
-                                                                                            btn_64arg.ypos = 11 * (vertMenuSpace + _fontH);
+                                                                                            btn_64arg.xpos = 0; // OpenNeoUA repack: Spectator Mode -> left column, row 10
+                                                                                            btn_64arg.ypos = 10 * (vertMenuSpace + _fontH);
                                                                                             btn_64arg.button_type = NC_STACK_button::TYPE_CHECKBX;
                                                                                             btn_64arg.pressedCode = 0;
                                                                                             btn_64arg.flags = 0;
@@ -626,7 +626,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
 
                                                                                             // OpenNeoUA: profile-saved Retro Interface checkbox.
                                                                                             // Checked = Retro/nearest; unchecked = Smooth/linear.
-                                                                                            // It shares row 13 with Spectator Mode and uses the free right column.
+                                                                                            // It shares row 8 with Sky and uses the free right column.
                                                                                             btn_64arg.width = checkBoxWidth;
                                                                                             btn_64arg.tileset_down = 19;
                                                                                             btn_64arg.tileset_up = 18;
@@ -1058,7 +1058,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         return false;
     }
 
-    // --- Enable Play As checkbox (row 9, free right column) ---
+    // --- Enable Play As checkbox (row 11, free right column) ---
     // Disabled by default: the briefing keeps the original Resistance-only
     // presentation until the player explicitly enables the optional selector.
     {
@@ -1114,13 +1114,13 @@ bool NC_STACK_ypaworld::CreateVideoControls()
     // ===== OpenNeoUA: modern graphics options =====================================
     // Blending, menu font, frame limit and the remaining main-page controls.
     {
-        // --- Blending label + cycle-button (row 4, left column) ---
+        // --- Blending label + cycle-button (row 2, left column) ---
         btn_64arg.tileset_down = 16;
         btn_64arg.tileset_up = 16;
         btn_64arg.field_3A = 16;
         btn_64arg.button_type = NC_STACK_button::TYPE_CAPTION;
         btn_64arg.xpos = 0;
-        btn_64arg.ypos = 3 * (_fontH + vertMenuSpace);
+        btn_64arg.ypos = 2 * (_fontH + vertMenuSpace);
         btn_64arg.width = v98;
         btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_BLENDING);
         btn_64arg.caption2.clear();
@@ -1141,7 +1141,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         btn_64arg.field_3A = 30;
         btn_64arg.button_type = NC_STACK_button::TYPE_BUTTON;
         btn_64arg.xpos = buttonsSpace + v294 * 0.4;
-        btn_64arg.ypos = 3 * (_fontH + vertMenuSpace);
+        btn_64arg.ypos = 2 * (_fontH + vertMenuSpace);
         btn_64arg.width = v294 * 0.6;
         btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_DEFAULT);
         btn_64arg.caption2.clear();
@@ -1158,13 +1158,13 @@ bool NC_STACK_ypaworld::CreateVideoControls()
             return false;
         }
 
-        // --- Menu Font cycle-button (row 5, left column) ---
+        // --- Menu Font cycle-button (row 3, left column) ---
         btn_64arg.tileset_down = 16;
         btn_64arg.tileset_up = 16;
         btn_64arg.field_3A = 16;
         btn_64arg.button_type = NC_STACK_button::TYPE_CAPTION;
         btn_64arg.xpos = 0;
-        btn_64arg.ypos = 4 * (_fontH + vertMenuSpace);
+        btn_64arg.ypos = 3 * (_fontH + vertMenuSpace);
         btn_64arg.width = v98;
         btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_MENU_FONT);
         btn_64arg.caption2.clear();
@@ -1188,7 +1188,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         btn_64arg.field_3A = 30;
         btn_64arg.button_type = NC_STACK_button::TYPE_BUTTON;
         btn_64arg.xpos = buttonsSpace + v294 * 0.4;
-        btn_64arg.ypos = 4 * (_fontH + vertMenuSpace);
+        btn_64arg.ypos = 3 * (_fontH + vertMenuSpace);
         btn_64arg.width = v294 * 0.6;
         btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_DEFAULT);
         btn_64arg.caption2.clear();
@@ -1259,14 +1259,14 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         }
     }
 
-    // --- FPS Limit cycle-button (row 6, below Menu Font) ---
+    // --- FPS Limit cycle-button (row 4, below Menu Font) ---
     {
         btn_64arg.tileset_down = 16;
         btn_64arg.tileset_up = 16;
         btn_64arg.field_3A = 16;
         btn_64arg.button_type = NC_STACK_button::TYPE_CAPTION;
         btn_64arg.xpos = 0;
-        btn_64arg.ypos = 5 * (_fontH + vertMenuSpace);
+        btn_64arg.ypos = 4 * (_fontH + vertMenuSpace);
         btn_64arg.width = v98;
         btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_FPS_LIMIT);
         btn_64arg.caption2.clear();
@@ -1290,7 +1290,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         btn_64arg.field_3A = 30;
         btn_64arg.button_type = NC_STACK_button::TYPE_BUTTON;
         btn_64arg.xpos = buttonsSpace + v294 * 0.4;
-        btn_64arg.ypos = 5 * (_fontH + vertMenuSpace);
+        btn_64arg.ypos = 4 * (_fontH + vertMenuSpace);
         btn_64arg.width = v294 * 0.6;
         btn_64arg.caption = "60";
         btn_64arg.caption2.clear();
@@ -1310,14 +1310,14 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         }
     }
 
-    // --- Genesis List Order cycle-button (row 7, below FPS Limit) ---
+    // --- Genesis List Order cycle-button (row 5, below FPS Limit) ---
     {
         btn_64arg.tileset_down = 16;
         btn_64arg.tileset_up = 16;
         btn_64arg.field_3A = 16;
         btn_64arg.button_type = NC_STACK_button::TYPE_CAPTION;
         btn_64arg.xpos = 0;
-        btn_64arg.ypos = 6 * (_fontH + vertMenuSpace);
+        btn_64arg.ypos = 5 * (_fontH + vertMenuSpace);
         btn_64arg.width = v98;
         btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_LIST_ORDER);
         btn_64arg.caption2.clear();
@@ -1341,7 +1341,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         btn_64arg.field_3A = 30;
         btn_64arg.button_type = NC_STACK_button::TYPE_BUTTON;
         btn_64arg.xpos = buttonsSpace + v294 * 0.4;
-        btn_64arg.ypos = 6 * (_fontH + vertMenuSpace);
+        btn_64arg.ypos = 5 * (_fontH + vertMenuSpace);
         btn_64arg.width = v294 * 0.6;
         btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_LIST_ORDER_ENERGY);
         btn_64arg.caption2.clear();
@@ -1363,20 +1363,15 @@ bool NC_STACK_ypaworld::CreateVideoControls()
 
     // ===== end OpenNeoUA modern graphics options ==================================
 
-    // OpenNeoUA: Map Border selector (left column, row 8): classic walls, soft fade or hidden.
+    // OpenNeoUA: Map Border selector (left column, row 6): classic walls, soft fade or hidden.
     {
-        const int availableWidth = dword_5A50B2 - 6 * buttonsSpace - 2 * checkBoxWidth;
-        const int columnWidth = availableWidth / 2;
-        const int cellWidth = checkBoxWidth + buttonsSpace + columnWidth;
-        const int labelWidth = cellWidth * 0.45;
-
         btn_64arg.tileset_down = 16;
         btn_64arg.tileset_up = 16;
         btn_64arg.field_3A = 16;
         btn_64arg.button_type = NC_STACK_button::TYPE_CAPTION;
         btn_64arg.xpos = 0;
-        btn_64arg.ypos = 7 * (_fontH + vertMenuSpace);
-        btn_64arg.width = labelWidth;
+        btn_64arg.ypos = 6 * (_fontH + vertMenuSpace);
+        btn_64arg.width = v98;
         btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_MAP_BORDER);
         btn_64arg.caption2.clear();
         btn_64arg.downCode = 0;
@@ -1398,8 +1393,8 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         btn_64arg.tileset_up = 18;
         btn_64arg.field_3A = 30;
         btn_64arg.button_type = NC_STACK_button::TYPE_BUTTON;
-        btn_64arg.xpos = labelWidth + buttonsSpace;
-        btn_64arg.width = cellWidth - labelWidth - buttonsSpace;
+        btn_64arg.xpos = buttonsSpace + v294 * 0.4;
+        btn_64arg.width = v294 * 0.6;
         btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_MAP_BORDER_SOFT_FADE);
         btn_64arg.upCode = 1318;
         btn_64arg.button_id = 1193;
@@ -1466,7 +1461,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         }
     }
 
-    // OpenNeoUA: Weapon Collision (left) & Host Station Death Slow-Mo (right), row 12.
+    // OpenNeoUA: Weapon Collision (left) & Host Station Death Slow-Mo (right), rows 11-12.
     {
         const int availableWidth = dword_5A50B2 - 6 * buttonsSpace - 2 * checkBoxWidth;
         const int columnWidth = availableWidth / 2;
@@ -1476,7 +1471,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         btn_64arg.field_3A = 30;
         btn_64arg.button_type = NC_STACK_button::TYPE_CHECKBX;
         btn_64arg.xpos = 0;
-        btn_64arg.ypos = 12 * (_fontH + vertMenuSpace);
+        btn_64arg.ypos = 11 * (_fontH + vertMenuSpace);
         btn_64arg.width = checkBoxWidth;
         btn_64arg.caption = "g";
         btn_64arg.caption2 = "g";
@@ -1519,7 +1514,8 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         btn_64arg.tileset_up = 18;
         btn_64arg.field_3A = 30;
         btn_64arg.button_type = NC_STACK_button::TYPE_CHECKBX;
-        btn_64arg.xpos = 3 * buttonsSpace + checkBoxWidth + columnWidth;
+        btn_64arg.xpos = 0;
+        btn_64arg.ypos = 12 * (_fontH + vertMenuSpace);
         btn_64arg.width = checkBoxWidth;
         btn_64arg.caption = "g";
         btn_64arg.caption2 = "g";
@@ -1539,7 +1535,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         btn_64arg.tileset_up = 16;
         btn_64arg.field_3A = 16;
         btn_64arg.button_type = NC_STACK_button::TYPE_CAPTION;
-        btn_64arg.xpos = 4 * buttonsSpace + columnWidth + 2 * checkBoxWidth;
+        btn_64arg.xpos = checkBoxWidth + buttonsSpace;
         btn_64arg.width = columnWidth;
         btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_HS_DEATH_SLOWMO);
         btn_64arg.caption2.clear();

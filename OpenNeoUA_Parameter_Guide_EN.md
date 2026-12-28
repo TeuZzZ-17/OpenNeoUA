@@ -469,7 +469,7 @@ Physical Bruch fragments use the normal, goingdown and explode sound events. See
 - 🟢 `crater_radius = 120~160` — Vehicle: radius of the crater dug under the wreck when it ends on the ground (same moment as the destruction decal), in world units; fixed value or `min~max` (0..12000). Needs `crater_depth`: if either is missing, zero or invalid there is no crater (vanilla). A vehicle still in the air, or a multiplayer game, digs nothing.
 - 🟢 `crater_depth = 40~60` — Vehicle: depth of the crater centre, `min~max` (0..12000). Never more than half the radius.
 - 🟢 `crater_rim = 20` — Vehicle: raised rim in % of the depth (0..100). Absent = 20; invalid = no crater.
-- 🟢 `cockpit_camera_offset_xyz = 0|0|0` — Cockpit camera `X|Y|Z` offset. Format: `x|y|z`. Defining it enables the cockpit camera for the unit; without this key the unit uses the classic view. `0|0|0` counts as defined. The view key (default C, remappable in Input Settings) switches such a unit between cockpit and classic view; on other units it does nothing. The choice applies to every unit with a cockpit until the mission ends; each mission starts in cockpit view.
+- 🟢 `cockpit_camera_offset_xyz = 0|0|0` — Cockpit camera `X|Y|Z` offset. Format: `x|y|z`. Defining it enables the cockpit camera for the unit; without this key the unit uses the classic view. `0|0|0` counts as defined. The view key (default C, remappable in Input Settings) switches such a unit between cockpit and classic view; on other units it does nothing. A message in the top-left log confirms each switch. The choice applies to every unit with a cockpit until the mission ends; each mission starts in cockpit view.
 - 🟢 `cockpit_gun_camera_recoil = 2.0` — 0..5 multiplier for cockpit camera recoil from the gun. Does not alter physics, aiming or projectile origin.
 
 Each lifecycle state can have its own external visual. External assets extend, never remove, the original VP states.
@@ -2028,7 +2028,7 @@ Palette balance rules for the events explode, airexplode, goingdown, launch, hit
 - 🟢 `input.hotkey[49]` — Place a map marker (OpenNeoUA). Markers are disabled in Spectator Mode, including the right-click shortcut.
 - 🟢 `input.hotkey[52] = space` — UFO: toggle Spy mode (OpenNeoUA).
 - 🟢 `input.hotkey[53] = e` — Map focus (OpenNeoUA).
-- 🟢 `input.hotkey[54]` — Hide the player's vehicle (OpenNeoUA).
+- 🟢 `input.hotkey[54] = c` — Switch between cockpit and classic view, only for units that have a cockpit; a message confirms the change (OpenNeoUA).
 
 Only the indices listed above are active bindings; retired slots are listed under Retired and ignored keys. Remaining `input.slider`, `input.button` and `input.hotkey` numbers are rejected by the input parser as unknown.
 
@@ -2091,7 +2091,7 @@ Classic Low-Res (`gfx.video_filter_mode = 1`) reduces the final composed frame, 
 - 🟢 `gfx.atmosphere_contrast = 0.95` — Image contrast used by the atmosphere pass.
 - 🟢 `gfx.atmosphere_saturation = 0.80` — Color saturation used by the atmosphere pass.
 - 🟢 `gfx.atmosphere_vignette = 0.60` — Dark-edge vignette strength.
-- 🟢 `gfx.map_border = soft_fade` — Energy walls at the map edge, chosen with the Map Border selector of the video options: `classic` (vanilla walls), `soft_fade` (softens the upper 45% of the walls and fades them out over three sectors) or `hidden` (no walls). Visual only: ground, playable area and draw distance do not change. Missing or unknown = `classic`.
+- 🟢 `gfx.map_border = soft_fade` — Energy walls at the map edge, chosen with the Map Border selector of the video options: `classic` (vanilla walls), `soft_fade` (softens the upper 45% of the walls and dims them gently with distance: full light up close, half light from three sectors away) or `hidden` (no walls). Visual only: ground, playable area and draw distance do not change. Missing or unknown = `classic`.
 - 🟢 `gfx.skydistance = 60000` — Horizontal radius of the sky horizon (1200–60000). Scales the sky and adjusts sector coverage automatically. With a sky active, the 3D world, including terrain, buildings, units, projectiles and effects, is clipped per pixel at this radius from the camera. Individual effects can fade sooner. Does not limit the HUD.
 - 🟢 `gfx.sky_height = -400` — Vertical sky-dome offset relative to the player. More negative values lower the dome; higher values raise it. Menu range: -3000..3000.
 - 🟢 `gfx.horizon_fog_start = 4000` — Distance at which transparent horizon fog begins.
