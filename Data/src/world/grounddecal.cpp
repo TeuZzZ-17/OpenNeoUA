@@ -30,6 +30,9 @@ constexpr double GROUND_DECAL_SAME_SURFACE_MAX = 40.0;
 // The drawn image ends at about 60% of the decal radius: past that height the
 // ground would receive nothing visible.
 constexpr double GROUND_DECAL_GROUND_REACH = 0.6;
+// A decal this wide spans many slopes: the tilt of the one polygon under its
+// centre says nothing about the rest (same start as the shader's "wide" rule).
+constexpr float GROUND_DECAL_WIDE_RADIUS = 400.0f;
 
 struct TGroundDecalShapePoint
 {
@@ -628,7 +631,9 @@ bool NC_STACK_ypaworld::SpawnGroundDecal(const World::TChainFXConfig &config,
         decal.tint.Clamp();
     };
 
-    addDecal(placed, normal, building);
+    // A wide decal on open terrain is laid flat from above; walls keep their own plane.
+    const bool wideOnGround = decalRadius > GROUND_DECAL_WIDE_RADIUS && normal.y < -0.5;
+    addDecal(placed, wideOnGround ? vec3d(0.0, -1.0, 0.0) : normal, building);
 
     // A decal follows the surfaces, so from a roof it would use up its size going
     // down the walls. When the ground is well within reach, a big impact also

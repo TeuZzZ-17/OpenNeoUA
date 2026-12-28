@@ -743,12 +743,25 @@ void BurnBeamArea(NC_STACK_ypaworld *yw, NC_STACK_yparobo *robo,
     ApplyAbilityAreaHit(yw, robo, ability, cast, cast.pos, radius);
     DamageAbilityBuildings(yw, robo, ability, cast.pos, radius, cast.pos);
 
-    // The beam stays on one spot: its first pulse leaves the single mark.
-    if ( cast.lastSpawnWave < 0 )
+    // Every pulse digs. The first one hits the centre and leaves the single mark,
+    // the others churn the ground around it: craters stacked on one spot stop
+    // getting deeper at the depth cap after a couple of hits.
+    const bool first = cast.lastSpawnWave < 0;
+    vec3d spot = cast.pos;
+    if ( !first )
     {
-        const ypaworld_arg136 ray = TraceAbilityGround(yw, cast, ability.EmitterPosition(cast.pos));
-        if ( ray.isect )
+        const double angle = (rand() % 360) * 3.14159265358979 / 180.0;
+        const double reach = radius * 0.6 * std::sqrt((rand() % 1001) / 1000.0);
+        spot.x += std::cos(angle) * reach;
+        spot.z += std::sin(angle) * reach;
+    }
+    const ypaworld_arg136 ray = TraceAbilityGround(yw, cast, ability.EmitterPosition(spot));
+    if ( ray.isect )
+    {
+        if ( first )
             StampAbilityImpact(yw, ability, ray);
+        else if ( ability.crater.defined && !ability.crater.invalid )
+            yw->SpawnTerrainCrater(ability.crater, ray);
     }
 
     yw->DebugAddBlastRing(cast.pos, radius, 255, 225, 45);

@@ -306,6 +306,8 @@ void main()
     float steep = smoothstep(0.35, 0.60, leanLength);
     float away = leanLength > 0.0001 ? dot(lean / leanLength, outward) * sign(height) : 0.0;
     away *= smoothstep(0.0, sameSurface, heightAbs);
+    // Wide blasts cover whole hills: their far slopes are marked too.
+    away *= 1.0 - smoothstep(400.0, 600.0, reach);
     float coverage = smoothstep(-0.3, -0.1, facing) * (1.0 - steep * smoothstep(0.02, 0.20, away));
 
     // A level surface far above or below is another floor, not a continuation.
