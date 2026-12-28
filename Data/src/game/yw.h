@@ -385,7 +385,7 @@ enum INPUT_BIND
     INPUT_BIND_MAP_FOCUS = 53,
     // OpenNeoUA: remappable cockpit camera vehicle silhouette toggle. Appended so
     // existing profile binding IDs remain stable.
-    INPUT_BIND_HIDE_VEHICLE = 54,
+    INPUT_BIND_TOGGLE_VIEW = 54,
 
     INPUT_BIND_MAX        = 55,
 };
@@ -3658,7 +3658,8 @@ public:
     bool _weaponSwitchBtnIsDown = false; // edge-triggered manual weapon selection
     bool _cycleTargetBtnIsDown = false;   // edge-triggered homing target cycle
     bool _ufoSpyBindingIsDown = false;     // edge latch for the remappable UFO Spy Mode binding
-    bool _hideVehicleBindingIsDown = false; // edge latch for the remappable Hide Vehicle binding
+    bool _toggleViewBindingIsDown = false; // edge latch for the remappable view toggle binding
+    bool _classicViewSelected = false; // view key choice, kept for the whole mission
     bool _guiLoaded = false;
 
     std::array<std::unique_ptr<TileMap>, 92> _guiTiles;

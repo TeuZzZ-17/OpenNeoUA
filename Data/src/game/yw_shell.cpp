@@ -266,7 +266,7 @@ bool NC_STACK_ypaworld::InitGameShell(UserData *usr)
     usr->InputConfig[World::INPUT_BIND_PLACE_MAP_MARKER] = UserData::TInputConf(World::INPUT_BIND_TYPE_HOTKEY, 49, Input::KC_R);
     usr->InputConfig[World::INPUT_BIND_TOGGLE_UFO_SPY_UI] = UserData::TInputConf(World::INPUT_BIND_TYPE_HOTKEY, 52, Input::KC_SPACE);
     usr->InputConfig[World::INPUT_BIND_MAP_FOCUS] = UserData::TInputConf(World::INPUT_BIND_TYPE_HOTKEY, 53, Input::KC_E);
-    usr->InputConfig[World::INPUT_BIND_HIDE_VEHICLE] = UserData::TInputConf(World::INPUT_BIND_TYPE_HOTKEY, 54, Input::KC_C);
+    usr->InputConfig[World::INPUT_BIND_TOGGLE_VIEW] = UserData::TInputConf(World::INPUT_BIND_TYPE_HOTKEY, 54, Input::KC_C);
 
     // OpenNeoUA: keep the legacy IDs/type slots reserved for compatibility, but
     // these retired controls are no longer bindable or active.
@@ -783,7 +783,7 @@ bool NC_STACK_ypaworld::OpenGameShell()
     _GameShell->InputConfigTitle[World::INPUT_BIND_PLACE_MAP_MARKER] = Locale::Text::OpenUA(Locale::OUA_PLACE_MAP_MARKER);
     _GameShell->InputConfigTitle[World::INPUT_BIND_TOGGLE_UFO_SPY_UI] = Locale::Text::OpenUA(Locale::OUA_TOGGLE_UFO_SPY_UI);
     _GameShell->InputConfigTitle[World::INPUT_BIND_MAP_FOCUS] = Locale::Text::Inputs(Locale::INPUTS_LOCKVW);
-    _GameShell->InputConfigTitle[World::INPUT_BIND_HIDE_VEHICLE] = Locale::Text::OpenUA(Locale::OUA_HIDE_VEHICLE_SILHOUETTE);
+    _GameShell->InputConfigTitle[World::INPUT_BIND_TOGGLE_VIEW] = Locale::Text::OpenUA(Locale::OUA_TOGGLE_VIEW);
 
     // Display only active bindings and sort them by their localized title.
     // Runtime IDs remain unchanged for profile compatibility.

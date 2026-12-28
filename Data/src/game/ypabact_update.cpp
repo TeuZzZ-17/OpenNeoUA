@@ -708,8 +708,8 @@ void NC_STACK_ypabact::Render(baseRender_msg *arg)
     {
         if ( !(_status_flg & BACT_STFLAG_NORENDER) )
         {
-            const bool showBody = !frustumShadowOnly && !IsCockpitCameraSilhouetteHidden() &&
-                (!(_oflags & BACT_OFLAG_VIEWER) || (_oflags & BACT_OFLAG_ALWAYSREND) || ShouldRenderCockpitCameraBody());
+            const bool showBody = !frustumShadowOnly &&
+                (!(_oflags & BACT_OFLAG_VIEWER) || (_oflags & BACT_OFLAG_ALWAYSREND) || IsCockpitCameraActive());
             const bool shadowOnlyBody = frustumShadowOnly || (!showBody && System::IniConf::GfxShadowDistance.Get<int32_t>() > 0);
             if ( showBody || shadowOnlyBody )
             {

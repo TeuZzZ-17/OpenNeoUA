@@ -1312,12 +1312,12 @@ bool NC_STACK_ypaworld::ReloadInput(size_t id)
         // physical key without stealing a global HotKeyID slot.
         if ( id == World::INPUT_BIND_SPRINT ||
              id == World::INPUT_BIND_TOGGLE_UFO_SPY_UI ||
-             id == World::INPUT_BIND_HIDE_VEHICLE )
+             id == World::INPUT_BIND_TOGGLE_VIEW )
         {
             // The toggles keep their HotKeyID slot free so the key cannot fire a
             // second, unhandled hotkey while the direct poll already owns it.
             if ( id == World::INPUT_BIND_TOGGLE_UFO_SPY_UI ||
-                 id == World::INPUT_BIND_HIDE_VEHICLE )
+                 id == World::INPUT_BIND_TOGGLE_VIEW )
                 Input::Engine.SetHotKey(kconf.KeyID, "nop");
             return true;
         }

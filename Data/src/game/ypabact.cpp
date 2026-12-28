@@ -518,7 +518,6 @@ NC_STACK_ypabact::NC_STACK_ypabact()
     _cockpit_camera_offset = vec3d(0.0, 0.0, 0.0);
     _cockpit_camera_offset_defined = false;
     _cockpit_gun_camera_recoil = 0.0f;
-    _cockpit_camera_hide_vehicle = false;
     _mgun_decal_enable = false;
     _mgun_decal = World::TChainFXConfig();
     _clock = 0;
@@ -695,7 +694,6 @@ size_t NC_STACK_ypabact::Init(IDVList &stak)
     _cockpit_camera_offset = vec3d(0.0, 0.0, 0.0);
     _cockpit_camera_offset_defined = false;
     _cockpit_gun_camera_recoil = 0.0f;
-    _cockpit_camera_hide_vehicle = false;
     _mgun_decal_enable = false;
     _mgun_decal = World::TChainFXConfig();
     _energy = 10000;

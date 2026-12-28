@@ -617,7 +617,7 @@ int UserData::InputIndexFromConfig(uint32_t type, uint32_t index)
         -1,                           -1,
         World::INPUT_BIND_TOGGLE_UFO_SPY_UI,
         World::INPUT_BIND_MAP_FOCUS,
-        World::INPUT_BIND_HIDE_VEHICLE
+        World::INPUT_BIND_TOGGLE_VIEW
     };
 
     if ( type == World::INPUT_BIND_TYPE_BUTTON && index < BUTTON.size())

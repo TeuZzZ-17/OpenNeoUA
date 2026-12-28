@@ -443,7 +443,7 @@ std::string Text::OpenUA(uint32_t id)
         case OUA_SECTION_LIGHTING:                fallback = "Lighting"; break;
         case OUA_SECTION_SKY_FOG:                 fallback = "Sky and Fog"; break;
         case OUA_SECTION_PERFORMANCE:             fallback = "Performance"; break;
-        case OUA_HIDE_VEHICLE_SILHOUETTE:         fallback = "Hide Vehicle Silhouette On/Off"; break;
+        case OUA_TOGGLE_VIEW:         fallback = "Classic / Cockpit View"; break;
         case OUA_WORKSHOP: fallback = "Workshop"; break;
         case OUA_DB_TYPE: fallback = "Type"; break;
         case OUA_DB_ATTACK: fallback = "Attack"; break;

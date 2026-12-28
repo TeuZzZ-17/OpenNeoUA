@@ -131,7 +131,7 @@ int yw_InitSceneRecorder(NC_STACK_ypaworld *yw);
 void yw_setInitScriptLoc(NC_STACK_ypaworld *yw);
 void sub_445230(NC_STACK_ypaworld *yw);
 void yw_UpdateUfoSpyUiToggle(NC_STACK_ypaworld *yw, TInputState *inpt);
-void yw_UpdateHideVehicleToggle(NC_STACK_ypaworld *yw, TInputState *inpt);
+void yw_UpdateViewToggle(NC_STACK_ypaworld *yw, TInputState *inpt);
 bool yw_PlayerSprintAcceleratorPressed(const NC_STACK_ypabact *bact, const TInputState *inpt);
 bool yw_PlayerSprintCanRun(const NC_STACK_ypabact *bact, const TInputState *inpt);
 void yw_ClampTankSprintExcessSpeed(NC_STACK_ypabact *bact, float sprintFactor, const World::TAbsoluteOrPercent &forceUp);

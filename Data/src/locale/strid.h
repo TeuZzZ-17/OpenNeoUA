@@ -274,7 +274,7 @@ enum OPENUA_STRING
 
     // Input Settings label for the cockpit camera vehicle silhouette toggle.
     // Appended so existing IDs stay stable.
-    OUA_HIDE_VEHICLE_SILHOUETTE,
+    OUA_TOGGLE_VIEW,
 
     // Genesis list order selector. Appended so existing IDs stay stable.
     OUA_LIST_ORDER,

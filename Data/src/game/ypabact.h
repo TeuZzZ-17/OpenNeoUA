@@ -824,8 +824,6 @@ public:
     bool IsCockpitCameraAvailable() const;
     bool IsCockpitCameraActive() const;
     bool IsPlayerFirstPersonCameraActive() const;
-    bool ShouldRenderCockpitCameraBody() const;
-    bool IsCockpitCameraSilhouetteHidden() const;
     vec3d GetBodyPosition() const;
     vec3d GetCockpitCameraPosition() const;
     vec3d GetCockpitCameraViewPosition() const;
@@ -1360,7 +1358,6 @@ public:
     vec3d _cockpit_camera_offset;
     bool _cockpit_camera_offset_defined = false;
     float _cockpit_gun_camera_recoil = 0.0f;
-    bool _cockpit_camera_hide_vehicle = false;
 //
 
     TF::TForm3D _tForm;

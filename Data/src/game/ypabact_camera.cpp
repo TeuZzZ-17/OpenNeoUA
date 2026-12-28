@@ -43,10 +43,12 @@ bool NC_STACK_ypabact::IsCockpitCameraActive() const
     // Alternative View temporarily supersedes the configured first-person camera
     // without changing the vehicle setup. Turning Alternative View off
     // therefore returns to the exact camera mode that was active before.
-    // A vehicle without cockpit_camera_offset_xyz always keeps the classic view.
+    // A vehicle without cockpit_camera_offset_xyz always keeps the classic view;
+    // one with it can be switched to classic with the view key.
     return !_alternativeViewActive &&
            _cockpit_camera_offset_defined &&
-           IsCockpitCameraAvailable();
+           IsCockpitCameraAvailable() &&
+           !_world->_classicViewSelected;
 }
 
 bool NC_STACK_ypabact::IsPlayerFirstPersonCameraActive() const
@@ -57,24 +59,6 @@ bool NC_STACK_ypabact::IsPlayerFirstPersonCameraActive() const
            (_oflags & BACT_OFLAG_VIEWER) &&
            (_oflags & BACT_OFLAG_USERINPT) &&
            !IsCockpitCameraActive();
-}
-
-bool NC_STACK_ypabact::ShouldRenderCockpitCameraBody() const
-{
-    return IsCockpitCameraActive() && !IsCockpitCameraSilhouetteHidden();
-}
-
-bool NC_STACK_ypabact::IsCockpitCameraSilhouetteHidden() const
-{
-    if ( IsCockpitCameraActive() && _cockpit_camera_hide_vehicle )
-        return true;
-
-    // Attachments render as separate units, so when the owning carrier hides its
-    // silhouette in Cockpit Camera its gun/dummy children disappear with it.
-    if ( (_isUnitGunChild || _isDummy) && _parent && _parent != this )
-        return _parent->IsCockpitCameraActive() && _parent->_cockpit_camera_hide_vehicle;
-
-    return false;
 }
 
 vec3d NC_STACK_ypabact::GetBodyPosition() const

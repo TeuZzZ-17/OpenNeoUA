@@ -459,35 +459,35 @@ void yw_UpdateUfoSpyUiToggle(NC_STACK_ypaworld *yw, TInputState *inpt)
     }
 }
 
-// OpenNeoUA: cockpit camera vehicle silhouette toggle. The binding is polled
+// OpenNeoUA: classic / cockpit view toggle. The binding is polled
 // directly like Sprint/UFO Spy Mode, so it never claims a global HotKeyID slot
 // and cannot fire a second hotkey through the shared input expression system.
-void yw_UpdateHideVehicleToggle(NC_STACK_ypaworld *yw, TInputState *inpt)
+void yw_UpdateViewToggle(NC_STACK_ypaworld *yw, TInputState *inpt)
 {
     if ( !yw || !inpt || !yw->_GameShell )
         return;
 
     const UserData::TInputConf &bind =
-        yw->_GameShell->InputConfig[World::INPUT_BIND_HIDE_VEHICLE];
+        yw->_GameShell->InputConfig[World::INPUT_BIND_TOGGLE_VIEW];
     const bool keyDown =
         bind.Type == World::INPUT_BIND_TYPE_HOTKEY &&
         bind.PKeyCode > Input::KC_NONE && bind.PKeyCode < Input::KC_MAX &&
         Input::Engine.GetKeyState(bind.PKeyCode);
-    const bool keyPressed = keyDown && !yw->_hideVehicleBindingIsDown;
-    yw->_hideVehicleBindingIsDown = keyDown;
+    const bool keyPressed = keyDown && !yw->_toggleViewBindingIsDown;
+    yw->_toggleViewBindingIsDown = keyDown;
 
     if ( !keyPressed )
         return;
 
-    // The silhouette is only drawn in cockpit camera view, so the toggle is only
-    // meaningful there. Anywhere else the key stays inert instead of silently
-    // changing a state the player cannot see.
-    if ( !yw->_userUnit || !yw->_userUnit->IsCockpitCameraActive() )
+    // Only units with a cockpit have two views: elsewhere the key does nothing.
+    NC_STACK_ypabact *unit = yw->_userUnit;
+    if ( !unit || !unit->_cockpit_camera_offset_defined || unit->_alternativeViewActive ||
+         !unit->IsCockpitCameraAvailable() )
         return;
 
-    // Runtime only, on the unit the player is flying: every new unit starts
-    // with its silhouette visible.
-    yw->_userUnit->_cockpit_camera_hide_vehicle = !yw->_userUnit->_cockpit_camera_hide_vehicle;
+    // One choice for the whole mission: it follows the player to every unit
+    // with a cockpit.
+    yw->_classicViewSelected = !yw->_classicViewSelected;
 }
 
 bool NC_STACK_ypaworld::DebugSwitchToFactionUnit(NC_STACK_ypabact *target)
@@ -746,7 +746,7 @@ size_t NC_STACK_ypaworld::Process(base_64arg *arg)
             ypaworld_func64__sub1(arg->field_8); //Precompute input (add mouse turn)
 
             yw_UpdateUfoSpyUiToggle(this, arg->field_8);
-            yw_UpdateHideVehicleToggle(this, arg->field_8);
+            yw_UpdateViewToggle(this, arg->field_8);
 
             TClickBoxInf *winp = &arg->field_8->ClickInf;
 

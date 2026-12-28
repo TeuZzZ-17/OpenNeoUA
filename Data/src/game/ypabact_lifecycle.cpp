@@ -419,7 +419,6 @@ void NC_STACK_ypabact::Renew()
     _cockpit_camera_offset = vec3d(0.0, 0.0, 0.0);
     _cockpit_camera_offset_defined = false;
     _cockpit_gun_camera_recoil = 0.0f;
-    _cockpit_camera_hide_vehicle = false;
     _mgun_decal_enable = false;
     _mgun_decal = World::TChainFXConfig();
     ResetFeatureRuntimeState();

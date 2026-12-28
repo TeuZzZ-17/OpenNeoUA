@@ -64,6 +64,7 @@ int NC_STACK_ypaworld::LevelCommonLoader(TLevelDescription *mapp, int levelID, i
     _debugBlastRings.clear();
     ResetPlasmaCurrencyRuntime();
     _timeStamp = 0;
+    _classicViewSelected = false; // every mission starts in the cockpit
     System::GameClock.Reset(_timeStamp);
     _msgTimestampHSReturn = 0;
     _msgTimestampEnemySector = 0;
