@@ -114,9 +114,9 @@ class BuildingDef:
         if "debug" in self.debug_note.casefold():
             return True
         upper = self.name.upper()
-        if upper.startswith(("GEM", "GATE")) and self.model.casefold() == "building":
+        if upper.startswith(("GEM", "GATE")) and self.model.casefold() in ("building", "sector"):
             return True
-        return (self.model.casefold() == "building" and self.power == 0
+        return (self.model.casefold() in ("building", "sector") and self.power == 0
                 and not self.guns and self.energy == 0)
 
     @property

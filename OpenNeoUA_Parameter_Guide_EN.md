@@ -1008,7 +1008,7 @@ Cluster Weapons split into child Weapons after a timer or on impact. Child count
 - 🔵 `end` — Closes the current new_building / modify_building block.
 - 🔵 `enable = 1` — Makes the Building available to the given faction (1 Resistance, 2 Sulgogar, 3 Mykonian, 4 Taerkasten, 5 Black Sect, 6 Ghor, 7 neutral/tutorial). One line per faction.
 - 🔵 `disable = 1` — Removes the Building from the given faction.
-- 🔵 `model = kraftwerk` — Building class: building (generic), kraftwerk (power station), radar and defcenter (defense center). Unknown values make the block invalid.
+- 🔵 `model = kraftwerk` — Building class: building (generic), kraftwerk (power station), radar and defcenter (defense center). sector is an OpenNeoUA alias of building, used to mark Buildings with a .sector file; the original game and older OpenNeoUA builds reject it. Unknown values make the block invalid.
 - 🔵 `name = Power_Station` — Name of the Building. Underscores are shown as spaces.
 - 🔵🟢 `sec_type = 20` — Building sector: a map-set sector number 0-255 (vanilla) or a `Data/....sector` file (`sec_type = Data/Models/Sectors/Sulg_Power/Sulg_Power.sector`), never both. A file that cannot be loaded gives sector 0. See [External sector files (.sector)](#external-sector-files-sector). Invalid = previous sector kept.
 - 🔵🟢 `type_icon = P` — Icon glyph key or image path of the Building, mapped through TYPE_NS.FON into the H_FINDER graphic. Same syntax as the Vehicle `type_icon`.

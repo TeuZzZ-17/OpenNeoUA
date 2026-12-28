@@ -133,7 +133,7 @@ int BuildProtoParser::Handle(ScriptParser::Parser &parser, const std::string &p1
     if ( !StriCmp(p1, "model") )
     {
         _bld->script_class = p2;
-        if ( !StriCmp(p2, "building") )
+        if ( !StriCmp(p2, "building") || !StriCmp(p2, "sector") )
         {
             _bld->ModelID = 0;
         }

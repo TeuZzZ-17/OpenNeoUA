@@ -35,7 +35,7 @@ GUN_KEYS = frozenset({
     "sbact_dir_x", "sbact_dir_y", "sbact_dir_z",
 })
 
-BUILDING_MODELS = ("building", "kraftwerk", "radar", "defcenter")
+BUILDING_MODELS = ("building", "sector", "kraftwerk", "radar", "defcenter")
 # The engine holds 256 building prototypes (IDs 0-255, one blg_map byte); vanilla stops at 127.
 # 0 cannot be placed on a map.
 MAX_BUILDING_ID = 255

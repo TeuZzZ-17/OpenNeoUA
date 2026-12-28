@@ -311,11 +311,14 @@ class NewBuildingDialog(QDialog):
         sec = self.sector_combo.currentData()
         external = self._sector_file()
         raw_name = self.name_edit.text().strip().replace(" ", "_") or f"New_Building_{bid}"
+        model = self.model_combo.currentText() or "building"
+        if external and model == "building":
+            model = "sector"  # alias that marks .sector Buildings apart from vanilla ones
         return BuildingRecord(
             id=bid,
             source=self._default_source,
             name=raw_name,
-            model=self.model_combo.currentText() or "building",
+            model=model,
             sec_type=0 if external or sec is None else int(sec),
             sector_file=external,
             energy=50000,

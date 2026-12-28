@@ -1175,7 +1175,7 @@ class MainWindow(_DocumentMixin, _MapInputMixin, _SelectionMixin, _SquadsMixin, 
             name_label.setWordWrap(True)
             name_label.setStyleSheet("font-weight:600;")
             model = (definition.model or '').strip()
-            type_name = {'building': 'Building', 'kraftwerk': 'Power Station',
+            type_name = {'building': 'Building', 'sector': 'Sector', 'kraftwerk': 'Power Station',
                          'defcenter': 'Defense Center', 'radar': 'Radar'}.get(model.casefold(), model or 'Unknown')
             type_label = QLabel(f"Type: {type_name}")
             type_label.setWordWrap(True)

@@ -87,6 +87,7 @@ std::string DisplayClass(const std::string &name)
     if(!StriCmp(name,"kraftwerk"))return "Power Station";
     if(!StriCmp(name,"defcenter"))return "Flak Station";
     if(!StriCmp(name,"radar"))return "Radar Station";
+    if(!StriCmp(name,"sector"))return "Sector";
     return name;
 }
 

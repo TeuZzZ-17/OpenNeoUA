@@ -888,7 +888,7 @@ class BuildingEditorWidget(QWidget):
             ((self.id_spin,), f"new_building ID, 0-{MAX_BUILDING_ID}; 0 cannot be placed on a map.",
              f"{extended}: vanilla stops at {VANILLA_MAX_BUILDING_ID}."),
             ((self.name_edit,), "name: underscores show as spaces.", vanilla),
-            ((self.model_combo,), "model: building, kraftwerk (power station), radar or defcenter.", vanilla),
+            ((self.model_combo,), "model: building, sector (alias of building, for .sector files), kraftwerk (power station), radar or defcenter.", vanilla),
             ((self.type_icon_edit, self.type_icon_browse_btn),
              "type_icon: H_FINDER glyph key.", f"{extended}: U+XXXX keys and the OpenNeoUA icon page."),
             ((self.prod_cost_spin,), "production_cost: Genesis price; 0 keeps the vanilla price (Energy / 100).", new),
