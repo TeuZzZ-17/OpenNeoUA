@@ -469,7 +469,7 @@ Physical Bruch fragments use the normal, goingdown and explode sound events. See
 - 🟢 `crater_radius = 120~160` — Vehicle: radius of the crater dug under the wreck when it ends on the ground (same moment as the destruction decal), in world units; fixed value or `min~max` (0..12000). Needs `crater_depth`: if either is missing, zero or invalid there is no crater (vanilla). A vehicle still in the air, or a multiplayer game, digs nothing.
 - 🟢 `crater_depth = 40~60` — Vehicle: depth of the crater centre, `min~max` (0..12000). Never more than half the radius.
 - 🟢 `crater_rim = 20` — Vehicle: raised rim in % of the depth (0..100). Absent = 20; invalid = no crater.
-- 🟢 `cockpit_camera_offset_xyz = 0|0|0` — Cockpit camera `X|Y|Z` offset. Format: `x|y|z`. Required for the cockpit camera: without this key the unit always uses the classic view, even with `game.cockpit_camera = yes`. `0|0|0` counts as defined.
+- 🟢 `cockpit_camera_offset_xyz = 0|0|0` — Cockpit camera `X|Y|Z` offset. Format: `x|y|z`. Defining it enables the cockpit camera for the unit; without this key the unit uses the classic view. `0|0|0` counts as defined.
 - 🟢 `cockpit_gun_camera_recoil = 2.0` — 0..5 multiplier for cockpit camera recoil from the gun. Does not alter physics, aiming or projectile origin.
 - 🟢 `cockpit_camera_hide_vehicle = 0` — 1 hides the vehicle's own silhouette in the cockpit camera for an unobstructed forward view. 0 or absent = visible (vanilla); defaults to 1 for `model = ufo`. The Hide Vehicle key (default C, remappable in Input Settings) inverts it at runtime; the change is not written to the file and this value returns on restart.
 
@@ -1575,7 +1575,6 @@ OpenNeoUA.ini is loaded after Nucleus.ini: when a key exists in both files, Open
 - 🟢 `game.pause_on_focus_loss = yes` — Pauses single-player gameplay automatically when the game window loses focus or is minimized. `yes` or absent = enabled; `no` lets matches keep running in the background.
 - 🟢 `game.special_abilities = no` — Also exposed in the game options. yes enables Host Station Special Abilities in single player; no, absent or invalid = off, no button and no AI casting. Never active in network games.
 - 🟢 `game.play_as_other_factions = yes` — Also exposed in the game options. Allows other factions to be selected and played from the briefing screen.
-- 🟢 `game.cockpit_camera = no` — Enables OpenNeoUA cockpit camera mode in gameplay, for units with `cockpit_camera_offset_xyz`. yes = enabled; no or absent = disabled.
 
 ### AI
 
@@ -2322,7 +2321,7 @@ The engine still reads these keys so old scripts, profiles and saves load, but t
 - 🟢 `wave_push_falloff = 1` — SuperItems. Deprecated, same as `wave_push_radius`.
 - 🔵 `superbomb_center_vproto = 134` — World.ini `begin_superitem`. Read and ignored; only `superbomb_wall_vproto` is used.
 - 🔵 `vehicle_sector_ratio = 1.0` — Levels (`begin_level`). Read and ignored.
-- 🟢 `default_view = 0` — USER.TXT. Retired; the cockpit camera comes from `game.cockpit_camera`.
+- 🟢 `default_view = 0` — USER.TXT. Retired; the cockpit camera comes from the Vehicle key `cockpit_camera_offset_xyz`.
 - 🔵 `username = Player` — USER.TXT. Read and ignored.
 - 🔵 `netname = Player` — USER.TXT. Read and ignored.
 - 🔵 `numbuddies = 0` — USER.TXT. Read and ignored.
@@ -2340,7 +2339,7 @@ The engine still reads these keys so old scripts, profiles and saves load, but t
 - 🔵 `input.hotkey[14] = num5` — USER.TXT. Retired map lock-view binding: read and cleared at load.
 - 🔵 `input.hotkey[18] = num4` — USER.TXT. Retired map resize binding: read and cleared at load.
 - 🔵 `input.hotkey[43] = f1` — USER.TXT. Retired help binding: read and cleared at load.
-- 🟢 `input.hotkey[47] = k` — USER.TXT. Retired cockpit camera toggle: read and cleared at load; use `game.cockpit_camera` and `input.hotkey[54]`.
+- 🟢 `input.hotkey[47] = k` — USER.TXT. Retired cockpit camera toggle: read and cleared at load; the cockpit camera comes from `cockpit_camera_offset_xyz`; see `input.hotkey[54]`.
 - 🟢 `input.hotkey[50]` / `input.hotkey[51]` — USER.TXT. Legacy split Camera Zoom slots: accepted only to migrate old defaults to the remappable Zoom In/Out keys, then cleared.
 
 Nucleus.ini also keeps a few keys of the original graphics driver that nothing reads any more: `gfx.all_modes`, `gfx.alpha`, `gfx.display`, `gfx.display2`, `gfx.force_alpha_textures`, `gfx.force_emul`, `gfx.force_soft_cursor`, `gfx.mode`, `gfx.newsky`, `gfx.skylength`, `gfx.use_draw_primitive`, `gfx.xres`, `gfx.yres`, `tform.backplane`, `tform.frontplane`, `tform.zoomx`, `tform.zoomy` and `input.debug`.

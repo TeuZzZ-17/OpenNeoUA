@@ -860,9 +860,6 @@ public:
     bool confWeaponVsWeaponCollision = false;
     bool confRoboDeathSlowMo = false;
     bool confSpecialAbilities = false;
-    // OpenNeoUA: optional modern cockpit camera. The original first-person viewer remains
-    // the default; OpenNeoUA.ini may opt into cockpit mode for the current session.
-    bool cockpitCameraRuntimeMode = false;
 
     // OpenNeoUA: modern graphics options shown in the Options menu.
     int confBlending = 0;             // gfx.blending  0=Default 1=Additive 2=Sharp

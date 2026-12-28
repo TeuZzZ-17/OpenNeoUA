@@ -576,9 +576,6 @@ void NC_STACK_ypaworld::UpdateGameShell()
     _GameShell->confMaxFps = System::IniConf::GfxMaxFps.Get<int32_t>();
     _GameShell->confMoviePlayer = System::IniConf::GfxMoviePlayer.Get<bool>();
     _GameShell->confMenuFont = _GameShell->menuFont;
-    // Nucleus.ini controls whether first-person play uses the modern cockpit
-    // camera. Missing/disabled keeps the original Urban Assault viewer.
-    _GameShell->cockpitCameraRuntimeMode = System::IniConf::GameCockpitCamera.Get<bool>();
     _GameShell->confInterfaceStyle = _GameShell->interfaceStyle;
     GFX::Engine.SetVirtualUIStyle(_GameShell->interfaceStyle);
 

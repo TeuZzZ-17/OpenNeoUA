@@ -323,7 +323,7 @@ void TankCliffRegression() {
         tank._bact_type=BACT_TYPES_TANK;tank._oflags=BACT_OFLAG_EXACTCOLL|BACT_OFLAG_VIEWER|BACT_OFLAG_USERINPT;
         tank._status_flg=BACT_STFLAG_LAND;tank._overeof=10;tank._viewer_overeof=40;tank._viewer_radius=35;
         tank._position.y-=27;tank._old_pos=tank._position;
-        UserData user;user.clear();user.cockpitCameraRuntimeMode=cockpit;world._GameShell=&user;world._userUnit=world._viewerBact=&tank;
+        UserData user;user.clear();tank._cockpit_camera_offset_defined=cockpit;world._GameShell=&user;world._userUnit=world._viewerBact=&tank;
         tank._energy=tank._energy_max=1000000;tank._vp_normal=tank._vp_fire=tank._vp_wait=tank._vp_dead=tank._vp_megadeth=tank._vp_genesis=nullptr;
         tank._wrldSize=vec2d(9600,-9600);tank._mass=200;tank._force=10000;tank._airconst=tank._airconst_static=200;
         tank._maxrot=1;tank._rotation=mat3x3::RotateY(-1.5707963267948966);tank._fly_dir=tank._rotation.AxisZ();tank._fly_dir_length=10;
@@ -375,7 +375,7 @@ void TankSlopingRoofRegression() {
         tank._status_flg=BACT_STFLAG_LAND;tank._overeof=10;tank._viewer_overeof=40;tank._viewer_radius=35;
         tank._energy=tank._energy_max=1000000;tank._wrldSize=vec2d(9600,-9600);
         tank._mass=200;tank._force=10000;tank._airconst=tank._airconst_static=200;tank._maxrot=1;
-        UserData user;user.clear();user.cockpitCameraRuntimeMode=cockpit;world._GameShell=&user;world._userUnit=world._viewerBact=&tank;
+        UserData user;user.clear();tank._cockpit_camera_offset_defined=cockpit;world._GameShell=&user;world._userUnit=world._viewerBact=&tank;
         bool airborne=false,belowFloor=false;int rebounds=0;double furthest=tank._position.z;
         for(int frame=0;frame<8000/dt;++frame) {
             world._timeStamp+=dt;tank._clock+=dt;const auto old=tank._position;const auto rotation=tank._rotation;
@@ -401,7 +401,7 @@ void TankVanillaFallRegression() {
         GroundWorld world;world._vhclProtos.resize(256);world._weaponProtos.resize(256);
         Actor<NC_STACK_ypatank> legacy,shaped;
         legacy.Bind(world,981,vec3d(3000,-1000,-3000));shaped.Bind(world,982,legacy._position,shape);
-        UserData user;user.clear();user.cockpitCameraRuntimeMode=cockpit;world._GameShell=&user;
+        UserData user;user.clear();legacy._cockpit_camera_offset_defined=shaped._cockpit_camera_offset_defined=cockpit;world._GameShell=&user;
         for(auto *tank:{&legacy,&shaped}) {
             tank->_bact_type=BACT_TYPES_TANK;tank->_oflags=BACT_OFLAG_EXACTCOLL|BACT_OFLAG_VIEWER|BACT_OFLAG_USERINPT;
             tank->_status_flg=0;tank->_overeof=10;tank->_viewer_overeof=40;tank->_viewer_radius=35;

@@ -277,9 +277,6 @@ Common::Ini::Key IniConf::GamePauseOnFocusLoss("game.pause_on_focus_loss", Commo
 // OpenNeoUA custom: optionally replace the original briefing model preview with text.
 // Missing parameter keeps the original Urban Assault model preview.
 Common::Ini::Key IniConf::GameBriefingTextRender("game.briefing_text_render", Common::Ini::KT_BOOL, false);
-// OpenNeoUA custom: opt-in modern cockpit camera. Disabled by default so
-// first-person control keeps the original Urban Assault viewer behavior.
-Common::Ini::Key IniConf::GameCockpitCamera("game.cockpit_camera", Common::Ini::KT_BOOL, false);
 
 // Yparobo / AI keys
 Common::Ini::Key IniConf::GameNewAI("game.new_ai", Common::Ini::KT_BOOL, false);
@@ -708,7 +705,6 @@ void IniConf::Init()
         , &GameCrashDiagnostics
         , &GamePauseOnFocusLoss
         , &GameBriefingTextRender
-        , &GameCockpitCamera
 
         , &GameNewAI
         , &GameFixedTickTankGroundPoseMult

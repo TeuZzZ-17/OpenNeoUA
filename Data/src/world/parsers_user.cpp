@@ -857,9 +857,7 @@ int VideoParser::Handle(ScriptParser::Parser &parser, const std::string &p1, con
     }
     else if ( !StriCmp(p1, "default_view") )
     {
-        // Retired profile key: keep old user.txt files loadable without letting
-        // profile data override the global Nucleus.ini cockpit setting.
-        _o._GameShell->cockpitCameraRuntimeMode = System::IniConf::GameCockpitCamera.Get<bool>();
+        // Retired profile key: accepted so old user.txt files still load.
     }
     else if ( !StriCmp(p1, "interface_style") )
     {
