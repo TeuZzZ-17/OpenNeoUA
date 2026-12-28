@@ -47,7 +47,7 @@ int CycleBlending(int v)   { return (v == 0) ? 1 : (v == 1) ? 2 : 0; }
 
 // OpenNeoUA: Genesis list order is stored as classic/energy/alpha text.
 // Anything else normalizes to classic so vanilla sorting is preserved.
-std::string NormalizeGenesisListOrder(const std::string &v)
+std::string NormalizeListOrder(const std::string &v)
 {
     if ( !StriCmp(v, "energy") )
         return "energy";
@@ -56,20 +56,20 @@ std::string NormalizeGenesisListOrder(const std::string &v)
     return "classic";
 }
 
-std::string CycleGenesisListOrder(const std::string &v)
+std::string CycleListOrder(const std::string &v)
 {
-    const std::string mode = NormalizeGenesisListOrder(v);
+    const std::string mode = NormalizeListOrder(v);
     return mode == "classic" ? "energy" : mode == "energy" ? "alpha" : "classic";
 }
 
-std::string GenesisListOrderLabel(const std::string &v)
+std::string ListOrderLabel(const std::string &v)
 {
-    const std::string mode = NormalizeGenesisListOrder(v);
+    const std::string mode = NormalizeListOrder(v);
     if ( mode == "energy" )
-        return Locale::Text::OpenUA(Locale::OUA_GENESIS_ORDER_ENERGY);
+        return Locale::Text::OpenUA(Locale::OUA_LIST_ORDER_ENERGY);
     if ( mode == "alpha" )
-        return Locale::Text::OpenUA(Locale::OUA_GENESIS_ORDER_ALPHA);
-    return Locale::Text::OpenUA(Locale::OUA_GENESIS_ORDER_CLASSIC);
+        return Locale::Text::OpenUA(Locale::OUA_LIST_ORDER_ALPHA);
+    return Locale::Text::OpenUA(Locale::OUA_LIST_ORDER_CLASSIC);
 }
 
 int NormalizeGraphicsMode(int value)
@@ -380,13 +380,13 @@ void UserData::ShowOptionsMenu()
     confSpecialAbilities = System::IniConf::GameSpecialAbilities.Get<bool>();
     confInterfaceStyle = interfaceStyle;
     confMaxFps = System::NormalizeFrameRateLimit(System::IniConf::GfxMaxFps.Get<int32_t>());
-    confGenesisListOrder = NormalizeGenesisListOrder(System::IniConf::UiGenesisListOrder.Get<std::string>());
+    confListOrder = NormalizeListOrder(System::IniConf::UiListOrder.Get<std::string>());
     ambientSoundVolume = p_YW->GetAmbientSoundGlobalVolume();
     confAmbientSoundVolume = ambientSoundVolume;
     UpdatePaletteThemeText();
     UpdateMenuFontText();
     UpdateGfxOptionTexts();
-    UpdateGenesisListOrderText();
+    UpdateListOrderText();
     UpdateMapBorderModeText();
 
     NC_STACK_button::button_66arg state;
@@ -490,7 +490,7 @@ void UserData::ResetOptionsToDefaults()
 
     confBlending = OPTIONS_RESET_BLENDING;
     confMaxFps = System::NormalizeFrameRateLimit(OPTIONS_RESET_MAX_FPS);
-    confGenesisListOrder = OPTIONS_RESET_GENESIS_LIST_ORDER;
+    confListOrder = OPTIONS_RESET_LIST_ORDER;
     confMoviePlayer = OPTIONS_RESET_MOVIE_PLAYER;
     confMenuFont = OPTIONS_RESET_MENU_FONT;
     confPlayerRoboAIBehavior = OPTIONS_RESET_PLAYER_ROBO_AI;
@@ -599,7 +599,7 @@ void UserData::ResetOptionsToDefaults()
 
     UpdateGfxOptionTexts();
     UpdateMenuFontText();
-    UpdateGenesisListOrderText();
+    UpdateListOrderText();
     UpdateMapBorderModeText();
 }
 
@@ -1639,7 +1639,7 @@ void UserData::UpdateMapBorderModeText()
 }
 
 // OpenNeoUA: refresh the Genesis List Order cycle-button caption.
-void UserData::UpdateGenesisListOrderText()
+void UserData::UpdateListOrderText()
 {
-    video_button->SetText(1188, GenesisListOrderLabel(confGenesisListOrder));
+    video_button->SetText(1188, ListOrderLabel(confListOrder));
 }

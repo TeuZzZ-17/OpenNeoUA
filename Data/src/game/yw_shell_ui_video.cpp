@@ -1319,7 +1319,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         btn_64arg.xpos = 0;
         btn_64arg.ypos = 6 * (_fontH + vertMenuSpace);
         btn_64arg.width = v98;
-        btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_GENESIS_LIST_ORDER);
+        btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_LIST_ORDER);
         btn_64arg.caption2.clear();
         btn_64arg.downCode = 0;
         btn_64arg.upCode = 0;
@@ -1343,7 +1343,7 @@ bool NC_STACK_ypaworld::CreateVideoControls()
         btn_64arg.xpos = buttonsSpace + v294 * 0.4;
         btn_64arg.ypos = 6 * (_fontH + vertMenuSpace);
         btn_64arg.width = v294 * 0.6;
-        btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_GENESIS_ORDER_ENERGY);
+        btn_64arg.caption = Locale::Text::OpenUA(Locale::OUA_LIST_ORDER_ENERGY);
         btn_64arg.caption2.clear();
         btn_64arg.downCode = 0;
         btn_64arg.upCode = 1313;

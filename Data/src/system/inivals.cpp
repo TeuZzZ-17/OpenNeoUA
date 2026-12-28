@@ -122,7 +122,7 @@ Common::Ini::Key IniConf::UiGenesisListHeight("ui.genesis_list_height", Common::
 Common::Ini::Key IniConf::UiGenesisListOpacity("ui.genesis_list_opacity", Common::Ini::KT_DIGIT, (int32_t)IniConf::UiGenesisListDefaultOpacity);
 // OpenNeoUA: Genesis list order. Code default classic keeps vanilla sorting;
 // OpenNeoUA.ini is the global user override. Unknown values fall back to classic.
-Common::Ini::Key IniConf::UiGenesisListOrder("ui.genesis_list_order", Common::Ini::KT_STRING, std::string("classic"));
+Common::Ini::Key IniConf::UiListOrder("ui.list_order", Common::Ini::KT_STRING, std::string("classic"));
 // Optional fine tuning; -1/unset keeps inheriting the Genesis value (see inivals.h).
 Common::Ini::Key IniConf::UiAbilityListX("ui.ability_list_x", Common::Ini::KT_DIGIT, (int32_t)-1);
 Common::Ini::Key IniConf::UiAbilityListWidth("ui.ability_list_width", Common::Ini::KT_DIGIT, (int32_t)-1);
@@ -130,7 +130,6 @@ Common::Ini::Key IniConf::UiAbilityListHeight("ui.ability_list_height", Common::
 Common::Ini::Key IniConf::UiAbilityListOpacity("ui.ability_list_opacity", Common::Ini::KT_DIGIT, (int32_t)-1);
 Common::Ini::Key IniConf::UiAbilityDescriptionOpacity("ui.ability_description_opacity", Common::Ini::KT_DIGIT, (int32_t)-1);
 Common::Ini::Key IniConf::UiGenesisVsInfoOpacity("ui.genesis_vs_info_opacity", Common::Ini::KT_DIGIT, (int32_t)IniConf::UiGenesisListDefaultOpacity);
-Common::Ini::Key IniConf::UiAbilityListOrder("ui.ability_list_order", Common::Ini::KT_STRING, std::string("classic"));
 Common::Ini::Key IniConf::UiMapOpacity("ui.map_opacity", Common::Ini::KT_DIGIT, (int32_t)IniConf::UiMapDefaultOpacity);
 Common::Ini::Key IniConf::UiSquadronManagerOpacity("ui.squadron_manager_opacity", Common::Ini::KT_DIGIT, (int32_t)IniConf::UiSquadronManagerDefaultOpacity);
 
@@ -871,14 +870,13 @@ void IniConf::Init()
         , &UiGenesisListWidth
         , &UiGenesisListHeight
         , &UiGenesisListOpacity
-        , &UiGenesisListOrder
+        , &UiListOrder
         , &UiAbilityListX
         , &UiAbilityListWidth
         , &UiAbilityListHeight
         , &UiAbilityListOpacity
         , &UiAbilityDescriptionOpacity
         , &UiGenesisVsInfoOpacity
-        , &UiAbilityListOrder
         , &UiMapOpacity
         , &UiSquadronManagerOpacity
     };

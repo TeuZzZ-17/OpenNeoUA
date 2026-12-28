@@ -11,6 +11,7 @@
 #include "common/includes.h"
 #include "game/yw_internal.h"
 #include "game/yw.h"
+#include "game/yw_shell_menus.h"
 #include "game/yparobo.h"
 #include "gui/font.h"
 #include "system/inivals.h"
@@ -27,22 +28,6 @@ std::vector<int32_t> g_listIds;
 int PlayerOwner(NC_STACK_ypaworld *yw)
 {
     return yw->_userRobo ? yw->_userRobo->_owner : 0;
-}
-
-std::string AbilityListOrder()
-{
-    if ( System::IniConf::UiAbilityListOrder.WasSet )
-    {
-        const std::string value = System::IniConf::UiAbilityListOrder.Get<std::string>();
-        if ( !StriCmp(value, "energy") )
-            return "energy";
-        if ( !StriCmp(value, "alpha") || !StriCmp(value, "alphabetical") )
-            return "alpha";
-        if ( !StriCmp(value, "classic") )
-            return "classic";
-    }
-    return !StriCmp(System::IniConf::UiGenesisListOrder.Get<std::string>(), "energy")
-        ? "energy" : "classic";
 }
 
 std::string RowLabel(NC_STACK_ypaworld *yw, const World::TSpecialAbilityProfile &ability)
@@ -163,7 +148,7 @@ void yw_UpdateSpecialAbilityToolbar(NC_STACK_ypaworld *yw)
         return;
     }
 
-    const std::string order = AbilityListOrder();
+    const std::string order = NormalizeListOrder(System::IniConf::UiListOrder.Get<std::string>());
     std::stable_sort(list.begin(), list.end(),
         [&order](const World::TSpecialAbilityProfile *a, const World::TSpecialAbilityProfile *b)
     {

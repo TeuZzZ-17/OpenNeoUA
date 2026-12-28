@@ -978,12 +978,12 @@ void ypaworld_func64__sub8(NC_STACK_ypaworld *yw)
 // selects the Energy order; missing or unknown values keep vanilla.
 bool yw_IsGenesisEnergyOrder()
 {
-    return !StriCmp(System::IniConf::UiGenesisListOrder.Get<std::string>(), "energy");
+    return !StriCmp(System::IniConf::UiListOrder.Get<std::string>(), "energy");
 }
 
 bool yw_IsGenesisAlphaOrder()
 {
-    const std::string value = System::IniConf::UiGenesisListOrder.Get<std::string>();
+    const std::string value = System::IniConf::UiListOrder.Get<std::string>();
     return !StriCmp(value, "alpha") || !StriCmp(value, "alphabetical");
 }
 
@@ -1016,7 +1016,7 @@ static int yw_VhclListGroup(const World::TVhclProto &proto)
     }
 }
 
-// OpenNeoUA: Genesis list order follows ui.genesis_list_order.
+// OpenNeoUA: Genesis list order follows ui.list_order.
 // Energy sorts by final production cost only; missing or unknown
 // values keep the vanilla type-grouped order.
 static bool yw_VhclListLess(NC_STACK_ypaworld *yw, const World::TVhclProto &a, const World::TVhclProto &b)
@@ -1099,7 +1099,7 @@ static int yw_BuildListGroup(const World::TBuildingProto &proto)
     }
 }
 
-// OpenNeoUA: same ui.genesis_list_order switch as the vehicle list.
+// OpenNeoUA: same ui.list_order switch as the vehicle list.
 static bool yw_BuildListLess(NC_STACK_ypaworld *yw, const World::TBuildingProto &a, const World::TBuildingProto &b)
 {
     if ( yw_IsGenesisEnergyOrder() )

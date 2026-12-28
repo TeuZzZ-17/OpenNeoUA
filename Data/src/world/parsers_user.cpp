@@ -872,7 +872,7 @@ int VideoParser::Handle(ScriptParser::Parser &parser, const std::string &p1, con
     else if ( !StriCmp(p1, "genesis_list_order") )
     {
         // Retired profile key: keep old user.txt files loadable, but do not let
-        // profile data override the global ui.genesis_list_order setting.
+        // profile data override the global ui.list_order setting.
     }
     else if ( !StriCmp(p1, "palette_theme") )
     {

@@ -405,10 +405,10 @@ std::string Text::OpenUA(uint32_t id)
         case OUA_MAP_BORDER_CLASSIC:              fallback = "Classic"; break;
         case OUA_MAP_BORDER_SOFT_FADE:            fallback = "Soft Fade"; break;
         case OUA_MAP_BORDER_HIDDEN:               fallback = "Hidden"; break;
-        case OUA_GENESIS_LIST_ORDER:          fallback = "Genesis List Order:"; break;
-        case OUA_GENESIS_ORDER_CLASSIC:       fallback = "Classic"; break;
-        case OUA_GENESIS_ORDER_ENERGY:        fallback = "Energy"; break;
-        case OUA_GENESIS_ORDER_ALPHA:         fallback = "Alphabetical"; break;
+        case OUA_LIST_ORDER:          fallback = "List Order:"; break;
+        case OUA_LIST_ORDER_CLASSIC:       fallback = "Classic"; break;
+        case OUA_LIST_ORDER_ENERGY:        fallback = "Energy"; break;
+        case OUA_LIST_ORDER_ALPHA:         fallback = "Alphabetical"; break;
         case OUA_QUIT_MISSION:                fallback = "Quit Mission"; break;
         case OUA_REPLAY_BRIEFING:             fallback = "Replay Briefing"; break;
         case OUA_RESTART_MISSION:             fallback = "Restart Mission"; break;

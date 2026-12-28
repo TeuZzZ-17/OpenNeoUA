@@ -40,7 +40,7 @@ int main(int argc, char **argv)
           user.confInterfaceStyle == GFX::VirtualUIStyle::RETRO,
           "reset stages the screenshot checkboxes");
     check(user.confBlending == 1 && user.confMaxFps == 240 &&
-          user.confMenuFont == "Xolonium Regular" && user.confGenesisListOrder == "energy" &&
+          user.confMenuFont == "Xolonium Regular" && user.confListOrder == "energy" &&
           user.confFxNumber == 16 && user.confSoundVolume == 127 &&
           user.confMusicVolume == 60 && user.confAmbientSoundVolume == 100,
           "reset stages the screenshot buttons and sliders");
@@ -56,7 +56,7 @@ int main(int argc, char **argv)
           !OPTIONS_RESET_SPECTATOR && !OPTIONS_RESET_PLAY_AS, "reset checkboxes");
     check(OPTIONS_RESET_FX_NUMBER == 16 && OPTIONS_RESET_SOUND_VOLUME == 127 &&
           OPTIONS_RESET_MUSIC_VOLUME == 60 && OPTIONS_RESET_AMBIENT_VOLUME == 100, "reset sliders");
-    check(std::string(OPTIONS_RESET_GENESIS_LIST_ORDER) == "energy", "reset Genesis order");
+    check(std::string(OPTIONS_RESET_LIST_ORDER) == "energy", "reset Genesis order");
     check(UserData::ReadMapBorderMode() == MAP_BORDER_SOFT_FADE, "startup fades the walls");
     check(Locale::Text::OpenUA(Locale::OUA_PRESET_SAVED) == "Preset saved", "English save confirmation");
     check(Locale::Text::OpenUA(Locale::OUA_HS_DEATH_SLOWMO) == "HS Death Slowdown", "compact HS Death Slowdown label");

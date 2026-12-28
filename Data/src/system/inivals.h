@@ -398,7 +398,7 @@ public:
     static Common::Ini::Key UiGenesisListWidth; // OpenNeoUA: Genesis/Creation list width; default 180
     static Common::Ini::Key UiGenesisListHeight; // OpenNeoUA: Genesis/Creation list maximum height in pixels; default 220
     static Common::Ini::Key UiGenesisListOpacity; // OpenNeoUA: Genesis/Creation list background opacity 0..255; default 220
-    static Common::Ini::Key UiGenesisListOrder; // OpenNeoUA: Genesis list order classic/energy; code default classic preserves vanilla
+    static Common::Ini::Key UiListOrder; // OpenNeoUA: Genesis list order classic/energy; code default classic preserves vanilla
     // Optional per-panel fine tuning: unset/invalid inherits the Genesis value.
     static Common::Ini::Key UiAbilityListX; // OpenNeoUA: Special Ability list X; absent/invalid inherits UiGenesisListX
     static Common::Ini::Key UiAbilityListWidth; // OpenNeoUA: Special Ability list width; absent/invalid/<=0 inherits UiGenesisListWidth
@@ -406,7 +406,6 @@ public:
     static Common::Ini::Key UiAbilityListOpacity; // OpenNeoUA: Special Ability list opacity 0..255; absent/invalid inherits UiGenesisListOpacity
     static Common::Ini::Key UiAbilityDescriptionOpacity; // OpenNeoUA: ability description opacity 0..255; absent/invalid inherits UiGenesisListOpacity
     static Common::Ini::Key UiGenesisVsInfoOpacity; // OpenNeoUA: Genesis VS info panel opacity 0..255; default 220
-    static Common::Ini::Key UiAbilityListOrder; // OpenNeoUA: ability list order classic/energy/alpha; absent/invalid inherits UiGenesisListOrder
     static Common::Ini::Key UiMapOpacity; // OpenNeoUA: in-mission strategic Map background opacity 0..255; default 70
     static Common::Ini::Key UiSquadronManagerOpacity; // OpenNeoUA: in-mission Squadron Manager background opacity 0..255; default 180
 

@@ -822,12 +822,12 @@ void UserData::sb_0x46aa8c()
     // Genesis order is a global OpenNeoUA setting, not a per-profile value.
     // Pressing OK always writes the normalized value so an empty legacy entry
     // is repaired and the choice cannot be replaced by USER.TXT on restart.
-    confGenesisListOrder = NormalizeGenesisListOrder(confGenesisListOrder);
+    confListOrder = NormalizeListOrder(confListOrder);
     // any-lite moves from non-const lvalues; pass a copy so the value saved
     // below is the same one installed in the runtime configuration.
-    System::IniConf::UiGenesisListOrder.Value = std::string(confGenesisListOrder);
-    if ( !SaveKeyToOpenNeoUAIni("ui.genesis_list_order", confGenesisListOrder) )
-        ypa_log_out("WARNING: Could not save ui.genesis_list_order to OpenNeoUA.ini\n");
+    System::IniConf::UiListOrder.Value = std::string(confListOrder);
+    if ( !SaveKeyToOpenNeoUAIni("ui.list_order", confListOrder) )
+        ypa_log_out("WARNING: Could not save ui.list_order to OpenNeoUA.ini\n");
 
     if ( _settingsChangeOptions & SETTINGS_CHANGE_MAP_BORDER )
     {
@@ -1195,7 +1195,7 @@ void UserData::sub_46A3C0()
     confRetroCursors = System::IniConf::UiRetroCursors.Get<bool>();
     confInterfaceStyle = interfaceStyle;
     confMaxFps = System::NormalizeFrameRateLimit(System::IniConf::GfxMaxFps.Get<int32_t>());
-    confGenesisListOrder = NormalizeGenesisListOrder(System::IniConf::UiGenesisListOrder.Get<std::string>());
+    confListOrder = NormalizeListOrder(System::IniConf::UiListOrder.Get<std::string>());
     confAmbientSoundVolume = ambientSoundVolume;
 
     int gfxId = GFX::GFXEngine::Instance.GetGfxModeIndex(p_YW->_gfxMode);
@@ -1294,7 +1294,7 @@ void UserData::sub_46A3C0()
     video_button->SetState(&v10);
     UpdateGfxOptionTexts();
     UpdateMenuFontText();
-    UpdateGenesisListOrderText();
+    UpdateListOrderText();
 
     NC_STACK_button::Slider *tmp = video_button->GetSliderData(1159);
     tmp->value = fxnumber;

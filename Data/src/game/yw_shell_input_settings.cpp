@@ -416,8 +416,8 @@ void UserData::ShellInputSettings()
         }
         else if ( r.code == 1313 ) // Genesis List Order cycle
         {
-            confGenesisListOrder = CycleGenesisListOrder(confGenesisListOrder);
-            video_button->SetText(1188, GenesisListOrderLabel(confGenesisListOrder));
+            confListOrder = CycleListOrder(confListOrder);
+            video_button->SetText(1188, ListOrderLabel(confListOrder));
         }
         else if ( r.code == 1307 ) // Intro Movies checkbox (checked)
         {

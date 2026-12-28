@@ -1757,14 +1757,13 @@ Regen and Drain feedback can use external VP/BASE/3DS visuals; without one, Open
 - 🟢 `ui.genesis_list_width = 180` — Width of the Genesis/Creation list. Absent/invalid/`<= 0` = legacy width.
 - 🟢 `ui.genesis_list_height = 220` — Height of the Genesis/Creation list. Absent/invalid/`<= 0` = legacy height.
 - 🟢 `ui.genesis_list_opacity = 220` — Genesis/Creation list background opacity and fallback for the ability list, VS info, ability description and buff/debuff tooltip panel opacities. 0 = fully transparent, 255 = fully opaque. Icons, text and numbers are unaffected. Absent/invalid = 220.
-- 🟢 `ui.genesis_list_order = energy` — Genesis/Creation list order: classic = vanilla type groups then final cost; energy = final Genesis Energy cost only (a Mimic uses the minimum of its `mimic_energy_cost` range; equal costs keep ID order, so the list never shifts after a build); alpha = display name alphabetical (equal names keep ID order). Options menu Classic/Energy/Alphabetical saves it in OpenNeoUA.ini. price is not supported; missing/unknown = classic.
+- 🟢 `ui.list_order = energy` — Order of both the Genesis/Creation list and the Special Ability list: classic = vanilla type groups then final cost; energy = final Energy cost only (a Mimic uses the minimum of its `mimic_energy_cost` range; equal costs keep ID order, so the list never shifts after a build); alpha = display name alphabetical (equal names keep ID order). Options menu Classic/Energy/Alphabetical saves it in OpenNeoUA.ini. price is not supported; Special Abilities: classic = script order (ID), energy = energy cost, alpha = display name. missing/unknown = classic.
 - 🟢 `ui.ability_list_x = 0` — X position of the Special Ability list. Absent/invalid/`< 0` = `ui.genesis_list_x`.
 - 🟢 `ui.ability_list_width = 180` — Width of the Special Ability list, minimum 60. Absent/invalid/`<= 0` = `ui.genesis_list_width`.
 - 🟢 `ui.ability_list_height = 220` — Maximum height of the Special Ability list in pixels. Absent/invalid/`<= 0` = `ui.genesis_list_height`.
 - 🟢 `ui.ability_list_opacity = 220` — Special Ability list background opacity. 0 = fully transparent, 255 = fully opaque. Absent/invalid/out of range = `ui.genesis_list_opacity`.
 - 🟢 `ui.ability_description_opacity = 220` — Ability description panel background opacity. Absent/invalid/out of range = `ui.genesis_list_opacity`.
 - 🟢 `ui.genesis_vs_info_opacity = 220` — Genesis VS info panel background opacity. 0 = fully transparent, 255 = fully opaque. Absent/invalid/out of range = 220 (does not follow `ui.genesis_list_opacity`).
-- 🟢 `ui.ability_list_order = classic` — Special Ability list order: `classic` = script order (ID), `energy` = energy cost ascending (equal cost keeps ID order), `alpha` = display name alphabetical. Absent/invalid = `ui.genesis_list_order` (`classic`, `energy` or `alpha`).
 - 🟢 `ui.map_opacity = 70` — Map background opacity. 0 = fully transparent, 255 = fully opaque. The top bar, icons, grid and markers are unaffected. Absent/invalid = 70.
 - 🟢 `ui.squadron_manager_opacity = 180` — Squadron Manager background opacity. 0 = fully transparent, 255 = fully opaque. The top bar, icons, text and numbers are unaffected. Absent/invalid = 180.
 - 🟢 `ui.weapon_name = no` — Shows the full Weapon name in the vehicle Wireless interface, scaling long names to fit. `yes`/`1` = visible. `no`/`0` or absent = hidden.
@@ -2330,7 +2329,7 @@ The engine still reads these keys so old scripts, profiles and saves load, but t
 - 🔵 `filtering = yes` — USER.TXT `new_video`. Read and ignored.
 - 🔵 `channels = 128` — USER.TXT `new_sound`. Read and ignored; use `audio.channels` in Nucleus.ini.
 - 🔵 `sound = yes` — USER.TXT `new_sound`. Read and ignored.
-- 🟢 `genesis_list_order = energy` — USER.TXT. Retired; use `ui.genesis_list_order` in OpenNeoUA.ini.
+- 🟢 `genesis_list_order = energy` — USER.TXT. Retired; use `ui.list_order` in OpenNeoUA.ini.
 - 🔵 `input.slider[5] = ~#$1_#$2` — USER.TXT. Retired gun-height binding: read and cleared at load.
 - 🔵 `input.button[4] = $rshift` — USER.TXT. Retired map waypoint binding: read and cleared at load.
 - 🔵 `input.hotkey[10] = num1` — USER.TXT. Retired map sector-detail binding: read and cleared at load.

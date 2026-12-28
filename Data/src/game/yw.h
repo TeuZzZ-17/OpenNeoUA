@@ -865,7 +865,7 @@ public:
     int confBlending = 0;             // gfx.blending  0=Default 1=Additive 2=Sharp
     int confMaxFps = 0;               // gfx.maxfps, validated against the Options FPS list
     bool confMoviePlayer = false;         // gfx.movie_player
-    std::string confGenesisListOrder; // ui.genesis_list_order classic/energy, normalized
+    std::string confListOrder; // ui.list_order classic/energy, normalized
 
     // OpenNeoUA: profile-saved virtual UI magnification style. OpenNeoUA.ini
     // supplies the fallback for new/legacy profiles; a saved profile overrides it.
@@ -1162,7 +1162,7 @@ public:
     void UpdateMenuFontText();
     // OpenNeoUA: modern graphics options helpers
     void UpdateGfxOptionTexts();   // refresh Blending/Atmosphere-Strength captions
-    void UpdateGenesisListOrderText(); // refresh Genesis List Order caption
+    void UpdateListOrderText(); // refresh Genesis List Order caption
     void UpdateMapBorderModeText();    // refresh Map Border caption
     static int ReadMapBorderMode();    // from gfx.map_border
     bool SaveKeyToNucleusIni(const std::string &key, const std::string &value);

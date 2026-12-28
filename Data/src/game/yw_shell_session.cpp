@@ -610,13 +610,13 @@ void NC_STACK_ypaworld::UpdateGameShell()
     v16.field_4 = _GameShell->confSpecialAbilities ? 1 : 2;
     _GameShell->video_button->SetState(&v16);
 
-    _GameShell->confGenesisListOrder = System::IniConf::UiGenesisListOrder.Get<std::string>();
+    _GameShell->confListOrder = System::IniConf::UiListOrder.Get<std::string>();
 
     _GameShell->video_button->SetText(1156, _GameShell->p_YW->_gfxMode.name);
     _GameShell->UpdatePaletteThemeText();
     _GameShell->UpdateGfxOptionTexts();
     _GameShell->UpdateMenuFontText();
-    _GameShell->UpdateGenesisListOrderText();
+    _GameShell->UpdateListOrderText();
 
     tmp = _GameShell->video_button->GetSliderData(1159);
     tmp->value = _GameShell->fxnumber;
