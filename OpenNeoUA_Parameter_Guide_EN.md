@@ -469,9 +469,8 @@ Physical Bruch fragments use the normal, goingdown and explode sound events. See
 - 🟢 `crater_radius = 120~160` — Vehicle: radius of the crater dug under the wreck when it ends on the ground (same moment as the destruction decal), in world units; fixed value or `min~max` (0..12000). Needs `crater_depth`: if either is missing, zero or invalid there is no crater (vanilla). A vehicle still in the air, or a multiplayer game, digs nothing.
 - 🟢 `crater_depth = 40~60` — Vehicle: depth of the crater centre, `min~max` (0..12000). Never more than half the radius.
 - 🟢 `crater_rim = 20` — Vehicle: raised rim in % of the depth (0..100). Absent = 20; invalid = no crater.
-- 🟢 `cockpit_camera_offset_xyz = 0|0|0` — Cockpit camera `X|Y|Z` offset. Format: `x|y|z`. Defining it enables the cockpit camera for the unit; without this key the unit uses the classic view. `0|0|0` counts as defined.
+- 🟢 `cockpit_camera_offset_xyz = 0|0|0` — Cockpit camera `X|Y|Z` offset. Format: `x|y|z`. Defining it enables the cockpit camera for the unit; without this key the unit uses the classic view. `0|0|0` counts as defined. In the cockpit, the Hide Vehicle key (default C, remappable in Input Settings) hides or shows the unit's own silhouette.
 - 🟢 `cockpit_gun_camera_recoil = 2.0` — 0..5 multiplier for cockpit camera recoil from the gun. Does not alter physics, aiming or projectile origin.
-- 🟢 `cockpit_camera_hide_vehicle = 0` — 1 hides the vehicle's own silhouette in the cockpit camera for an unobstructed forward view. 0 or absent = visible (vanilla); defaults to 1 for `model = ufo`. The Hide Vehicle key (default C, remappable in Input Settings) inverts it at runtime; the change is not written to the file and this value returns on restart.
 
 Each lifecycle state can have its own external visual. External assets extend, never remove, the original VP states.
 

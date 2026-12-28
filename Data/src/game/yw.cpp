@@ -485,9 +485,8 @@ void yw_UpdateHideVehicleToggle(NC_STACK_ypaworld *yw, TInputState *inpt)
     if ( !yw->_userUnit || !yw->_userUnit->IsCockpitCameraActive() )
         return;
 
-    // Flip the live copy on the unit the player is flying only. The authored
-    // Vehicles.cfg value is untouched, so a restart restores it, and taking a
-    // new vehicle starts again from that vehicle's own setting.
+    // Runtime only, on the unit the player is flying: every new unit starts
+    // with its silhouette visible.
     yw->_userUnit->_cockpit_camera_hide_vehicle = !yw->_userUnit->_cockpit_camera_hide_vehicle;
 }
 

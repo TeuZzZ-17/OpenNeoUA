@@ -1273,10 +1273,6 @@ struct TVhclProto
     bool cockpit_camera_offset_defined = false; // no key = classic view only
     // Player-only gun cockpit recoil multiplier. 0/absent keeps the current cockpit camera stable.
     float cockpit_gun_camera_recoil = 0.0f;
-    // OpenNeoUA: hides this vehicle's own silhouette in cockpit camera view.
-    // 0/absent keeps the body visible like the original cockpit view; the in-game
-    // Hide Vehicle key flips the live copy on the player's unit without saving.
-    bool cockpit_camera_hide_vehicle = false;
     float gun_angle = 0.0;
     // Inclusive reference range: -100 = full vanilla down travel, 100 = up.
     // Absent keeps vanilla. Reticle travel and MGUN remain unchanged.
